@@ -585,7 +585,7 @@ impl World {
             }
             .min(15)
         };
-        if b.is_chest() {
+        if b.is_chest_like_container() {
             let chest = self.chests.get(&(x, y, z))?;
             let (mut sum, mut any) = (0f32, false);
             for slot in chest.slots.iter().flatten() {
@@ -2664,6 +2664,20 @@ mod tests {
         assert!(w.set_block(5, 10, 4, Block::LeverOn));
         assert!(w.set_block(5, 10, 5, Block::ComparatorSouth));
         assert_eq!(w.comparator_output(5, 10, 5), 15, "lever behind -> 15");
+    }
+
+    #[test]
+    fn barrel_reads_as_container_for_comparator() {
+        let mut w = air_world();
+        // Barrel behind a comparator: full 27 slots -> signal 15.
+        assert!(w.set_block(5, 10, 5, Block::ComparatorSouth));
+        assert!(w.set_block(5, 10, 4, Block::Barrel));
+        assert_eq!(w.comparator_output(5, 10, 5), 0, "empty barrel");
+        for i in 0..27 {
+            w.chest_mut(5, 10, 4).slots[i] =
+                Some(ItemStack::new(crate::inventory::Item::Block(Block::Stone), 64));
+        }
+        assert_eq!(w.comparator_output(5, 10, 5), 15, "full barrel -> 15");
     }
 
     #[test]

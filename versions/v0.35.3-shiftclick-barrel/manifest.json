@@ -1,0 +1,58 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.35.3-shiftclick-barrel",
+    "previous_version": "0.35.2-comparator-lamp",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "F4495CDAF2A7F59CE7EDAED089D067D15342C4FDDF82C3F4E573EC667F26FF8F",
+        "bytes": 30448849,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Shift-clique (quick-move, v0.35.3): SlotButton::QuickMove detectado do modificador Shift do egui em qualquer slot (inventario, baú/barrel, fornalha, grid de crafting). Logica unica quick_move_stack: mescla primeiro em stacks do mesmo item (ordem dos slots), depois primeiro slot vazio; ferramentas/durabilidade movem inteiras pro primeiro vazio; destino cheio nao move nada. Direcoes: bau<->inventario, fornalha<->inventario (array temp input/fuel/output), inventario<->grid de crafting, hotbar<->backpack sem container aberto, offhand->inventario. Depois de mexer em bau/fornalha recarrega refresh_powered_around (comparador relê na hora). Shift-clique no RESULTADO do crafting (craft-max) nao implementado ainda — clique normal segue igual. Teste unitario cobre merge->resto->vazio, ferramenta inteira e destino cheio."
+    ],
+    "mechanics_barrel": [
+        "Barrel (id 155, variante unica — topo sempre pra cima como no jar): hardness 2.5 com eficiencia de machado (speed + correct-tool), solido/opaco/pushable. Armazenamento: o MESMO mapa de estados do bau (27 slots, persistido no meta como SavedChest, spill ao quebrar, migracao de pistao, leitura pelo comparador como container 27 slots — teste novo: barrel cheio -> sinal 15). Abrir: clique direito (sem a regra do bloco acima do bau — barrel abre sempre, como no vanilla); GUI 3x9 generica com titulo Barril/Barrel; shift-clique vale igual. Receita exata do jar: 6 tabuas nos cantos/laterais + 2 slabs de madeira no meio (PVP/P_P/PVP; tag de tabuas honrada so com oak, como o resto do crafting). Tiles 148/149/150 (side/top/bottom) com override de pack e procedural proprio (tabuas verticais + faixas escuras). Item canonico minecraft:barrel; dropa a si mesmo; nome no menu Barril/Barrel; entra no livro de receitas e na paleta criativa."
+    ],
+    "mechanics_note": "Comparador, lampada, lote visual (atlas 160, shapes, faces por lado, outline por hitbox, fonte runtime), POV do jar, mao extrudada, LAN com Loading/orcamentos: ver manifest da v0.35.2-comparator-lamp (empilhados, sem regressao nesta fatia). F5 frontal segue limitacao conhecida documentada la.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 363,
+        "bin": 173,
+        "total": 536
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites completas verdes (lib 363 + bin 173 = 536). Exe release final lancado pelo shell: log de packs + `boot: panorama meshed 169/169 chunks, presented behind splash; fading out`, processo vivo no Title, sem erros wgpu no stderr. Verificacao visual interativa do shift-clique/barrel fica pros testes in-game do operador (logica coberta por unit tests: quick_move_stack, receita do barrel, sinal do comparador lendo barrel cheio)."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room mantido: quick-move espelha AbstractContainerMenu vanilla; barrel derivado do jar 26.x (recipe/barrel.json PSP/P P/PSP com #planks + #wooden_slabs, modelo cube_bottom_top). Nenhum asset/codigo Mojang embutido."
+    ],
+    "known_limitations": [
+        "FRENTE/F5: modelo texturizado invisivel so no modo frontal (herdado, investigacao suspensa por instrucao do operador; FP/tras perfeitos).",
+        "Shift-clique no slot de RESULTADO do crafting (auto-craft em lote) nao implementado; shift+botao direito tambem quick-move (vanilla usa so o esquerdo — diferenca cosmetica).",
+        "Barrel nao tem facing (variante unica): aceitavel porque o modelo e simetrico nas laterais e o topo e sempre o topo; sem o comportamento de abrir travado por bloco acima (vanilla barrel abre sempre mesmo).",
+        "Comparador sem atraso de 2 ticks; quartzo so via criativo//give; portas sem facing/hinge proprios; alavanca sem tilt; poeira sem pecas de conexao multimedia; fornalha sem variante lit; itens segurados/dropados como cubinhos (herdados do lote visual da v0.35.2).",
+        "LAN: conteudo de containers (bau/barrel/fornalha) nao sincroniza (divida #15 do audit); quick-move e local — o peer ve o resultado so via refresh de blocos vizinhos, nao conteudo.",
+        "base do jogo ainda incompleta; 1.0 so comeca quando a base estiver fiel"
+    ],
+    "roadmap": [
+        "camas (sono/spawn/explosao nas dimensoes); bau duplo+tampa animada+trapped chest; daylight sensor; observer",
+        "retomar F5 frontal com log de clip-space por vertice",
+        "aplicar fila dos hunts (LAN HIGHs, mobs/fisica SEV-1, menus, inventario) um a um com verificacao",
+        "1.0 (worldgen identica por seed + multiplayer Java<->Rust) somente apos a base estar completa/fiel"
+    ]
+}

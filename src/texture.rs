@@ -276,9 +276,10 @@ pub const TILE_PATHS: [Option<&'static str>; 160] = [
     Some("block/piston_bottom.png"),
     Some("block/piston_top_sticky.png"),
     Some("block/piston_inner.png"),
-    None,
-    None,
-    None,
+    // v0.35.3 barrel (tiles 148-150; 151-159 spare).
+    Some("block/barrel_side.png"),
+    Some("block/barrel_top.png"),
+    Some("block/barrel_bottom.png"),
     None,
     None,
     None,
@@ -1659,6 +1660,39 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
                 rgb(74 + d, 74 + d, 72 + d, 255)
             }
         }
+        148 => {
+            // Barrel side (v0.35.3): vertical staves + dark bands.
+            let d = jitter(n, 8);
+            let mut col = (168 + d, 128 + d, 80 + d);
+            if x % 4 == 3 {
+                col = (col.0 - 30, col.1 - 22, col.2 - 12);
+            }
+            if y <= 2 || y >= 13 {
+                col = (col.0 - 44, col.1 - 34, col.2 - 18);
+            }
+            rgb(col.0, col.1, col.2, 255)
+        }
+        149 => {
+            // Barrel top (v0.35.3): planks with a dark rim.
+            let d = jitter(n, 8);
+            let mut col = (172 + d, 132 + d, 84 + d);
+            if y % 4 == 3 {
+                col = (col.0 - 26, col.1 - 20, col.2 - 10);
+            }
+            if x == 0 || x == 15 || y == 0 || y == 15 {
+                col = (col.0 - 40, col.1 - 30, col.2 - 16);
+            }
+            rgb(col.0, col.1, col.2, 255)
+        }
+        150 => {
+            // Barrel bottom (v0.35.3): darker planks.
+            let d = jitter(n, 8);
+            let mut v = 150 + d;
+            if y % 4 == 3 {
+                v -= 34;
+            }
+            rgb(v, 112 + d, 68 + d, 255)
+        }
         _ => [255, 0, 255, 255],
     }
 }
@@ -2708,10 +2742,10 @@ mod tests {
             Some("block/repeater_on.png"),
             Some("block/piston_bottom.png"),
             Some("block/piston_top_sticky.png"),
-            Some("block/piston_inner.png"),
-            None,
-            None,
-            None,
+                        Some("block/piston_inner.png"),
+            Some("block/barrel_side.png"),
+            Some("block/barrel_top.png"),
+            Some("block/barrel_bottom.png"),
             None,
             None,
             None,

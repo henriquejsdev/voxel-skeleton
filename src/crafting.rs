@@ -51,6 +51,8 @@ const SHAPED: &[(&[&str], Item, u8)] = &[
     // v0.35.2 comparator (jar pattern: torch / quartz / stone) + lamp.
     (&["_G_", "GZG", "KKK"], Item::Block(Block::ComparatorNorth), 1),
     (&["_R_", "RWR", "_R_"], Item::Block(Block::RedstoneLamp), 1),
+    // v0.35.3 barrel (jar: planks corners/edges + wooden slabs).
+    (&["PVP", "P_P", "PVP"], Item::Block(Block::Barrel), 1),
 ];
 
 /// A matched recipe: the result stack plus the original grid indices of
@@ -82,6 +84,7 @@ fn legend(ch: char) -> Option<Item> {
         'X' => Some(Item::Block(Block::PistonNorth)),
         'c' => Some(Item::Block(Block::CobbleSlab)),
         'G' => Some(Item::Block(Block::RedstoneTorch)),
+        'V' => Some(Item::Block(Block::OakSlab)),
         'Z' => Some(Item::Quartz),
         'W' => Some(Item::Block(Block::Glowstone)),
         _ => None,
@@ -724,6 +727,21 @@ mod tests {
         assert_eq!(
             match_recipe(&grid, 3),
             Some(ItemStack::new(Item::Block(Block::RedstoneLamp), 1))
+        );
+    }
+
+    #[test]
+    fn v0353_barrel_recipe() {
+        let p = || s(Item::Block(Block::Planks), 1);
+        let v = || s(Item::Block(Block::OakSlab), 1);
+        let grid = [
+            p(), v(), p(),
+            p(), None, p(),
+            p(), v(), p(),
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Block(Block::Barrel), 1))
         );
     }
 

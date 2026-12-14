@@ -202,6 +202,9 @@ pub enum Block {
     ComparatorEastSubtractOn,
     RedstoneLamp,
     RedstoneLampOn,
+    // v0.35.3 barrel (id 155): single variant (top always up);
+    // contents reuse the chest storage map.
+    Barrel,
 }
 
 impl Block {
@@ -362,6 +365,7 @@ impl Block {
             152 => Block::ComparatorEastSubtractOn,
             153 => Block::RedstoneLamp,
             154 => Block::RedstoneLampOn,
+            155 => Block::Barrel,
             _ => Block::Air,
         }
     }
@@ -523,6 +527,7 @@ impl Block {
             Block::ComparatorEastSubtractOn => 152,
             Block::RedstoneLamp => 153,
             Block::RedstoneLampOn => 154,
+            Block::Barrel => 155,
         }
     }
 
@@ -683,6 +688,7 @@ impl Block {
             Block::ComparatorEastSubtractOn => "comparator_east_subtract_on",
             Block::RedstoneLamp => "redstone_lamp",
             Block::RedstoneLampOn => "redstone_lamp_on",
+            Block::Barrel => "barrel",
         }
     }
 
@@ -837,6 +843,7 @@ impl Block {
             | Block::ComparatorEastSubtract
             | Block::ComparatorEastSubtractOn => "minecraft:comparator",
             Block::RedstoneLamp | Block::RedstoneLampOn => "minecraft:redstone_lamp",
+            Block::Barrel => "minecraft:barrel",
         }
     }
 
@@ -1311,6 +1318,12 @@ impl Block {
         )
     }
 
+    /// Chest or barrel: both are 27-slot containers sharing the
+    /// world chest-state map (spill/migrate/comparator/open rules).
+    pub fn is_chest_like_container(self) -> bool {
+        self.is_chest() || self == Block::Barrel
+    }
+
     /// Direction the chest front (latch side) faces.
     pub fn chest_facing(self) -> Option<[i32; 3]> {
         match self {
@@ -1727,7 +1740,7 @@ impl Block {
             | Block::RepeaterEast
             | Block::RepeaterEastOn => 0.5,
             // Vanilla chest hardness 2.5 (axe is the efficient tool).
-            Block::ChestNorth | Block::ChestSouth | Block::ChestWest | Block::ChestEast => 2.5,
+            Block::ChestNorth | Block::ChestSouth | Block::ChestWest | Block::ChestEast | Block::Barrel => 2.5,
             // Vanilla comparator hardness 0 (instant), lamp 0.3.
             Block::ComparatorNorth
             | Block::ComparatorNorthOn
@@ -2026,6 +2039,12 @@ impl Block {
             | Block::ComparatorEastSubtract => 122,
             Block::RedstoneLamp => 120,
             Block::RedstoneLampOn => 121,
+            // v0.35.3 barrel tiles (148 side, 149 top, 150 bottom).
+            Block::Barrel => match face {
+                Face::Top => 149,
+                Face::Bottom => 150,
+                _ => 148,
+            },
             // v0.35 chest tiles (116 top, 117 side, 118 front, 119 lid front).
             Block::ChestNorth => match face {
                 Face::Top => 116,
@@ -2065,7 +2084,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 85] = [
+pub const ALL_PLACEABLE: [Block; 86] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -2151,6 +2170,7 @@ pub const ALL_PLACEABLE: [Block; 85] = [
     Block::ChestSouth,
     Block::ComparatorNorth,
     Block::RedstoneLamp,
+    Block::Barrel,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -2169,7 +2189,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 155] = [
+    const ALL: [Block; 156] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -2325,6 +2345,7 @@ mod tests {
         Block::ComparatorEastSubtractOn,
         Block::RedstoneLamp,
         Block::RedstoneLampOn,
+        Block::Barrel,
     ];
 
     #[test]
@@ -2333,7 +2354,7 @@ mod tests {
             assert_eq!(b.id(), i as u8, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(155), Block::Air);
+        assert_eq!(Block::from_id(156), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 

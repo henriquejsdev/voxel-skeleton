@@ -456,7 +456,8 @@ impl Item {
                 | Block::ChestNorth
                 | Block::ChestSouth
                 | Block::ChestWest
-                | Block::ChestEast,
+                | Block::ChestEast
+                | Block::Barrel,
             ) => 2,
             (
                 Item::StoneAxe,
@@ -467,7 +468,8 @@ impl Item {
                 | Block::ChestNorth
                 | Block::ChestSouth
                 | Block::ChestWest
-                | Block::ChestEast,
+                | Block::ChestEast
+                | Block::Barrel,
             ) => 4,
             (
                 Item::IronAxe,
@@ -478,7 +480,8 @@ impl Item {
                 | Block::ChestNorth
                 | Block::ChestSouth
                 | Block::ChestWest
-                | Block::ChestEast,
+                | Block::ChestEast
+                | Block::Barrel,
             ) => 6,
             _ => 1,
         }
@@ -542,6 +545,7 @@ impl Item {
                 | Block::ChestSouth
                 | Block::ChestWest
                 | Block::ChestEast
+                | Block::Barrel
                 | Block::OakStairsNorth
                 | Block::OakStairsSouth
                 | Block::OakStairsWest
@@ -756,6 +760,7 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         Block::ChestNorth | Block::ChestSouth | Block::ChestWest | Block::ChestEast => {
             vec![Item::Block(Block::ChestSouth)]
         }
+        Block::Barrel => vec![Item::Block(Block::Barrel)],
         // Repeaters drop their OFF variant (placement re-faces anyway).
         Block::RepeaterNorth | Block::RepeaterNorthOn => {
             vec![Item::Block(Block::RepeaterNorth)]

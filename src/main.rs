@@ -3277,6 +3277,60 @@ fn scale_vertices_about_axes(
 }
 
 /// Left-click on a slot/craft cell with a cursor stack, vanilla
+/// Vanilla shift-click quick-move (v0.35.3): move as much of
+/// `source` as fits into `dest` — merge into same-item stacks first
+/// (in order), then the first empty slot. Tools (durability-
+/// carrying) move whole into the first empty slot. Returns true
+/// when anything moved.
+fn quick_move_stack(
+    source: &mut Option<ItemStack>,
+    dest: &mut [Option<ItemStack>],
+) -> bool {
+    let Some(mut moving) = source.take() else {
+        return false;
+    };
+    if moving.item.is_tool() || moving.durability.is_some() {
+        let placed = match dest.iter_mut().find(|slot| slot.is_none()) {
+            Some(slot) => {
+                *slot = Some(moving);
+                true
+            }
+            None => false,
+        };
+        if !placed {
+            *source = Some(moving);
+        }
+        return placed;
+    }
+    let mut moved_any = false;
+    for slot in dest.iter_mut() {
+        if moving.count == 0 {
+            break;
+        }
+        if let Some(stack) = slot {
+            if stack.item == moving.item
+                && stack.durability.is_none()
+                && stack.count < voxel_skeleton::inventory::MAX_STACK
+            {
+                let add = (voxel_skeleton::inventory::MAX_STACK - stack.count).min(moving.count);
+                stack.count += add;
+                moving.count -= add;
+                moved_any = true;
+            }
+        }
+    }
+    if moving.count > 0 {
+        if let Some(slot) = dest.iter_mut().find(|slot| slot.is_none()) {
+            *slot = Some(moving);
+            return true;
+        }
+    }
+    if moving.count > 0 {
+        *source = Some(moving);
+    }
+    moved_any
+}
+
 /// `AbstractContainerMenu` PICKUP semantics: empty cursor picks up the
 /// whole target stack; a held stack merges into a same-item stackable
 /// target up to 64 (it does not swap); anything else (different item,
@@ -3388,6 +3442,9 @@ fn inventory_slot_click(
     match button {
         SlotButton::Left => cursor_left_click(cursor, target),
         SlotButton::Right => cursor_right_click(cursor, target),
+        // QuickMove is intercepted by callers (it needs the whole
+        // inventory/container), never reaches the pickup path.
+        SlotButton::QuickMove => {}
     }
 }
 
@@ -4653,7 +4710,7 @@ impl App {
     }
 
     fn open_chest(&mut self, pos: (i32, i32, i32)) {
-        if !self.can_open_chest(pos) {
+        if self.world.get_block(pos.0, pos.1, pos.2).is_chest() && !self.can_open_chest(pos) {
             return;
         }
         self.reset_input();
@@ -4948,7 +5005,7 @@ impl App {
                         // Destroyed containers drop their stored state
                         // with the block (no orphan contents left for a
                         // future block at this position to inherit).
-                        if b.is_chest() {
+                        if b.is_chest_like_container() {
                             self.world.take_chest(x, y, z);
                         }
                         if b == Block::Furnace {
@@ -6692,7 +6749,7 @@ impl App {
                     // stored state too (contents are not LAN-synced;
                     // the block itself is).
                     let old = self.world.get_block(x, y, z);
-                    if old.is_chest() && !b.is_chest() {
+                    if old.is_chest_like_container() && !b.is_chest_like_container() {
                         self.world.take_chest(x, y, z);
                     }
                     if old == Block::Furnace && b != Block::Furnace {
@@ -6905,18 +6962,32 @@ impl App {
             }
             MenuAction::FurnaceSlotClick { which, button } => {
                 if let Some((x, y, z)) = self.furnace_open_pos {
-                    let egg = self.world.furnace_mut(x, y, z);
-                    let target = match which {
-                        0 => &mut egg.input,
-                        1 => &mut egg.fuel,
-                        _ => &mut egg.output,
-                    };
-                    match button {
-                        SlotButton::Left => {
-                            cursor_left_click(&mut self.cursor_stack, target)
-                        }
-                        SlotButton::Right => {
-                            cursor_right_click(&mut self.cursor_stack, target)
+                    if button == SlotButton::QuickMove {
+                        let mut temp = {
+                            let egg = self.world.furnace_mut(x, y, z);
+                            [egg.input.take(), egg.fuel.take(), egg.output.take()]
+                        };
+                        let idx = (which as usize).min(2);
+                        quick_move_stack(&mut temp[idx], &mut self.inventory.slots);
+                        let egg = self.world.furnace_mut(x, y, z);
+                        egg.input = temp[0].take();
+                        egg.fuel = temp[1].take();
+                        egg.output = temp[2].take();
+                    } else {
+                        let egg = self.world.furnace_mut(x, y, z);
+                        let target = match which {
+                            0 => &mut egg.input,
+                            1 => &mut egg.fuel,
+                            _ => &mut egg.output,
+                        };
+                        match button {
+                            SlotButton::Left => {
+                                cursor_left_click(&mut self.cursor_stack, target)
+                            }
+                            SlotButton::Right => {
+                                cursor_right_click(&mut self.cursor_stack, target)
+                            }
+                            SlotButton::QuickMove => unreachable!("handled above"),
                         }
                     }
                     // v0.35.2: a comparator may be reading this furnace.
@@ -6926,14 +6997,20 @@ impl App {
             MenuAction::ChestSlotClick { slot, button } => {
                 if let Some((x, y, z)) = self.chest_open_pos {
                     if slot < voxel_skeleton::inventory::CHEST_SLOTS {
-                        let chest = self.world.chest_mut(x, y, z);
-                        let target = &mut chest.slots[slot];
-                        match button {
-                            SlotButton::Left => {
-                                cursor_left_click(&mut self.cursor_stack, target)
-                            }
-                            SlotButton::Right => {
-                                cursor_right_click(&mut self.cursor_stack, target)
+                        if button == SlotButton::QuickMove {
+                            let chest = self.world.chest_mut(x, y, z);
+                            quick_move_stack(&mut chest.slots[slot], &mut self.inventory.slots);
+                        } else {
+                            let chest = self.world.chest_mut(x, y, z);
+                            let target = &mut chest.slots[slot];
+                            match button {
+                                SlotButton::Left => {
+                                    cursor_left_click(&mut self.cursor_stack, target)
+                                }
+                                SlotButton::Right => {
+                                    cursor_right_click(&mut self.cursor_stack, target)
+                                }
+                                SlotButton::QuickMove => unreachable!("handled above"),
                             }
                         }
                         // v0.35.2: a comparator may be reading this chest.
@@ -7116,11 +7193,46 @@ impl App {
             // outside the 36-slot array, and `App::offhand_stack` owns
             // that stack (no armor system exists, so any out-of-range
             // index is the offhand slot until one does).
+            if button == SlotButton::QuickMove {
+                quick_move_stack(&mut self.offhand_stack, &mut self.inventory.slots);
+                return;
+            }
             let cursor = &mut self.cursor_stack;
             let target = &mut self.offhand_stack;
             match button {
                 SlotButton::Left => cursor_left_click(cursor, target),
                 SlotButton::Right => cursor_right_click(cursor, target),
+                SlotButton::QuickMove => unreachable!("handled above"),
+            }
+            return;
+        }
+        // v0.35.3 shift-click (quick-move): with a container open the
+        // other side is the container; otherwise hotbar <-> backpack.
+        if button == SlotButton::QuickMove {
+            if let Some((x, y, z)) = self.chest_open_pos {
+                let chest = self.world.chest_mut(x, y, z);
+                quick_move_stack(&mut self.inventory.slots[slot], &mut chest.slots);
+                self.refresh_powered_around(x, y, z);
+                return;
+            }
+            if let Some((x, y, z)) = self.furnace_open_pos {
+                let mut temp = {
+                    let f = self.world.furnace_mut(x, y, z);
+                    [f.input.take(), f.fuel.take(), f.output.take()]
+                };
+                quick_move_stack(&mut self.inventory.slots[slot], &mut temp);
+                let f = self.world.furnace_mut(x, y, z);
+                f.input = temp[0].take();
+                f.fuel = temp[1].take();
+                f.output = temp[2].take();
+                self.refresh_powered_around(x, y, z);
+                return;
+            }
+            let (hot, back) = self.inventory.slots.split_at_mut(9);
+            if slot < 9 {
+                quick_move_stack(&mut hot[slot], back);
+            } else {
+                quick_move_stack(&mut back[slot - 9], hot);
             }
             return;
         }
@@ -7142,6 +7254,9 @@ impl App {
         match button {
             SlotButton::Left => cursor_left_click(cursor, target),
             SlotButton::Right => cursor_right_click(cursor, target),
+            SlotButton::QuickMove => {
+                quick_move_stack(target, &mut self.inventory.slots);
+            }
         }
     }
 
@@ -7823,7 +7938,7 @@ impl App {
                 // v0.35: creative break removes the chest state with
                 // the block (contents vanish, like vanilla creative);
                 // survival spill happens below with the other drops.
-                if self.is_creative() && block.is_chest() {
+                if self.is_creative() && block.is_chest_like_container() {
                     self.world
                         .take_chest(hit.block[0], hit.block[1], hit.block[2]);
                 }
@@ -7864,7 +7979,7 @@ impl App {
                     }
                     // v0.35: a broken chest spills its contents (the
                     // chest item itself already dropped via break_drops).
-                    if block.is_chest() {
+                    if block.is_chest_like_container() {
                         if let Some(state) =
                             self.world.take_chest(hit.block[0], hit.block[1], hit.block[2])
                         {
@@ -8404,7 +8519,7 @@ impl App {
     /// Migrates a container block's stored state with the block when a
     /// piston moves it (v0.35 chest; furnace gets the same treatment).
     fn migrate_container_state(&mut self, from: [i32; 3], to: [i32; 3], block: Block) {
-        if block.is_chest() {
+        if block.is_chest_like_container() {
             if let Some(state) = self.world.take_chest(from[0], from[1], from[2]) {
                 self.world.set_chest(to[0], to[1], to[2], state);
             }
@@ -10271,10 +10386,13 @@ impl App {
                 .and_then(|(x, y, z)| self.world.furnace_at(x, y, z))
                 .map(|f| if f.burn_max > 0.0 { f.burn_time / f.burn_max } else { 0.0 })
                 .unwrap_or(0.0),
+            chest_is_barrel: self
+                .chest_open_pos
+                .is_some_and(|(x, y, z)| self.world.get_block(x, y, z) == Block::Barrel),
             chest: self.chest_open_pos.and_then(|(x, y, z)| {
                 // Only while the block there is still a chest (a LAN
                 // peer / explosion may have removed it mid-screen).
-                if self.world.get_block(x, y, z).is_chest() {
+                if self.world.get_block(x, y, z).is_chest_like_container() {
                     self.world.chest_at(x, y, z).map(|c| &c.slots)
                 } else {
                     None
@@ -10571,6 +10689,19 @@ impl ApplicationHandler for App {
                                     }
                                     // Blocked by the cell above: fall
                                     // through to normal use/placement.
+                                }
+                                let aiming_barrel = !self.input.sneak
+                                    && self.aim_hit().is_some_and(|hit| {
+                                        self.world
+                                            .get_block(hit.block[0], hit.block[1], hit.block[2])
+                                            == Block::Barrel
+                                    });
+                                if aiming_barrel {
+                                    let hit = self.aim_hit().expect("aimed barrel intact");
+                                    self.open_chest((hit.block[0], hit.block[1], hit.block[2]));
+                                    if self.screen() == Some(Screen::Inventory) {
+                                        return;
+                                    }
                                 }
                                 let aiming_furnace = self.aim_hit().is_some_and(|hit| {
                                     self.world.get_block(hit.block[0], hit.block[1], hit.block[2])
@@ -12885,6 +13016,30 @@ mod tests {
             App::placed_block_variant(Block::PistonEast, &p, [0, 1, 0]),
             Block::PistonNorth
         );
+    }
+
+    #[test]
+    fn v0353_quick_move_merges_then_empty_slot() {
+        let mut source = Some(ItemStack::new(Item::Block(Block::Dirt), 40));
+        let mut dest: [Option<ItemStack>; 36] = [None; 36];
+        dest[0] = Some(ItemStack::new(Item::Block(Block::Dirt), 40));
+        dest[1] = Some(ItemStack::new(Item::Block(Block::Stone), 64));
+        assert!(quick_move_stack(&mut source, &mut dest));
+        assert_eq!(dest[0].unwrap().count, 64, "merged 24 into the partial stack");
+        assert_eq!(dest[2].unwrap().count, 16, "remainder in the first empty slot");
+        assert!(source.is_none());
+        // Tools move whole into the first empty slot, never merged.
+        let mut source = Some(ItemStack::new(Item::WoodenPickaxe, 1));
+        assert!(quick_move_stack(&mut source, &mut dest));
+        assert_eq!(dest[3].unwrap().item, Item::WoodenPickaxe);
+        // Full destination: nothing moves, source kept.
+        let mut full: [Option<ItemStack>; 2] = [
+            Some(ItemStack::new(Item::Block(Block::Stone), 64)),
+            Some(ItemStack::new(Item::Block(Block::Stone), 64)),
+        ];
+        let mut source = Some(ItemStack::new(Item::Block(Block::Dirt), 5));
+        assert!(!quick_move_stack(&mut source, &mut full));
+        assert_eq!(source.unwrap().count, 5);
     }
 
     #[test]
