@@ -742,13 +742,13 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
         // proportions: 14 wide, 1px inset, lid 5/16 at the top). The
         // latch face follows the variant's facing; lid bottom and
         // base top are hidden inside the closed chest.
-        Block::ChestNorth | Block::ChestSouth | Block::ChestWest | Block::ChestEast => {
+        Block::ChestNorth | Block::ChestSouth | Block::ChestWest | Block::ChestEast | Block::TrappedChestNorth | Block::TrappedChestSouth | Block::TrappedChestWest | Block::TrappedChestEast => {
             let side = tile_path(117, "block/chest_side");
             let top = tile_path(116, "block/chest_top");
             let front_idx = match block {
-                Block::ChestNorth => 2,
-                Block::ChestSouth => 3,
-                Block::ChestWest => 4,
+                Block::ChestNorth | Block::TrappedChestNorth => 2,
+                Block::ChestSouth | Block::TrappedChestSouth => 3,
+                Block::ChestWest | Block::TrappedChestWest => 4,
                 _ => 5,
             };
             let mut texs = [side; 6];

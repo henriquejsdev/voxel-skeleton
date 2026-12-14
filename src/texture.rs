@@ -281,7 +281,7 @@ pub const TILE_PATHS: [Option<&'static str>; 160] = [
     Some("block/barrel_top.png"),
     Some("block/barrel_bottom.png"),
     Some("item/flint.png"),
-    None,
+    Some("item/tripwire_hook.png"),
     None,
     None,
     None,
@@ -1704,6 +1704,19 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
                 [0, 0, 0, 0]
             }
         }
+        152 => {
+            // Tripwire hook icon (v0.35.7): iron hook + wooden handle.
+            let d = jitter(n, 10);
+            let hook = (x == 7 && y >= 4 && y <= 11) || (x >= 7 && x <= 11 && y == 4);
+            let handle = (6..=9).contains(&x) && (12..=15).contains(&y);
+            if hook {
+                rgb(196 + d, 196 + d, 200 + d, 255)
+            } else if handle {
+                rgb(150 + d, 104 + d, 52 + d, 255)
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
         _ => [255, 0, 255, 255],
     }
 }
@@ -2753,18 +2766,19 @@ mod tests {
             Some("block/repeater_on.png"),
             Some("block/piston_bottom.png"),
             Some("block/piston_top_sticky.png"),
-                        Some("block/piston_inner.png"),
+                                    Some("block/piston_inner.png"),
             Some("block/barrel_side.png"),
             Some("block/barrel_top.png"),
             Some("block/barrel_bottom.png"),
-            Some("item/flint.png"),            None,
+            Some("item/flint.png"),
+            Some("item/tripwire_hook.png"),
             None,
             None,
             None,
             None,
             None,
             None,
-                        None,
+            None,
         ];
         assert_eq!(TILE_PATHS, expected);
         // Ore item icons (tiles 36..=43) pinned individually too.

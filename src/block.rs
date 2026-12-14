@@ -205,6 +205,12 @@ pub enum Block {
     // v0.35.3 barrel (id 155): single variant (top always up);
     // contents reuse the chest storage map.
     Barrel,
+    // v0.35.7 trapped chests (ids 172..=175): chest variants
+    // that emit a comparator signal while open (never pair).
+    TrappedChestNorth,
+    TrappedChestSouth,
+    TrappedChestWest,
+    TrappedChestEast,
     // v0.35.4 beds (ids 156..=171): color x foot/head x facing.
     BedWhiteFootNorth,
     BedWhiteFootSouth,
@@ -383,6 +389,10 @@ impl Block {
             153 => Block::RedstoneLamp,
             154 => Block::RedstoneLampOn,
             155 => Block::Barrel,
+            172 => Block::TrappedChestNorth,
+            173 => Block::TrappedChestSouth,
+            174 => Block::TrappedChestWest,
+            175 => Block::TrappedChestEast,
             156 => Block::BedWhiteFootNorth,
             157 => Block::BedWhiteFootSouth,
             158 => Block::BedWhiteFootWest,
@@ -561,6 +571,10 @@ impl Block {
             Block::RedstoneLamp => 153,
             Block::RedstoneLampOn => 154,
             Block::Barrel => 155,
+            Block::TrappedChestNorth => 172,
+            Block::TrappedChestSouth => 173,
+            Block::TrappedChestWest => 174,
+            Block::TrappedChestEast => 175,
             Block::BedWhiteFootNorth => 156,
             Block::BedWhiteFootSouth => 157,
             Block::BedWhiteFootWest => 158,
@@ -738,6 +752,10 @@ impl Block {
             Block::RedstoneLamp => "redstone_lamp",
             Block::RedstoneLampOn => "redstone_lamp_on",
             Block::Barrel => "barrel",
+            Block::TrappedChestNorth => "trapped_chest_north",
+            Block::TrappedChestSouth => "trapped_chest_south",
+            Block::TrappedChestWest => "trapped_chest_west",
+            Block::TrappedChestEast => "trapped_chest_east",
             Block::BedWhiteFootNorth => "bed_white_foot_north",
             Block::BedWhiteFootSouth => "bed_white_foot_south",
             Block::BedWhiteFootWest => "bed_white_foot_west",
@@ -909,6 +927,10 @@ impl Block {
             | Block::ComparatorEastSubtractOn => "minecraft:comparator",
             Block::RedstoneLamp | Block::RedstoneLampOn => "minecraft:redstone_lamp",
             Block::Barrel => "minecraft:barrel",
+            Block::TrappedChestNorth
+            | Block::TrappedChestSouth
+            | Block::TrappedChestWest
+            | Block::TrappedChestEast => "minecraft:trapped_chest",
             Block::BedWhiteFootNorth
             | Block::BedWhiteFootSouth
             | Block::BedWhiteFootWest
@@ -1027,6 +1049,10 @@ impl Block {
                 | Block::BedRedHeadSouth
                 | Block::BedRedHeadWest
                 | Block::BedRedHeadEast
+                | Block::TrappedChestNorth
+                | Block::TrappedChestSouth
+                | Block::TrappedChestWest
+                | Block::TrappedChestEast
                 // Vanilla chests are non-occluding (inset body).
                 | Block::ChestNorth
                 | Block::ChestSouth
@@ -1418,16 +1444,20 @@ impl Block {
     /// Chest or barrel: both are 27-slot containers sharing the
     /// world chest-state map (spill/migrate/comparator/open rules).
     pub fn is_chest_like_container(self) -> bool {
-        self.is_chest() || self == Block::Barrel
+        self.is_chest() || self == Block::Barrel || self.is_trapped_chest()
     }
 
     /// Direction the chest front (latch side) faces.
     pub fn chest_facing(self) -> Option<[i32; 3]> {
         match self {
             Block::ChestNorth => Some([0, 0, -1]),
+            Block::TrappedChestNorth => Some([0, 0, -1]),
             Block::ChestSouth => Some([0, 0, 1]),
+            Block::TrappedChestSouth => Some([0, 0, 1]),
             Block::ChestWest => Some([-1, 0, 0]),
+            Block::TrappedChestWest => Some([-1, 0, 0]),
             Block::ChestEast => Some([1, 0, 0]),
+            Block::TrappedChestEast => Some([1, 0, 0]),
             _ => None,
         }
     }
@@ -1662,6 +1692,35 @@ impl Block {
             Some([pos[0] + dir[0], pos[1], pos[2] + dir[2]])
         } else {
             Some([pos[0] - dir[0], pos[1], pos[2] - dir[2]])
+        }
+    }
+
+    pub fn is_trapped_chest(self) -> bool {
+        matches!(
+            self,
+            Block::TrappedChestNorth
+                | Block::TrappedChestSouth
+                | Block::TrappedChestWest
+                | Block::TrappedChestEast
+        )
+    }
+
+    /// Trapped chest variant for a front direction (placement).
+    pub fn trapped_variant(front: [i32; 3]) -> Block {
+        match front {
+            [0, 0, -1] => Block::TrappedChestNorth,
+            [0, 0, 1] => Block::TrappedChestSouth,
+            [-1, 0, 0] => Block::TrappedChestWest,
+            _ => Block::TrappedChestEast,
+        }
+    }
+
+    /// Canonical trapped-chest item variant (pick-block normalisation).
+    pub fn trapped_item(self) -> Option<Block> {
+        if self.is_trapped_chest() {
+            Some(Block::TrappedChestSouth)
+        } else {
+            None
         }
     }
 
@@ -1962,7 +2021,10 @@ impl Block {
             | Block::RepeaterEast
             | Block::RepeaterEastOn => 0.5,
             // Vanilla chest hardness 2.5 (axe is the efficient tool).
-            Block::ChestNorth | Block::ChestSouth | Block::ChestWest | Block::ChestEast | Block::Barrel => 2.5,
+            Block::ChestNorth | Block::ChestSouth | Block::ChestWest | Block::ChestEast | Block::Barrel | Block::TrappedChestNorth
+            | Block::TrappedChestSouth
+            | Block::TrappedChestWest
+            | Block::TrappedChestEast => 2.5,
             // Vanilla comparator hardness 0 (instant), lamp 0.3.
             Block::ComparatorNorth
             | Block::ComparatorNorthOn
@@ -2283,6 +2345,27 @@ impl Block {
                 Face::Bottom => 150,
                 _ => 148,
             },
+            // v0.35.7 trapped chest: same tiles as chest.
+            Block::TrappedChestNorth => match face {
+                Face::Top => 116,
+                Face::North => 118,
+                _ => 117,
+            },
+            Block::TrappedChestSouth => match face {
+                Face::Top => 116,
+                Face::South => 118,
+                _ => 117,
+            },
+            Block::TrappedChestWest => match face {
+                Face::Top => 116,
+                Face::West => 118,
+                _ => 117,
+            },
+            Block::TrappedChestEast => match face {
+                Face::Top => 116,
+                Face::East => 118,
+                _ => 117,
+            },
             // v0.35 chest tiles (116 top, 117 side, 118 front, 119 lid front).
             Block::ChestNorth => match face {
                 Face::Top => 116,
@@ -2322,7 +2405,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 88] = [
+pub const ALL_PLACEABLE: [Block; 89] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -2411,6 +2494,7 @@ pub const ALL_PLACEABLE: [Block; 88] = [
     Block::Barrel,
     Block::BedWhiteFootNorth,
     Block::BedRedFootNorth,
+    Block::TrappedChestSouth,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -2429,7 +2513,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 172] = [
+    const ALL: [Block; 176] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -2602,6 +2686,10 @@ mod tests {
         Block::BedRedHeadSouth,
         Block::BedRedHeadWest,
         Block::BedRedHeadEast,
+        Block::TrappedChestNorth,
+        Block::TrappedChestSouth,
+        Block::TrappedChestWest,
+        Block::TrappedChestEast,
     ];
 
     #[test]
@@ -2610,7 +2698,7 @@ mod tests {
             assert_eq!(b.id(), i as u8, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(172), Block::Air);
+        assert_eq!(Block::from_id(176), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 

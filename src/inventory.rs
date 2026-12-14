@@ -59,6 +59,8 @@ pub enum Item {
     Quartz,
     // v0.35.5 (arrow recipe; gravel drops it ~10%, see main break path).
     Flint,
+    // v0.35.7 (trapped chest recipe).
+    TripWireHook,
 }
 
 impl Item {
@@ -108,6 +110,7 @@ impl Item {
             Item::SlimeBall => "minecraft:slime_ball",
             Item::Quartz => "minecraft:quartz",
             Item::Flint => "minecraft:flint",
+            Item::TripWireHook => "minecraft:tripwire_hook",
         }
     }
 
@@ -253,6 +256,8 @@ impl Item {
             "minecraft:redstone_lamp" => Some(Item::Block(Block::RedstoneLamp)),
             "minecraft:quartz" => Some(Item::Quartz),
             "minecraft:flint" => Some(Item::Flint),
+            "minecraft:tripwire_hook" => Some(Item::TripWireHook),
+            "minecraft:trapped_chest" => Some(Item::Block(Block::TrappedChestSouth)),
             "minecraft:barrel" => Some(Item::Block(Block::Barrel)),
             "minecraft:white_bed" => Some(Item::Block(Block::BedWhiteFootNorth)),
             "minecraft:red_bed" => Some(Item::Block(Block::BedRedFootNorth)),
@@ -312,6 +317,7 @@ impl Item {
             Item::SlimeBall => 115,
             Item::Quartz => 124,
             Item::Flint => 151,
+            Item::TripWireHook => 152,
         }
     }
 
@@ -467,7 +473,11 @@ impl Item {
                 | Block::ChestSouth
                 | Block::ChestWest
                 | Block::ChestEast
-                | Block::Barrel,
+                | Block::Barrel
+                | Block::TrappedChestNorth
+                | Block::TrappedChestSouth
+                | Block::TrappedChestWest
+                | Block::TrappedChestEast,
             ) => 2,
             (
                 Item::StoneAxe,
@@ -479,7 +489,11 @@ impl Item {
                 | Block::ChestSouth
                 | Block::ChestWest
                 | Block::ChestEast
-                | Block::Barrel,
+                | Block::Barrel
+                | Block::TrappedChestNorth
+                | Block::TrappedChestSouth
+                | Block::TrappedChestWest
+                | Block::TrappedChestEast,
             ) => 4,
             (
                 Item::IronAxe,
@@ -491,7 +505,11 @@ impl Item {
                 | Block::ChestSouth
                 | Block::ChestWest
                 | Block::ChestEast
-                | Block::Barrel,
+                | Block::Barrel
+                | Block::TrappedChestNorth
+                | Block::TrappedChestSouth
+                | Block::TrappedChestWest
+                | Block::TrappedChestEast,
             ) => 6,
             _ => 1,
         }
@@ -778,6 +796,9 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
             vec![Item::Block(Block::ChestSouth)]
         }
         Block::Barrel => vec![Item::Block(Block::Barrel)],
+        Block::TrappedChestNorth | Block::TrappedChestSouth | Block::TrappedChestWest | Block::TrappedChestEast => {
+            vec![Item::Block(Block::TrappedChestSouth)]
+        }
         // Bed feet drop the bed item; heads drop nothing (the pair
         // is cleared together by the break path, like doors).
         Block::BedWhiteFootNorth | Block::BedWhiteFootSouth | Block::BedWhiteFootWest | Block::BedWhiteFootEast => {

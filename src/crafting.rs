@@ -57,6 +57,8 @@ const SHAPED: &[(&[&str], Item, u8)] = &[
     (&["CCC", "C_C", "CCC"], Item::Block(Block::Furnace), 1),
     (&["_ST", "S_T", "_ST"], Item::Bow, 1),
     (&["N", "S", "Y"], Item::Arrow, 4),
+    // v0.35.7 tripwire hook (jar: iron/stick/planks column x2).
+    (&["I", "S", "P"], Item::TripWireHook, 2),
     // v0.35.4 beds (jar: 3 wool over 3 planks).
     (&["www", "PPP"], Item::Block(Block::BedWhiteFootNorth), 1),
     (&["rrr", "PPP"], Item::Block(Block::BedRedFootNorth), 1),
@@ -172,6 +174,28 @@ fn find(grid: &[Option<ItemStack>], width: usize) -> Option<Matched> {
             }
             return Some(Matched {
                 result: ItemStack::new(Item::Block(Block::ChestSouth), 1),
+                consumed,
+            });
+        }
+    }
+
+    // Trapped chest (jar shapeless: chest + tripwire hook anywhere).
+    {
+        let items: Vec<Item> = trimmed.iter().flatten().filter_map(|c| *c).collect();
+        let has_chest = items
+            .iter()
+            .any(|i| matches!(i, Item::Block(b) if b.is_chest()));
+        if items.len() == 2 && has_chest && items.contains(&Item::TripWireHook) {
+            let mut consumed = Vec::new();
+            for (r, row) in trimmed.iter().enumerate() {
+                for (c, cell) in row.iter().enumerate() {
+                    if cell.is_some() {
+                        consumed.push((min_r + r) * width + min_c + c);
+                    }
+                }
+            }
+            return Some(Matched {
+                result: ItemStack::new(Item::Block(Block::TrappedChestSouth), 1),
                 consumed,
             });
         }
@@ -789,6 +813,30 @@ mod tests {
         assert_eq!(
             match_recipe(&grid, 3),
             Some(ItemStack::new(Item::Arrow, 4))
+        );
+    }
+
+    #[test]
+    fn v0357_trapped_chest_and_tripwire_recipes() {
+        // Tripwire hook: iron / stick / planks column -> 2.
+        let grid = [
+            s(Item::IronIngot, 1), None, None,
+            s(Item::Stick, 1), None, None,
+            s(Item::Block(Block::Planks), 1), None, None,
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::TripWireHook, 2))
+        );
+        // Trapped chest: chest + tripwire hook anywhere (shapeless).
+        let grid = [
+            s(Item::Block(Block::ChestSouth), 1), s(Item::TripWireHook, 1), None,
+            None, None, None,
+            None, None, None,
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Block(Block::TrappedChestSouth), 1))
         );
     }
 

@@ -248,6 +248,8 @@ pub struct World {
     /// Repeater delay in redstone ticks (1..=4, default 1; v0.29).
     /// Derived from right-clicks; not serialized (resets to 1 on load).
     repeater_delay: FxMap<(i32, i32, i32), u8>,
+    /// Trapped chests currently open (comparator live signal).
+    trapped_open: FxSet<(i32, i32, i32)>,
 }
 
 /// SplitMix64 finalizer (the mixer the original `tree_hash` inlined).
@@ -447,6 +449,7 @@ impl World {
             chests: FxMap::default(),
             dust_power: FxMap::default(),
             repeater_delay: FxMap::default(),
+            trapped_open: FxSet::default(),
         }
     }
 
@@ -585,14 +588,33 @@ impl World {
             }
             .min(15)
         };
+        if b.is_trapped_chest() {
+            // Vanilla: trapped chests output their viewer count.
+            return Some(if self.trapped_open.contains(&(x, y, z)) {
+                1
+            } else {
+                0
+            });
+        }
         if b.is_chest_like_container() {
-            let chest = self.chests.get(&(x, y, z))?;
             let (mut sum, mut any) = (0f32, false);
-            for slot in chest.slots.iter().flatten() {
-                sum += slot.count as f32 / slot.item.max_stack() as f32;
-                any = true;
+            let mut slots = crate::inventory::CHEST_SLOTS as f32;
+            let mut cells = vec![(x, y, z)];
+            if b.is_chest() {
+                if let Some(partner) = self.chest_partner_pos(x, y, z) {
+                    cells.push(partner);
+                    slots = 54.0;
+                }
             }
-            return Some(sig(sum, crate::inventory::CHEST_SLOTS as f32, any));
+            for (cx, cy, cz) in cells {
+                if let Some(chest) = self.chests.get(&(cx, cy, cz)) {
+                    for slot in chest.slots.iter().flatten() {
+                        sum += slot.count as f32 / slot.item.max_stack() as f32;
+                        any = true;
+                    }
+                }
+            }
+            return Some(sig(sum, slots, any));
         }
         if b == Block::Furnace {
             let f = self.furnaces.get(&(x, y, z))?;
@@ -675,6 +697,40 @@ impl World {
         } else {
             0
         }
+    }
+
+    pub fn set_trap_open(&mut self, x: i32, y: i32, z: i32, open: bool) {
+        if open {
+            self.trapped_open.insert((x, y, z));
+        } else {
+            self.trapped_open.remove(&(x, y, z));
+        }
+    }
+
+    pub fn is_trap_open(&self, x: i32, y: i32, z: i32) -> bool {
+        self.trapped_open.contains(&(x, y, z))
+    }
+
+    /// Double-chest partner cell: the horizontally adjacent chest
+    /// with the same facing (perpendicular to the front direction).
+    /// Trapped chests never pair (vanilla), barrels neither.
+    pub fn chest_partner_pos(&self, x: i32, y: i32, z: i32) -> Option<(i32, i32, i32)> {
+        let b = self.get_block(x, y, z);
+        if !b.is_chest() {
+            return None;
+        }
+        let facing = b.chest_facing()?;
+        let candidates = if facing[0] != 0 {
+            [(x, y, z - 1), (x, y, z + 1)]
+        } else {
+            [(x - 1, y, z), (x + 1, y, z)]
+        };
+        for cand in candidates {
+            if self.get_block(cand.0, cand.1, cand.2) == b {
+                return Some(cand);
+            }
+        }
+        None
     }
 
     pub fn furnace_at(&self, x: i32, y: i32, z: i32) -> Option<&FurnaceState> {
@@ -2664,6 +2720,30 @@ mod tests {
         assert!(w.set_block(5, 10, 4, Block::LeverOn));
         assert!(w.set_block(5, 10, 5, Block::ComparatorSouth));
         assert_eq!(w.comparator_output(5, 10, 5), 15, "lever behind -> 15");
+    }
+
+    #[test]
+    fn double_chest_and_trapped_comparator_signals() {
+        let mut w = air_world();
+        // Two south-facing chests side by side along x form a double.
+        assert!(w.set_block(5, 10, 5, Block::ComparatorSouth));
+        assert!(w.set_block(5, 10, 4, Block::ChestSouth));
+        assert!(w.set_block(4, 10, 4, Block::ChestSouth));
+        assert_eq!(w.chest_partner_pos(5, 10, 4), Some((4, 10, 4)));
+        assert_eq!(w.chest_partner_pos(4, 10, 4), Some((5, 10, 4)));
+        // One half full (27/54) -> floor(1 + 0.5*14) = 8.
+        for i in 0..27 {
+            w.chest_mut(5, 10, 4).slots[i] =
+                Some(ItemStack::new(crate::inventory::Item::Block(Block::Stone), 64));
+        }
+        assert_eq!(w.comparator_output(5, 10, 5), 8);
+        // Trapped chest: 0 closed, 1 while open (viewer count).
+        assert!(w.set_block(7, 10, 4, Block::TrappedChestSouth));
+        assert!(w.set_block(7, 10, 5, Block::ComparatorSouth));
+        assert_eq!(w.comparator_output(7, 10, 5), 0);
+        w.set_trap_open(7, 10, 4, true);
+        assert_eq!(w.comparator_output(7, 10, 5), 1);
+        assert_eq!(w.chest_partner_pos(7, 10, 4), None, "trapped never pairs");
     }
 
     #[test]

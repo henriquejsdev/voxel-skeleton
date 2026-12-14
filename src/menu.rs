@@ -8305,6 +8305,7 @@ fn item_name(lang: Lang, item: Item) -> &'static str {
         Item::SlimeBall => t(lang, "Bola de slime", "Slime Ball"),
         Item::Quartz => t(lang, "Quartzo", "Quartz"),
         Item::Flint => t(lang, "Sílex", "Flint"),
+        Item::TripWireHook => t(lang, "Gancho de armadilha", "Tripwire Hook"),
     }
 }
 
@@ -8397,6 +8398,7 @@ fn block_name(lang: Lang, block: Block) -> &'static str {
         Block::RedstoneLamp | Block::RedstoneLampOn => t(lang, "Lâmpada de redstone", "Redstone Lamp"),
         Block::ChestNorth | Block::ChestSouth | Block::ChestWest | Block::ChestEast => t(lang, "Baú", "Chest"),
         Block::Barrel => t(lang, "Barril", "Barrel"),
+        Block::TrappedChestNorth | Block::TrappedChestSouth | Block::TrappedChestWest | Block::TrappedChestEast => t(lang, "Baú com armadilha", "Trapped Chest"),
         Block::BedWhiteFootNorth | Block::BedWhiteFootSouth | Block::BedWhiteFootWest | Block::BedWhiteFootEast | Block::BedWhiteHeadNorth | Block::BedWhiteHeadSouth | Block::BedWhiteHeadWest | Block::BedWhiteHeadEast => t(lang, "Cama branca", "White Bed"),
         Block::BedRedFootNorth | Block::BedRedFootSouth | Block::BedRedFootWest | Block::BedRedFootEast | Block::BedRedHeadNorth | Block::BedRedHeadSouth | Block::BedRedHeadWest | Block::BedRedHeadEast => t(lang, "Cama vermelha", "Red Bed"),
     }
@@ -9856,11 +9858,11 @@ mod tests {
     #[test]
     fn creative_palette_tabs_and_search() {
         let all = creative_palette(CreativeTab::All, "", Lang::Pt);
-        assert_eq!(all.len(), 100, "88 blocks + 11 tools/stick/bow + apple");
+        assert_eq!(all.len(), 101, "89 blocks + 11 tools/stick/bow + apple");
         assert_eq!(all[0].item, Item::Block(Block::Grass));
         assert_eq!(all[0].count, 64);
         let blocks = creative_palette(CreativeTab::Blocks, "", Lang::Pt);
-        assert_eq!(blocks.len(), 88);
+        assert_eq!(blocks.len(), 89);
         let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
         assert_eq!(tools.len(), 11);
         assert_eq!(tools[0].item, Item::Stick);

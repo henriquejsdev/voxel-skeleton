@@ -1,0 +1,56 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.35.7-double-trapped-chest",
+    "previous_version": "0.35.6-death-offhand",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "9BF1A4018DCA3FCD4D6FFB1C2C6DE937D4ED41387FD4BE3C45ADB329722FDD9D",
+        "bytes": 30465302,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Baú duplo (v0.35.7): dois baús simples adjacentes com o mesmo facing formam um inventário único de 54 slots (pareamento derivado da posicao — sem mudanca de bloco). Abrir qualquer metade mostra o painel 176x222 (generic_6x9 do pack ou recorte 176x222 do generic_54; procedural sem pack) com as duas metades — slots 0..26 da metade de menor coordenada no eixo da juncao, 27..53 da outra (simplificacao documentada da ordem vanilla de metades). Shift-clique atravessa as duas metades nos dois sentidos. Nao abre se houver bloco opaco ou baú acima de QUALQUER metade. Quebrar metade derrama so o conteudo dela (estados por posicao). Comparador le a media das duas metades sobre 54 slots. Pistoes nao empurram metade de bau duplo (estender e puxar grudento recusam).",
+        "Trapped chest (ids 172..=175, 4 facings como o baú): abre igual (respeita a regra do bloco acima), conteudo no mesmo storage, spill/migracao de pistao iguais. Sinal de comparador: 1 enquanto aberta (contagem de espectadores do vanilla, 1 jogador aqui), 0 fechada — estado rastreado em World::trapped_open (limpa ao fechar, morrer, trocar de bloco via LAN ou trocar de mundo). Nunca pareia em bau duplo. Receita shapeless do jar: baú + gancho de armadilha (item TripWireHook novo, tile 152, receita ferro/vareta/taboa x2 do jar). Modelo: mesmo fallback do bau (tiles 116-119).",
+        "Painel de container dinamico: altura 222 quando o baú aberto é duplo (escala de painel recalculada para 176x222, backpack/hotbar deslocados +56px, rotulo do inventario idem), 166 nos demais casos. paint_container_panel recorta pela altura real do painel desenhado. MenuUiState.chest virou slice (27 ou 54 slots)."
+    ],
+    "mechanics_note": "Morte/offhand/tiers (v0.35.6), camas (v0.35.4), shift-clique+barrel (v0.35.3), comparador/lampada+lote visual (v0.35.2) empilhados sem regressao.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 368,
+        "bin": 173,
+        "total": 541
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites completas verdes (lib 368 + bin 173), incluindo testes novos: pareamento e mapeamento de slots do bau duplo nos dois lados, sinal do comparador (metade cheia de 54 -> 8; trapped fechado 0/aberto 1), receitas do gancho e do trapped. Exe release final lancado pelo shell: boot limpo (panorama 169/169), sem erros wgpu. Verificacao visual interativa do painel duplo fica pro operador."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room mantido: pareamento/sinal/receitas derivados do jar 26.x (trapped_chest shapeless, tripwire_hook shaped, comportamento de bau duplo). Nenhum asset/codigo Mojang embutido."
+    ],
+    "known_limitations": [
+        "FRENTE/F5: modelo texturizado invisivel so no modo frontal (herdado, investigacao suspensa).",
+        "Baú duplo: ordem das metades (menor coordenada primeiro) pode diferir da ordem vanilla em alguns facings — conteudo nunca se perde, so a ordem visual dos slots entre metades pode inverter; tampa sem animacao de abertura (modelo estatico, como antes); trapped usa as tiles do bau normal (sem a sheet trapped.png dedicada).",
+        "Tripwire hook nao tem funcao de armadilha ainda (so crafting) — fio de armadilha/string nao existem como mecanica; trapped chest nao entra no livro de receitas (shapeless especial, como o anel do bau).",
+        "LAN: conteudo de containers nao sincroniza (divida conhecida); o pareamento/sinal sao derivados localmente da mesma forma nos dois lados.",
+        "base do jogo ainda incompleta; 1.0 so comeca quando a base estiver fiel"
+    ],
+    "roadmap": [
+        "daylight sensor; observer; animacao de tampa do bau",
+        "proximo lote da fila: explosao derrama conteudo de container, itens no chao persistidos, validacao de slots da fornalha, charge do arco ao trocar de slot",
+        "retomar F5 frontal com log de clip-space por vertice",
+        "1.0 (worldgen identica por seed + multiplayer Java<->Rust) somente apos a base estar completa/fiel"
+    ]
+}
