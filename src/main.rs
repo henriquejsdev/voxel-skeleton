@@ -25,7 +25,7 @@ use image::{DynamicImage, ImageBuffer, Rgba};
 use voxel_skeleton::block::{Block, Face, HOTBAR};
 use voxel_skeleton::crafting::{consume_recipe, match_recipe};
 use voxel_skeleton::entity::{
-    build_entity_layer_mesh, build_entity_layer_mesh_posed, build_player_mesh_posed_offsets, pose_at,
+    build_entity_layer_mesh, build_player_mesh_posed_offsets, pose_at,
     AnimState, EntityKind,
 };
 use voxel_skeleton::inventory::{
@@ -1255,6 +1255,9 @@ struct Mob {
     anim_speed: f32,
     flap: f32,
     flap_speed: f32,
+    /// Chicken `flapping` integrator (jar `Chicken.cA`): reset to 1
+    /// while airborne, decays ×0.9/tick; drives the flap phase rate.
+    flapping: f32,
     /// Sheep graze countdown 0..=40 (research §4).
     graze_tick: f32,
     on_ground: bool,
@@ -1267,6 +1270,9 @@ struct Mob {
     /// excess-only damage while >0.5 remains — mirrors Survival.
     invuln_time: f32,
     last_hurt: f32,
+    /// Attack-swing countdown in seconds (0.3s = 6 ticks, jar DEFAULT
+    /// WHACK duration); drives AnimState.swing for zombie/skeleton dips.
+    swing_timer: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1299,7 +1305,10 @@ const MOB_KNOCKBACK_UP: f32 = 0.4;
 /// (a real level is 0..=1, negative here). The value is
 /// `-(hurt_timer / MOB_HURT_TIME)`, so the flash decays over 0.5 s like
 /// the Java overlay instead of snapping off.
-const MOB_DEATH_TIME: f32 = 0.4;
+/// Death tip-over/removal window in seconds. Jar: `LivingEntity`
+/// DEATH_DURATION is 20 ticks (removal at deathTime>=20) and the
+/// renderer tip reaches 90° at deathTime≈13.5 ticks (see the tilt site).
+const MOB_DEATH_TIME: f32 = 1.0;
 const MOB_REACH: f32 = 3.5;
 /// Vanilla runs 20 ticks per second; the walk-animation state advances
 /// per tick, so frame dt is scaled by this for `anim_pos`.
@@ -1637,7 +1646,11 @@ fn mob_tick(world: &World, mob: &mut Mob) {
 
     mob.on_ground = false;
     mob_move_axis(world, mob, 1);
-    // Vanilla order: move first, then gravity and drag.
+    // Vanilla order: move first, then gravity and drag. Chickens brake
+    // their fall (jar `Chicken.aiStep`: ×(1, 0.6, 1) while falling).
+    if mob.kind == EntityKind::Chicken && !mob.on_ground && mob.vel[1] < 0.0 {
+        mob.vel[1] *= 0.6;
+    }
     mob.vel[1] = (mob.vel[1] - MOB_GRAVITY_PER_TICK) * MOB_VERTICAL_DRAG;
     let friction = if mob.on_ground {
         MOB_GROUND_FRICTION
@@ -1861,6 +1874,9 @@ fn update_mobs(
         if m.invuln_time > 0.0 {
             m.invuln_time = (m.invuln_time - dt).max(0.0);
         }
+        if m.swing_timer > 0.0 {
+            m.swing_timer = (m.swing_timer - dt).max(0.0);
+        }
         let dx = player_pos[0] - m.pos[0];
         let dz = player_pos[2] - m.pos[2];
         let dist = (dx * dx + dz * dz).sqrt();
@@ -1905,6 +1921,7 @@ fn update_mobs(
                             base_damage: 2.0 + roll * 2.0 * 0.11 + 0.57425,
                         });
                         m.attack_cooldown = 2.0;
+                        m.swing_timer = 0.3;
                     }
                 } else if m.state == MobState::Chase {
                     m.state = MobState::Idle;
@@ -1941,6 +1958,7 @@ fn update_mobs(
                         },
                     ));
                     m.attack_cooldown = 1.0;
+                    m.swing_timer = 0.3;
                 }
             } else if m.state == MobState::Chase {
                 m.state = MobState::Idle;
@@ -2017,11 +2035,19 @@ fn update_mobs(
         // position += speed per tick (same blend as the player).
         step_walk_anim(&mut m.anim_pos, &mut m.anim_speed, moved, dt);
 
-        // Chicken wing flap (§5): airborne flaps, ground decays.
+        // Chicken wing flap (jar `Chicken.aiStep`, per tick): flapSpeed
+        // moves ±(4 or -1)*0.3 clamped 0..=1 (snaps to 1 airborne);
+        // `flapping` resets to 1 airborne then decays ×0.9/tick and
+        // drives the phase: flap += flapping*2 per tick.
         if m.kind == EntityKind::Chicken {
-            let target_flap = if m.on_ground { 0.0 } else { 1.0 };
-            m.flap_speed += (target_flap - m.flap_speed) * (dt * MOB_TICK_HZ * 0.3).min(1.0);
-            m.flap += m.flap_speed * 2.0 * dt * MOB_TICK_HZ;
+            let ticks = dt * MOB_TICK_HZ;
+            let delta = if m.on_ground { -1.0 } else { 4.0 } * 0.3 * ticks;
+            m.flap_speed = (m.flap_speed + delta).clamp(0.0, 1.0);
+            if !m.on_ground && m.flapping < 1.0 {
+                m.flapping = 1.0;
+            }
+            m.flapping *= 0.9f32.powf(ticks);
+            m.flap += m.flapping * 2.0 * ticks;
         }
     }
     let limit_sq = MOB_DESPAWN_DIST * MOB_DESPAWN_DIST;
@@ -2084,12 +2110,14 @@ fn try_spawn_mob(
         anim_speed: 0.0,
         flap: 0.0,
         flap_speed: 0.0,
+        flapping: 0.0,
         graze_tick: 0.0,
         on_ground: false,
         tick_accumulator: 0.0,
         attack_cooldown: 0.0,
             invuln_time: 0.0,
             last_hurt: 0.0,
+            swing_timer: 0.0,
     })
 }
 
@@ -2137,12 +2165,14 @@ fn try_spawn_hostile(
         anim_speed: 0.0,
         flap: 0.0,
         flap_speed: 0.0,
+        flapping: 0.0,
         graze_tick: 0.0,
         on_ground: false,
         tick_accumulator: 0.0,
         attack_cooldown: 0.0,
             invuln_time: 0.0,
             last_hurt: 0.0,
+            swing_timer: 0.0,
     })
 }
 
@@ -2333,6 +2363,10 @@ fn hand_arm_matrix(side: f32, t: f32) -> Mat4 {
 /// `applyItemArmAttackTransform` swing *delta* on top of the §8.1 base
 /// `rotateY(45°)` pose the display transform is applied inside; at
 /// rest this is the anchor plus the base yaw, ready for the display.
+/// Jar `applyItemArmAttackTransform` (`hof.a(fzm,chb,float)`) ends with
+/// `rotateY(side*-45°)` cancelling the preswing yaw after the swing
+/// rotations — at rest (`t=0`) the pair nets to identity, matching
+/// vanilla (no preswing yaw outside a swing).
 fn hand_item_matrix(side: f32, t: f32) -> Mat4 {
     let t = t.clamp(0.0, 1.0);
     let sq = t.sqrt();
@@ -2348,6 +2382,61 @@ fn hand_item_matrix(side: f32, t: f32) -> Mat4 {
         mat_rot_y(side * deg(-20.0) * (t * t * pi).sin()),
         mat_rot_z(side * deg(-20.0) * (sq * pi).sin()),
         mat_rot_x(deg(-80.0) * (sq * pi).sin()),
+        mat_rot_y(side * deg(-45.0)),
+    ])
+}
+
+/// Eating transform (jar `ItemInHandRenderer.applyEatTransform`):
+/// `remaining` is the fraction of the use duration left (1 at the
+/// first bite, 0 at completion), `elapsed_ticks` the ticks spent
+/// eating. The jiggle amplitude `1-remaining^27` pulls the item to
+/// the mouth; an extra `|sin(elapsed/4·π)|*0.1` bob rides on Y while
+/// remaining < 0.8. Applied before the anchor translate.
+fn hand_eat_matrix(side: f32, remaining: f32, elapsed_ticks: f32) -> Mat4 {
+    let deg = f32::to_radians;
+    let remaining = remaining.clamp(0.0, 1.0);
+    let jiggle = 1.0f32 - remaining.powf(27.0);
+    let extra = if remaining < 0.8 {
+        (elapsed_ticks / 4.0 * std::f32::consts::PI).sin().abs() * 0.1
+    } else {
+        0.0
+    };
+    mat_chain(&[
+        mat_translate(0.0, extra, 0.0),
+        mat_translate(side * jiggle * 0.6, jiggle * -0.5, 0.0),
+        mat_rot_y(side * deg(90.0) * jiggle),
+        mat_rot_x(deg(10.0) * jiggle),
+        mat_rot_z(side * deg(30.0) * jiggle),
+    ])
+}
+
+/// Bow-draw transform (jar `renderArmWithItem` BOW use case): fixed
+/// draw pose plus charge pull (`charge` is the vanilla power curve
+/// `(x²+2x)/3` clamped, `x` = charge ticks/20) and shake.
+fn hand_bow_matrix(side: f32, charge_seconds: f32) -> Mat4 {
+    let deg = f32::to_radians;
+    let ticks = charge_seconds.max(0.0) * 20.0;
+    let x = ticks / 20.0;
+    let charge = ((x * x + 2.0 * x) / 3.0).min(1.0);
+    let shake_y = if charge > 0.1 {
+        ((ticks - 0.1) * 1.3).sin() * (charge - 0.1) * 0.004
+    } else {
+        0.0
+    };
+    mat_chain(&[
+        mat_translate(side * -0.2785682, 0.18344387, 0.15731531),
+        mat_rot_x(deg(-13.935)),
+        mat_rot_y(side * deg(35.3)),
+        mat_rot_z(side * deg(-9.785)),
+        mat_translate(0.0, shake_y, 0.0),
+        mat_translate(0.0, 0.0, charge * 0.04),
+        // Z-only stretch (jar scale(1, 1, 1+0.2·charge)).
+        {
+            let mut m = mat_identity();
+            m[2][2] = 1.0 + charge * 0.2;
+            m
+        },
+        mat_rot_y(side * deg(-45.0)),
     ])
 }
 
@@ -2714,14 +2803,16 @@ fn tilt_vertices_z(vertices: &mut [voxel_skeleton::mesher::Vertex], pivot: [f32;
 
 /// Scales vertices about `centre` (creeper fuse swell, renderer-side
 /// in vanilla; the exact swell curve is clone-side by fuse progress).
-fn scale_vertices_about(
+/// Scales vertices per-axis about `centre` (creeper swell scales
+/// XZ/Y differently, jar `CreeperRenderer.scale`).
+fn scale_vertices_about_axes(
     vertices: &mut [voxel_skeleton::mesher::Vertex],
     centre: [f32; 3],
-    k: f32,
+    k: [f32; 3],
 ) {
     for v in vertices.iter_mut() {
         for a in 0..3 {
-            v.pos[a] = centre[a] + (v.pos[a] - centre[a]) * k;
+            v.pos[a] = centre[a] + (v.pos[a] - centre[a]) * k[a];
         }
     }
 }
@@ -3784,6 +3875,8 @@ struct App {
     /// Live repeater registry (v0.29): positions + pending switches.
     repeater_cells: std::collections::HashSet<(i32, i32, i32)>,
     repeater_pending: std::collections::HashMap<(i32, i32, i32), (bool, Instant)>,
+    /// Swim pose blend 0..1 (jar `updateSwimAmount`: ±0.09/tick).
+    swim_amount: f32,
     /// Live arrows (player + skeleton shots); runtime-only.
     arrows: Vec<Arrow>,
     bow_charging: bool,
@@ -3934,6 +4027,7 @@ impl App {
             was_in_water: false,
             repeater_cells: std::collections::HashSet::new(),
             repeater_pending: std::collections::HashMap::new(),
+            swim_amount: 0.0,
             arrows: Vec::new(),
             bow_charging: false,
             bow_charge: 0.0,
@@ -4789,7 +4883,23 @@ impl App {
                 // Holding an item: vanilla draws the item only - the bare
                 // arm quad is never drawn behind it.
                 Some(stack) => {
-                    let item_m = hand_item_matrix(side, t);
+                    // Jar use-item poses replace the swing chain: bow
+                    // draw gets its own matrix, eating wraps the anchor
+                    // matrix with the mouth jiggle (no swing while using).
+                    let item_m = if side > 0.0
+                        && stack.item == Item::Bow
+                        && self.bow_charging
+                    {
+                        hand_bow_matrix(side, self.bow_charge)
+                    } else if side > 0.0 && self.is_eating_candidate() {
+                        let remaining = 1.0 - self.eat_progress / EAT_SECONDS;
+                        mat_mul(
+                            hand_eat_matrix(side, remaining, self.eat_progress * 20.0),
+                            hand_item_matrix(side, 0.0),
+                        )
+                    } else {
+                        hand_item_matrix(side, t)
+                    };
                     match stack.item {
                         Item::Block(block) if block != Block::Air && block != Block::Water => {
                             let m = mat_mul(c2w, mat_mul(item_m, hand_block_display(side)));
@@ -7927,16 +8037,25 @@ impl App {
                 let anim = AnimState {
                     walk_pos: m.anim_pos,
                     walk_speed: m.anim_speed,
-                    swing: 0.0,
+                    // Jar attackAnim progress over the 6-tick WHACK.
+                    swing: if m.swing_timer > 0.0 {
+                        1.0 - m.swing_timer / 0.3
+                    } else {
+                        0.0
+                    },
                     head_yaw,
                     head_pitch: 0.0,
                     age_ticks: m.age * MOB_TICK_HZ,
                     graze_tick: m.graze_tick,
                     flap: m.flap,
                     flap_speed: m.flap_speed,
+                    // Jar zombie/skeleton arm overrides key off the
+                    // aggressive (target-set) render-state flag.
+                    aggressive: m.state == MobState::Chase,
                     ..AnimState::default()
                 };
                 let pose = pose_at(m.kind, &anim);
+                let pose_offsets = voxel_skeleton::entity::pose_offsets_at(m.kind, &anim);
                 let yaw_deg = m.yaw;
                 let real_size = |wool: bool| {
                     self.entity_texture_sizes
@@ -7944,7 +8063,7 @@ impl App {
                         .map(|&(w, h)| (w as u16, h as u16))
                         .unwrap_or_else(|| m.kind.texture_size())
                 };
-                let mut base = build_entity_layer_mesh_posed(
+                let mut base = voxel_skeleton::entity::build_entity_layer_mesh_posed_offsets(
                     m.kind,
                     m.pos,
                     yaw_deg,
@@ -7952,9 +8071,10 @@ impl App {
                     false,
                     real_size(false),
                     &pose,
+                    &pose_offsets,
                 );
                 let mut wool = if m.kind == EntityKind::Sheep {
-                    Some(build_entity_layer_mesh_posed(
+                    Some(voxel_skeleton::entity::build_entity_layer_mesh_posed_offsets(
                         m.kind,
                         m.pos,
                         yaw_deg,
@@ -7962,24 +8082,38 @@ impl App {
                         true,
                         real_size(true),
                         &pose,
+                        &pose_offsets,
                     ))
                 } else {
                     None
                 };
                 if m.death_timer > 0.0 {
-                    let angle = (1.0 - m.death_timer / MOB_DEATH_TIME)
-                        * std::f32::consts::FRAC_PI_2;
+                    // Jar `LivingEntityRenderer.setupRotations`: tip by
+                    // sqrt(clamp((deathTime-1)/20*1.6)) * 90°, deathTime
+                    // in ticks since death (full tip ≈13.5 ticks).
+                    let death_ticks =
+                        (1.0 - m.death_timer / MOB_DEATH_TIME) * MOB_DEATH_TIME * MOB_TICK_HZ;
+                    let f = ((death_ticks - 1.0) / 20.0 * 1.6).clamp(0.0, 1.0).sqrt();
+                    let angle = f * std::f32::consts::FRAC_PI_2;
                     tilt_vertices_z(&mut base, m.pos, angle);
                     if let Some(w) = wool.as_mut() {
                         tilt_vertices_z(w, m.pos, angle);
                     }
                 }
                 if m.kind == EntityKind::Creeper && m.state == MobState::Fuse {
-                    let swell = 1.0 + 0.35 * (1.0 - (m.state_timer / 1.5).clamp(0.0, 1.0));
-                    let centre = [m.pos[0], m.pos[1] + 0.85, m.pos[2]];
-                    scale_vertices_about(&mut base, centre, swell);
+                    // Jar `Creeper.getSwelling` + `CreeperRenderer.scale`:
+                    // f = swellTicks/(30-2) clamped; c = f⁴; wiggle =
+                    // 1+sin(100f)·f·0.01; scale XZ (1+0.4c)·wiggle,
+                    // Y (1+0.1c)/wiggle, about the feet.
+                    let elapsed_ticks = ((1.5 - m.state_timer) * MOB_TICK_HZ).max(0.0);
+                    let f = (elapsed_ticks / 28.0).clamp(0.0, 1.0);
+                    let c = (f * f) * (f * f);
+                    let wiggle = 1.0 + (f * 100.0).sin() * f * 0.01;
+                    let sxz = (1.0 + 0.4 * c) * wiggle;
+                    let sy = (1.0 + 0.1 * c) / wiggle;
+                    scale_vertices_about_axes(&mut base, m.pos, [sxz, sy, sxz]);
                     if let Some(w) = wool.as_mut() {
-                        scale_vertices_about(w, centre, swell);
+                        scale_vertices_about_axes(w, m.pos, [sxz, sy, sxz]);
                     }
                 }
                 entity_preview.push((m.kind, base, wool));
@@ -8045,12 +8179,39 @@ impl App {
             let yaw_deg = self
                 .body_yaw_deg
                 .unwrap_or_else(|| self.player.yaw.to_degrees());
+            let swing_progress =
+                1.0 - (self.swing_timer / HAND_SWING_TIME).clamp(0.0, 1.0);
+            // Swim blend (jar `swimAmount` ramps ±0.09/tick toward the
+            // visually-swimming state): snapped here to in-water and
+            // airborne — the ramp needs a persistent integrator.
+            let feet_cell = [
+                self.player.pos[0].floor() as i32,
+                self.player.pos[1].floor() as i32,
+                self.player.pos[2].floor() as i32,
+            ];
+            // Jar swim amount integrates ±0.09/tick toward in-water.
+            {
+                let in_water = !self.player.on_ground
+                    && self.world.get_block(feet_cell[0], feet_cell[1], feet_cell[2])
+                        == Block::Water;
+                let step = 0.09 * 20.0 * dt;
+                if in_water {
+                    self.swim_amount = (self.swim_amount + step).min(1.0);
+                } else {
+                    self.swim_amount = (self.swim_amount - step).max(0.0);
+                }
+            }
+            let swim = self.swim_amount;
             let anim = AnimState {
                 walk_pos: self.player_anim_pos,
                 walk_speed: self.player_anim_speed,
                 // Swing progress shares the hand's clock: 0 at the click,
                 // 1 at rest (the pose curve is zero at both ends).
-                swing: 1.0 - (self.swing_timer / HAND_SWING_TIME).clamp(0.0, 1.0),
+                swing: swing_progress,
+                swim,
+                holding_item: self.inventory.selected_stack().is_some(),
+                holding_item_left: self.offhand_stack.is_some(),
+                aiming_bow: self.bow_charging,
                 // Body yaw lags the look (§2.2 tickHeadTurn); the head
                 // takes the remaining relative yaw, clamped ±50°.
                 head_yaw: relative_head_yaw(yaw_deg.to_radians(), self.player.yaw),
@@ -8064,7 +8225,15 @@ impl App {
                 ..AnimState::default()
             };
             let pose = pose_at(EntityKind::PlayerWide, &anim);
-            let offsets = voxel_skeleton::entity::player_crouch_offsets(crouch);
+            // Crouch translations + attack-swing arm pivot shifts
+            // (jar `setupAttackAnimation` ±5px), summed per part.
+            let crouch_offsets = voxel_skeleton::entity::player_crouch_offsets(crouch);
+            let attack_offsets = voxel_skeleton::entity::player_attack_offsets(swing_progress);
+            let offsets: Vec<[f32; 3]> = crouch_offsets
+                .iter()
+                .zip(&attack_offsets)
+                .map(|(c, a)| [c[0] + a[0], c[1] + a[1], c[2] + a[2]])
+                .collect();
             let model = build_player_mesh_posed_offsets(
                 self.player_skin_slim,
                 &pose,
@@ -8121,17 +8290,31 @@ impl App {
                         push_block_item(&m, block, light, &mut cube, &mut sprite);
                     }
                     _ => {
-                        // §8.2 third-person flat (generated): trans
-                        // [0,4,0.5]px, rot [0,-90,55] right / [0,90,-55]
-                        // left, scale 0.85.
+                        // Third-person flat display rows (jar item models):
+                        // bow has its own row (item/bow.json), handheld
+                        // tools use item/handheld.json, everything else
+                        // item/generated.json (rot 0, trans [0,3,1], 0.55).
                         let m = mat_mul(
                             base,
-                            mat_chain(&[
-                                mat_translate(0.0, 4.0, 0.5),
-                                mat_rot_y(-j * 90f32.to_radians()),
-                                mat_rot_z(j * 55f32.to_radians()),
-                                mat_scale(16.0 * 0.85),
-                            ]),
+                            match stack.item {
+                                Item::Bow => mat_chain(&[
+                                    mat_translate(-1.0, -2.0, 2.5),
+                                    mat_rot_x(-80f32.to_radians()),
+                                    mat_rot_y((270.0 * j - 10.0).to_radians()),
+                                    mat_rot_z(-40.0f32.to_radians() * j),
+                                    mat_scale(16.0 * 0.9),
+                                ]),
+                                item if item.is_tool() => mat_chain(&[
+                                    mat_translate(0.0, 4.0, 0.5),
+                                    mat_rot_y(-j * 90f32.to_radians()),
+                                    mat_rot_z(j * 55f32.to_radians()),
+                                    mat_scale(16.0 * 0.85),
+                                ]),
+                                _ => mat_chain(&[
+                                    mat_translate(0.0, 3.0, 1.0),
+                                    mat_scale(16.0 * 0.55),
+                                ]),
+                            },
                         );
                         push_flat_item(&m, stack.item, light, &mut sprite);
                     }
@@ -10474,10 +10657,14 @@ mod tests {
             min_y = min_y.min(p[1]);
             max_y = max_y.max(p[1]);
         }
-        // Java's held item touches the bottom edge; allow the small
-        // overhang but never a screen-covering projection.
+        // Java's held item touches the bottom edge; allow the overhang
+        // but never a screen-covering projection. Bound widened from
+        // -1.25: with the jar attack chain's trailing rotateY(-45°)
+        // (cancelling the preswing yaw at rest), the block's near
+        // bottom corner projects slightly lower than the old
+        // preswing-only chain did.
         assert!(
-            min_x >= 0.0 && max_x <= 1.0 && min_y >= -1.25 && max_y <= 0.0,
+            min_x >= 0.0 && max_x <= 1.0 && min_y >= -1.4 && max_y <= 0.0,
             "block item outside the corner: x {min_x}..{max_x} y {min_y}..{max_y}"
         );
         assert!(
@@ -10536,9 +10723,11 @@ mod tests {
 
     #[test]
     fn hand_swing_starts_and_ends_at_rest_and_moves_between() {
-        // Rest pose is anchor + §8.1 base rotateY(45°), not identity:
-        // the swing deltas vanish at t=0/1, the base yaw does not.
-        let base = mat_rot_y(f32::to_radians(45.0));
+        // Jar `applyItemArmAttackTransform` brackets the swing with
+        // rotateY(side·45°) and rotateY(side·-45°), so at rest/end the
+        // rotation is identity (vanilla applies no preswing yaw outside
+        // a swing — the anchor translate only).
+        let base = mat_identity();
         let rotation_dev = |m: &Mat4| {
             let mut sum = 0.0;
             for r in 0..3 {
@@ -10946,12 +11135,14 @@ mod tests {
             anim_speed: 0.0,
             flap: 0.0,
             flap_speed: 0.0,
+            flapping: 0.0,
             graze_tick: 0.0,
             on_ground: false,
             tick_accumulator: 0.0,
             attack_cooldown: 0.0,
             invuln_time: 0.0,
             last_hurt: 0.0,
+            swing_timer: 0.0,
         }
     }
 

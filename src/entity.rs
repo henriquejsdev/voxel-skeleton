@@ -395,6 +395,20 @@ pub struct AnimState {
     /// Rotations live in [`pose_at`]; the model-px translations the
     /// vanilla pose also carries live in [`player_crouch_offsets`].
     pub crouch: f32,
+    /// `HumanoidRenderState.swimAmount` (1.21.11 jar `idy.ab`): 0 dry,
+    /// 1 fully swimming. Drives the HumanoidModel swim stroke cycle.
+    pub swim: f32,
+    /// Zombie/Skeleton `isAggressive` render-state flag (target set):
+    /// zombie arm-raise depth and the skeleton aim gate.
+    pub aggressive: bool,
+    /// Right arm holds an item (`HumanoidModel$ArmPose.ITEM`): walk swing
+    /// damped `xRot*0.5-0.31415927`, `yRot=0` (jar `gzo` poseRightArm).
+    pub holding_item: bool,
+    /// Left arm holds an item (same ITEM pose on the left arm).
+    pub holding_item_left: bool,
+    /// Right-handed bow draw (`ArmPose.BOW_AND_ARROW`): both arms raised
+    /// to `-π/2+headPitch` with the jar yRot offsets.
+    pub aiming_bow: bool,
 }
 
 /// Relative-head clamp: quadruped/sheep/pig/cow ±50°, player ±50°
@@ -423,32 +437,60 @@ fn sheep_graze_position_scale(t: f32) -> f32 {
 
 /// Sheep graze head pitch (§4): the wobble on the plateau, the constant
 /// 0.6283 rad on the ramps, and `idle_pitch` when not grazing.
+/// Jar `Sheep.getHeadEatAngleScale` (`cxj.M`): `eatTick>4 && <=36` wobbles
+/// `0.62831855 + 0.21991149*sin(((eatTick-4-partial)/32)*28.7)`, any
+/// `eatTick>0` outside that window is the constant, else the entity pitch.
 fn sheep_graze_angle_scale(t: f32, idle_pitch: f32) -> f32 {
     if t <= 0.0 {
         idle_pitch
     } else if t <= 4.0 {
-        0.6283185
+        0.62831855
     } else if t <= 36.0 {
-        0.6283185 + 0.21991148 * (((t - 4.0) / 32.0) * 28.7).sin()
+        0.62831855 + 0.21991149 * (((t - 4.0) / 32.0) * 28.7).sin()
     } else {
-        0.6283185
+        0.62831855
     }
+}
+
+/// `HumanoidModel.quadraticArmUpdate` (jar `gzo.a(F)F`): `t*t - 65*t`.
+/// Used by the swim stroke to sweep the arm zRot targets.
+fn quadratic_arm_update(t: f32) -> f32 {
+    t * t - 65.0 * t
+}
+
+/// `Mth.rotLerpRad(delta, start, target)`: lerp along the wrapped angle.
+fn rot_lerp_rad(delta: f32, start: f32, target: f32) -> f32 {
+    let d = (target - start + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+        - std::f32::consts::PI;
+    start + d * delta
+}
+
+/// `AnimationUtils.bobModelPart(part, age, amp)` deltas (jar `gzj.a`):
+/// `(zRot, xRot)` idle-breathing sway added to an arm.
+fn arm_bob_delta(age: f32, amp: f32) -> (f32, f32) {
+    (
+        amp * ((age * 0.09).cos() * 0.05 + 0.05),
+        amp * (age * 0.067).sin() * 0.05,
+    )
 }
 
 /// Per-part rotation pose (radians, XYZ, additive on the part's base
 /// rotation) for `kind`, aligned with `model_for(kind).parts` order (the
-/// same order `model_for_player` keeps). Formulas are the v0.11 animation
-/// research (`anim-research-report.md`):
-/// - shared walk engine §1: `ph = walk_pos * 0.6662`, `S = walk_speed`;
-/// - player §2.1/§6.2: legs ±1.4·S antiphase, arms ±1.0·S counter-swing,
-///   WHACK swing on the right arm (body twist, `Ease.outQuart` arc);
-/// - quadrupeds §3: trot, right-hind + left-front in phase, ±1.4·S;
-/// - sheep §4: graze overwrites the head pitch and lowers the head pose;
-/// - chicken §5: alternating legs, wing `zRot = ±(sin(flap)+1)·flapSpeed`.
-/// Not modelled in this slice (documented): the graze 9px head drop
-/// (rotation-only contract), the attack ±5px arm pivot offsets, elytra
-/// `speedValue` divisor (always 1 here), left-arm attacks (the game swings
-/// the right arm only for now).
+/// same order `model_for_player` keeps). Formulas verified against the
+/// 1.21.11 jar (`HumanoidModel`/`QuadrupedModel`/species models):
+/// - shared walk engine: `ph = walk_pos * 0.6662`, `S = walk_speed`
+///   (jar `* 2 * 0.5 / speedValue`, speedValue is 1 for adults here);
+/// - humanoids: legs ±1.4·S antiphase, arms ±1.0·S counter-swing,
+///   ITEM/BOW_AND_ARROW arm poses, WHACK swing (body twist, outQuart
+///   arc), crouch, idle bob, swim strokes, zombie/skeleton overrides;
+/// - quadrupeds/creeper: trot ±1.4·S, right-hind + left-front in phase;
+/// - sheep: graze pitch from the angle scale (drop in `pose_offsets_at`);
+/// - chicken: alternating legs, wing `zRot = ±(sin(flap)+1)·flapSpeed`;
+/// - spider: yRot waves on `2·ph`, |sin| zRot terms on `ph`.
+/// Model-px translations live in [`pose_offsets_at`] (sheep) and
+/// [`player_crouch_offsets`] + [`player_attack_offsets`] (player).
+/// Not modelled: riding pose, elytra `speedValue` divisor (always 1
+/// here), STAB/spear swing type, left-arm attacks (right arm only).
 pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
     let model = model_for(kind);
     let mut pose = vec![[0.0f32; 3]; model.parts.len()];
@@ -465,8 +507,20 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
         EntityKind::PlayerWide | EntityKind::Zombie | EntityKind::Skeleton => {
             // Order: head, hat, body, jacket, right_arm, right_sleeve,
             // left_arm, left_sleeve, right_leg, right_pants, left_leg,
-            // left_pants.
-            pose[0] = head_rot;
+            // left_pants. Sequence follows jar `HumanoidModel.setupAnim`
+            // (`gzo.a(idy)`): head → walk limbs → arm poses → attack
+            // animation → crouch → idle bob → swim strokes → (subclass
+            // zombie/skeleton arm overrides).
+            let pi = std::f32::consts::PI;
+            let swim = clamp(state.swim, 0.0, 1.0);
+            // Head pitch blends toward -π/4 while swimming (jar: rotLerp
+            // to -0.7853982 by swimAmount when not fall-flying).
+            let head_pitch = if swim > 0.0 {
+                rot_lerp_rad(swim, head_rot[0], -0.7853982)
+            } else {
+                head_rot[0]
+            };
+            pose[0] = [head_pitch, head_rot[1], 0.0];
             pose[4][0] = (ph + std::f32::consts::PI).cos() * s;
             pose[6][0] = ph.cos() * s;
             pose[8][0] = ph.cos() * 1.4 * s;
@@ -475,7 +529,25 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
             pose[8][2] = 0.005;
             pose[10][1] = -0.005;
             pose[10][2] = -0.005;
-            // WHACK attack swing (§6.2) on the right arm.
+            // Arm poses (jar `poseRightArm`/`poseLeftArm` switches):
+            // ITEM damps the walk swing, BOW_AND_ARROW raises both arms.
+            if state.holding_item {
+                pose[4][0] = pose[4][0] * 0.5 - 0.31415927;
+                pose[4][1] = 0.0;
+            }
+            if state.holding_item_left {
+                pose[6][0] = pose[6][0] * 0.5 - 0.31415927;
+                pose[6][1] = 0.0;
+            }
+            if state.aiming_bow {
+                let aim_x = -std::f32::consts::FRAC_PI_2 + pose[0][0];
+                pose[4][1] = -0.1 + head_rot[1];
+                pose[6][1] = 0.1 + head_rot[1] + 0.4;
+                pose[4][0] = aim_x;
+                pose[6][0] = aim_x;
+            }
+            // WHACK attack swing (§6.2) on the right arm. The matching
+            // ±5px arm pivot offsets live in `player_attack_offsets`.
             let t = clamp(state.swing, 0.0, 1.0);
             if t > 0.0 {
                 let body_yaw = (t.sqrt() * std::f32::consts::TAU).sin() * 0.2;
@@ -486,6 +558,8 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
                 pose[4][0] -= arc * 1.2 + u;
                 pose[4][1] += body_yaw * 2.0;
                 pose[4][2] += (t * std::f32::consts::PI).sin() * -0.4;
+                // Jar also rolls the off arm by the body twist.
+                pose[6][0] += body_yaw;
             }
             // Crouch (§2.3): body pitched forward 0.5, both arms +0.4.
             // The matching model-px translations (head/body/arms lowered,
@@ -496,6 +570,86 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
                 pose[4][0] += 0.4 * crouch;
                 pose[6][0] += 0.4 * crouch;
             }
+            // Idle breathing bob (`AnimationUtils.bobModelPart`, applied
+            // after crouch in the jar; zombie/skeleton overrides below
+            // wipe and re-apply it via `bobArms`, same net deltas).
+            let (bob_z, bob_x) = arm_bob_delta(state.age_ticks, 1.0);
+            pose[4][2] += bob_z;
+            pose[4][0] += bob_x;
+            pose[6][2] -= bob_z;
+            pose[6][0] -= bob_x;
+            // Swim stroke cycle (jar `gzo` swim block): phase from
+            // walk_pos % 26, three sub-phases blending the arms between
+            // the walk pose and raised strokes; legs kick by walk_pos/3.
+            // The attacking (right) arm's factor is zeroed while swinging.
+            if swim > 0.0 {
+                let swim_r = if t > 0.0 { 0.0 } else { swim };
+                let swim_l = swim;
+                let phase = state.walk_pos.rem_euclid(26.0);
+                let half_pi = std::f32::consts::FRAC_PI_2;
+                if phase < 14.0 {
+                    pose[6][0] = rot_lerp_rad(swim_l, pose[6][0], 0.0);
+                    pose[4][0] += (0.0 - pose[4][0]) * swim_r;
+                    pose[6][1] = rot_lerp_rad(swim_l, pose[6][1], pi);
+                    pose[4][1] += (pi - pose[4][1]) * swim_r;
+                    let sweep = 1.8707964 * quadratic_arm_update(phase)
+                        / quadratic_arm_update(14.0);
+                    pose[6][2] = rot_lerp_rad(swim_l, pose[6][2], pi + sweep);
+                    pose[4][2] += ((pi - sweep) - pose[4][2]) * swim_r;
+                } else if phase < 22.0 {
+                    let f = (phase - 14.0) / 8.0;
+                    pose[6][0] = rot_lerp_rad(swim_l, pose[6][0], half_pi * f);
+                    pose[4][0] += (half_pi * f - pose[4][0]) * swim_r;
+                    pose[6][1] = rot_lerp_rad(swim_l, pose[6][1], pi);
+                    pose[4][1] += (pi - pose[4][1]) * swim_r;
+                    pose[6][2] = rot_lerp_rad(swim_l, pose[6][2], 5.012389 - 1.8707964 * f);
+                    pose[4][2] += ((1.2707963 + 1.8707964 * f) - pose[4][2]) * swim_r;
+                } else if phase < 26.0 {
+                    let f = (phase - 22.0) / 4.0;
+                    let target_x = half_pi - half_pi * f;
+                    pose[6][0] = rot_lerp_rad(swim_l, pose[6][0], target_x);
+                    pose[4][0] += (target_x - pose[4][0]) * swim_r;
+                    pose[6][1] = rot_lerp_rad(swim_l, pose[6][1], pi);
+                    pose[4][1] += (pi - pose[4][1]) * swim_r;
+                    pose[6][2] = rot_lerp_rad(swim_l, pose[6][2], pi);
+                    pose[4][2] += (pi - pose[4][2]) * swim_r;
+                }
+                pose[10][0] = pose[10][0]
+                    + (0.3 * (state.walk_pos * 0.33333334 + pi).sin() - pose[10][0]) * swim;
+                pose[8][0] = pose[8][0]
+                    + (0.3 * (state.walk_pos * 0.33333334).sin() - pose[8][0]) * swim;
+            }
+            // Species arm overrides run after the humanoid pose in the
+            // jar (subclass setupAnim) and re-apply the bob once.
+            if kind == EntityKind::Zombie {
+                // `AnimationUtils.animateZombieArms` (jar `gzj`): both
+                // arms raised forward (-π/1.5 aggressive, -π/2.25 calm),
+                // attack-time dip, then bobArms.
+                let base = -pi / if state.aggressive { 1.5 } else { 2.25 };
+                let f7 = (t * std::f32::consts::PI).sin();
+                let ease = 1.0 - (1.0 - t) * (1.0 - t);
+                let f8 = (ease * std::f32::consts::PI).sin();
+                let dip = f7 * 1.2 - f8 * 0.4;
+                pose[4][2] = bob_z;
+                pose[4][1] = -(0.1 - f7 * 0.6);
+                pose[4][0] = base + dip + bob_x;
+                pose[6][2] = -bob_z;
+                pose[6][1] = 0.1 - f7 * 0.6;
+                pose[6][0] = base + dip - bob_x;
+            } else if kind == EntityKind::Skeleton && state.aggressive {
+                // `SkeletonModel.setupAnim` aim (jar `hfg`): arms level
+                // at -π/2 with the attack-time dip, zRot zeroed, bobArms.
+                let f3 = (t * std::f32::consts::PI).sin();
+                let ease = 1.0 - (1.0 - t) * (1.0 - t);
+                let f4 = (ease * std::f32::consts::PI).sin();
+                let dip = f3 * 1.2 - f4 * 0.4;
+                pose[4][2] = bob_z;
+                pose[4][1] = -(0.1 - f3 * 0.6);
+                pose[4][0] = -std::f32::consts::FRAC_PI_2 - dip + bob_x;
+                pose[6][2] = -bob_z;
+                pose[6][1] = 0.1 - f3 * 0.6;
+                pose[6][0] = -std::f32::consts::FRAC_PI_2 - dip - bob_x;
+            }
             // Overlay children follow their parents (same pivots).
             for (child, parent) in [(1, 0), (3, 2), (5, 4), (7, 6), (9, 8), (11, 10)] {
                 pose[child] = pose[parent];
@@ -503,14 +657,14 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
         }
         EntityKind::Creeper => {
             // Order: head, body, right_hind, left_hind, right_front,
-            // left_front. Diagonal trot (constructor field-swap resolved
-            // by actual part name, research §5.1): left_hind +
-            // right_front in phase, the other pair antiphase.
+            // left_front. Jar `CreeperModel.setupAnim` (`hea`): rightHind
+            // and leftFront take cos(ph), the other diagonal antiphase —
+            // the same trot as the quadrupeds.
             pose[0] = head_rot;
-            pose[3][0] = ph.cos() * 1.4 * s;
-            pose[4][0] = ph.cos() * 1.4 * s;
-            pose[2][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s;
-            pose[5][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s;
+            pose[2][0] = ph.cos() * 1.4 * s; // right_hind
+            pose[3][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s; // left_hind
+            pose[4][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s; // right_front
+            pose[5][0] = ph.cos() * 1.4 * s; // left_front
         }
         EntityKind::Spider => {
             // Order: head, body0, body1, then leg pairs hind /
@@ -525,11 +679,13 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
                 (p2 + std::f32::consts::FRAC_PI_2).cos() * 0.4 * s,
                 (p2 + 3.0 * std::f32::consts::FRAC_PI_2).cos() * 0.4 * s,
             ];
+            // Jar `SpiderModel.setupAnim` (`hfl`): the |sin| zRot terms
+            // run on the single phase `ph`, not on `2*ph` like yRot.
             let a = [
-                p2.sin().abs() * 0.4 * s,
-                (p2 + std::f32::consts::PI).sin().abs() * 0.4 * s,
-                (p2 + std::f32::consts::FRAC_PI_2).sin().abs() * 0.4 * s,
-                (p2 + 3.0 * std::f32::consts::FRAC_PI_2).sin().abs() * 0.4 * s,
+                ph.sin().abs() * 0.4 * s,
+                (ph + std::f32::consts::PI).sin().abs() * 0.4 * s,
+                (ph + std::f32::consts::FRAC_PI_2).sin().abs() * 0.4 * s,
+                (ph + 3.0 * std::f32::consts::FRAC_PI_2).sin().abs() * 0.4 * s,
             ];
             for i in 0..4 {
                 let r = 3 + i * 2;
@@ -551,12 +707,11 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
             pose[5][0] = ph.cos() * 1.4 * s; // left front
             if kind == EntityKind::Sheep && state.graze_tick > 0.0 {
                 let t = state.graze_tick;
-                let position = sheep_graze_position_scale(t);
                 let angle = sheep_graze_angle_scale(t, head_rot[0]);
-                // The vanilla 9px head drop is a translation; the
-                // rotation-only contract keeps the pitch and adds the drop
-                // as extra pitch (documented approximation).
-                pose[0] = [angle + position * 0.35, head_rot[1], 0.0];
+                // Jar `SheepModel.setupAnim` sets head.xRot to the angle
+                // scale outright; the 9px drop is a pivot translation,
+                // carried by `pose_offsets_at` (not faked as pitch).
+                pose[0] = [angle, head_rot[1], 0.0];
             }
             if kind == EntityKind::Sheep {
                 for i in 0..6 {
@@ -571,8 +726,10 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
             pose[0] = head_rot;
             pose[1] = head_rot;
             pose[2] = head_rot;
-            pose[4][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s;
-            pose[5][0] = ph.cos() * 1.4 * s;
+            // Jar `ChickenModel.setupAnim` (`hag`): rightLeg cos(ph),
+            // leftLeg cos(ph+π) (the fields take the phases directly).
+            pose[4][0] = ph.cos() * 1.4 * s;
+            pose[5][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s;
             let wing = (state.flap.sin() + 1.0) * state.flap_speed;
             pose[6][2] = wing;
             pose[7][2] = -wing;
@@ -595,6 +752,43 @@ pub fn player_crouch_offsets(crouch: f32) -> Vec<[f32; 3]> {
     let leg = [0.0, 0.0, 4.0 * c];
     vec![
         head, head, body, body, arm, arm, arm, arm, leg, leg, leg, leg,
+    ]
+}
+
+/// Per-part model-px translations for non-player kinds (all-zero except
+/// the sheep graze). Jar `SheepModel.setupAnim` (`hco`) adds the graze
+/// position scale × 9.0 (× ageScale, 1 for adults) to the head pivot Y
+/// (down-positive part space) — the head drop that pairs with the pitch
+/// in [`pose_at`]. Wool head shares the base head pivot/translation.
+pub fn pose_offsets_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
+    let mut offsets = vec![[0.0f32; 3]; model_for(kind).parts.len()];
+    if kind == EntityKind::Sheep && state.graze_tick > 0.0 {
+        let drop = 9.0 * sheep_graze_position_scale(state.graze_tick);
+        offsets[0] = [0.0, drop, 0.0];
+        offsets[6] = [0.0, drop, 0.0]; // wool head, same pivot
+    }
+    offsets
+}
+
+/// Attack-swing arm pivot translations (jar `HumanoidModel.
+/// setupAttackAnimation`, `gzo.b`): with body twist
+/// `θ = sin(√t·2π)·0.2`, the right arm pivot shifts
+/// `(-5·cosθ, 0, +5·sinθ)` model px and the left arm the opposite
+/// (ageScale 1 for adults). Sleeves follow their arms (children in the
+/// vanilla hierarchy, flat parts here). Zero when not swinging. Add
+/// elementwise to [`player_crouch_offsets`] before building.
+pub fn player_attack_offsets(swing: f32) -> Vec<[f32; 3]> {
+    let zero = [0.0f32; 3];
+    let t = clamp(swing, 0.0, 1.0);
+    if t <= 0.0 {
+        return vec![zero; 12];
+    }
+    let theta = (t.sqrt() * std::f32::consts::TAU).sin() * 0.2;
+    let (s, c) = theta.sin_cos();
+    let right = [-5.0 * c, 0.0, 5.0 * s];
+    let left = [5.0 * c, 0.0, -5.0 * s];
+    vec![
+        zero, zero, zero, zero, right, right, left, left, zero, zero, zero, zero,
     ]
 }
 
@@ -1060,6 +1254,35 @@ pub fn build_entity_layer_mesh_posed(
     pose: &[[f32; 3]],
 ) -> Vec<Vertex> {
     build_internal(kind, pos, yaw_deg, light, Some(wool_layer), real_size, pose)
+}
+
+/// [`build_entity_layer_mesh_posed`] with per-part model-px translations
+/// ([`pose_offsets_at`]; empty = the plain posed builder). Offsets are
+/// applied in part space after the pose rotation, before the
+/// model→engine mapping (same contract as the player offsets builder).
+#[allow(clippy::too_many_arguments)]
+pub fn build_entity_layer_mesh_posed_offsets(
+    kind: EntityKind,
+    pos: [f32; 3],
+    yaw_deg: f32,
+    light: [f32; 2],
+    wool_layer: bool,
+    real_size: (u16, u16),
+    pose: &[[f32; 3]],
+    offsets: &[[f32; 3]],
+) -> Vec<Vertex> {
+    let model = model_for(kind);
+    build_with_model_offsets(
+        kind.texture_size(),
+        &model,
+        pos,
+        yaw_deg,
+        light,
+        Some(wool_layer),
+        real_size,
+        pose,
+        offsets,
+    )
 }
 
 /// Builds the static third-person player mesh for the resolved skin
@@ -1956,10 +2179,14 @@ mod tests {
         let chicken = pose_at(EntityKind::Chicken, &anim(3.7, 0.0));
         assert!(chicken.iter().all(|r| *r == [0.0; 3]), "pose {chicken:?}");
         // Player: everything zero except the vanilla constant ±0.005 rad
-        // leg tilt (§2.1 rightLeg.yRot/zRot +, left −), present at rest.
+        // leg tilt (§2.1 rightLeg.yRot/zRot +, left −) and the idle bob
+        // (`bobModelPart` at age 0: zRot ±(cos0·0.05+0.05) = ±0.1, xRot 0),
+        // both present at rest (jar `gzo`/`gzj`).
         let player = pose_at(EntityKind::PlayerWide, &anim(3.7, 0.0));
         for (i, rot) in player.iter().enumerate() {
             match i {
+                4 | 5 => assert_eq!(*rot, [0.0, 0.0, 0.1], "right arm {i}"),
+                6 | 7 => assert_eq!(*rot, [0.0, 0.0, -0.1], "left arm {i}"),
                 8 | 9 => assert_eq!(*rot, [0.0, 0.005, 0.005], "right leg {i}"),
                 10 | 11 => assert_eq!(*rot, [0.0, -0.005, -0.005], "left leg {i}"),
                 _ => assert_eq!(*rot, [0.0; 3], "part {i}"),
@@ -2035,7 +2262,11 @@ mod tests {
         assert!(approx(pose[2][1], body_yaw), "body yaw {}", pose[2][1]);
         assert!(approx(pose[4][0], -(arc * 1.2 + u)), "arm x {}", pose[4][0]);
         assert!(approx(pose[4][1], body_yaw * 2.0), "arm y {}", pose[4][1]);
-        assert!(approx(pose[4][2], -0.4), "arm z {}", pose[4][2]);
+        // Jar applies the idle bob after the attack pose: at age 0 the
+        // right arm zRot gains +(cos0·0.05+0.05) = +0.1 over the WHACK -0.4.
+        assert!(approx(pose[4][2], -0.3), "arm z {}", pose[4][2]);
+        // Off arm rolls by the body twist (jar setupAttackAnimation).
+        assert!(approx(pose[6][0], body_yaw), "left arm x {}", pose[6][0]);
     }
 
     #[test]
@@ -2045,10 +2276,15 @@ mod tests {
             ..AnimState::default()
         };
         let pose = pose_at(EntityKind::Sheep, &state);
-        let expected = 0.6283185f32
-            + 0.21991148 * (((20.0f32 - 4.0) / 32.0) * 28.7).sin()
-            + 0.35;
+        // Jar `Sheep.getHeadEatAngleScale`: pitch is the angle scale
+        // outright (0.62831855 + 0.21991149·sin(((20-4)/32)·28.7)); the
+        // 9px drop is a translation (`pose_offsets_at`), not pitch.
+        let expected = 0.62831855f32
+            + 0.21991149 * (((20.0f32 - 4.0) / 32.0) * 28.7).sin();
         assert!(approx(pose[0][0], expected), "head {}", pose[0][0]);
+        let offsets = pose_offsets_at(EntityKind::Sheep, &state);
+        assert_eq!(offsets[0], [0.0, 9.0, 0.0], "plateau drop = 9px");
+        assert_eq!(offsets[6], offsets[0], "wool head follows");
         // Wool layer mirrors the base pose (same pivots).
         for i in 0..6 {
             assert_eq!(pose[i + 6], pose[i], "wool part {}", i + 6);
@@ -2086,6 +2322,128 @@ mod tests {
         );
         assert_eq!(look[1], look[0]);
         assert_eq!(look[2], look[0]);
+    }
+
+    #[test]
+    fn creeper_and_chicken_legs_match_jar_phases() {
+        // Jar `CreeperModel.setupAnim`: rightHind/leftFront cos(ph).
+        let creeper = pose_at(EntityKind::Creeper, &anim(0.0, 1.0));
+        assert!(approx(creeper[2][0], 1.4), "right hind {}", creeper[2][0]);
+        assert!(approx(creeper[3][0], -1.4), "left hind {}", creeper[3][0]);
+        assert!(approx(creeper[4][0], -1.4), "right front {}", creeper[4][0]);
+        assert!(approx(creeper[5][0], 1.4), "left front {}", creeper[5][0]);
+        // Jar `ChickenModel.setupAnim`: rightLeg cos(ph), leftLeg cos(ph+π).
+        let chicken = pose_at(EntityKind::Chicken, &anim(0.0, 1.0));
+        assert!(approx(chicken[4][0], 1.4), "right leg {}", chicken[4][0]);
+        assert!(approx(chicken[5][0], -1.4), "left leg {}", chicken[5][0]);
+    }
+
+    #[test]
+    fn zombie_and_skeleton_arm_overrides_match_jar() {
+        // Zombie at rest, aggressive: base -π/1.5, yRot ∓0.1, bob at age 0.
+        let zombie = pose_at(
+            EntityKind::Zombie,
+            &AnimState {
+                aggressive: true,
+                ..AnimState::default()
+            },
+        );
+        let base = -std::f32::consts::PI / 1.5;
+        assert!(approx(zombie[4][0], base), "right arm {}", zombie[4][0]);
+        assert!(approx(zombie[6][0], base), "left arm {}", zombie[6][0]);
+        assert!(approx(zombie[4][1], -0.1) && approx(zombie[6][1], 0.1));
+        assert!(approx(zombie[4][2], 0.1) && approx(zombie[6][2], -0.1));
+        // Calm zombie: -π/2.25.
+        let calm = pose_at(EntityKind::Zombie, &AnimState::default());
+        assert!(approx(calm[4][0], -std::f32::consts::PI / 2.25));
+        // Skeleton aiming (aggressive, attackTime 0): arms level -π/2.
+        let skel = pose_at(
+            EntityKind::Skeleton,
+            &AnimState {
+                aggressive: true,
+                ..AnimState::default()
+            },
+        );
+        assert!(approx(skel[4][0], -std::f32::consts::FRAC_PI_2));
+        assert!(approx(skel[6][0], -std::f32::consts::FRAC_PI_2));
+        assert!(approx(skel[4][1], -0.1) && approx(skel[6][1], 0.1));
+        // Not aggressive: no override, walk pose stands.
+        let idle = pose_at(EntityKind::Skeleton, &anim(0.0, 1.0));
+        assert!(approx(idle[4][0], -1.0), "idle right arm {}", idle[4][0]);
+    }
+
+    #[test]
+    fn swim_stroke_and_attack_offsets_match_jar() {
+        // Attack pivot offsets at t=0.5: θ = sin(√.5·2π)·0.2.
+        let offs = player_attack_offsets(0.5);
+        let theta = ((0.5f32).sqrt() * std::f32::consts::TAU).sin() * 0.2;
+        assert!(approx(offs[4][0], -5.0 * theta.cos()));
+        assert!(approx(offs[4][2], 5.0 * theta.sin()));
+        assert_eq!(offs[5], offs[4], "sleeve follows arm");
+        assert!(approx(offs[6][0], 5.0 * theta.cos()));
+        assert!(player_attack_offsets(0.0).iter().all(|o| *o == [0.0; 3]));
+        // Swim phase A at walk_pos 0 (phase 0): arms blend fully (swim=1)
+        // to xRot 0, yRot π; head pitch rotLerp to -π/4.
+        let state = AnimState {
+            swim: 1.0,
+            ..AnimState::default()
+        };
+        let pose = pose_at(EntityKind::PlayerWide, &state);
+        assert!(approx(pose[0][0], -std::f32::consts::FRAC_PI_4), "head {}", pose[0][0]);
+        assert!(approx(pose[4][0], 0.0), "right arm x {}", pose[4][0]);
+        assert!(
+            approx(pose[6][1].abs(), std::f32::consts::PI),
+            "left arm y {}",
+            pose[6][1]
+        );
+        // Swinging zeroes the right swim factor: right arm keeps its
+        // walk/bob pose instead of blending to the stroke pose.
+        let swinging = pose_at(
+            EntityKind::PlayerWide,
+            &AnimState {
+                swim: 1.0,
+                swing: 0.5,
+                ..AnimState::default()
+            },
+        );
+        let dry = pose_at(
+            EntityKind::PlayerWide,
+            &AnimState {
+                swing: 0.5,
+                ..AnimState::default()
+            },
+        );
+        assert!(approx(swinging[4][1], dry[4][1]), "right arm must not swim-blend");
+    }
+
+    #[test]
+    fn item_and_bow_arm_poses_match_jar() {
+        // ITEM pose at walk_pos 0: right xRot = -1*0.5-0.31415927, yRot 0.
+        let held = pose_at(
+            EntityKind::PlayerWide,
+            &AnimState {
+                walk_pos: 0.0,
+                walk_speed: 1.0,
+                holding_item: true,
+                ..AnimState::default()
+            },
+        );
+        assert!(approx(held[4][0], -0.5 - 0.31415927), "held {}", held[4][0]);
+        assert!(approx(held[4][1], 0.0));
+        // BOW_AND_ARROW: both arms -π/2+headPitch, yRot -0.1/+0.5 offsets.
+        let bow = pose_at(
+            EntityKind::PlayerWide,
+            &AnimState {
+                aiming_bow: true,
+                head_yaw: 0.3,
+                head_pitch: 0.2,
+                ..AnimState::default()
+            },
+        );
+        assert!(approx(bow[4][0], -std::f32::consts::FRAC_PI_2 + 0.2));
+        assert!(approx(bow[6][0], -std::f32::consts::FRAC_PI_2 + 0.2));
+        assert!(approx(bow[4][1], -0.1 + 0.3));
+        assert!(approx(bow[6][1], 0.1 + 0.3 + 0.4));
     }
 
     /// Bounds `(u0, v0, u1, v1)` of a vertex run's UVs.

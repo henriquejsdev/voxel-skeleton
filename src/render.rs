@@ -51,18 +51,26 @@ pub struct ItemDraw {
 /// Mini-cube edge length for block items (blocks), centred on the
 /// bobbed position.
 const ITEM_CUBE_SIZE: f32 = 0.25;
-/// Half edge of the flat sprite quad for non-block items.
-const ITEM_SPRITE_HALF: f32 = 0.13;
-/// Y-spin speed for item entities (radians/second) — documented choice
-/// for 0.11 (vanilla spin cadence is jar research T1, still in flight).
-const ITEM_SPIN_SPEED: f32 = 2.0;
+/// Half edge of the flat sprite quad for non-block items. Jar: the
+/// generated item plane is one block wide and the GROUND display scales
+/// it 0.5 (`assets/minecraft/models/item/generated.json`), so the quad
+/// spans half a block (half = 0.25).
+const ITEM_SPRITE_HALF: f32 = 0.25;
+/// Y-spin speed for item entities (radians/second). Jar
+/// `ItemEntity.getSpin(age,off) = ageTicks/20 + off` (`czl.f`) is
+/// 1 rad/s (age here is seconds). The per-item random phase offset is
+/// not modelled (all drops spin in phase).
+const ITEM_SPIN_SPEED: f32 = 1.0;
 /// Bob: `sin(age * ITEM_BOB_FREQ) * ITEM_BOB_AMPLITUDE` vertical offset.
-const ITEM_BOB_FREQ: f32 = 4.0;
-const ITEM_BOB_AMPLITUDE: f32 = 0.08;
+/// Jar `ItemEntityRenderer`: `sin(ageTicks/10 + phase)*0.1 + 0.1` —
+/// 2 rad/s at amplitude 0.1 (the +0.1 mean lift is absorbed by the
+/// physics rest offset, so this stays zero-mean).
+const ITEM_BOB_FREQ: f32 = 2.0;
+const ITEM_BOB_AMPLITUDE: f32 = 0.1;
 /// Minimum resting centre height above the supporting block's top face
 /// so the bob trough never clips the item into the block below:
-/// largest half-size ([`ITEM_SPRITE_HALF`] 0.13 > cube half 0.125)
-/// + bob amplitude (0.08) + 0.01 epsilon = 0.22. `main`'s physics rest
+/// largest half-size ([`ITEM_SPRITE_HALF`] 0.25 > cube half 0.125)
+/// + bob amplitude (0.1) + 0.01 epsilon = 0.36. `main`'s physics rest
 /// offset is this constant (single source of truth).
 pub(crate) const ITEM_MIN_REST_OFFSET: f32 = ITEM_SPRITE_HALF + ITEM_BOB_AMPLITUDE + 0.01;
 
@@ -2178,7 +2186,9 @@ mod tests {
             ITEM_MIN_REST_OFFSET,
             ITEM_CUBE_SIZE / 2.0 + ITEM_BOB_AMPLITUDE
         );
-        assert!((ITEM_MIN_REST_OFFSET - 0.22).abs() < 1e-6);
+        // Jar-aligned constants: sprite half 0.25 (ground display 0.5)
+        // + bob amplitude 0.1 + 0.01 epsilon.
+        assert!((ITEM_MIN_REST_OFFSET - 0.36).abs() < 1e-6);
     }
 
     #[test]

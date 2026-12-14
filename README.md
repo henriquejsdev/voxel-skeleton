@@ -34,8 +34,12 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.29.0-repeaters-gui` (ver
-`versions/v0.29.0-repeaters-gui/manifest.json`) — **repetidores de
+Versão atual do snapshot: `v0.30.0-animations` (ver
+`versions/v0.30.0-animations/manifest.json`) — **animações 1:1 do jar**:
+respiração ociosa, swing WHACK completo, nado com ciclo e rampa do
+jar, braços de zumbi/esqueleto, comer e arco puxado em 1ª pessoa,
+swell do creeper e morte na curva exata, fases de perna corrigidas;
+antes: **repetidores de
 redstone** (atraso 1–4 por clique direito, diodo direcional) e
 **auditoria completa de telas vs jar**: fornalha religada com sprites
 reais, bolhas de ar e indicador de ataque no HUD, strings cotadas do

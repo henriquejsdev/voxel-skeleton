@@ -1,0 +1,42 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.30.0-animations",
+    "previous_version": "0.29.0-repeaters-gui",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "5BE486F0D79221D5812593E1BDCF633B795EBCC9957CEEF775C4CCA712303751",
+        "bytes": 30067689,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "animacoes 1:1 do jar (v0.30.0-animations, subagente + integracao main): auditoria via jar desofuscado 1.21.11 (client.txt + javap). Novo: respiracao ociosa dos bracos (bobModelPart), pose ITEM em 3a pessoa, pose BOW_AND_ARROW de mira, swing WHACK completo com pivots +-5px e roll do braco esquerdo, ciclo de nado completo do jar (fases 0-26) com rampa +-0.09/tick no jogador, bracos de zumbi (-pi/2.25, -pi/1.5 agressivo) e mira do esqueleto (-pi/2), comer em 1a pessoa (applyEatTransform), arco puxado em 1a pessoa (pose + shake do jar), transforms 3a pessoa por classe de item (arco/ferramenta/gerado), timer de swing nos mobs (6 ticks). Corrigido: fases das pernas do creeper (estavam invertidas), pernas da galinha trocadas, zRot da aranha (2ph -> ph), swell do creeper na curva do jar por eixo sobre os pes (antes afundava), driver de flap da galinha refeito + freio de queda x0.6, pastor da ovelha com pitch exato e queda de 9px como translacao real, morte com tip-over de 20 ticks na curva sqrt (era 0.4s linear), swing da mao em 1a pessoa com o Y-45 final (repouso identico ao vanilla), itens dropados com spin 1 rad/s e bob do jar (sprite 0.25)."
+    ],
+    "tests": {
+        "lib": 350,
+        "bin": 163,
+        "total": 513
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; compara lado a lado com o Java — andar, atacar, comer, puxar arco, nadar, mobs."
+    },
+    "scope_notes": [
+        "UNVERIFIED pelo subagente (sem numero inventado): duracoes de swing por item alem do DEFAULT 6 ticks, pitch do corpo nadando, semantica do equip-progress na mao, gate isHoldingBow do esqueleto aproximado de agressivo. Calibracao da mao em 1a pessoa mantida de proposito (decisao do operador, ancorada em screenshot).",
+        "Clean-room mantido: constantes lidas do jar, codigo nosso."
+    ],
+    "known_limitations": [
+        "peer remoto na LAN ainda com pose estatica; sem dormir/montar/elytra (sistemas ausentes)",
+        "worldgen P2/P3 (densidade Java) e P5 seguem no plano"
+    ],
+    "roadmap": [
+        "proximo: comparadores ou baus+cama; P2 densidade; tela de loading estilo Mojang (design aprovado pelo operador)"
+    ]
+}
