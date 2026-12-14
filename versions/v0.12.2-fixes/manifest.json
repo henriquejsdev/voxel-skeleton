@@ -1,0 +1,57 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.12.2-fixes",
+    "previous_version": "0.12.1-visual-parity",
+    "snapshot_date": "2026-12-13",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "9380F0F777DCB6421F67E5DB7A3C04CFCDE09C394D995CFEF3C3CA7B2BA5D9C4",
+        "bytes": 29508744,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "cubo de item corrigido (v0.12.2): a face West de ITEM_CUBE_FACES tinha um vertice fora do plano (x=1 em vez de x=0), entao seus dois triangulos cortavam o interior do cubo — textura esticada e interior visivel em todo bloco. Guarda permanente: item_cube_faces_are_planar_on_their_axis",
+        "knockback vanilla (v0.12.2, constantes do jar 1.21.11 via walker de bytecode): hurtServer passa strength 0.4f; LivingEntity.knockback aplica (1-resistencia) e horizontal x0.5, vertical +strength com Math.min(0.4) grounded. Efetivo: +0.2 horizontal/tick, vy+0.4 capado em 0.4 (antes 0.4 horizontal e vy=max(vy,0.4))",
+        "hurt do mob igual ao Java (v0.12.2): duracao 0.5s (maxHurtTime=10 ticks); o shader mistura a textura ILUMINADA pro vermelho de dano pela fracao restante (marcador -light.y), com luz e fog normais — antes era vermelho chapado sem textura",
+        "item na mao em 3a pessoa com a cadeia do jar (v0.12.2, ItemInHandLayer.submitArmWithItem): transformacao da parte do braco, Rx(-90)·Ry(180), translate(j/16, 0.125, -0.625), display §8.2 (bloco [75,45,0] esc. 0.375; flat [0,∓90,±55] esc. 0.85). O item herda a pose do braco (swing de andar incluso) em vez de ficar alinhado ao corpo",
+        "mao em 1a pessoa um pouco mais baixa (v0.12.2): HAND_ANCHOR y -0.38 → -0.46, em direcao ao -0.52 do jar (§8.1)",
+        "livro de receitas rebuilt no layout vanilla (v0.12.2): painel escuro 147px com abas laterais (Todos/Ferramentas/Blocos/Sobrevivência/Redstone), campo de busca com filtro por nome localizado, toggle de so-fabricaveis, grade 5x4 (moldura clara = fabricavel, vermelha = faltam itens, branca = selecionada) e paginacao n/total com setas; helpers puros recipe_book_visible/recipe_book_pages com testes",
+        "base v0.12.1 (mao com cadeia exata, offhand, drops no chao, F1, sprites XP, inputs): versions/v0.12.1-visual-parity/manifest.json",
+        "base v0.12 (faces de entidade, fisica em ticks, telas de mundo, ceu): versions/v0.12.0-fidelity/manifest.json"
+    ],
+    "tests": {
+        "lib": 312,
+        "bin": 134,
+        "total": 446
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; resourcepacks/ aqui ao lado ou no cwd (ou no cwd/perfil lancado pelo launcher); mundos em saves/ sob VOXEL_WORLDS_DIR ou cwd; packs e ordem em options.json; skin via pack (entity/player/*) ou skin.png (+ skin-model.txt wide/slim opcional) ao lado do exe/depois no cwd; gerenciada pela pagina Skin do launcher. Atualizacoes via GitHub Releases pelo updater do launcher."
+    },
+    "scope_notes": [
+        "Esta snapshot fecha o patch de correcoes v0.12.2 sobre a v0.12.1-visual-parity, a partir da conferencia do operador.",
+        "A 1.0 comeca em seguida, por decisao do operador (worldgen identico a seeds do Java, cavernas/ravinas, altura -64..319, mobs hostis + combate, otimizacao medida, protocolo).",
+        "Clean-room mantido: nenhum asset/codigo da Mojang embutido; packs sao arquivos locais do usuario lidos em runtime. Repo privado no GitHub; binarios apenas nas Releases.",
+        "Evidencia: .superpowers/sdd/2026-12-13-v0.12.2-fixes/progress.md (inclui constantes extraidas do jar 1.21.11)."
+    ],
+    "known_limitations": [
+        "drops de mob ainda vazios (itens de carne/pena/la exigem a 4a linha do atlas)",
+        "glifos das abas do livro de receitas sao procedurais (sem sprites gui/sprites/recipe_book/tab_* do pack)",
+        "slots de armadura/offhand vazios nao desenham o icone vanilla (silhuetas de armadura/escudo)",
+        "nuvens nao derivam com o tempo e a lua e sempre cheia (sem moon_phases)",
+        "distancia de renderizacao 16 e pesada (opt-in; default 5)",
+        "mobs e itens jogados sao runtime (nao persistem no save)",
+        "sem cavernas/estruturas, fornalha, espadas/armaduras, sons, rebind de teclas, comandos de cheat",
+        "protocolo Java<->Rust e mods continuam por ultimo"
+    ],
+    "roadmap": [
+        "1.0 (logo apos esta snapshot): worldgen identico a seeds do Java (versao-alvo recomendada 1.21.11), cavernas/ravinas, altura do Java (-64..319), mobs hostis + combate, presets de otimizacao medidos, protocolo Java"
+    ]
+}

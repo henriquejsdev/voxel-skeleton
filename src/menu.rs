@@ -1418,6 +1418,10 @@ pub struct GameMenu {
     /// selected row index is display-only (see `RECIPE_BOOK_ENTRIES`).
     recipe_book_open: bool,
     recipe_selected: Option<usize>,
+    recipe_query: String,
+    recipe_tab: RecipeTab,
+    recipe_page: usize,
+    recipe_only_available: bool,
     /// Offhand stack drawn in the inventory's offhand slot; main owns the
     /// real one (it holds the cursor) and pushes it with `set_offhand`.
     offhand: Option<ItemStack>,
@@ -1490,6 +1494,10 @@ impl GameMenu {
             debug_info: None,
             recipe_book_open: false,
             recipe_selected: None,
+            recipe_query: String::new(),
+            recipe_tab: RecipeTab::All,
+            recipe_page: 0,
+            recipe_only_available: false,
             offhand: None,
             hud_hidden: false,
         }
@@ -4153,11 +4161,19 @@ impl GameMenu {
         let mut ui_state = InventoryUiState {
             recipe_book_open: self.recipe_book_open,
             recipe_selected: self.recipe_selected,
+            recipe_query: std::mem::take(&mut self.recipe_query),
+            recipe_tab: self.recipe_tab,
+            recipe_page: self.recipe_page,
+            recipe_only_available: self.recipe_only_available,
             offhand: self.offhand,
         };
         let action = show_inventory_panel(ui, ctx, state, &resources, &mut ui_state);
         self.recipe_book_open = ui_state.recipe_book_open;
         self.recipe_selected = ui_state.recipe_selected;
+        self.recipe_query = ui_state.recipe_query;
+        self.recipe_tab = ui_state.recipe_tab;
+        self.recipe_page = ui_state.recipe_page;
+        self.recipe_only_available = ui_state.recipe_only_available;
         action
     }
 
@@ -4200,6 +4216,10 @@ struct InventoryResources<'a> {
 struct InventoryUiState {
     recipe_book_open: bool,
     recipe_selected: Option<usize>,
+    recipe_query: String,
+    recipe_tab: RecipeTab,
+    recipe_page: usize,
+    recipe_only_available: bool,
     /// Offhand stack. main owns the real offhand (it holds the cursor) and
     /// pushes it here; see [`OFFHAND_SLOT_INDEX`].
     offhand: Option<ItemStack>,
@@ -4239,7 +4259,7 @@ fn show_inventory_panel(
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0 * scale;
         if ui_state.recipe_book_open {
-            show_recipe_book_panel(ui, state, scale, res, &mut ui_state.recipe_selected);
+            show_recipe_book_panel(ui, state, scale, res, ui_state);
         }
         let (panel, _panel_response) = ui.allocate_exact_size(
             Vec2::new(CONTAINER_PANEL_W * scale, CONTAINER_PANEL_H * scale),
@@ -4407,7 +4427,7 @@ fn show_recipe_book_panel(
     state: &MenuUiState,
     scale: f32,
     res: &InventoryResources,
-    selected: &mut Option<usize>,
+    ui_state: &mut InventoryUiState,
 ) {
     let lang = res.lang;
     let (panel, _panel_response) = ui.allocate_exact_size(
@@ -4415,67 +4435,178 @@ fn show_recipe_book_panel(
         egui::Sense::hover(),
     );
     let painter = ui.painter().clone();
+    // Vanilla recipe-book panel: light outer bevel, dark inner field.
     painter.rect_filled(
         panel,
         egui::CornerRadius::ZERO,
         Color32::from_rgb(198, 198, 198),
     );
-    painter.rect_stroke(
-        panel,
+    let field = Rect::from_min_size(
+        panel.min + Vec2::splat(3.0 * scale),
+        Vec2::new(
+            (RECIPE_BOOK_PANEL_W - 6.0) * scale,
+            (CONTAINER_PANEL_H - 6.0) * scale,
+        ),
+    );
+    painter.rect_filled(
+        field,
         egui::CornerRadius::ZERO,
-        Stroke::new(scale.clamp(1.0, 3.0), Color32::from_rgb(85, 85, 85)),
+        Color32::from_rgb(56, 56, 56),
+    );
+    // Category tabs down the left edge (vanilla order: search/all, tools,
+    // building blocks, survival, redstone).
+    for (i, tab) in RecipeTab::ALL.iter().enumerate() {
+        let rect = tex_rect(panel, scale, 0.0, 8.0 + 30.0 * i as f32, 28.0, 28.0);
+        let active = ui_state.recipe_tab == *tab;
+        let resp = ui.interact(
+            rect,
+            egui::Id::new(("recipe-tab", i)),
+            egui::Sense::click(),
+        );
+        painter.rect_filled(
+            rect,
+            egui::CornerRadius::ZERO,
+            if active {
+                Color32::from_rgb(150, 150, 150)
+            } else {
+                Color32::from_rgb(198, 198, 198)
+            },
+        );
+        painter.rect_stroke(
+            rect,
+            egui::CornerRadius::ZERO,
+            Stroke::new(1.0, Color32::from_rgb(85, 85, 85)),
+            egui::StrokeKind::Inside,
+        );
+        paint_recipe_tab_icon(&painter, *tab, rect.center(), scale);
+        if resp.clicked() {
+            ui_state.recipe_tab = *tab;
+            ui_state.recipe_page = 0;
+        }
+        resp.on_hover_text(recipe_tab_name(lang, *tab));
+    }
+    // Search field (dark, white text) and the craftable-only toggle
+    // (red X; vanilla draws the filter item beside it).
+    let search_rect = tex_rect(panel, scale, 36.0, 8.0, 92.0, 18.0);
+    let query_resp = ui.put(
+        search_rect,
+        egui::TextEdit::singleline(&mut ui_state.recipe_query)
+            .hint_text(t(lang, "Pesquisar...", "Search..."))
+            .text_color(Color32::WHITE)
+            .background_color(Color32::from_rgb(16, 16, 16)),
+    );
+    if query_resp.changed() {
+        ui_state.recipe_page = 0;
+    }
+    let toggle_rect = tex_rect(panel, scale, 132.0, 8.0, 26.0, 18.0);
+    let toggle_resp = ui.interact(
+        toggle_rect,
+        egui::Id::new("recipe-only-available"),
+        egui::Sense::click(),
+    );
+    painter.rect_filled(
+        toggle_rect,
+        egui::CornerRadius::ZERO,
+        Color32::from_rgb(56, 56, 56),
+    );
+    painter.rect_stroke(
+        toggle_rect,
+        egui::CornerRadius::ZERO,
+        Stroke::new(1.0, Color32::from_rgb(85, 85, 85)),
         egui::StrokeKind::Inside,
     );
-    let font = egui::FontId::proportional((8.0 * scale).clamp(6.0, 13.0));
-    let header = tex_rect(panel, scale, 4.0, 4.0, RECIPE_BOOK_PANEL_W - 8.0, 10.0);
     painter.text(
-        header.center(),
-        Align2::CENTER_CENTER,
-        t(lang, "Receitas", "Recipes"),
-        font.clone(),
-        Color32::from_rgb(40, 40, 40),
+        toggle_rect.left_center() + Vec2::new(4.0 * scale, 0.0),
+        Align2::LEFT_CENTER,
+        "x",
+        egui::FontId::proportional((12.0 * scale).clamp(8.0, 18.0)),
+        Color32::from_rgb(255, 64, 48),
     );
-    for (index, entry) in RECIPE_BOOK_ENTRIES.iter().enumerate() {
-        let row = tex_rect(
+    if ui_state.recipe_only_available {
+        painter.rect_stroke(
+            toggle_rect,
+            egui::CornerRadius::ZERO,
+            Stroke::new((2.0 * scale).clamp(1.0, 4.0), Color32::WHITE),
+            egui::StrokeKind::Inside,
+        );
+    }
+    if toggle_resp.clicked() {
+        ui_state.recipe_only_available = !ui_state.recipe_only_available;
+        ui_state.recipe_page = 0;
+    }
+    // Recipe grid: 5×4 slots per page on the dark field. Border tint
+    // follows vanilla: light when the ingredients are all present,
+    // dark red when they are not; the selected recipe gets a white rim.
+    let visible = recipe_book_visible(
+        ui_state.recipe_tab,
+        &ui_state.recipe_query,
+        ui_state.recipe_only_available,
+        lang,
+        &state.inventory,
+        &state.craft_grid,
+    );
+    let pages = recipe_book_pages(visible.len());
+    if ui_state.recipe_page >= pages {
+        ui_state.recipe_page = pages - 1;
+    }
+    let start = ui_state.recipe_page * RECIPE_BOOK_PAGE_SIZE;
+    for (slot_i, &index) in visible
+        .iter()
+        .skip(start)
+        .take(RECIPE_BOOK_PAGE_SIZE)
+        .enumerate()
+    {
+        let entry = &RECIPE_BOOK_ENTRIES[index];
+        let col = (slot_i % 5) as f32;
+        let row_i = (slot_i / 5) as f32;
+        let cell = tex_rect(
             panel,
             scale,
-            4.0,
-            16.0 + 20.0 * index as f32,
-            RECIPE_BOOK_PANEL_W - 8.0,
+            52.0 + 18.0 * col,
+            34.0 + 18.0 * row_i,
+            18.0,
             18.0,
         );
         let response = ui.interact(
-            row,
-            egui::Id::new(("recipe-book-row", index)),
+            cell,
+            egui::Id::new(("recipe-book-cell", index)),
             egui::Sense::click(),
         );
-        let available = recipe_available(entry, state.inventory, state.craft_grid);
-        let is_selected = *selected == Some(index);
-        let fill = if is_selected {
-            Color32::from_rgb(235, 235, 235)
-        } else if available {
-            Color32::from_rgb(180, 196, 180)
-        } else {
-            Color32::from_rgb(150, 150, 150)
-        };
-        painter.rect_filled(row, egui::CornerRadius::ZERO, fill);
-        painter.rect_stroke(
-            row,
+        let available = recipe_available(entry, &state.inventory, &state.craft_grid);
+        let is_selected = ui_state.recipe_selected == Some(index);
+        painter.rect_filled(
+            cell,
             egui::CornerRadius::ZERO,
-            Stroke::new(1.0_f32, Color32::from_rgb(85, 85, 85)),
+            Color32::from_rgb(84, 84, 84),
+        );
+        if response.hovered() {
+            painter.rect_filled(cell, egui::CornerRadius::ZERO, Color32::from_white_alpha(40));
+        }
+        painter.rect_stroke(
+            cell,
+            egui::CornerRadius::ZERO,
+            Stroke::new(
+                1.0,
+                if available {
+                    Color32::from_rgb(216, 216, 216)
+                } else {
+                    Color32::from_rgb(143, 47, 35)
+                },
+            ),
             egui::StrokeKind::Inside,
         );
         if is_selected {
             painter.rect_stroke(
-                row,
+                cell,
                 egui::CornerRadius::ZERO,
                 Stroke::new((2.0 * scale).clamp(1.0, 4.0), Color32::WHITE),
                 egui::StrokeKind::Inside,
             );
-        } else if response.hovered() {
-            painter.rect_filled(row, egui::CornerRadius::ZERO, Color32::from_white_alpha(60));
         }
-        let icon = Rect::from_min_size(row.min + Vec2::splat(1.0 * scale), Vec2::splat(16.0 * scale));
+        let icon = Rect::from_min_size(
+            cell.min + Vec2::splat(1.0 * scale),
+            Vec2::splat(16.0 * scale),
+        );
         paint_item_icon(
             &painter,
             res.atlas,
@@ -4483,23 +4614,208 @@ fn show_recipe_book_panel(
             ItemStack::new(entry.result, entry.result_count),
             res.block_models,
         );
-        painter.text(
-            Pos2::new(icon.right() + 2.0 * scale, row.center().y),
-            Align2::LEFT_CENTER,
-            item_name(lang, entry.result),
-            font.clone(),
-            if available {
-                Color32::BLACK
-            } else {
-                Color32::from_gray(70)
-            },
-        );
         if response.clicked() {
-            *selected = Some(index);
+            ui_state.recipe_selected = Some(index);
         }
         response.on_hover_text(recipe_tooltip(lang, entry, available));
     }
+    // Pagination: "page/total" centered, triangle arrows on both sides
+    // (vanilla draws the left one only past the first page).
+    let page_font = egui::FontId::proportional((10.0 * scale).clamp(7.0, 16.0));
+    let page_rect = tex_rect(panel, scale, 52.0, 144.0, 110.0, 16.0);
+    painter.text(
+        page_rect.center(),
+        Align2::CENTER_CENTER,
+        format!("{}/{}", ui_state.recipe_page + 1, pages),
+        page_font,
+        Color32::WHITE,
+    );
+    let arrow = |rect: Rect, right: bool, enabled: bool, painter: &egui::Painter| {
+        let (x0, x1) = if right {
+            (rect.left() + 3.0 * scale, rect.right() - 3.0 * scale)
+        } else {
+            (rect.right() - 3.0 * scale, rect.left() + 3.0 * scale)
+        };
+        let fill = if enabled {
+            Color32::WHITE
+        } else {
+            Color32::from_gray(110)
+        };
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                Pos2::new(x0, rect.center().y - 5.0 * scale),
+                Pos2::new(x1, rect.center().y),
+                Pos2::new(x0, rect.center().y + 5.0 * scale),
+            ],
+            fill,
+            Stroke::NONE,
+        ));
+    };
+    if ui_state.recipe_page > 0 {
+        let rect = tex_rect(panel, scale, 58.0, 144.0, 18.0, 16.0);
+        arrow(rect, false, true, &painter);
+        if ui.interact(rect, egui::Id::new("recipe-page-prev"), egui::Sense::click()).clicked() {
+            ui_state.recipe_page -= 1;
+        }
+    }
+    let next_rect = tex_rect(panel, scale, 146.0, 144.0, 18.0, 16.0);
+    let has_next = ui_state.recipe_page + 1 < pages;
+    arrow(next_rect, true, has_next, &painter);
+    if has_next
+        && ui
+            .interact(next_rect, egui::Id::new("recipe-page-next"), egui::Sense::click())
+            .clicked()
+    {
+        ui_state.recipe_page += 1;
+    }
 }
+/// Recipe-book category tabs (vanilla order: search/all, tools,
+/// building blocks, survival, redstone).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum RecipeTab {
+    #[default]
+    All,
+    Tools,
+    Blocks,
+    Survival,
+    Redstone,
+}
+
+impl RecipeTab {
+    const ALL: [RecipeTab; 5] = [
+        RecipeTab::All,
+        RecipeTab::Tools,
+        RecipeTab::Blocks,
+        RecipeTab::Survival,
+        RecipeTab::Redstone,
+    ];
+}
+
+fn recipe_tab_name(lang: Lang, tab: RecipeTab) -> &'static str {
+    match tab {
+        RecipeTab::All => t(lang, "Tudo", "All"),
+        RecipeTab::Tools => t(lang, "Ferramentas", "Tools"),
+        RecipeTab::Blocks => t(lang, "Blocos", "Building blocks"),
+        RecipeTab::Survival => t(lang, "Sobrevivência", "Survival"),
+        RecipeTab::Redstone => t(lang, "Redstone", "Redstone"),
+    }
+}
+
+/// Procedural tab glyphs (compass / crossed tools / block / apple /
+/// redstone diamond), shaded to read on the light tab plates.
+fn paint_recipe_tab_icon(painter: &egui::Painter, tab: RecipeTab, center: Pos2, scale: f32) {
+    let s = scale;
+    let dark = Color32::from_rgb(40, 40, 40);
+    match tab {
+        RecipeTab::All => {
+            painter.circle_stroke(center, 7.0 * s, Stroke::new(1.5 * s, dark));
+            painter.line_segment(
+                [
+                    center - Vec2::new(3.0 * s, 3.0 * s),
+                    center + Vec2::new(4.0 * s, -4.0 * s),
+                ],
+                Stroke::new(1.5 * s, Color32::from_rgb(200, 40, 40)),
+            );
+            painter.circle_filled(center, 1.5 * s, dark);
+        }
+        RecipeTab::Tools => {
+            let d = 7.0 * s;
+            painter.line_segment(
+                [
+                    center + Vec2::new(-d, d),
+                    center + Vec2::new(d, -d),
+                ],
+                Stroke::new(2.5 * s, Color32::from_rgb(140, 100, 60)),
+            );
+            painter.line_segment(
+                [
+                    center + Vec2::new(-d, -d),
+                    center + Vec2::new(d, d),
+                ],
+                Stroke::new(2.5 * s, Color32::from_rgb(110, 110, 110)),
+            );
+        }
+        RecipeTab::Blocks => {
+            let rect = Rect::from_center_size(center, Vec2::splat(14.0 * s));
+            painter.rect_filled(
+                rect,
+                egui::CornerRadius::ZERO,
+                Color32::from_rgb(150, 110, 64),
+            );
+            painter.rect_stroke(
+                rect,
+                egui::CornerRadius::ZERO,
+                Stroke::new(1.5 * s, dark),
+                egui::StrokeKind::Inside,
+            );
+        }
+        RecipeTab::Survival => {
+            painter.circle_filled(
+                center + Vec2::new(0.0, 2.0 * s),
+                6.0 * s,
+                Color32::from_rgb(200, 40, 40),
+            );
+            painter.line_segment(
+                [
+                    center + Vec2::new(0.0, -3.0 * s),
+                    center + Vec2::new(1.0 * s, -8.0 * s),
+                ],
+                Stroke::new(1.5 * s, Color32::from_rgb(100, 70, 40)),
+            );
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    center + Vec2::new(1.0 * s, -8.0 * s),
+                    center + Vec2::new(7.0 * s, -7.0 * s),
+                    center + Vec2::new(2.0 * s, -4.0 * s),
+                ],
+                Color32::from_rgb(70, 170, 60),
+                Stroke::NONE,
+            ));
+        }
+        RecipeTab::Redstone => {
+            let d = 7.0 * s;
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    center + Vec2::new(0.0, -d),
+                    center + Vec2::new(d, 0.0),
+                    center + Vec2::new(0.0, d),
+                    center + Vec2::new(-d, 0.0),
+                ],
+                Color32::from_rgb(255, 0, 0),
+                Stroke::NONE,
+            ));
+        }
+    }
+}
+
+/// Indices of the entries shown for a tab/query/filter combination, in
+/// book order. Pure: availability comes from [`recipe_available`].
+fn recipe_book_visible(
+    tab: RecipeTab,
+    query: &str,
+    only_available: bool,
+    lang: Lang,
+    inventory: &Inventory,
+    craft_grid: &[Option<ItemStack>; 9],
+) -> Vec<usize> {
+    let q = query.trim().to_lowercase();
+    RECIPE_BOOK_ENTRIES
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| tab == RecipeTab::All || e.tab == tab)
+        .filter(|(_, e)| {
+            q.is_empty() || item_name(lang, e.result).to_lowercase().contains(&q)
+        })
+        .filter(|(_, e)| !only_available || recipe_available(e, inventory, craft_grid))
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// Page count for `count` visible recipes (at least 1, like vanilla).
+fn recipe_book_pages(count: usize) -> usize {
+    count.div_ceil(RECIPE_BOOK_PAGE_SIZE).max(1)
+}
+
 fn draw_splash(painter: &egui::Painter, center: Pos2, text: &str, time: f64) {
     let pulse = 1.0 + 0.08 * (time * 3.0).sin() as f32;
     let font = egui::FontId::proportional(17.0 * pulse);
@@ -4551,10 +4867,11 @@ const INVENTORY_OFFHAND: (f32, f32) = (77.0, 62.0);
 const PLAYER_PREVIEW: (f32, f32, f32, f32) = (26.0, 8.0, 49.0, 67.0);
 /// Recipe-book button size in texture px (vanilla `RecipeBookButton`).
 const RECIPE_BOOK_BUTTON: Vec2 = Vec2::new(20.0, 18.0);
-/// Width (texture px) of the recipe-list panel drawn beside the container
-/// while the recipe book is open (vanilla's is 147; this one only holds
-/// the 7 result rows, so it is narrower).
-const RECIPE_BOOK_PANEL_W: f32 = 104.0;
+/// Total footprint (texture px) of the recipe book beside the container
+/// while open: 28 px tab column + the vanilla 147 px dark panel.
+const RECIPE_BOOK_PANEL_W: f32 = 175.0;
+/// Slots shown per recipe-book page (vanilla: 5 columns × 4 rows).
+const RECIPE_BOOK_PAGE_SIZE: usize = 20;
 
 /// One entry of the recipe book: the same pattern legend as
 /// `crafting.rs` (`P` planks, `C` cobblestone, `S` stick, `_` empty) plus
@@ -4565,17 +4882,18 @@ struct RecipeBookEntry {
     pattern: &'static [&'static str],
     result: Item,
     result_count: u8,
+    tab: RecipeTab,
 }
 
 /// The game's 7 recipes in display form (see [`RecipeBookEntry`]).
 const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 7] = [
-    RecipeBookEntry { pattern: &["L"], result: Item::Block(Block::Planks), result_count: 4 },
-    RecipeBookEntry { pattern: &["P", "P"], result: Item::Stick, result_count: 4 },
-    RecipeBookEntry { pattern: &["PP", "PP"], result: Item::Block(Block::CraftingTable), result_count: 1 },
-    RecipeBookEntry { pattern: &["PPP", "_S_", "_S_"], result: Item::WoodenPickaxe, result_count: 1 },
-    RecipeBookEntry { pattern: &["CCC", "_S_", "_S_"], result: Item::StonePickaxe, result_count: 1 },
-    RecipeBookEntry { pattern: &["PP", "PS", "_S"], result: Item::WoodenAxe, result_count: 1 },
-    RecipeBookEntry { pattern: &["CC", "CS", "_S"], result: Item::StoneAxe, result_count: 1 },
+    RecipeBookEntry { pattern: &["L"], result: Item::Block(Block::Planks), result_count: 4, tab: RecipeTab::Blocks },
+    RecipeBookEntry { pattern: &["P", "P"], result: Item::Stick, result_count: 4, tab: RecipeTab::Tools },
+    RecipeBookEntry { pattern: &["PP", "PP"], result: Item::Block(Block::CraftingTable), result_count: 1, tab: RecipeTab::Blocks },
+    RecipeBookEntry { pattern: &["PPP", "_S_", "_S_"], result: Item::WoodenPickaxe, result_count: 1, tab: RecipeTab::Tools },
+    RecipeBookEntry { pattern: &["CCC", "_S_", "_S_"], result: Item::StonePickaxe, result_count: 1, tab: RecipeTab::Tools },
+    RecipeBookEntry { pattern: &["PP", "PS", "_S"], result: Item::WoodenAxe, result_count: 1, tab: RecipeTab::Tools },
+    RecipeBookEntry { pattern: &["CC", "CS", "_S"], result: Item::StoneAxe, result_count: 1, tab: RecipeTab::Tools },
 ];
 
 /// Item for one pattern character (`L` = log, the shapeless recipe's
@@ -7029,6 +7347,77 @@ mod tests {
                 entry.pattern
             );
         }
+    }
+
+    #[test]
+    fn recipe_book_visible_filters_by_tab_query_and_availability() {
+        let inventory = Inventory::new();
+        let grid = [None; 9];
+        // All tab, no query: every entry in book order.
+        assert_eq!(
+            recipe_book_visible(RecipeTab::All, "", false, Lang::Pt, &inventory, &grid),
+            vec![0, 1, 2, 3, 4, 5, 6]
+        );
+        // Blocks tab: tábuas (0) + mesa de trabalho (2).
+        assert_eq!(
+            recipe_book_visible(RecipeTab::Blocks, "", false, Lang::Pt, &inventory, &grid),
+            vec![0, 2]
+        );
+        // Tools tab: graveto + picaretas + machados.
+        assert_eq!(
+            recipe_book_visible(RecipeTab::Tools, "", false, Lang::En, &inventory, &grid),
+            vec![1, 3, 4, 5, 6]
+        );
+        // Tabs without recipes in this game show nothing.
+        assert!(recipe_book_visible(
+            RecipeTab::Survival,
+            "",
+            false,
+            Lang::Pt,
+            &inventory,
+            &grid
+        )
+        .is_empty());
+        assert!(recipe_book_visible(
+            RecipeTab::Redstone,
+            "",
+            false,
+            Lang::Pt,
+            &inventory,
+            &grid
+        )
+        .is_empty());
+        // Query matches the localized result name ("Picareta de madeira").
+        assert_eq!(
+            recipe_book_visible(
+                RecipeTab::All,
+                "picareta de madeira",
+                false,
+                Lang::Pt,
+                &inventory,
+                &grid
+            ),
+            vec![3]
+        );
+        // Craftable-only with an empty inventory: nothing.
+        assert!(recipe_book_visible(
+            RecipeTab::All,
+            "",
+            true,
+            Lang::Pt,
+            &inventory,
+            &grid
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn recipe_book_pages_rounds_up_with_minimum_one() {
+        assert_eq!(recipe_book_pages(0), 1);
+        assert_eq!(recipe_book_pages(1), 1);
+        assert_eq!(recipe_book_pages(20), 1);
+        assert_eq!(recipe_book_pages(21), 2);
+        assert_eq!(recipe_book_pages(200), 10);
     }
 
     #[test]

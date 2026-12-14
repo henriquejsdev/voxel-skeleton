@@ -1078,15 +1078,21 @@ const MOB_CAP: usize = 12;
 const MOB_SPAWN_RING_MIN: f32 = 20.0;
 const MOB_SPAWN_RING_MAX: f32 = 40.0;
 const MOB_DESPAWN_DIST: f32 = 64.0;
-const MOB_HURT_TIME: f32 = 0.3;
-/// Knockback impulse (blocks/tick) away from the attacker and the little
-/// upward hop on a hit (vanilla-ish: ~0.4 horizontal, 0.4 vertical).
+/// Vanilla `maxHurtTime` = 10 ticks = 0.5 s (1.21.11 jar research).
+const MOB_HURT_TIME: f32 = 0.5;
+/// Vanilla melee knockback strength (blocks/tick), decoded from the
+/// 1.21.11 jar: `hurtServer` passes `0.4f` (plus attacker
+/// attack-knockback, 0 here; resistance 0 for passive mobs), and
+/// `LivingEntity.knockback` applies it horizontally ×0.5 (the `ldc 2.0`
+/// divide) with the vertical result capped at 0.4 when grounded
+/// (`Math.min(0.4, …)`). Effective first hit: +0.2 horizontal, vy→0.4.
 const MOB_KNOCKBACK: f32 = 0.4;
 const MOB_KNOCKBACK_UP: f32 = 0.4;
 /// Marker written in the block-light channel of hurt entities: the cutout
-/// fragment shader paints them red instead of reading it as a light level
-/// (a real level is 0..=1, this is negative).
-const HURT_FLASH_LIGHT_Y: f32 = -1.0;
+/// fragment shader mixes toward the vanilla damage red by `-light.y`
+/// (a real level is 0..=1, negative here). The value is
+/// `-(hurt_timer / MOB_HURT_TIME)`, so the flash decays over 0.5 s like
+/// the Java overlay instead of snapping off.
 const MOB_DEATH_TIME: f32 = 0.4;
 const MOB_REACH: f32 = 3.5;
 /// Vanilla runs 20 ticks per second; the walk-animation state advances
@@ -1642,7 +1648,7 @@ const HAND_SWING_TIME: f32 = 6.0 / 20.0;
 /// are calibrated to that reference (block ~15% of the screen width,
 /// fully visible in the corner). The ARM uses its own jar-literal anchor
 /// (0.64, -0.6, -0.72) inside [`hand_arm_matrix`].
-const HAND_ANCHOR: [f32; 3] = [0.56, -0.38, -0.72];
+const HAND_ANCHOR: [f32; 3] = [0.56, -0.46, -0.72];
 /// Display scale multiplier applied on top of the jar display scales
 /// (0.40 block / 0.68 flat) to match the reference proportions; see
 /// [`HAND_ANCHOR`] for why the jar table alone over-projects.
@@ -1888,7 +1894,7 @@ const ITEM_CUBE_FACES: [(Face, f32, [[f32; 3]; 4]); 6] = [
     (Face::North, 0.65, [[1.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 1.0, 0.0]]),
     (Face::South, 0.65, [[0.0, 1.0, 1.0], [0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, 1.0, 1.0]]),
     (Face::East, 0.8, [[1.0, 1.0, 1.0], [1.0, 0.0, 1.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]]),
-    (Face::West, 0.8, [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [0.0, 1.0, 1.0]]),
+    (Face::West, 0.8, [[0.0, 1.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 1.0]]),
 ];
 
 /// Appends one block item as a centred unit cube through `m`: opaque
@@ -3375,11 +3381,15 @@ impl App {
         mob.target_yaw = (mob.pos[0] - self.player.pos[0])
             .atan2(mob.pos[2] - self.player.pos[2])
             .to_degrees();
-        // Knockback away from the attacker plus the vanilla little hop
-        // (velocity is blocks/tick in the tick physics).
-        mob.vel[0] += dx / len * MOB_KNOCKBACK;
-        mob.vel[2] += dz / len * MOB_KNOCKBACK;
-        mob.vel[1] = mob.vel[1].max(MOB_KNOCKBACK_UP);
+        // Vanilla knockback (jar constants above): horizontal impulse is
+        // strength × 0.5 along the attack direction; vertical adds the
+        // strength, capped at 0.4 while grounded. Velocity: blocks/tick.
+        mob.vel[0] += dx / len * MOB_KNOCKBACK * 0.5;
+        mob.vel[2] += dz / len * MOB_KNOCKBACK * 0.5;
+        mob.vel[1] += MOB_KNOCKBACK;
+        if mob.on_ground && mob.vel[1] > MOB_KNOCKBACK_UP {
+            mob.vel[1] = MOB_KNOCKBACK_UP;
+        }
         // Hitting wears the held tool (vanilla), never in creative.
         if !creative {
             self.inventory.damage_selected_tool();
@@ -5184,10 +5194,13 @@ impl App {
             }
             for m in &self.mobs {
                 let cell = entity_light_cell(m.pos, mob_height(m.kind));
-                // Hurt mobs carry the red-flash marker in the block-light
-                // channel (see HURT_FLASH_LIGHT_Y).
+                // Hurt mobs carry the red-flash marker (negative hurt
+                // fraction) in the block-light channel.
                 let light = if m.hurt_timer > 0.0 {
-                    [1.0, HURT_FLASH_LIGHT_Y]
+                    [
+                        self.world.light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
+                        -(m.hurt_timer / MOB_HURT_TIME).clamp(0.0, 1.0),
+                    ]
                 } else {
                     [
                         self.world.light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
@@ -5312,50 +5325,62 @@ impl App {
                 light,
                 real_size,
             );
-            // Held items: (arm part, hand x in part px, stack). The hand
-            // centre is 10 px down the arm from the shoulder pivot.
+            // Held items: (arm part, side sign j, stack). Jar chain
+            // (ItemInHandLayer.submitArmWithItem, 1.21.11): arm part
+            // transform, Rx(-90°)·Ry(180°), translate(j/16, 0.125, -0.625)
+            // with j=+1 right / -1 left, then the §8.2 third-person
+            // display transform. The item inherits the arm pose (walk
+            // swing included) instead of staying body-aligned.
             let model_geo = voxel_skeleton::entity::model_for_player(self.player_skin_slim);
             let hands = [
-                (4usize, -1.0f32, self.inventory.selected_stack()),
-                (6, 0.5, self.offhand_stack),
+                (4usize, 1.0f32, self.inventory.selected_stack()),
+                (6, -1.0, self.offhand_stack),
             ];
             let mut cube = Vec::new();
             let mut sprite = Vec::new();
-            for (arm_part, hand_x, stack) in hands {
+            for (arm_part, j, stack) in hands {
                 let Some(stack) = stack else { continue };
                 let pivot = model_geo.parts[arm_part].pivot;
-                let hand = mat_apply(
-                    &player_part_matrix(
+                let base = mat_chain(&[
+                    player_part_matrix(
                         self.player.pos,
                         yaw_deg,
                         pivot,
                         pose[arm_part],
                         offsets[arm_part],
                     ),
-                    [hand_x, 10.0, 0.0],
-                );
-                let place = mat_translate(hand[0], hand[1], hand[2]);
+                    mat_rot_x(-90f32.to_radians()),
+                    mat_rot_y(180f32.to_radians()),
+                    mat_translate(j / 16.0, 0.125, -0.625),
+                ]);
                 match stack.item {
                     Item::Block(block) if block != Block::Air && block != Block::Water => {
-                        // §8.2 third-person block: [75, 45, 0], 0.375.
-                        let m = mat_chain(&[
-                            place,
-                            engine_yaw_matrix(yaw_deg),
-                            mat_rot_y(45f32.to_radians()),
-                            mat_rot_x(75f32.to_radians()),
-                            mat_scale(0.375),
-                        ]);
+                        // §8.2 third-person block: trans [0,2.5,0]px,
+                        // rot [75,45,0] (PoseStack X then Y), scale 0.375.
+                        let m = mat_mul(
+                            base,
+                            mat_chain(&[
+                                mat_translate(0.0, 2.5 / 16.0, 0.0),
+                                mat_rot_x(75f32.to_radians()),
+                                mat_rot_y(45f32.to_radians()),
+                                mat_scale(0.375),
+                            ]),
+                        );
                         push_block_item(&m, block, light, &mut cube, &mut sprite);
                     }
                     _ => {
-                        // Flat items face the way the player faces with a
-                        // slight roll, so the icon reads from both F5 views.
-                        let m = mat_chain(&[
-                            place,
-                            engine_yaw_matrix(yaw_deg),
-                            mat_rot_z(20f32.to_radians()),
-                            mat_scale(0.55),
-                        ]);
+                        // §8.2 third-person flat (generated): trans
+                        // [0,4,0.5]px, rot [0,-90,55] right / [0,90,-55]
+                        // left, scale 0.85.
+                        let m = mat_mul(
+                            base,
+                            mat_chain(&[
+                                mat_translate(0.0, 4.0 / 16.0, 0.5 / 16.0),
+                                mat_rot_y(-j * 90f32.to_radians()),
+                                mat_rot_z(j * 55f32.to_radians()),
+                                mat_scale(0.85),
+                            ]),
+                        );
                         push_flat_item(&m, stack.item, light, &mut sprite);
                     }
                 }
@@ -7459,6 +7484,27 @@ mod tests {
             "block item covers {:.0}% of the screen width",
             (max_x - min_x) * 50.0
         );
+    }
+
+    #[test]
+    fn item_cube_faces_are_planar_on_their_axis() {
+        // Regression (0.12.2): the West face had a corner at x=1, so its two
+        // triangles cut through the cube interior (stretched texture, hole,
+        // visible inside of the block on every block item).
+        for (face, _shade, cs) in &ITEM_CUBE_FACES {
+            let (axis, value): (usize, f32) = match face {
+                Face::Top => (1, 1.0),
+                Face::Bottom => (1, 0.0),
+                Face::North => (2, 0.0),
+                Face::South => (2, 1.0),
+                Face::East => (0, 1.0),
+                Face::West => (0, 0.0),
+            };
+            assert!(
+                cs.iter().all(|c| c[axis] == value),
+                "{face:?} face has a corner off its plane: {cs:?}"
+            );
+        }
     }
 
     #[test]

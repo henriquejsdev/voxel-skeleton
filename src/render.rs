@@ -315,15 +315,18 @@ fn fs_main_cutout(input: VertexOutput) -> @location(0) vec4<f32> {
     if (tex.a < 0.5) {
         discard;
     }
-    // Hurt flash: a negative block-light channel is a marker (never a real
-    // level) set by the entity draw for `hurt_timer > 0`; the model turns
-    // red like the vanilla damage overlay while keeping its silhouette.
-    if (input.light.y < 0.0) {
-        return vec4<f32>(1.0, 0.25, 0.25, 1.0) * input.shade;
-    }
-    let lvl = max(input.light.x * uniforms.params.x, input.light.y);
+    let lvl = max(input.light.x * uniforms.params.x, max(input.light.y, 0.0));
     let brightness = 0.04 + 0.96 * pow(lvl, 1.5);
     var color = tex * input.shade * brightness;
+    // Hurt flash: a negative block-light channel is a marker (never a real
+    // level) set by the entity draw to `-(hurt_timer/maxHurtTime)`; like
+    // the vanilla damage overlay, the lit texture mixes toward damage red
+    // by the remaining hurt fraction (1→0 over 0.5 s), keeping shading.
+    if (input.light.y < 0.0) {
+        let k = clamp(-input.light.y, 0.0, 1.0);
+        let red = vec3<f32>(1.0, 0.0, 0.0) * input.shade * brightness;
+        color = vec4<f32>(mix(color.rgb, red, k), color.a);
+    }
     // Linear distance fog, applied last (same as fs_main).
     let dist = distance(input.world_pos, uniforms.cam_pos.xyz);
     let f = smoothstep(uniforms.fog_range.x, uniforms.fog_range.y, dist);

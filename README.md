@@ -34,14 +34,15 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.12.1-visual-parity` (ver
-`versions/v0.12.1-visual-parity/manifest.json`) — patch de paridade visual
-sobre a `v0.12.0-fidelity`: mão em 1ª/3ª pessoa fiel ao jar, offhand,
-agachar, drops de bloco como itens no chão, mob apanhando (vermelho +
-knockback), voo por duplo Espaço, **F1** escondendo o HUD, sprites da barra
-de XP do pack e os inputs restantes do inventário. A 1.0 (worldgen
-idêntico a seeds do Java, cavernas, mobs hostis, otimização medida) segue
-adiada por decisão do operador.
+Versão atual do snapshot: `v0.12.2-fixes` (ver
+`versions/v0.12.2-fixes/manifest.json`) — correções básicas sobre a
+`v0.12.1-visual-parity`: face West do cubo de itens corrigida (triângulo
+que cortava o interior do modelo), knockback e cor de hurt com as
+constantes do jar 1.21.11, item em 3ª pessoa com a cadeia do
+`ItemInHandLayer`, mão um pouco mais baixa e livro de receitas refeito
+no layout vanilla (abas, busca, grade 5×4, paginação). A 1.0 (worldgen
+idêntico a seeds do Java, cavernas, mobs hostis, otimização medida)
+começa em seguida, por decisão do operador.
 
 **Clean-room:** todo o código e todos os assets visuais deste repositório
 foram escritos do zero para este projeto. Nenhum código ou asset da Mojang
