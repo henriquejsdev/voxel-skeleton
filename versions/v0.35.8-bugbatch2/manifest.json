@@ -1,0 +1,57 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.35.8-bugbatch2",
+    "previous_version": "0.35.7-double-trapped-chest",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "8D71D4092B9E279F5DC815D93CCD75B222F534145FE282E0D3F5B20296B7237E",
+        "bytes": 30469703,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Explosoes derramam conteudo (v0.35.8): bloco de bau/barrel/trapped/fornalha destruido por explosao agora espalha o inventario guardado como entidades de item (mesma fisica de toss do break manual) em vez de deletar o estado em silencio. O bloco em si continua nao dropando nada em explosoes (simplificacao pre-existente, documentada).",
+        "Slots da fornalha validados (vanilla): input so aceita item fundivel (smelt_result), fuel so aceita combustivel (fuel_seconds>0), output e somente-retirada (colocar item nele e recusado, inclusive via swap). Shift-clique pra dentro da fornalha roteia por tipo: fundiveis -> input, combustiveis -> fuel, resto nao se move.",
+        "Arco: trocar de slot (teclas 1-9 ou scroll) cancela o charge em andamento (bow_charging/bow_charge zerados junto com eat_progress) — antes o tiro saia com a ferramenta errada na mao e consumia durabilidade dela.",
+        "Fundicao completa: blocos de minerio de ferro/cobre/ouro sao fundiveis (alem dos crus); XP de fundicao por item (crus 0.35, minerio de ferro 0.7, de ouro 1.0) concedido na conclusao com fracao acumulada (xp_fraction no App) ate fechar pontos inteiros.",
+        "Matriz do machado completa: velocidades 2/4/6 (madeira/pedra/ferro) agora valem pra lista inteira de ferramenta-correta — troncos/tábuas de todas as madeiras, escadas, lajes, cercas, portas, trapdoors (antes so carvalho+tronco/crafting/estante/bau), e a lista de ferramenta-correta ganhou as madeiras que faltavam."
+    ],
+    "mechanics_note": "Baú duplo+trapped (v0.35.7), morte/offhand (v0.35.6), lote de correcoes (v0.35.5), camas (v0.35.4), shift-clique+barrel (v0.35.3), comparador/lampada+visual (v0.35.2) empilhados sem regressao.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 368,
+        "bin": 173,
+        "total": 541
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites completas verdes (lib 368 + bin 173). Exe release final lancado pelo shell: log de packs + `boot: panorama meshed 169/169 chunks, presented behind splash; fading out`, processo vivo no Title, sem erros wgpu no stderr."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room mantido: regras derivadas do comportamento vanilla (validacao de slots de fornalha, XP de fundicao por item, tiers de ferramenta). Nenhum asset Mojang embutido."
+    ],
+    "known_limitations": [
+        "FRENTE/F5: modelo texturizado invisivel so no modo frontal (herdado, investigacao suspensa).",
+        "Performance: investigacao de otimizacao em curso com equipe de subagentes (render/world-tick/alocacoes) — meta 60 FPS em area densa sem mudar comportamento observavel; resultados entram nas proximas fatias.",
+        "Fila aberta segue em docs/status-2026-12-14.md (itens no chao nao salvam, LAN HIGHs, mobs/fisica SEV-1, saves nao-atomicos, /tp destrutivo).",
+        "base do jogo ainda incompleta; 1.0 so comeca quando a base estiver fiel"
+    ],
+    "roadmap": [
+        "otimizacao pesada ate >=60 FPS em floresta (equipe de subagentes investigando render/tick/alocacoes)",
+        "daylight sensor; observer; itens no chao persistidos; explosao com blast resistance",
+        "fila LAN/mobs/menus restante conforme docs/status-2026-12-14.md",
+        "1.0 (worldgen identica por seed + multiplayer Java<->Rust) somente apos a base estar completa/fiel"
+    ]
+}

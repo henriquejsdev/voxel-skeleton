@@ -465,8 +465,12 @@ impl Item {
             ) => 4,
             (
                 Item::WoodenAxe,
-                Block::Log
+                | Block::Log
+                | Block::BirchLog
+                | Block::SpruceLog
                 | Block::Planks
+                | Block::BirchPlanks
+                | Block::SprucePlanks
                 | Block::CraftingTable
                 | Block::Bookshelf
                 | Block::ChestNorth
@@ -477,12 +481,49 @@ impl Item {
                 | Block::TrappedChestNorth
                 | Block::TrappedChestSouth
                 | Block::TrappedChestWest
-                | Block::TrappedChestEast,
+                | Block::TrappedChestEast
+                | Block::OakStairsNorth
+                | Block::OakStairsSouth
+                | Block::OakStairsWest
+                | Block::OakStairsEast
+                | Block::OakSlab
+                | Block::OakSlabTop
+                | Block::OakFence
+                | Block::BirchFence
+                | Block::SpruceFence
+                | Block::OakDoorLower
+                | Block::OakDoorUpper
+                | Block::SpruceDoorLower
+                | Block::SpruceDoorUpper
+                | Block::BirchDoorLower
+                | Block::BirchDoorUpper
+                | Block::OakTrapdoor
+                | Block::OakTrapdoorTop
+                | Block::SpruceTrapdoor
+                | Block::SpruceTrapdoorTop
+                | Block::BirchTrapdoor
+                | Block::BirchTrapdoorTop
+                | Block::OakDoorLowerOpen
+                | Block::OakDoorUpperOpen
+                | Block::SpruceDoorLowerOpen
+                | Block::SpruceDoorUpperOpen
+                | Block::BirchDoorLowerOpen
+                | Block::BirchDoorUpperOpen
+                | Block::OakTrapdoorOpen
+                | Block::OakTrapdoorTopOpen
+                | Block::SpruceTrapdoorOpen
+                | Block::SpruceTrapdoorTopOpen
+                | Block::BirchTrapdoorOpen
+                | Block::BirchTrapdoorTopOpen,
             ) => 2,
             (
                 Item::StoneAxe,
-                Block::Log
+                | Block::Log
+                | Block::BirchLog
+                | Block::SpruceLog
                 | Block::Planks
+                | Block::BirchPlanks
+                | Block::SprucePlanks
                 | Block::CraftingTable
                 | Block::Bookshelf
                 | Block::ChestNorth
@@ -493,12 +534,49 @@ impl Item {
                 | Block::TrappedChestNorth
                 | Block::TrappedChestSouth
                 | Block::TrappedChestWest
-                | Block::TrappedChestEast,
+                | Block::TrappedChestEast
+                | Block::OakStairsNorth
+                | Block::OakStairsSouth
+                | Block::OakStairsWest
+                | Block::OakStairsEast
+                | Block::OakSlab
+                | Block::OakSlabTop
+                | Block::OakFence
+                | Block::BirchFence
+                | Block::SpruceFence
+                | Block::OakDoorLower
+                | Block::OakDoorUpper
+                | Block::SpruceDoorLower
+                | Block::SpruceDoorUpper
+                | Block::BirchDoorLower
+                | Block::BirchDoorUpper
+                | Block::OakTrapdoor
+                | Block::OakTrapdoorTop
+                | Block::SpruceTrapdoor
+                | Block::SpruceTrapdoorTop
+                | Block::BirchTrapdoor
+                | Block::BirchTrapdoorTop
+                | Block::OakDoorLowerOpen
+                | Block::OakDoorUpperOpen
+                | Block::SpruceDoorLowerOpen
+                | Block::SpruceDoorUpperOpen
+                | Block::BirchDoorLowerOpen
+                | Block::BirchDoorUpperOpen
+                | Block::OakTrapdoorOpen
+                | Block::OakTrapdoorTopOpen
+                | Block::SpruceTrapdoorOpen
+                | Block::SpruceTrapdoorTopOpen
+                | Block::BirchTrapdoorOpen
+                | Block::BirchTrapdoorTopOpen,
             ) => 4,
             (
                 Item::IronAxe,
-                Block::Log
+                | Block::Log
+                | Block::BirchLog
+                | Block::SpruceLog
                 | Block::Planks
+                | Block::BirchPlanks
+                | Block::SprucePlanks
                 | Block::CraftingTable
                 | Block::Bookshelf
                 | Block::ChestNorth
@@ -509,7 +587,40 @@ impl Item {
                 | Block::TrappedChestNorth
                 | Block::TrappedChestSouth
                 | Block::TrappedChestWest
-                | Block::TrappedChestEast,
+                | Block::TrappedChestEast
+                | Block::OakStairsNorth
+                | Block::OakStairsSouth
+                | Block::OakStairsWest
+                | Block::OakStairsEast
+                | Block::OakSlab
+                | Block::OakSlabTop
+                | Block::OakFence
+                | Block::BirchFence
+                | Block::SpruceFence
+                | Block::OakDoorLower
+                | Block::OakDoorUpper
+                | Block::SpruceDoorLower
+                | Block::SpruceDoorUpper
+                | Block::BirchDoorLower
+                | Block::BirchDoorUpper
+                | Block::OakTrapdoor
+                | Block::OakTrapdoorTop
+                | Block::SpruceTrapdoor
+                | Block::SpruceTrapdoorTop
+                | Block::BirchTrapdoor
+                | Block::BirchTrapdoorTop
+                | Block::OakDoorLowerOpen
+                | Block::OakDoorUpperOpen
+                | Block::SpruceDoorLowerOpen
+                | Block::SpruceDoorUpperOpen
+                | Block::BirchDoorLowerOpen
+                | Block::BirchDoorUpperOpen
+                | Block::OakTrapdoorOpen
+                | Block::OakTrapdoorTopOpen
+                | Block::SpruceTrapdoorOpen
+                | Block::SpruceTrapdoorTopOpen
+                | Block::BirchTrapdoorOpen
+                | Block::BirchTrapdoorTopOpen,
             ) => 6,
             _ => 1,
         }
@@ -574,6 +685,10 @@ impl Item {
                 Item::WoodenAxe | Item::StoneAxe | Item::IronAxe,
                 Block::Log
                 | Block::Planks
+                | Block::BirchLog
+                | Block::SpruceLog
+                | Block::BirchPlanks
+                | Block::SprucePlanks
                 | Block::CraftingTable
                 | Block::Bookshelf
                 | Block::ChestNorth
@@ -895,6 +1010,9 @@ pub fn smelt_result(item: Item) -> Option<Item> {
         Item::RawIron => Some(Item::IronIngot),
         Item::RawCopper => Some(Item::CopperIngot),
         Item::RawGold => Some(Item::GoldIngot),
+        Item::Block(Block::IronOre) => Some(Item::IronIngot),
+        Item::Block(Block::CopperOre) => Some(Item::CopperIngot),
+        Item::Block(Block::GoldOre) => Some(Item::GoldIngot),
         Item::RawPorkchop => Some(Item::CookedPorkchop),
         Item::RawBeef => Some(Item::CookedBeef),
         Item::RawChicken => Some(Item::CookedChicken),
@@ -904,6 +1022,18 @@ pub fn smelt_result(item: Item) -> Option<Item> {
         Item::Block(Block::Clay) => Some(Item::Block(Block::Terracotta)),
         Item::Block(Block::Log | Block::BirchLog | Block::SpruceLog) => Some(Item::Charcoal),
         _ => None,
+    }
+}
+
+/// Furnace XP granted per smelted item (vanilla values: raw ores
+/// 0.35, iron ore 0.7, gold ore 1.0). The caller accumulates the
+/// fraction and grants whole points (our xp total is integral).
+pub fn smelt_xp(item: Option<Item>) -> f32 {
+    match item {
+        Some(Item::Block(Block::IronOre)) => 0.7,
+        Some(Item::Block(Block::GoldOre)) => 1.0,
+        Some(Item::RawIron | Item::RawCopper | Item::RawGold) => 0.35,
+        _ => 0.0,
     }
 }
 

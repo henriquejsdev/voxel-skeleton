@@ -29,7 +29,7 @@ use voxel_skeleton::entity::{
     AnimState, EntityKind,
 };
 use voxel_skeleton::inventory::{
-    break_drops, fuel_seconds, smelt_result, Inventory, Item, ItemStack,
+    break_drops, fuel_seconds, smelt_result, smelt_xp, Inventory, Item, ItemStack,
 };
 use voxel_skeleton::mesher::{build_chunk_mesh_with_models, dirty_chunks_for_edit, MeshData};
 use voxel_skeleton::model::{resolve_block_model, ResolvedModel};
@@ -4278,12 +4278,14 @@ struct App {
     /// `Inventory` has no offhand slot in this version; `F` swaps it with
     /// the selected hotbar stack and the inventory screen's offhand slot
     /// reaches it through the `slot >= INV_SLOTS` sentinel (the slot itself
-    /// is owned by the inventory UI). Not persisted: saving it needs an
-    /// inventory/save format change outside this file set.
+    /// is owned by the inventory UI). Persisted in the save since
+    /// v0.35.6 (SavedPlayer.offhand).
     offhand_stack: Option<ItemStack>,
     survival: Survival,
     /// Total experience points (level derived via `menu::level_from_total_xp`).
     xp: u32,
+    /// Fractional furnace XP banked toward the next whole point.
+    xp_fraction: f32,
     world_name: String,
     /// `None` while the ephemeral title backdrop is loaded: every save
     /// path is a no-op in that state, so nothing reaches disk.
@@ -4519,6 +4521,7 @@ impl App {
             offhand_stack: None,
             survival: Survival::new(),
             xp: 0,
+            xp_fraction: 0.0,
             world_name: String::new(),
             current_world_dir: None,
             game_mode: GameMode::Survival,
@@ -5008,14 +5011,28 @@ impl App {
                         continue;
                     }
                     if self.world.set_block(x, y, z, Block::Air) {
-                        // Destroyed containers drop their stored state
-                        // with the block (no orphan contents left for a
-                        // future block at this position to inherit).
+                        // Destroyed containers spill their contents
+                        // (v0.35.8: like hand-breaking; nothing is
+                        // silently deleted with the block).
+                        let cpos = [x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5];
                         if b.is_chest_like_container() {
-                            self.world.take_chest(x, y, z);
+                            if let Some(state) = self.world.take_chest(x, y, z) {
+                                for stack in state.slots.into_iter().flatten() {
+                                    let vel = drop_toss(&mut self.rng_state);
+                                    self.spawn_dropped_stack(stack, cpos, vel);
+                                }
+                            }
                         }
                         if b == Block::Furnace {
-                            self.world.take_furnace(x, y, z);
+                            if let Some(state) = self.world.take_furnace(x, y, z) {
+                                for stack in [state.input, state.fuel, state.output]
+                                    .into_iter()
+                                    .flatten()
+                                {
+                                    let vel = drop_toss(&mut self.rng_state);
+                                    self.spawn_dropped_stack(stack, cpos, vel);
+                                }
+                            }
                         }
                         if destroyed_tiles.len() < 24 {
                             destroyed_tiles.push(b);
@@ -5239,6 +5256,11 @@ impl App {
                     if f.cook_time >= 10.0 {
                         f.cook_time = 0.0;
                         let result = result.expect("can_smelt checked");
+                        self.xp_fraction += smelt_xp(f.input.map(|s| s.item));
+                        while self.xp_fraction >= 1.0 {
+                            self.xp_fraction -= 1.0;
+                            self.xp += 1;
+                        }
                         if let Some(inp) = f.input.as_mut() {
                             inp.count -= 1;
                             if inp.count == 0 {
@@ -7018,20 +7040,34 @@ impl App {
                         egg.fuel = temp[1].take();
                         egg.output = temp[2].take();
                     } else {
-                        let egg = self.world.furnace_mut(x, y, z);
-                        let target = match which {
-                            0 => &mut egg.input,
-                            1 => &mut egg.fuel,
-                            _ => &mut egg.output,
+                        // Vanilla furnace slots validate placement:
+                        // input takes smeltables, fuel takes fuel,
+                        // output is take-only (pickup still works).
+                        let allowed = match which {
+                            0 => self
+                                .cursor_stack
+                                .map_or(true, |c| smelt_result(c.item).is_some()),
+                            1 => self
+                                .cursor_stack
+                                .map_or(true, |c| fuel_seconds(c.item) > 0.0),
+                            _ => self.cursor_stack.is_none(),
                         };
-                        match button {
-                            SlotButton::Left => {
-                                cursor_left_click(&mut self.cursor_stack, target)
+                        if allowed {
+                            let egg = self.world.furnace_mut(x, y, z);
+                            let target = match which {
+                                0 => &mut egg.input,
+                                1 => &mut egg.fuel,
+                                _ => &mut egg.output,
+                            };
+                            match button {
+                                SlotButton::Left => {
+                                    cursor_left_click(&mut self.cursor_stack, target)
+                                }
+                                SlotButton::Right => {
+                                    cursor_right_click(&mut self.cursor_stack, target)
+                                }
+                                SlotButton::QuickMove => unreachable!("handled above"),
                             }
-                            SlotButton::Right => {
-                                cursor_right_click(&mut self.cursor_stack, target)
-                            }
-                            SlotButton::QuickMove => unreachable!("handled above"),
                         }
                     }
                     // v0.35.2: a comparator may be reading this furnace.
@@ -7273,7 +7309,14 @@ impl App {
                     let f = self.world.furnace_mut(x, y, z);
                     [f.input.take(), f.fuel.take(), f.output.take()]
                 };
-                quick_move_stack(&mut self.inventory.slots[slot], &mut temp);
+                // Vanilla furnace quick-move routes by item type:
+                // smeltables to input, fuels to the fuel slot.
+                let dest_range = match self.inventory.slots[slot].map(|s| s.item) {
+                    Some(item) if smelt_result(item).is_some() => 0..1,
+                    Some(item) if fuel_seconds(item) > 0.0 => 1..2,
+                    _ => 0..0,
+                };
+                quick_move_stack(&mut self.inventory.slots[slot], &mut temp[dest_range]);
                 let f = self.world.furnace_mut(x, y, z);
                 f.input = temp[0].take();
                 f.fuel = temp[1].take();
@@ -10961,9 +11004,13 @@ impl ApplicationHandler for App {
                     // Wheel up = previous slot.
                     self.inventory.selected = (self.inventory.selected + 8) % 9;
                     self.eat_progress = 0.0;
+                    self.bow_charging = false;
+                    self.bow_charge = 0.0;
                 } else if scroll_y < 0.0 {
                     self.inventory.selected = (self.inventory.selected + 1) % 9;
                     self.eat_progress = 0.0;
+                    self.bow_charging = false;
+                    self.bow_charge = 0.0;
                 }
             }
             WindowEvent::RedrawRequested => {

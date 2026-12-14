@@ -34,8 +34,11 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.35.7-double-trapped-chest` (ver
-`versions/v0.35.7-double-trapped-chest/manifest.json`) — baú duplo
+Versão atual do snapshot: `v0.35.8-bugbatch2` (ver
+`versions/v0.35.8-bugbatch2/manifest.json`) — segundo lote de
+correções dos hunts (explosão derrama container, fornalha
+validada, charge do arco cancela, XP de fundição, machado
+completo); antes: baú duplo
 (54 slots, painel 6×9) + trapped chest com sinal de comparador;
 antes: morte derruba
 inventário/XP, offhand persistido, parede de cobble dropando,
