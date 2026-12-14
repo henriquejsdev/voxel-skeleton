@@ -6215,6 +6215,59 @@ impl App {
         }
     }
 
+    /// Placement variant for stairs/slabs: stairs take the player's
+    /// horizontal facing; slabs become top-half on a bottom-face click.
+    fn placed_block_variant(block: Block, player: &Player, normal: [i32; 3]) -> Block {
+        let cobble_stair = matches!(
+            block,
+            Block::CobbleStairsNorth
+                | Block::CobbleStairsSouth
+                | Block::CobbleStairsWest
+                | Block::CobbleStairsEast
+        );
+        let oak_stair = matches!(
+            block,
+            Block::OakStairsNorth
+                | Block::OakStairsSouth
+                | Block::OakStairsWest
+                | Block::OakStairsEast
+        );
+        if cobble_stair || oak_stair {
+            let (north, south, west, east) = if cobble_stair {
+                (
+                    Block::CobbleStairsNorth,
+                    Block::CobbleStairsSouth,
+                    Block::CobbleStairsWest,
+                    Block::CobbleStairsEast,
+                )
+            } else {
+                (
+                    Block::OakStairsNorth,
+                    Block::OakStairsSouth,
+                    Block::OakStairsWest,
+                    Block::OakStairsEast,
+                )
+            };
+            let look = player.look_dir();
+            return if look[0].abs() > look[2].abs() {
+                if look[0] > 0.0 {
+                    east
+                } else {
+                    west
+                }
+            } else if look[2] > 0.0 {
+                south
+            } else {
+                north
+            };
+        }
+        match block {
+            Block::OakSlab if normal == [0, -1, 0] => Block::OakSlabTop,
+            Block::CobbleSlab if normal == [0, -1, 0] => Block::CobbleSlabTop,
+            _ => block,
+        }
+    }
+
     fn place_block(&mut self) {
         let Some(hit) = self.aim_hit() else {
             return;
@@ -6250,6 +6303,7 @@ impl App {
             let Some(block) = block else {
                 return;
             };
+            let block = Self::placed_block_variant(block, &self.player, hit.normal);
             if self.world.set_block(target[0], target[1], target[2], block) {
                 self.remesh_dirty(target[0], target[2]);
                 self.net_send(net::NetMsg::Block {
@@ -6278,6 +6332,7 @@ impl App {
             Some(Item::Block(placed)) if placed == block => {}
             _ => return,
         }
+        let block = Self::placed_block_variant(block, &self.player, hit.normal);
         if self.world.set_block(target[0], target[1], target[2], block) {
             self.remesh_dirty(target[0], target[2]);
             self.net_send(net::NetMsg::Block {
@@ -9580,6 +9635,46 @@ mod tests {
         assert_eq!(normalize_lan_addr("127.0.0.1"), "127.0.0.1:25565");
         assert_eq!(normalize_lan_addr(" 192.168.0.2:25566 "), "192.168.0.2:25566");
         assert_eq!(normalize_lan_addr("meu-pc"), "meu-pc:25565");
+    }
+
+    #[test]
+    fn placed_stairs_face_the_player_and_slabs_pick_top_half() {
+        let mut p = Player::new([0.5, 40.0, 0.5]);
+        // yaw 0 faces +Z (south).
+        p.yaw = 0.0;
+        assert_eq!(
+            App::placed_block_variant(Block::OakStairsNorth, &p, [0, 1, 0]),
+            Block::OakStairsSouth
+        );
+        p.yaw = std::f32::consts::PI;
+        assert_eq!(
+            App::placed_block_variant(Block::OakStairsSouth, &p, [0, 1, 0]),
+            Block::OakStairsNorth
+        );
+        p.yaw = std::f32::consts::FRAC_PI_2;
+        assert_eq!(
+            App::placed_block_variant(Block::CobbleStairsWest, &p, [0, 1, 0]),
+            Block::CobbleStairsEast
+        );
+        p.yaw = 3.0 * std::f32::consts::FRAC_PI_2;
+        assert_eq!(
+            App::placed_block_variant(Block::CobbleStairsEast, &p, [0, 1, 0]),
+            Block::CobbleStairsWest
+        );
+        // Slab clicked from below becomes the top half.
+        assert_eq!(
+            App::placed_block_variant(Block::OakSlab, &p, [0, -1, 0]),
+            Block::OakSlabTop
+        );
+        assert_eq!(
+            App::placed_block_variant(Block::CobbleSlab, &p, [0, 1, 0]),
+            Block::CobbleSlab
+        );
+        // Non-stair/slab blocks pass through untouched.
+        assert_eq!(
+            App::placed_block_variant(Block::Stone, &p, [0, -1, 0]),
+            Block::Stone
+        );
     }
 
     #[test]

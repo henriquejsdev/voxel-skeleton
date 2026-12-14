@@ -1,0 +1,46 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.20.0-stairs",
+    "previous_version": "0.19.0-furnace",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "15E1081E3B08496322F5315E4136404658D392DFB0C3F5FF9776346E950BF19E",
+        "bytes": 29847834,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "escadas e lajes (v0.20.0): 12 blocos novos (ids 49-60) — escadas de carvalho/pedra nas 4 direcoes + lajes baixa/cima. Colocacao resolve a variante pelo olhar do jogador (escadas) e pela face clicada (lajes viram topo ao clicar por baixo); receitas no livro (16 no total) e na paleta criativa",
+        "formas vem dos modelos do pack (mesher generico por elementos); sem pack, o fallback e o cubo cheio do material. Colisao segue a do cubo inteiro nesta fatia (sem meio-bloco de altura real para lajes/degraus)",
+        "P0 do worldgen 1.0 (v0.20.0): src/javarandom.rs — java.util.Random bit-exato (LCG 48-bit, nextInt/nextInt(bound)/nextLong/nextFloat/nextDouble), vetor oraculo Random(42).nextInt() == -1170105035 em teste. Ainda nao usado pela geracao atual",
+        "base v0.19.0 (fornalha + ferro): versions/v0.19.0-furnace/manifest.json"
+    ],
+    "tests": {
+        "lib": 319,
+        "bin": 148,
+        "total": 467
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; escadas/lajes no criativo ou craftadas (6 blocos → 4 escadas / 6 lajes)."
+    },
+    "scope_notes": [
+        "Facing de escada e dado-correto mas o mesher ainda nao resolve variantes de blockstate do pack (todas as direcoes renderizam a orientacao padrao do modelo) — limitacao registrada.",
+        "Clean-room mantido."
+    ],
+    "known_limitations": [
+        "sem colisao em meio-bloco (lajes/escadas colidem como cubo cheio); sem cercas/portas/alçapões ainda",
+        "JavaRandom ainda nao alimenta a geracao (P1 = ImprovedNoise exato, proxima fatia do plano de worldgen)"
+    ],
+    "roadmap": [
+        "0.21.x: cercas/portas/alçapões + P1 ImprovedNoise (permutacao via JavaRandom, fade/grad exatos, vetores do jar)",
+        "1.0: densidade/clima/cavernas identicos por seed; Java<->Rust por ultimo"
+    ]
+}

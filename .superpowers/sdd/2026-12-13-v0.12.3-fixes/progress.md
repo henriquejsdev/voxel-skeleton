@@ -54,3 +54,7 @@ Base: v0.12.2-fixes (9380F0F7…).
 - Fornalha: estado no mundo (input/fuel/output+timers), tela com slots/progresso, tick de fundicao 10s/item, luz 13 acesa, save no meta, spill ao quebrar.
 - Ferro: lingotes (fundir minérios), picareta/machado/espada de ferro (vel 6, dano 4/9/6, durab. 250), receitas no livro (12), comida generica por food_value.
 - Atlas 112 tiles. Suites 316+147. Snapshot 4BEB99B3….
+
+## 0.20.0-stairs (2026-12-14)
+- 12 blocos escada/laje (ids 49-60) com facing por colocacao + receitas/livro/paleta; colisao ainda cubica (limitacao).
+- P0 worldgen: src/javarandom.rs java.util.Random exato (vetor Random(42)=-1170105035). Suites 319+148. Snapshot 15E1081E….

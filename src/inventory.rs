@@ -189,6 +189,10 @@ impl Item {
             "minecraft:cooked_chicken" => Some(Item::CookedChicken),
             "minecraft:cooked_mutton" => Some(Item::CookedMutton),
             "minecraft:furnace" => Some(Item::Block(Block::Furnace)),
+            "minecraft:oak_stairs" => Some(Item::Block(Block::OakStairsSouth)),
+            "minecraft:cobblestone_stairs" => Some(Item::Block(Block::CobbleStairsSouth)),
+            "minecraft:oak_slab" => Some(Item::Block(Block::OakSlab)),
+            "minecraft:cobblestone_slab" => Some(Item::Block(Block::CobbleSlab)),
             _ => None,
         }
     }
@@ -320,7 +324,13 @@ impl Item {
                 | Block::EndStone
                 | Block::Obsidian
                 | Block::QuartzBlock
-                | Block::Furnace,
+                | Block::Furnace
+                | Block::CobbleStairsNorth
+                | Block::CobbleStairsSouth
+                | Block::CobbleStairsWest
+                | Block::CobbleStairsEast
+                | Block::CobbleSlab
+                | Block::CobbleSlabTop,
             ) => 2,
             (
                 Item::IronPickaxe,
@@ -340,7 +350,13 @@ impl Item {
                 | Block::EndStone
                 | Block::Obsidian
                 | Block::QuartzBlock
-                | Block::Furnace,
+                | Block::Furnace
+                | Block::CobbleStairsNorth
+                | Block::CobbleStairsSouth
+                | Block::CobbleStairsWest
+                | Block::CobbleStairsEast
+                | Block::CobbleSlab
+                | Block::CobbleSlabTop,
             ) => 6,
             (
                 Item::StonePickaxe,
@@ -360,7 +376,13 @@ impl Item {
                 | Block::EndStone
                 | Block::Obsidian
                 | Block::QuartzBlock
-                | Block::Furnace,
+                | Block::Furnace
+                | Block::CobbleStairsNorth
+                | Block::CobbleStairsSouth
+                | Block::CobbleStairsWest
+                | Block::CobbleStairsEast
+                | Block::CobbleSlab
+                | Block::CobbleSlabTop,
             ) => 4,
             (
                 Item::WoodenAxe,
@@ -398,11 +420,26 @@ impl Item {
                 | Block::EndStone
                 | Block::Obsidian
                 | Block::QuartzBlock
-                | Block::Furnace,
+                | Block::Furnace
+                | Block::CobbleStairsNorth
+                | Block::CobbleStairsSouth
+                | Block::CobbleStairsWest
+                | Block::CobbleStairsEast
+                | Block::CobbleSlab
+                | Block::CobbleSlabTop,
             ) => true,
             (
                 Item::WoodenAxe | Item::StoneAxe | Item::IronAxe,
-                Block::Log | Block::Planks | Block::CraftingTable | Block::Bookshelf,
+                Block::Log
+                | Block::Planks
+                | Block::CraftingTable
+                | Block::Bookshelf
+                | Block::OakStairsNorth
+                | Block::OakStairsSouth
+                | Block::OakStairsWest
+                | Block::OakStairsEast
+                | Block::OakSlab
+                | Block::OakSlabTop,
             ) => true,
             _ => false,
         }
@@ -509,7 +546,13 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::EndStone
         | Block::Obsidian
         | Block::QuartzBlock
-        | Block::Furnace => {
+        | Block::Furnace
+        | Block::CobbleStairsNorth
+        | Block::CobbleStairsSouth
+        | Block::CobbleStairsWest
+        | Block::CobbleStairsEast
+        | Block::CobbleSlab
+        | Block::CobbleSlabTop => {
             if correct_tool {
                 vec![Item::Block(block)]
             } else {
@@ -534,7 +577,13 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::BirchPlanks
         | Block::SpruceLog
         | Block::SprucePlanks
-        | Block::Ice => vec![Item::Block(block)],
+        | Block::Ice
+        | Block::OakStairsNorth
+        | Block::OakStairsSouth
+        | Block::OakStairsWest
+        | Block::OakStairsEast
+        | Block::OakSlab
+        | Block::OakSlabTop => vec![Item::Block(block)],
         Block::Leaves | Block::Glass | Block::Bedrock | Block::Air | Block::Water => Vec::new(),
     }
 }

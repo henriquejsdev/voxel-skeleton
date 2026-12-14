@@ -75,6 +75,19 @@ pub enum Block {
     SprucePlanks,
     Ice,
     Furnace,
+    // v0.20 stairs/slabs (facing encoded as variants; ids 49..=60).
+    OakStairsNorth,
+    OakStairsSouth,
+    OakStairsWest,
+    OakStairsEast,
+    CobbleStairsNorth,
+    CobbleStairsSouth,
+    CobbleStairsWest,
+    CobbleStairsEast,
+    OakSlab,
+    OakSlabTop,
+    CobbleSlab,
+    CobbleSlabTop,
 }
 
 impl Block {
@@ -129,6 +142,18 @@ impl Block {
             46 => Block::SprucePlanks,
             47 => Block::Ice,
             48 => Block::Furnace,
+            49 => Block::OakStairsNorth,
+            50 => Block::OakStairsSouth,
+            51 => Block::OakStairsWest,
+            52 => Block::OakStairsEast,
+            53 => Block::CobbleStairsNorth,
+            54 => Block::CobbleStairsSouth,
+            55 => Block::CobbleStairsWest,
+            56 => Block::CobbleStairsEast,
+            57 => Block::OakSlab,
+            58 => Block::OakSlabTop,
+            59 => Block::CobbleSlab,
+            60 => Block::CobbleSlabTop,
             _ => Block::Air,
         }
     }
@@ -184,6 +209,18 @@ impl Block {
             Block::SprucePlanks => 46,
             Block::Ice => 47,
             Block::Furnace => 48,
+            Block::OakStairsNorth => 49,
+            Block::OakStairsSouth => 50,
+            Block::OakStairsWest => 51,
+            Block::OakStairsEast => 52,
+            Block::CobbleStairsNorth => 53,
+            Block::CobbleStairsSouth => 54,
+            Block::CobbleStairsWest => 55,
+            Block::CobbleStairsEast => 56,
+            Block::OakSlab => 57,
+            Block::OakSlabTop => 58,
+            Block::CobbleSlab => 59,
+            Block::CobbleSlabTop => 60,
         }
     }
 
@@ -238,6 +275,18 @@ impl Block {
             Block::SprucePlanks => "spruce_planks",
             Block::Ice => "ice",
             Block::Furnace => "furnace",
+            Block::OakStairsNorth => "oak_stairs_north",
+            Block::OakStairsSouth => "oak_stairs_south",
+            Block::OakStairsWest => "oak_stairs_west",
+            Block::OakStairsEast => "oak_stairs_east",
+            Block::CobbleStairsNorth => "cobblestone_stairs_north",
+            Block::CobbleStairsSouth => "cobblestone_stairs_south",
+            Block::CobbleStairsWest => "cobblestone_stairs_west",
+            Block::CobbleStairsEast => "cobblestone_stairs_east",
+            Block::OakSlab => "oak_slab",
+            Block::OakSlabTop => "oak_slab_top",
+            Block::CobbleSlab => "cobblestone_slab",
+            Block::CobbleSlabTop => "cobblestone_slab_top",
         }
     }
 
@@ -294,6 +343,16 @@ impl Block {
             Block::SprucePlanks => "minecraft:spruce_planks",
             Block::Ice => "minecraft:ice",
             Block::Furnace => "minecraft:furnace",
+            Block::OakStairsNorth
+            | Block::OakStairsSouth
+            | Block::OakStairsWest
+            | Block::OakStairsEast => "minecraft:oak_stairs",
+            Block::CobbleStairsNorth
+            | Block::CobbleStairsSouth
+            | Block::CobbleStairsWest
+            | Block::CobbleStairsEast => "minecraft:cobblestone_stairs",
+            Block::OakSlab | Block::OakSlabTop => "minecraft:oak_slab",
+            Block::CobbleSlab | Block::CobbleSlabTop => "minecraft:cobblestone_slab",
         }
     }
 
@@ -364,6 +423,18 @@ impl Block {
             Block::SprucePlanks => 2.0,
             Block::Ice => 0.5,
             Block::Furnace => 3.5,
+            Block::OakStairsNorth
+            | Block::OakStairsSouth
+            | Block::OakStairsWest
+            | Block::OakStairsEast
+            | Block::OakSlab
+            | Block::OakSlabTop => 2.0,
+            Block::CobbleStairsNorth
+            | Block::CobbleStairsSouth
+            | Block::CobbleStairsWest
+            | Block::CobbleStairsEast
+            | Block::CobbleSlab
+            | Block::CobbleSlabTop => 2.0,
         }
     }
 
@@ -493,6 +564,20 @@ impl Block {
                 Face::South => 96,
                 _ => 94,
             },
+            // Stairs/slabs reuse the parent material tiles (the pack
+            // models carry the shapes; the cube fallback is full-size).
+            Block::OakStairsNorth
+            | Block::OakStairsSouth
+            | Block::OakStairsWest
+            | Block::OakStairsEast
+            | Block::OakSlab
+            | Block::OakSlabTop => 4,
+            Block::CobbleStairsNorth
+            | Block::CobbleStairsSouth
+            | Block::CobbleStairsWest
+            | Block::CobbleStairsEast
+            | Block::CobbleSlab
+            | Block::CobbleSlabTop => 12,
         }
     }
 
@@ -507,7 +592,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 47] = [
+pub const ALL_PLACEABLE: [Block; 59] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -555,6 +640,18 @@ pub const ALL_PLACEABLE: [Block; 47] = [
     Block::SprucePlanks,
     Block::Ice,
     Block::Furnace,
+    Block::OakStairsNorth,
+    Block::OakStairsSouth,
+    Block::OakStairsWest,
+    Block::OakStairsEast,
+    Block::CobbleStairsNorth,
+    Block::CobbleStairsSouth,
+    Block::CobbleStairsWest,
+    Block::CobbleStairsEast,
+    Block::OakSlab,
+    Block::OakSlabTop,
+    Block::CobbleSlab,
+    Block::CobbleSlabTop,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -573,7 +670,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 49] = [
+    const ALL: [Block; 61] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -623,6 +720,18 @@ mod tests {
         Block::SprucePlanks,
         Block::Ice,
         Block::Furnace,
+        Block::OakStairsNorth,
+        Block::OakStairsSouth,
+        Block::OakStairsWest,
+        Block::OakStairsEast,
+        Block::CobbleStairsNorth,
+        Block::CobbleStairsSouth,
+        Block::CobbleStairsWest,
+        Block::CobbleStairsEast,
+        Block::OakSlab,
+        Block::OakSlabTop,
+        Block::CobbleSlab,
+        Block::CobbleSlabTop,
     ];
 
     #[test]
@@ -631,7 +740,7 @@ mod tests {
             assert_eq!(b.id(), i as u8, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(49), Block::Air);
+        assert_eq!(Block::from_id(61), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 

@@ -4,6 +4,7 @@ pub mod entity;
 pub mod inventory;
 pub mod mesher;
 pub mod model;
+pub mod javarandom;
 pub mod noise;
 pub mod player;
 pub mod raycast;
