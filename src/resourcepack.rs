@@ -4,13 +4,43 @@ use std::path::{Path, PathBuf};
 
 use image::DynamicImage;
 
-/// Discovers resource packs next to the executable and in `./resourcepacks`
-/// (cwd entries come last so they override exe-side entries).
+/// The shared resource-packs folder (v0.32): one home for every
+/// install/snapshot next to the shared worlds folder, instead of each
+/// snapshot exe needing its own `resourcepacks/` copy. Honors
+/// `VOXEL_RESOURCEPACKS_DIR` when set.
+pub fn shared_resourcepacks_dir() -> Option<PathBuf> {
+    if let Ok(dir) = std::env::var("VOXEL_RESOURCEPACKS_DIR") {
+        if !dir.is_empty() {
+            return Some(PathBuf::from(dir));
+        }
+    }
+    let profile = std::env::var("USERPROFILE").ok()?;
+    if profile.is_empty() {
+        return None;
+    }
+    Some(
+        PathBuf::from(profile)
+            .join(".voxel-skeleton")
+            .join("resourcepacks"),
+    )
+}
+
+/// Discovers resource packs in order: shared folder first, then next
+/// to the executable, then `./resourcepacks` (cwd entries come last
+/// so they override exe-side entries; later packs win per texture).
+/// Snapshot exes under `versions/` have no local `resourcepacks/`,
+/// which is exactly why the shared folder exists.
 pub fn discover_resourcepacks() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Some(shared) = shared_resourcepacks_dir() {
+        dirs.push(shared);
+    }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(parent) = exe.parent() {
-            dirs.push(parent.join("resourcepacks"));
+            let local = parent.join("resourcepacks");
+            if !dirs.contains(&local) {
+                dirs.push(local);
+            }
         }
     }
     dirs.push(PathBuf::from("resourcepacks"));
@@ -813,6 +843,27 @@ mod tests {
             .expect("dirt texture must be loaded");
         assert_eq!(pixel(dirt, 0, 0), MAGENTA, "minecraft namespace must win");
         assert_eq!(pixel(dirt, 15, 15), MAGENTA);
+    }
+
+    #[test]
+    fn discover_includes_shared_dir_via_env_override() {
+        // v0.32: shared packs folder (snapshots carry no local
+        // resourcepacks/); VOXEL_RESOURCEPACKS_DIR points at it here.
+        let tmp = TempDir::new("shared-packs");
+        let shared = tmp.path().join("shared");
+        std::fs::create_dir_all(shared.join("MyPack")).expect("mkdir");
+        std::env::set_var("VOXEL_RESOURCEPACKS_DIR", &shared);
+        assert_eq!(
+            shared_resourcepacks_dir(),
+            Some(shared.clone()),
+            "env override must win over USERPROFILE default"
+        );
+        let found = discover_resourcepacks();
+        std::env::remove_var("VOXEL_RESOURCEPACKS_DIR");
+        assert!(
+            found.iter().any(|p| p.ends_with("MyPack")),
+            "shared pack must be discovered: {found:?}"
+        );
     }
 
     #[test]

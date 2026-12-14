@@ -34,8 +34,13 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.31.1-bootfix` (ver
-`versions/v0.31.1-bootfix/manifest.json`) — hotfix: tela de boot pelo
+Versão atual do snapshot: `v0.32.0-boot-lan-worlds` (ver
+`versions/v0.32.0-boot-lan-worlds/manifest.json`) — boot final (logo
+embedido, barra Mojang fiel, panorama meshado antes do título), LAN
+sincronizada (interpolação, itens dropados, rachadura de mineração,
+PvP com mira interpolada), **pasta compartilhada** de mundos e packs
+(`~/.voxel-skeleton/`) para todas as versões + save v2 com mundos
+antigos avisados na lista; antes: hotfix: tela de boot pelo
 pipeline do menu (panic de textura corrigido) e braços do swing
 zerados no repouso; antes: **boot com tela de
 carregamento** laranja-ferrugem + logo VOXEL + barra estilo Mojang

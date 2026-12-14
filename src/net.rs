@@ -26,7 +26,7 @@ pub const LAN_PORT: u16 = 25565;
 /// sneak, swim) so remote players animate instead of posing stiff.
 /// New fields are `#[serde(default)]` so v1 frames still decode; the
 /// Hello gate rejects protocol mismatches with a chat message.
-pub const LAN_PROTOCOL: u32 = 2;
+pub const LAN_PROTOCOL: u32 = 3;
 /// UDP port for LAN server discovery pings (vanilla uses 25565 too).
 pub const LAN_DISCOVERY_PORT: u16 = 25565;
 const DISCOVERY_PING: &[u8] = b"VOXEL_LAN_PING";
@@ -93,6 +93,19 @@ pub enum NetMsg {
     Block { x: i32, y: i32, z: i32, block: u8 },
     /// Chat line: player messages are pre-formatted by the sender.
     Chat { from_player: bool, text: String },
+    /// Dropped-item spawn (v3): shared id so pickup/despawn can sync.
+    DropItem {
+        id: u64,
+        item: String,
+        count: u8,
+        pos: [f32; 3],
+        vel: [f32; 3],
+    },
+    /// A dropped item left the world (picked up or despawned).
+    PickupItem { id: u64 },
+    /// Block-breaking progress of the sender (stage 0..=9, or -1 to
+    /// stop); the receiver mirrors it as the remote crack overlay.
+    Breaking { x: i32, y: i32, z: i32, stage: i32 },
     /// Graceful disconnect notice.
     Bye,
 }
@@ -335,6 +348,20 @@ mod tests {
             NetMsg::Hit {
                 damage: 4.0,
                 dir: [0.6, 0.8],
+            },
+            NetMsg::DropItem {
+                id: 7,
+                item: "minecraft:apple".into(),
+                count: 3,
+                pos: [1.0, 2.0, 3.0],
+                vel: [0.0, 1.0, 0.0],
+            },
+            NetMsg::PickupItem { id: 7 },
+            NetMsg::Breaking {
+                x: 1,
+                y: 64,
+                z: -2,
+                stage: 5,
             },
             NetMsg::Block {
                 x: -12,

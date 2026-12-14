@@ -797,6 +797,8 @@ struct ItemEntity {
     vel: [f32; 3],
     age: f32,
     on_ground: bool,
+    /// LAN sync id (v0.32; 0 = local-only, e.g. test fixtures).
+    id: u64,
 }
 
 /// Pushes an entity onto `items`, normalizing the stack first (tools
@@ -828,6 +830,7 @@ fn push_item_entity(
         vel,
         age: 0.0,
         on_ground: false,
+        id: 0,
     });
     true
 }
@@ -2526,6 +2529,15 @@ enum NetEvent {
         swim: f32,
     },
     Hit { damage: f32, dir: [f32; 2] },
+    DropItem {
+        id: u64,
+        item: String,
+        count: u8,
+        pos: [f32; 3],
+        vel: [f32; 3],
+    },
+    PickupItem { id: u64 },
+    Breaking { x: i32, y: i32, z: i32, stage: i32 },
     Block { x: i32, y: i32, z: i32, block: u8 },
     Chat { from_player: bool, text: String },
     Gone,
@@ -2546,6 +2558,13 @@ struct RemotePose {
     crouch: f32,
     swim: f32,
     age: f32,
+    /// Interpolation (v0.32): render pos/yaw ease prev→target over the
+    /// 100 ms packet interval instead of stepping packet-to-packet.
+    prev_pos: [f32; 3],
+    render_pos: [f32; 3],
+    prev_yaw: f32,
+    render_yaw: f32,
+    interp_t: f32,
 }
 
 /// Reader thread: frames from `stream` become NetEvents until EOF/error.
@@ -2592,6 +2611,23 @@ fn spawn_reader(stream: std::net::TcpStream, tx: std::sync::mpsc::Sender<NetEven
                                 swim,
                             },
                             net::NetMsg::Hit { damage, dir } => NetEvent::Hit { damage, dir },
+                            net::NetMsg::DropItem {
+                                id,
+                                item,
+                                count,
+                                pos,
+                                vel,
+                            } => NetEvent::DropItem {
+                                id,
+                                item,
+                                count,
+                                pos,
+                                vel,
+                            },
+                            net::NetMsg::PickupItem { id } => NetEvent::PickupItem { id },
+                            net::NetMsg::Breaking { x, y, z, stage } => {
+                                NetEvent::Breaking { x, y, z, stage }
+                            }
                             net::NetMsg::Block { x, y, z, block } => {
                                 NetEvent::Block { x, y, z, block }
                             }
@@ -3373,6 +3409,9 @@ fn build_block_models(packs: &[PathBuf]) -> HashMap<Block, ResolvedModel> {
 /// opens nothing. Never panics.
 fn open_resource_packs_folder() {
     let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(shared) = voxel_skeleton::resourcepack::shared_resourcepacks_dir() {
+        candidates.push(shared);
+    }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(parent) = exe.parent() {
             candidates.push(parent.join("resourcepacks"));
@@ -3954,6 +3993,11 @@ struct App {
     lan_found: Vec<(String, String)>,
     lan_scan_rx: Option<std::sync::mpsc::Receiver<Vec<net::LanServer>>>,
     lan_scan_started: Option<Instant>,
+    /// LAN item/crack sync (v0.32): drop id counter, last crack stage
+    /// sent to the peer, and the peer's current crack to render.
+    next_item_id: u64,
+    break_sent: Option<([i32; 3], u8)>,
+    remote_crack: Option<([i32; 3], u8)>,
     /// Staged boot (v0.31): 0=world, 1=atlas, 2=renderer+menu,
     /// 3=first meshes, 4=done. The rust-orange loading screen draws
     /// between stages so startup never looks frozen.
@@ -3961,6 +4005,8 @@ struct App {
     boot_env_present: bool,
     boot_dir: Option<PathBuf>,
     boot_atlas: Option<(voxel_skeleton::texture::AtlasImage, HashMap<String, DynamicImage>)>,
+    boot_started: Instant,
+    boot_pano_frac: f32,
     /// Live arrows (player + skeleton shots); runtime-only.
     arrows: Vec<Arrow>,
     bow_charging: bool,
@@ -4105,10 +4151,15 @@ impl App {
             lan_found: Vec::new(),
             lan_scan_rx: None,
             lan_scan_started: None,
+            next_item_id: 1,
+            break_sent: None,
+            remote_crack: None,
             boot_stage: 0,
             boot_env_present: env_present,
             boot_dir,
             boot_atlas: None,
+            boot_started: Instant::now(),
+            boot_pano_frac: 0.0,
             arrows: Vec::new(),
             bow_charging: false,
             bow_charge: 0.0,
@@ -4296,6 +4347,30 @@ impl App {
     /// for `Block(Air)`.
     // Consumed by the mob task (T3) drops; unused until that lands.
     #[allow(dead_code)]
+    /// Assigns sync ids to entities appended since `before` and
+    /// broadcasts them (drop sync for the peer).
+    fn assign_and_broadcast_new_drops(&mut self, before: usize) {
+        let mut msgs = Vec::new();
+        for e in self.item_entities.iter_mut().skip(before) {
+            if e.id == 0 {
+                e.id = self.next_item_id;
+                self.next_item_id += 1;
+                msgs.push(net::NetMsg::DropItem {
+                    id: e.id,
+                    item: e.stack.item.canonical_name().to_string(),
+                    count: e.stack.count,
+                    pos: e.pos,
+                    vel: e.vel,
+                });
+            }
+        }
+        if self.net_writer.is_some() {
+            for m in msgs {
+                self.net_send(m);
+            }
+        }
+    }
+
     fn spawn_dropped_item(
         &mut self,
         item: Item,
@@ -4303,12 +4378,17 @@ impl App {
         pos: [f32; 3],
         vel: [f32; 3],
     ) -> bool {
-        push_item_entity(
+        let before = self.item_entities.len();
+        let pushed = push_item_entity(
             &mut self.item_entities,
             ItemStack::new(item, count),
             pos,
             vel,
-        )
+        );
+        if pushed {
+            self.assign_and_broadcast_new_drops(before);
+        }
+        pushed
     }
 
     /// Stack-exact variant of [`App::spawn_dropped_item`]: preserves a
@@ -4316,25 +4396,45 @@ impl App {
     /// 1..=64 (tools 1). `pos` is the entity centre (not feet).
     #[allow(dead_code)]
     fn spawn_dropped_stack(&mut self, stack: ItemStack, pos: [f32; 3], vel: [f32; 3]) -> bool {
-        push_item_entity(&mut self.item_entities, stack, pos, vel)
+        let before = self.item_entities.len();
+        let pushed = push_item_entity(&mut self.item_entities, stack, pos, vel);
+        if pushed {
+            self.assign_and_broadcast_new_drops(before);
+        }
+        pushed
     }
 
     /// Q: drops one unit of the selected hotbar stack into the world
     /// (survival and creative alike; see [`drop_selected_item`]).
     fn drop_selected_hotbar_item(&mut self) -> bool {
-        drop_selected_item(&mut self.inventory, &self.player, &mut self.item_entities)
+        let before = self.item_entities.len();
+        let dropped = drop_selected_item(&mut self.inventory, &self.player, &mut self.item_entities);
+        if dropped {
+            self.assign_and_broadcast_new_drops(before);
+        }
+        dropped
     }
 
     /// Q with a held cursor stack (inventory screen): tosses one unit of
     /// the carried stack into the world (see [`drop_cursor_item`]).
     fn drop_cursor_hotbar_item(&mut self) -> bool {
-        drop_cursor_item(&mut self.cursor_stack, &self.player, &mut self.item_entities)
+        let before = self.item_entities.len();
+        let dropped = drop_cursor_item(&mut self.cursor_stack, &self.player, &mut self.item_entities);
+        if dropped {
+            self.assign_and_broadcast_new_drops(before);
+        }
+        dropped
     }
 
     /// Outside-click with a held cursor stack: throws the whole stack
     /// into the world (see [`throw_cursor_stack`]).
     fn drop_cursor_stack(&mut self) -> bool {
-        throw_cursor_stack(&mut self.cursor_stack, &self.player, &mut self.item_entities)
+        let before = self.item_entities.len();
+        let dropped = throw_cursor_stack(&mut self.cursor_stack, &self.player, &mut self.item_entities);
+        if dropped {
+            self.assign_and_broadcast_new_drops(before);
+        }
+        dropped
     }
 
     /// Whether the pointer is over the open container panel (the egui
@@ -4347,6 +4447,12 @@ impl App {
     /// Per-frame item physics + pickup (play only; frozen with the rest
     /// of gameplay while a screen is open).
     fn tick_item_entities(&mut self, dt: f32) {
+        let before: Vec<u64> = self
+            .item_entities
+            .iter()
+            .map(|e| e.id)
+            .filter(|&id| id != 0)
+            .collect();
         update_item_entities(
             &self.world,
             &mut self.item_entities,
@@ -4354,6 +4460,15 @@ impl App {
             self.player.pos,
             dt,
         );
+        // v0.32: anything that left the world (picked up / despawned)
+        // tells the peer to remove its copy.
+        if self.net_writer.is_some() {
+            for id in before {
+                if !self.item_entities.iter().any(|e| e.id == id) {
+                    self.net_send(net::NetMsg::PickupItem { id });
+                }
+            }
+        }
     }
 
     /// Per-frame mob simulation + spawn attempts (play only).
@@ -4805,15 +4920,18 @@ impl App {
             .map(|hit| hit.dist)
             .unwrap_or(MOB_REACH)
             .min(MOB_REACH);
+        // Aim at the INTERPOLATED pose (what the attacker sees), with
+        // a small reach slack so packet-timing offsets don't whiff.
         let hw = 0.3;
-        let min = [rp.pos[0] - hw, rp.pos[1], rp.pos[2] - hw];
-        let max = [rp.pos[0] + hw, rp.pos[1] + 1.8, rp.pos[2] + hw];
+        let base = rp.render_pos;
+        let min = [base[0] - hw, base[1], base[2] - hw];
+        let max = [base[0] + hw, base[1] + 1.8, base[2] + hw];
         let t = ray_aabb(eye, dir, min, max)?;
-        if t > block_dist {
+        if t > block_dist + 0.25 {
             return None;
         }
-        let dx = rp.pos[0] - self.player.pos[0];
-        let dz = rp.pos[2] - self.player.pos[2];
+        let dx = base[0] - self.player.pos[0];
+        let dz = base[2] - self.player.pos[2];
         let len = (dx * dx + dz * dz).sqrt().max(1e-3);
         Some((dx, dz, len))
     }
@@ -5797,22 +5915,70 @@ impl App {
                     sneaking,
                     swim,
                 } => {
-                    let corrected = match &mut self.remote_player {
-                        Some(rp) => rp.walk_pos + (walk_pos - rp.walk_pos) * 0.35,
-                        None => walk_pos,
-                    };
+                    // Interpolation restart: ease from the CURRENT
+                    // render pose to the new target over one interval.
+                    let (prev_pos, render_pos, prev_yaw, render_yaw, crouch0, age0, walk_corr) =
+                        match &self.remote_player {
+                            Some(rp) => (
+                                rp.render_pos,
+                                rp.render_pos,
+                                rp.render_yaw,
+                                rp.render_yaw,
+                                rp.crouch,
+                                rp.age,
+                                rp.walk_pos + (walk_pos - rp.walk_pos) * 0.35,
+                            ),
+                            None => (pos, pos, yaw, yaw, 0.0, 0.0, walk_pos),
+                        };
                     self.remote_player = Some(RemotePose {
                         pos,
                         yaw,
                         pitch,
-                        walk_pos: corrected,
+                        walk_pos: walk_corr,
                         walk_speed,
                         swing,
                         sneaking,
-                        crouch: self.remote_player.as_ref().map(|r| r.crouch).unwrap_or(0.0),
+                        crouch: crouch0,
                         swim,
-                        age: self.remote_player.as_ref().map(|r| r.age).unwrap_or(0.0),
+                        age: age0,
+                        prev_pos,
+                        render_pos,
+                        prev_yaw,
+                        render_yaw,
+                        interp_t: 0.0,
                     });
+                }
+                NetEvent::DropItem {
+                    id,
+                    item,
+                    count,
+                    pos,
+                    vel,
+                } => {
+                    if !self.item_entities.iter().any(|e| e.id == id) {
+                        if let Some(it) = Item::from_canonical_name(&item) {
+                            if push_item_entity(
+                                &mut self.item_entities,
+                                ItemStack::new(it, count),
+                                pos,
+                                vel,
+                            ) {
+                                if let Some(e) = self.item_entities.last_mut() {
+                                    e.id = id;
+                                }
+                            }
+                        }
+                    }
+                }
+                NetEvent::PickupItem { id } => {
+                    self.item_entities.retain(|e| e.id != id);
+                }
+                NetEvent::Breaking { x, y, z, stage } => {
+                    self.remote_crack = if stage < 0 {
+                        None
+                    } else {
+                        Some(([x, y, z], stage.min(9) as u8))
+                    };
                 }
                 NetEvent::Hit { damage, dir } => {
                     // v0.31 PvP: remote melee hit on THIS player.
@@ -5985,6 +6151,11 @@ impl App {
                 crouch: 0.0,
                 swim: 0.0,
                 age: 0.0,
+                prev_pos: pos,
+                render_pos: pos,
+                prev_yaw: yaw,
+                render_yaw: yaw,
+                interp_t: 1.0,
             });
             if let Some(menu) = &mut self.menu {
                 self.furnace_open_pos = None;
@@ -6428,6 +6599,15 @@ impl App {
         self.break_progress = 0.0;
         if let Some(renderer) = &mut self.renderer {
             renderer.set_crack(None);
+        }
+        // v0.32: tell the peer our crack stopped.
+        if let Some((cell, _)) = self.break_sent.take() {
+            self.net_send(net::NetMsg::Breaking {
+                x: cell[0],
+                y: cell[1],
+                z: cell[2],
+                stage: -1,
+            });
         }
     }
 
@@ -6951,6 +7131,16 @@ impl App {
         if let Some(renderer) = &mut self.renderer {
             renderer.set_crack(Some((hit.block, stage)));
         }
+        // v0.32: mirror our crack stage to the peer (once per change).
+        if self.break_sent != Some((hit.block, stage)) {
+            self.break_sent = Some((hit.block, stage));
+            self.net_send(net::NetMsg::Breaking {
+                x: hit.block[0],
+                y: hit.block[1],
+                z: hit.block[2],
+                stage: stage as i32,
+            });
+        }
     }
 
     /// Placement variant for stairs/slabs: stairs take the player's
@@ -7041,6 +7231,13 @@ impl App {
     /// Stage 1: startup atlas compose. Stage 2: renderer + menu.
     /// Stage 3: repeater scan + first mesh batch. Then boot_stage = 4.
     fn boot_step(&mut self) {
+        // Minimum dwell per stage so the splash reads as a real
+        // loading screen (the stages themselves can finish in
+        // milliseconds on a warm machine, which reads as a flash).
+        let min_ms = u128::from(self.boot_stage) * 300;
+        if self.boot_started.elapsed().as_millis() < min_ms {
+            return;
+        }
         match self.boot_stage {
             0 => {
                 let load_radius = self.options.render_distance + 1;
@@ -7159,15 +7356,28 @@ impl App {
             }
             3 => {
                 self.scan_repeaters();
-                if let Some(center) = self.loading_center {
-                    let radius = self.load_radius();
-                    let _ = self.mesh_batch(center, radius, 32);
-                } else {
+                self.boot_stage = 4;
+            }
+            4 => {
+                // Panorama stage (title boot): mesh the fixed-seed
+                // backdrop world fully before showing it, so the title
+                // never opens on an unrendered panorama. Env boot goes
+                // through the progressive Loading screen instead.
+                if self.start_at_title {
                     let center = player_chunk(self.spawn_pos);
                     let radius = self.load_radius();
-                    let _ = self.mesh_batch(center, radius, 32);
+                    let (meshed, required) = self.mesh_batch(center, radius, 24);
+                    self.boot_pano_frac = if required > 0 {
+                        meshed as f32 / required as f32
+                    } else {
+                        1.0
+                    };
+                    if meshed >= required {
+                        self.boot_stage = 5;
+                    }
+                } else {
+                    self.boot_stage = 5;
                 }
-                self.boot_stage = 4;
             }
             _ => {}
         }
@@ -7630,7 +7840,7 @@ impl App {
         // v0.31 staged boot: one heavy stage per frame; the menu's
         // Screen::Boot splash paints between them (progress rides
         // MenuUiState.loading). Normal rendering resumes at stage 4.
-        if self.boot_stage < 4 {
+        if self.boot_stage < 5 {
             self.boot_step();
         }
         if self.renderer.is_none() {
@@ -8184,6 +8394,14 @@ impl App {
                 }
             }
             self.update_breaking(dt);
+            // v0.32: peer's crack shows when we are not mining ourselves.
+            if self.break_target.is_none() {
+                if let Some(crack) = self.remote_crack {
+                    if let Some(renderer) = &mut self.renderer {
+                        renderer.set_crack(Some(crack));
+                    }
+                }
+            }
             self.tick_item_entities(dt);
             self.tick_mobs(dt);
             // v0.31: remote walk phase integrates locally between
@@ -8193,6 +8411,20 @@ impl App {
                 rp.walk_pos += rp.walk_speed * dt * MOB_TICK_HZ;
                 let target = if rp.sneaking { 1.0 } else { 0.0 };
                 rp.crouch += (target - rp.crouch) * (dt * 10.0).clamp(0.0, 1.0);
+                // v0.32 pose interpolation over the 100 ms packet gap.
+                rp.interp_t = (rp.interp_t + dt / 0.1).min(1.0);
+                let t = rp.interp_t;
+                let e = t * t * (3.0 - 2.0 * t);
+                rp.render_pos = [
+                    rp.prev_pos[0] + (rp.pos[0] - rp.prev_pos[0]) * e,
+                    rp.prev_pos[1] + (rp.pos[1] - rp.prev_pos[1]) * e,
+                    rp.prev_pos[2] + (rp.pos[2] - rp.prev_pos[2]) * e,
+                ];
+                let mut dyaw = (rp.yaw - rp.prev_yaw).rem_euclid(std::f32::consts::TAU);
+                if dyaw > std::f32::consts::PI {
+                    dyaw -= std::f32::consts::TAU;
+                }
+                rp.render_yaw = rp.prev_yaw + dyaw * e;
             }
             self.tick_furnaces(dt);
             update_particles(&mut self.particles, dt);
@@ -8521,7 +8753,7 @@ impl App {
         // Remote LAN peer: same player geometry/texture at their last
         // broadcast pose (static anim in v1).
         if let Some(rp) = &self.remote_player {
-            let cell = entity_light_cell(rp.pos, mob_height(EntityKind::PlayerWide));
+            let cell = entity_light_cell(rp.render_pos, mob_height(EntityKind::PlayerWide));
             let light = [
                 self.world.light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
                 self.world.block_light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
@@ -8552,8 +8784,8 @@ impl App {
                 false,
                 &pose,
                 &offsets,
-                rp.pos,
-                rp.yaw.to_degrees(),
+                rp.render_pos,
+                rp.render_yaw.to_degrees(),
                 light,
                 real_size,
             );
@@ -8893,9 +9125,17 @@ impl App {
             render_distance: self.options.render_distance,
             sensitivity: self.options.sensitivity,
             options: self.options.clone(),
-            loading: if self.boot_stage < 4 {
-                // Boot splash progress (stage fractions -> percent).
-                Some(([5u8, 30, 60, 92][self.boot_stage.min(3) as usize], String::new()))
+            loading: if self.boot_stage < 5 {
+                // Boot splash progress (stage fractions -> percent;
+                // stage 4 is the panorama mesh sweep).
+                let pct = match self.boot_stage {
+                    0 => 5u8,
+                    1 => 30,
+                    2 => 60,
+                    3 => 85,
+                    _ => (85.0 + 15.0 * self.boot_pano_frac) as u8,
+                };
+                Some((pct, String::new()))
             } else {
                 loading_state
             },
@@ -10673,6 +10913,7 @@ mod tests {
             vel: [0.0, 0.0, 0.0],
             age: 0.0,
             on_ground: false,
+            id: 0,
         }
     }
 

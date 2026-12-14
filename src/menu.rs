@@ -132,6 +132,18 @@ fn load_boot_logo_file(ctx: &Context) -> Option<egui::TextureHandle> {
             }
         }
     }
+    // Embedded fallback (repo-root wordmark, always available).
+    let embedded = include_bytes!("../voxel_mojang_branco.png");
+    if let Ok(img) = image::load_from_memory(embedded) {
+        let rgba = img.to_rgba8();
+        let (w, h) = (rgba.width() as usize, rgba.height() as usize);
+        let image = egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba.into_raw());
+        return Some(ctx.load_texture(
+            "boot-logo-embedded",
+            image,
+            egui::TextureOptions::LINEAR,
+        ));
+    }
     None
 }
 
@@ -729,9 +741,13 @@ pub fn find_skin_file() -> Option<PathBuf> {
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_path_buf));
     let cwd_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    skin_file_candidates(exe_dir.as_deref(), &cwd_dir)
-        .into_iter()
-        .find(|candidate| candidate.is_file())
+    let mut candidates = skin_file_candidates(exe_dir.as_deref(), &cwd_dir);
+    // v0.32: shared packs folder last (before the launcher's own
+    // profile-local copies win via exe/cwd roots above).
+    if let Some(shared) = voxel_skeleton::resourcepack::shared_resourcepacks_dir() {
+        candidates.push(shared.join("skin.png"));
+    }
+    candidates.into_iter().find(|candidate| candidate.is_file())
 }
 
 /// Whether the skin file at `skin_path` is flagged slim by the launcher
@@ -3072,7 +3088,7 @@ impl GameMenu {
                 painter.rect_filled(
                     scr,
                     egui::CornerRadius::ZERO,
-                    Color32::from_rgb(184, 90, 48),
+                    Color32::from_rgb(198, 88, 38),
                 );
                 let center = scr.center();
                 let logo_area_h = scr.height() * 0.30;
@@ -3104,24 +3120,27 @@ impl GameMenu {
                     .map(|(p, _)| *p as f32 / 100.0)
                     .unwrap_or(0.05)
                     .clamp(0.0, 1.0);
-                let bar_w = (scr.width() * 0.40).min(520.0);
-                let bar_h = 7.0;
+                // Mojang bar (jar loading overlay): ~36% of screen width,
+                // hairline white outline, thin white fill with the
+                // unfilled tail showing the background — no rounding.
+                let bar_w = (scr.width() * 0.36).min(520.0);
+                let bar_h = 6.0;
                 let bar_min = Pos2::new(
                     center.x - bar_w * 0.5,
-                    logo_y + logo_area_h * 0.5 + 24.0,
+                    logo_y + logo_area_h * 0.5 + (scr.height() * 0.045).max(24.0),
                 );
                 let bar_rect = Rect::from_min_size(bar_min, Vec2::new(bar_w, bar_h));
                 painter.rect_stroke(
                     bar_rect,
                     egui::CornerRadius::ZERO,
-                    Stroke::new(2.0, Color32::WHITE),
+                    Stroke::new(1.0, Color32::WHITE),
                     egui::StrokeKind::Inside,
                 );
-                let fill_w = (bar_w - 4.0) * progress;
+                let fill_w = (bar_w - 2.0) * progress;
                 if fill_w > 0.0 {
                     painter.rect_filled(
                         Rect::from_min_size(
-                            bar_min + Vec2::new(2.0, 2.0),
+                            bar_min + Vec2::new(1.0, 2.0),
                             Vec2::new(fill_w, bar_h - 4.0),
                         ),
                         egui::CornerRadius::ZERO,
@@ -3530,12 +3549,27 @@ impl GameMenu {
                                         t(lang, "Trapaças", "Cheats")
                                     ));
                                 }
+                                let old_version = world.version < 2;
+                                if old_version {
+                                    mode_line.push_str(&format!(
+                                        " • {}",
+                                        t(
+                                            lang,
+                                            "versão antiga — pode causar bugs",
+                                            "old version — may cause bugs"
+                                        )
+                                    ));
+                                }
                                 row_painter.text(
                                     Pos2::new(text_x, rect.top() + 35.0 * s),
                                     Align2::LEFT_TOP,
                                     ellipsize(&mode_line, max_chars),
                                     egui::FontId::proportional(10.0 * s),
-                                    Color32::GRAY,
+                                    if old_version {
+                                        Color32::from_rgb(255, 220, 120)
+                                    } else {
+                                        Color32::GRAY
+                                    },
                                 );
                                 if resp.double_clicked() {
                                     double_dir = Some(world.dir.clone());

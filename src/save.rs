@@ -9,7 +9,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::world::World;
 
-pub const SAVE_FORMAT_VERSION: u32 = 1;
+/// Current save format. v1 = the original single-planar chunk bytes;
+/// v2 (v0.32) stamps worlds written at 384-chunk height. Loaders accept
+/// 1..=2 (old chunk images are padded on load); summaries flag older
+/// versions so the world list can warn instead of hiding the world.
+pub const SAVE_FORMAT_VERSION: u32 = 2;
 
 const META_FILE: &str = "meta.json";
 const CHUNKS_DIR: &str = "chunks";
@@ -105,6 +109,19 @@ pub struct WorldSummary {
     pub game_mode: String,
     pub difficulty: String,
     pub allow_cheats: bool,
+    /// Save-format version the world was written with (1 = legacy).
+    pub version: u32,
+}
+
+/// True when `dir` holds at least one world (a subdir with meta.json).
+fn root_has_worlds(dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|e| {
+        e.file_type().map(|t| t.is_dir()).unwrap_or(false)
+            && e.path().join("meta.json").exists()
+    })
 }
 
 pub fn worlds_root() -> PathBuf {
@@ -113,8 +130,22 @@ pub fn worlds_root() -> PathBuf {
             return PathBuf::from(dir);
         }
     }
-    if let Ok(cwd) = std::env::current_dir() {
-        return cwd.join("saves");
+    // Shared folder (v0.32): one worlds home for every install copy /
+    // snapshot, instead of a per-exe `saves/`. Legacy per-folder saves
+    // keep working: if the shared folder has no worlds yet but the
+    // legacy cwd/exe `saves/` does, stay there.
+    let legacy = std::env::current_dir()
+        .map(|cwd| cwd.join("saves"))
+        .ok()
+        .filter(|p| root_has_worlds(p));
+    if let Ok(profile) = std::env::var("USERPROFILE") {
+        if !profile.is_empty() {
+            let shared = PathBuf::from(profile).join(".voxel-skeleton").join("worlds");
+            if root_has_worlds(&shared) || legacy.is_none() {
+                return shared;
+            }
+            return legacy.expect("legacy checked above");
+        }
     }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(parent) = exe.parent() {
@@ -193,7 +224,9 @@ pub fn save_meta(dir: &Path, meta: &WorldMeta) -> io::Result<()> {
 pub fn load_meta(dir: &Path) -> Option<WorldMeta> {
     let text = fs::read_to_string(meta_path(dir)).ok()?;
     let meta: WorldMeta = serde_json::from_str(&text).ok()?;
-    if meta.version != SAVE_FORMAT_VERSION {
+    // Accept current and older formats (chunk images migrate on load);
+    // a NEWER-than-us version stays invisible rather than corrupting.
+    if meta.version == 0 || meta.version > SAVE_FORMAT_VERSION {
         return None;
     }
     Some(meta)
@@ -267,6 +300,7 @@ pub fn list_worlds(root: &Path) -> Vec<WorldSummary> {
             },
             difficulty: meta.difficulty.clone(),
             allow_cheats: meta.allow_cheats,
+            version: meta.version,
         });
     }
     worlds.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| a.name.cmp(&b.name)));
@@ -449,8 +483,24 @@ mod tests {
         save_meta(&dir, &meta).expect("save meta version 999");
         assert!(
             load_meta(&dir).is_none(),
-            "version != SAVE_FORMAT_VERSION must load as None"
+            "a NEWER format version must load as None"
         );
+    }
+
+    #[test]
+    fn load_meta_accepts_older_version_and_summary_carries_it() {
+        // v0.32: v1 worlds stay listed/loadable (with a warning in the
+        // UI); only future versions are rejected.
+        let root = TempDir::new("meta-v1");
+        let dir = ensure_world_dir(root.path(), "oldworld").unwrap();
+        let mut meta = sample_meta("oldworld", 31337);
+        meta.version = 1;
+        save_meta(&dir, &meta).expect("save v1 meta");
+        let loaded = load_meta(&dir).expect("v1 meta must load");
+        assert_eq!(loaded.version, 1);
+        let worlds = list_worlds(root.path());
+        assert_eq!(worlds.len(), 1);
+        assert_eq!(worlds[0].version, 1, "summary must flag the old version");
     }
 
     #[test]

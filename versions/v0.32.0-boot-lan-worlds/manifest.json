@@ -1,0 +1,47 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.32.0-boot-lan-worlds",
+    "previous_version": "0.31.1-bootfix",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "ABA376E3151078DD69814F79DBDE5E3C9CFE27992EF5C8BEBD6B47686DB18F4A",
+        "bytes": 30264344,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "boot final (v0.32.0): logo VOXEL embedido no binario (include_bytes do voxel_mojang_branco.png — funciona em qualquer pasta/snapshot), laranja-forte #C85220, barra fina estilo Mojang (outline 1px, fill 2px visivel), dwell minimo de 300ms por estagio e estagio novo de panorama: o mundo de seed fixa so abre o titulo depois de meshado por completo.",
+        "LAN sincronizada (v0.32.0, protocolo v3): interpolacao do jogador remoto (ease de 100ms entre pacotes em pos+yaw, mira do PvP usa a pose interpolada), itens dropados sincronizam (DropItem/PickupItem com ids compartilhados — mob drops, Q, cursor), rachadura de mineracao espelhada (Breaking com estagio), PvP com folga de alcance. Descoberta UDP e animacao remota da v0.31 mantidas."
+    ],
+    "worlds_packs": [
+        "pasta compartilhada (v0.32.0): mundos em %USERPROFILE%/.voxel-skeleton/worlds e packs em %USERPROFILE%/.voxel-skeleton/resourcepacks para TODAS as versoes/snapshots (com fallback pras saves locais antigas quando elas tem mundos e a compartilhada esta vazia; overrides VOXEL_WORLDS_DIR/VOXEL_RESOURCEPACKS_DIR). Causa-raiz dos snapshots sem pack: discovery so olhava <exe>/resourcepacks + ./resourcepacks. options.json acompanha a pasta compartilhada (ordem de packs compartilhada tambem).",
+        "versao de save (v0.32.0): SAVE_FORMAT_VERSION=2; loader aceita v1 e v2 (chunks antigos de 64 completam com ar), rejeita so o futuro (>2). Lista de mundos avisa em amarelo 'versao antiga — pode causar bugs' nos mundos v1. Chunks ainda nao explorados geram com a geracao nova automaticamente; construcoes salvas ficam intactas (costura de terreno na borda antigo/novo, igual ao vanilla)."
+    ],
+    "tests": {
+        "lib": 353,
+        "bin": 164,
+        "total": 517
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe de qualquer pasta: packs e mundos vem da pasta compartilhada (~/.voxel-skeleton) automaticamente."
+    },
+    "scope_notes": [
+        "Folhas vazadas: arte do pack em fancy — nao forcado (decisao pendente do operador).",
+        "Clean-room mantido (discovery LAN e protocolo proprios Rust<->Rust; Java<->Rust segue pra 1.0)."
+    ],
+    "known_limitations": [
+        "LAN simetrica (nao autoritativa como o servidor integrado do Java): edits/drops/crack sincronizam, mas cada lado simula seus mobs/fisica localmente",
+        "atraso do repetidor reseta pra 1 ao recarregar; worldgen P2/P3 segue no plano"
+    ],
+    "roadmap": [
+        "comparadores ou baus+cama; P2 densidade"
+    ]
+}
