@@ -264,6 +264,29 @@ fn emit_elements(
         {
             continue;
         }
+        // Fence/wall connections: arm elements (centred outside the
+        // middle band) emit only toward a fence-like or opaque neighbour.
+        if block.is_fence_like() {
+            let cx = (element.from[0] + element.to[0]) * 0.5;
+            let cz = (element.from[2] + element.to[2]) * 0.5;
+            let dir: Option<[i32; 3]> = if cx < 6.0 {
+                Some([-1, 0, 0])
+            } else if cx > 10.0 {
+                Some([1, 0, 0])
+            } else if cz < 6.0 {
+                Some([0, 0, -1])
+            } else if cz > 10.0 {
+                Some([0, 0, 1])
+            } else {
+                None
+            };
+            if let Some(d) = dir {
+                let n = world.get_block(wx + d[0], wy + d[1], wz + d[2]);
+                if !(n.is_fence_like() || n.is_opaque()) {
+                    continue;
+                }
+            }
+        }
         let origin = [
             wx as f32 + element.from[0] / 16.0,
             wy as f32 + element.from[1] / 16.0,
@@ -924,6 +947,44 @@ mod tests {
         let has_x = |x: f32| mesh.opaque.iter().any(|v| (v.pos[0] - x).abs() < 1e-6);
         assert!(has_x(8.0 + 1.0 / 16.0), "arm vertex at x = 8 + 1/16 missing");
         assert!(has_x(8.0 + 15.0 / 16.0), "arm vertex at x = 8 + 15/16 missing");
+    }
+
+    #[test]
+    fn fence_arms_emit_only_toward_fence_or_opaque_neighbours() {
+        let face = || Some(mface([0.0, 0.0, 16.0, 16.0], "block/oak_planks.png", None, 0));
+        let models = model_map(
+            Block::OakFence,
+            vec![
+                element([6.0, 0.0, 6.0], [10.0, 16.0, 10.0], [face(), face(), face(), face(), face(), face()]),
+                element([10.0, 12.0, 6.0], [16.0, 14.0, 10.0], [face(), face(), face(), face(), face(), face()]),
+                element([0.0, 12.0, 6.0], [6.0, 14.0, 10.0], [face(), face(), face(), face(), face(), face()]),
+            ],
+        );
+        // Isolated fence: post only (6 faces x 6 verts; fences are
+        // non-opaque so faces land in the transparent vec).
+        let total = |m: &MeshData| m.opaque.len() + m.transparent.len();
+        let mut world = empty_world(&[(0, 0)]);
+        place(&mut world, 8, 32, 8, Block::OakFence);
+        let single = build_chunk_mesh_with_models(&world, 0, 0, &models);
+        assert_eq!(total(&single), 36, "isolated fence is post-only");
+        // Neighbour fence east: both connecting arms emit.
+        place(&mut world, 9, 32, 8, Block::OakFence);
+        let pair = build_chunk_mesh_with_models(&world, 0, 0, &models);
+        assert!(
+            total(&pair) > 72,
+            "connected arms must add vertices: {}",
+            total(&pair)
+        );
+        // Opaque neighbour also connects.
+        let mut world2 = empty_world(&[(0, 0)]);
+        place(&mut world2, 8, 32, 8, Block::OakFence);
+        place(&mut world2, 9, 32, 8, Block::Stone);
+        let beside = build_chunk_mesh_with_models(&world2, 0, 0, &models);
+        assert!(
+            total(&beside) > 36 + 36,
+            "east arm toward opaque stone must emit: {}",
+            total(&beside)
+        );
     }
 
     #[test]

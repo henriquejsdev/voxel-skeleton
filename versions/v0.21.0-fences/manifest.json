@@ -1,0 +1,44 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.21.0-fences",
+    "previous_version": "0.20.0-stairs",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "C65BAFF5AA3B83E168AD410AB97EE46377B1361241751F95645D25216875AEF6",
+        "bytes": 29863781,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "fences e parede de pedra (v0.21.0-fences): 4 blocos novos (ids 61-64) — cercas de carvalho/birche/escova (OakFence/BirchFence/SpruceFence) e parede de pedra (CobblestoneWall); receitas no livro (4 novas, livro com 20 entradas no total) e na paleta criativa; conexao de brazos de cerca pelo mesher (is_fence_like + vizinho)",
+        "P1 do worldgen 1.0 (ImprovedNoise): src/noise.rs — ImprovedNoise/PerlinNoise extraidos; vetores bit-exact (seeds 0 e 42: permutacao p[0:16] e noise em (0.5,1.5,2.5), (10.25,-3.5,7.75), (0,0,0) comparados via to_bits). PerlinNoise legado com consume_count como placeholder (TODO-2); get_value ignora use_origin (TODO-3)"
+    ],
+    "tests": {
+        "lib": 323,
+        "bin": 148,
+        "total": 471
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; cercas/paredes de pedra no criativo ou craftadas (4 blocos → 4 itens)."
+    },
+    "scope_notes": [
+        "Fences conectam pelos vizinhos (is_fence_like + gate de vizinho); formas vem dos modelos do pack; sem pack, o fallback e o cubo cheio do material.",
+        "Clean-room mantido."
+    ],
+    "known_limitations": [
+        "sem colisao em meio-bloco (lajes/escadas colidem como cubo cheio); sem portas/candles/trapdoors ainda",
+        "JavaRandom ainda nao alimenta a geracao (P1 = ImprovedNoise extraido; proxima fatia do plano de worldgen)"
+    ],
+    "roadmap": [
+        "0.22.x: portas/candles/trapdoors; P2-P5 do plano worldgen (densidade/clima/cavernas); 1.0: mundo identico por seed; Java<->Rust por ultimo"
+    ]
+}
+

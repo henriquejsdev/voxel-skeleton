@@ -34,13 +34,14 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.20.0-stairs` (ver
-`versions/v0.20.0-stairs/manifest.json`) — **escadas e lajes** de carvalho
-e pedra (colocação com direção pelo olhar, receitas no livro) e a fundação
-**P0 do worldgen**: `java.util.Random` bit-exato em Rust com vetor-oráculo
-testado. Antes: fornalha com fundição e tier de ferro, creeper/aranha/arco,
+Versão atual do snapshot: `v0.21.0-fences` (ver
+`versions/v0.21.0-fences/manifest.json`) — **cercas** de carvalho,
+birche e escova + **parede de pedra** (ids 61-64, receitas no livro)
+e a fundação **P1 do worldgen**: `ImprovedNoise`/`PerlinNoise`
+extraídos com vetores bit-exato (seeds 0 e 42). Antes: escadas e
+lajes, fornalha com fundição e tier de ferro, creeper/aranha/arco,
 meshing paralelo, LAN, chat, luz de bloco real e criativo completo.
-A jornada continua: cercas/portas e o P1 (ImprovedNoise exato) rumo à 1.0.
+A jornada continua: portas/candles/trapdoors e o P2-P5 rumo à 1.0.
 
 **Clean-room:** todo o código e todos os assets visuais deste repositório
 foram escritos do zero para este projeto. Nenhum código ou asset da Mojang

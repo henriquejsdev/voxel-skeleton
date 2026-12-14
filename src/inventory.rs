@@ -193,6 +193,10 @@ impl Item {
             "minecraft:cobblestone_stairs" => Some(Item::Block(Block::CobbleStairsSouth)),
             "minecraft:oak_slab" => Some(Item::Block(Block::OakSlab)),
             "minecraft:cobblestone_slab" => Some(Item::Block(Block::CobbleSlab)),
+            "minecraft:oak_fence" => Some(Item::Block(Block::OakFence)),
+            "minecraft:birch_fence" => Some(Item::Block(Block::BirchFence)),
+            "minecraft:spruce_fence" => Some(Item::Block(Block::SpruceFence)),
+            "minecraft:cobblestone_wall" => Some(Item::Block(Block::CobblestoneWall)),
             _ => None,
         }
     }
@@ -439,7 +443,9 @@ impl Item {
                 | Block::OakStairsWest
                 | Block::OakStairsEast
                 | Block::OakSlab
-                | Block::OakSlabTop,
+                | Block::OakSlabTop
+                | Block::BirchFence
+                | Block::SpruceFence,
             ) => true,
             _ => false,
         }
@@ -552,7 +558,8 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::CobbleStairsWest
         | Block::CobbleStairsEast
         | Block::CobbleSlab
-        | Block::CobbleSlabTop => {
+        | Block::CobbleSlabTop
+        | Block::CobblestoneWall => {
             if correct_tool {
                 vec![Item::Block(block)]
             } else {
@@ -583,7 +590,10 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::OakStairsWest
         | Block::OakStairsEast
         | Block::OakSlab
-        | Block::OakSlabTop => vec![Item::Block(block)],
+        | Block::OakSlabTop
+        | Block::OakFence
+        | Block::BirchFence
+        | Block::SpruceFence => vec![Item::Block(block)],
         Block::Leaves | Block::Glass | Block::Bedrock | Block::Air | Block::Water => Vec::new(),
     }
 }

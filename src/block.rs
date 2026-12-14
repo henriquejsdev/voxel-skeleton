@@ -88,6 +88,10 @@ pub enum Block {
     OakSlabTop,
     CobbleSlab,
     CobbleSlabTop,
+    OakFence,
+    BirchFence,
+    SpruceFence,
+    CobblestoneWall,
 }
 
 impl Block {
@@ -154,6 +158,10 @@ impl Block {
             58 => Block::OakSlabTop,
             59 => Block::CobbleSlab,
             60 => Block::CobbleSlabTop,
+            61 => Block::OakFence,
+            62 => Block::BirchFence,
+            63 => Block::SpruceFence,
+            64 => Block::CobblestoneWall,
             _ => Block::Air,
         }
     }
@@ -221,6 +229,10 @@ impl Block {
             Block::OakSlabTop => 58,
             Block::CobbleSlab => 59,
             Block::CobbleSlabTop => 60,
+            Block::OakFence => 61,
+            Block::BirchFence => 62,
+            Block::SpruceFence => 63,
+            Block::CobblestoneWall => 64,
         }
     }
 
@@ -287,6 +299,10 @@ impl Block {
             Block::OakSlabTop => "oak_slab_top",
             Block::CobbleSlab => "cobblestone_slab",
             Block::CobbleSlabTop => "cobblestone_slab_top",
+            Block::OakFence => "oak_fence",
+            Block::BirchFence => "birch_fence",
+            Block::SpruceFence => "spruce_fence",
+            Block::CobblestoneWall => "cobblestone_wall",
         }
     }
 
@@ -353,21 +369,55 @@ impl Block {
             | Block::CobbleStairsEast => "minecraft:cobblestone_stairs",
             Block::OakSlab | Block::OakSlabTop => "minecraft:oak_slab",
             Block::CobbleSlab | Block::CobbleSlabTop => "minecraft:cobblestone_slab",
+            Block::OakFence => "minecraft:oak_fence",
+            Block::BirchFence => "minecraft:birch_fence",
+            Block::SpruceFence => "minecraft:spruce_fence",
+            Block::CobblestoneWall => "minecraft:cobblestone_wall",
         }
     }
 
     pub fn is_opaque(self) -> bool {
-        !matches!(self, Block::Air | Block::Glass | Block::Water | Block::Ice)
+        !matches!(
+            self,
+            Block::Air
+                | Block::Glass
+                | Block::Water
+                | Block::Ice
+                | Block::OakFence
+                | Block::BirchFence
+                | Block::SpruceFence
+                | Block::CobblestoneWall
+        )
+    }
+
+    /// Fence/wall family (mesher connects their arms to neighbours).
+    pub fn is_fence_like(self) -> bool {
+        matches!(
+            self,
+            Block::OakFence | Block::BirchFence | Block::SpruceFence | Block::CobblestoneWall
+        )
     }
 
     pub fn is_solid(self) -> bool {
-        self.is_opaque() || matches!(self, Block::Glass | Block::Leaves)
+        self.is_opaque()
+            || matches!(
+                self,
+                Block::Glass | Block::Leaves | Block::OakFence | Block::BirchFence
+                    | Block::SpruceFence | Block::CobblestoneWall
+            )
     }
 
     pub fn is_transparent(self) -> bool {
         matches!(
             self,
-            Block::Air | Block::Glass | Block::Water | Block::Ice
+            Block::Air
+                | Block::Glass
+                | Block::Water
+                | Block::Ice
+                | Block::OakFence
+                | Block::BirchFence
+                | Block::SpruceFence
+                | Block::CobblestoneWall
         )
     }
 
@@ -435,6 +485,10 @@ impl Block {
             | Block::CobbleStairsEast
             | Block::CobbleSlab
             | Block::CobbleSlabTop => 2.0,
+            Block::OakFence => 2.0,
+            Block::BirchFence => 2.0,
+            Block::SpruceFence => 2.0,
+            Block::CobblestoneWall => 2.0,
         }
     }
 
@@ -578,6 +632,10 @@ impl Block {
             | Block::CobbleStairsEast
             | Block::CobbleSlab
             | Block::CobbleSlabTop => 12,
+            Block::OakFence => 4,
+            Block::BirchFence => 75,
+            Block::SpruceFence => 78,
+            Block::CobblestoneWall => 12,
         }
     }
 
@@ -592,7 +650,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 59] = [
+pub const ALL_PLACEABLE: [Block; 63] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -652,6 +710,10 @@ pub const ALL_PLACEABLE: [Block; 59] = [
     Block::OakSlabTop,
     Block::CobbleSlab,
     Block::CobbleSlabTop,
+    Block::OakFence,
+    Block::BirchFence,
+    Block::SpruceFence,
+    Block::CobblestoneWall,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -670,7 +732,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 61] = [
+    const ALL: [Block; 65] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -732,6 +794,10 @@ mod tests {
         Block::OakSlabTop,
         Block::CobbleSlab,
         Block::CobbleSlabTop,
+        Block::OakFence,
+        Block::BirchFence,
+        Block::SpruceFence,
+        Block::CobblestoneWall,
     ];
 
     #[test]
@@ -740,7 +806,7 @@ mod tests {
             assert_eq!(b.id(), i as u8, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(61), Block::Air);
+        assert_eq!(Block::from_id(65), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 

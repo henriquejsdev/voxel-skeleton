@@ -1,4 +1,4 @@
-/// Deterministic 2D value noise: lattice hash + smoothstep interpolation.
+//! Deterministic 2D value noise: lattice hash + smoothstep interpolation.
 pub struct Noise2 {
     seed: u64,
 }
@@ -65,6 +65,280 @@ impl Noise2 {
     }
 }
 
+// ===== Minecraft 1.21.11 synth.ImprovedNoise / synth.PerlinNoise =====
+
+/// Random source required by the noise extraction: `nextDouble()` and a
+/// Java-`Random.nextInt(bound)`-compatible `next_int(bound)`.
+pub trait NoiseRandom {
+    fn next_double(&mut self) -> f64;
+    fn next_int(&mut self, bound: i32) -> i32;
+}
+
+impl NoiseRandom for crate::javarandom::JavaRandom {
+    fn next_double(&mut self) -> f64 {
+        // Inherent method wins over the trait method with the same name.
+        self.next_double()
+    }
+    fn next_int(&mut self, bound: i32) -> i32 {
+        self.next_int_bound(bound)
+    }
+}
+
+/// SimplexNoise.GRADIENT (indices 12-15 repeat 0, 9, 1, 11) —
+/// transcribed from the fkh clinit iconst/iastore sequence.
+const GRADIENT: [[i32; 3]; 16] = [
+    [1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0],
+    [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1],
+    [0, 1, 1], [0, -1, 1], [0, 1, -1], [0, -1, -1],
+    [1, 1, 0], [0, -1, 1], [-1, 1, 0], [0, -1, -1],
+];
+
+/// float32-widened 1e-7 (bits 3e7ad7f2a0000000) — the jar's ldc constant.
+const SHIFT_UP_EPSILON: f64 = 1.0000000116860974e-7;
+
+/// `Mth.floor(double)` (bgj.c(D)I): truncate, saturate, adjust down.
+fn mth_floor(v: f64) -> i32 {
+    let i = v as i32;
+    if v < i as f64 {
+        i - 1
+    } else {
+        i
+    }
+}
+
+/// `Mth.smoothstep(t)` quintic, association-exact:
+/// ((t*t)*t) * (t*(t*6.0 - 15.0) + 10.0).
+fn mth_smoothstep(t: f64) -> f64 {
+    ((t * t) * t) * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
+fn mth_lerp(d: f64, a: f64, b: f64) -> f64 {
+    a + d * (b - a)
+}
+
+fn grad_dot(hash: i32, x: f64, y: f64, z: f64) -> f64 {
+    let g = GRADIENT[(hash & 15) as usize];
+    (g[0] as f64 * x + g[1] as f64 * y) + g[2] as f64 * z
+}
+
+pub struct ImprovedNoise {
+    xo: f64,
+    yo: f64,
+    zo: f64,
+    p: [u8; 256],
+}
+
+impl ImprovedNoise {
+    pub fn new<R: NoiseRandom>(rng: &mut R) -> Self {
+        let xo = rng.next_double() * 256.0;
+        let yo = rng.next_double() * 256.0;
+        let zo = rng.next_double() * 256.0;
+        let mut p = [0u8; 256];
+        for (i, slot) in p.iter_mut().enumerate() {
+            *slot = i as u8;
+        }
+        for i in 0..256i32 {
+            let j = rng.next_int(256 - i);
+            let b = p[i as usize];
+            p[i as usize] = p[(i + j) as usize];
+            p[(i + j) as usize] = b;
+        }
+        Self { xo, yo, zo, p }
+    }
+
+    fn perm(&self, idx: i32) -> i32 {
+        self.p[(idx & 255) as usize] as i32
+    }
+
+    fn sample_and_lerp(&self, x: i32, y: i32, z: i32, xf: f64, yf: f64, zf: f64) -> f64 {
+        let px = self.perm(x);
+        let px1 = self.perm(x.wrapping_add(1));
+        let pxy = self.perm(px.wrapping_add(y));
+        let pxy1 = self.perm(px.wrapping_add(y).wrapping_add(1));
+        let px1y = self.perm(px1.wrapping_add(y));
+        let px1y1 = self.perm(px1.wrapping_add(y).wrapping_add(1));
+        let c000 = grad_dot(self.perm(pxy.wrapping_add(z)), xf, yf, zf);
+        let c100 = grad_dot(self.perm(px1y.wrapping_add(z)), xf - 1.0, yf, zf);
+        let c010 = grad_dot(self.perm(pxy1.wrapping_add(z)), xf, yf - 1.0, zf);
+        let c110 = grad_dot(self.perm(px1y1.wrapping_add(z)), xf - 1.0, yf - 1.0, zf);
+        let c001 = grad_dot(
+            self.perm(pxy.wrapping_add(z).wrapping_add(1)),
+            xf,
+            yf,
+            zf - 1.0,
+        );
+        let c101 = grad_dot(
+            self.perm(px1y.wrapping_add(z).wrapping_add(1)),
+            xf - 1.0,
+            yf,
+            zf - 1.0,
+        );
+        let c011 = grad_dot(
+            self.perm(pxy1.wrapping_add(z).wrapping_add(1)),
+            xf,
+            yf - 1.0,
+            zf - 1.0,
+        );
+        let c111 = grad_dot(
+            self.perm(px1y1.wrapping_add(z).wrapping_add(1)),
+            xf - 1.0,
+            yf - 1.0,
+            zf - 1.0,
+        );
+        let u = mth_smoothstep(xf);
+        let v = mth_smoothstep(yf);
+        let w = mth_smoothstep(zf);
+        mth_lerp(
+            w,
+            mth_lerp(u, mth_lerp(v, c000, c100), mth_lerp(v, c010, c110)),
+            mth_lerp(u, mth_lerp(v, c001, c101), mth_lerp(v, c011, c111)),
+        )
+    }
+
+    fn noise_scaled(&self, x: f64, y: f64, z: f64, a: f64, b: f64) -> f64 {
+        let x1 = x + self.xo;
+        let y1 = y + self.yo;
+        let z1 = z + self.zo;
+        let ix = mth_floor(x1);
+        let iy = mth_floor(y1);
+        let iz = mth_floor(z1);
+        let xf = x1 - ix as f64;
+        let yf = y1 - iy as f64;
+        let zf = z1 - iz as f64;
+        let y_shift = if a == 0.0 {
+            0.0
+        } else {
+            // NaN b takes the t = yf branch (dcmpg semantics).
+            let t = if b < 0.0 || !(b < yf) { yf } else { b };
+            (mth_floor(t / a + SHIFT_UP_EPSILON) as f64) * a
+        };
+        self.sample_and_lerp(ix, iy, iz, xf, yf - y_shift, zf)
+    }
+
+    pub fn noise(&self, x: f64, y: f64, z: f64) -> f64 {
+        self.noise_scaled(x, y, z, 0.0, 0.0)
+    }
+}
+
+// ===== synth.PerlinNoise (octave aggregate) =====
+
+fn wrap(v: f64) -> f64 {
+    // lfloor: long-form floor of (v / 2^25 + 0.5); result = v - f * 2^25.
+    let q = v / 33554432.0 + 0.5;
+    let i = q as i64;
+    let f = if q < i as f64 { i - 1 } else { i };
+    v - f as f64 * 33554432.0
+}
+
+/// TODO-2: exact consumeCount(262) step count is unresolved for
+/// java.util.Random; no-op placeholder (legacy configs with skipped
+/// octaves are not bit-identical until the re-check lands).
+fn consume_count<R: NoiseRandom>(_rng: &mut R, _count: i32) {}
+
+pub struct PerlinNoise {
+    noise_levels: Vec<Option<ImprovedNoise>>,
+    #[allow(dead_code)]
+    first_octave: i32,
+    amplitudes: Vec<f64>,
+    lowest_freq_value_factor: f64,
+    lowest_freq_input_factor: f64,
+    max_value: f64,
+}
+
+impl PerlinNoise {
+    pub fn new_legacy<R: NoiseRandom>(
+        rng: &mut R,
+        first_octave: i32,
+        amplitudes: Vec<f64>,
+    ) -> Self {
+        let k = amplitudes.len() as i32;
+        let neg_first = -first_octave;
+        let mut levels: Vec<Option<ImprovedNoise>> = (0..k).map(|_| None).collect();
+        let temp = ImprovedNoise::new(rng);
+        if neg_first >= 0 && neg_first < k && amplitudes[neg_first as usize] != 0.0 {
+            levels[neg_first as usize] = Some(temp);
+        }
+        let mut i = neg_first - 1;
+        while i >= 0 {
+            if i < k && amplitudes[i as usize] != 0.0 {
+                levels[i as usize] = Some(ImprovedNoise::new(rng));
+            } else {
+                consume_count(rng, 262);
+            }
+            i -= 1;
+        }
+        let count = levels.iter().filter(|l| l.is_some()).count();
+        let nonzero = amplitudes.iter().filter(|a| **a != 0.0).count();
+        assert_eq!(
+            count, nonzero,
+            "Failed to create correct number of noise levels for given non-zero amplitudes"
+        );
+        if neg_first < k - 1 {
+            panic!("Positive octaves are temporarily disabled");
+        }
+        let lowest_freq_input_factor = 2f64.powi(first_octave);
+        let lowest_freq_value_factor = 2f64.powi(k - 1) / (2f64.powi(k) - 1.0);
+        let mut s = Self {
+            noise_levels: levels,
+            first_octave,
+            amplitudes,
+            lowest_freq_value_factor,
+            lowest_freq_input_factor,
+            max_value: 0.0,
+        };
+        s.max_value = s.edge_value(2.0);
+        s
+    }
+
+    pub fn get_value(
+        &self,
+        x: f64,
+        y: f64,
+        z: f64,
+        a: f64,
+        b: f64,
+        use_origin: bool,
+    ) -> f64 {
+        // TODO-3: origin-mode arg2 is unresolved; non-origin path is the
+        // stack-verified formula.
+        let _ = use_origin;
+        let mut result = 0.0;
+        let mut input = self.lowest_freq_input_factor;
+        let mut value = self.lowest_freq_value_factor;
+        for (i, lvl) in self.noise_levels.iter().enumerate() {
+            if let Some(n) = lvl {
+                let g = n.noise_scaled(
+                    wrap(x * input),
+                    wrap(y * input),
+                    wrap(z * input),
+                    a * input,
+                    b * input,
+                );
+                result += self.amplitudes[i] * g * value;
+            }
+            input *= 2.0;
+            value /= 2.0;
+        }
+        result
+    }
+
+    pub fn get(&self, x: f64, y: f64, z: f64) -> f64 {
+        self.get_value(x, y, z, 0.0, 0.0, false)
+    }
+
+    fn edge_value(&self, arg: f64) -> f64 {
+        let mut result = 0.0;
+        let mut f = self.lowest_freq_value_factor;
+        for (i, lvl) in self.noise_levels.iter().enumerate() {
+            if lvl.is_some() {
+                result = arg + self.amplitudes[i] * arg * f;
+            }
+            f /= 2.0;
+        }
+        result
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,5 +383,66 @@ mod tests {
         assert_eq!(a.fbm(1.25, -3.5, 0), 0.0);
         let v1 = a.fbm(1.25, -3.5, 1);
         assert!((-1.0..=1.0).contains(&v1));
+    }
+}
+
+#[cfg(test)]
+mod improved_noise_vectors {
+    use super::*;
+    use crate::javarandom::JavaRandom;
+
+    fn check_seed(seed: i64, perm: &[u8; 16], n1: f64, n2: f64, n3: f64) {
+        let mut rng = JavaRandom::new(seed);
+        let n = ImprovedNoise::new(&mut rng);
+        for i in 0..16 {
+            assert_eq!(n.p[i], perm[i], "perm mismatch seed {seed} idx {i}");
+        }
+        assert_eq!(
+            n.noise(0.5, 1.5, 2.5).to_bits(),
+            n1.to_bits(),
+            "noise(0.5,1.5,2.5) mismatch for seed {seed}"
+        );
+        assert_eq!(
+            n.noise(10.25, -3.5, 7.75).to_bits(),
+            n2.to_bits(),
+            "noise(10.25,-3.5,7.75) mismatch for seed {seed}"
+        );
+        assert_eq!(
+            n.noise(0.0, 0.0, 0.0).to_bits(),
+            n3.to_bits(),
+            "noise(0,0,0) mismatch for seed {seed}"
+        );
+    }
+
+    #[test]
+    fn seed0_vectors() {
+        check_seed(
+            0,
+            &[140, 157, 53, 179, 117, 253, 229, 104, 247, 35, 20, 221, 25, 51, 211, 18],
+            0.15371988413822413,
+            0.6022192177501106,
+            -0.02746842284834338,
+        );
+    }
+
+    #[test]
+    fn seed42_vectors() {
+        check_seed(
+            42,
+            &[70, 234, 61, 86, 42, 181, 32, 253, 252, 26, 22, 191, 175, 210, 90, 141],
+            -0.11236588514933928,
+            -0.0941210843085899,
+            0.6426578616321262,
+        );
+    }
+
+    #[test]
+    fn perlin_noise_full_amplitudes_deterministic() {
+        let mut rng = JavaRandom::new(7);
+        let amps = vec![1.0f64; 4];
+        let pn = PerlinNoise::new_legacy(&mut rng, -3, amps);
+        let a = pn.get(0.5, 1.5, 2.5);
+        let b = pn.get(0.5, 1.5, 2.5);
+        assert_eq!(a, b);
     }
 }

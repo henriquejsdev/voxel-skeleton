@@ -21,6 +21,10 @@ const SHAPED: &[(&[&str], Item, u8)] = &[
     (&["C__", "CC_", "CCC"], Item::Block(Block::CobbleStairsSouth), 4),
     (&["PPP"], Item::Block(Block::OakSlab), 6),
     (&["CCC"], Item::Block(Block::CobbleSlab), 6),
+    (&["PSP", "PSP"], Item::Block(Block::OakFence), 3),
+    (&["BSB", "BSB"], Item::Block(Block::BirchFence), 3),
+    (&["FSF", "FSF"], Item::Block(Block::SpruceFence), 3),
+    (&["CCC", "CCC"], Item::Block(Block::CobblestoneWall), 6),
 ];
 
 /// A matched recipe: the result stack plus the original grid indices of
@@ -42,6 +46,8 @@ fn legend(ch: char) -> Option<Item> {
         'C' => Some(Item::Block(Block::Cobblestone)),
         'S' => Some(Item::Stick),
         'I' => Some(Item::IronIngot),
+        'B' => Some(Item::Block(Block::BirchPlanks)),
+        'F' => Some(Item::Block(Block::SprucePlanks)),
         _ => None,
     }
 }
