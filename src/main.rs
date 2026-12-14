@@ -80,6 +80,10 @@ const EPHEMERAL_SEED: u64 = 1337;
 /// Title-screen panorama world seed (fixed, like Minecraft's panorama
 /// world): the backdrop always renders this exact world.
 const PANORAMA_SEED: u64 = EPHEMERAL_SEED;
+/// Vanilla `LoadingOverlay.FADE_OUT_TIME` (jar): the loading overlay
+/// fades out over 1000 ms once loading is done (`fadeOutAnim =
+/// (now - fadeOutStart) / 1000.0`), revealing the title panorama.
+const BOOT_FADE_OUT_MS: u64 = 1000;
 const MESH_BATCH_PER_FRAME: usize = 8;
 const PITCH_LIMIT: f32 = 1.553; // ~89 degrees
 const NEAR: f32 = 0.1;
@@ -3962,6 +3966,26 @@ fn panorama_view_proj(
     look_at_view_proj(eye, forward, aspect, fov_y_deg)
 }
 
+/// Boot fade-out alpha (vanilla `LoadingOverlay`): 1.0 (fully opaque
+/// rust splash) at fade start, linearly to 0.0 at [`BOOT_FADE_OUT_MS`].
+fn boot_fade_out_alpha(elapsed_ms: u64) -> f32 {
+    if elapsed_ms >= BOOT_FADE_OUT_MS {
+        0.0
+    } else {
+        1.0 - elapsed_ms as f32 / BOOT_FADE_OUT_MS as f32
+    }
+}
+
+/// Panorama gate (v0.35): the splash may only dismiss when the worker
+/// has actually enumerated chunks (`required > 0` — the old
+/// `meshed >= required` check passed trivially at 0/0 before the first
+/// batch ran), every loaded chunk in range has a mesh, AND at least
+/// one frame with the completed panorama has been presented behind
+/// the splash.
+fn panorama_meshing_complete(required: usize, meshed: usize, presented: bool) -> bool {
+    required > 0 && meshed >= required && presented
+}
+
 struct App {
     window: Option<Arc<Window>>,
     surface: Option<wgpu::Surface<'static>>,
@@ -4140,14 +4164,21 @@ struct App {
     break_sent: Option<([i32; 3], u8)>,
     remote_crack: Option<([i32; 3], u8)>,
     /// Staged boot (v0.31): 0=world, 1=atlas, 2=renderer+menu,
-    /// 3=first meshes, 4=done. The rust-orange loading screen draws
-    /// between stages so startup never looks frozen.
+    /// 3=repeater scan, 4=panorama meshing (splash still on top),
+    /// 5=fade-out (vanilla 1000 ms), 6=done. The rust-orange loading
+    /// screen draws between stages so startup never looks frozen.
     boot_stage: u8,
     boot_env_present: bool,
     boot_dir: Option<PathBuf>,
     boot_atlas: Option<(voxel_skeleton::texture::AtlasImage, HashMap<String, DynamicImage>)>,
     boot_started: Instant,
     boot_pano_frac: f32,
+    /// True once a frame presenting the fully-meshed panorama has
+    /// been submitted behind the splash (stage-4 gate, see
+    /// [`panorama_meshing_complete`]).
+    boot_pano_presented: bool,
+    /// Fade-out start for stage 5 (title boot only; `None` = no fade).
+    boot_fade_started: Option<Instant>,
     /// Live arrows (player + skeleton shots); runtime-only.
     arrows: Vec<Arrow>,
     bow_charging: bool,
@@ -4304,6 +4335,8 @@ impl App {
             boot_atlas: None,
             boot_started: Instant::now(),
             boot_pano_frac: 0.0,
+            boot_pano_presented: false,
+            boot_fade_started: None,
             arrows: Vec::new(),
             bow_charging: false,
             bow_charge: 0.0,
@@ -7734,7 +7767,13 @@ impl App {
                     menu.set_skin(skin);
                     menu.set_skin_slim(self.player_skin_slim);
                     if self.start_at_title {
-                        menu.set_screen(Some(Screen::Title));
+                        // Keep the Boot splash ON TOP through stages
+                        // 3-4: the panorama renders behind it and the
+                        // Title screen only swaps in when the fade-out
+                        // starts (stage 5). Switching here (the old
+                        // behaviour) dismissed the splash ~1 s in,
+                        // before a single panorama chunk was meshed.
+                        menu.set_screen(Some(Screen::Boot));
                     } else {
                         // VOXEL_WORLD boot: enter through the progressive
                         // loading screen (meshing continues there).
@@ -7750,9 +7789,9 @@ impl App {
             }
             4 => {
                 // Panorama stage (title boot): mesh the fixed-seed
-                // backdrop world fully before showing it, so the title
-                // never opens on an unrendered panorama. Env boot goes
-                // through the progressive Loading screen instead.
+                // backdrop world fully BEHIND the splash before showing
+                // it, so the title never opens on an unrendered panorama.
+                // Env boot goes through the progressive Loading screen.
                 if self.start_at_title {
                     let center = player_chunk(self.spawn_pos);
                     let radius = self.load_radius();
@@ -7762,12 +7801,32 @@ impl App {
                     } else {
                         0.0
                     };
-                    if required > 0 && meshed >= required {
-                        eprintln!("boot: panorama meshed {meshed}/{required} chunks");
+                    if panorama_meshing_complete(required, meshed, self.boot_pano_presented) {
+                        eprintln!(
+                            "boot: panorama meshed {meshed}/{required} chunks, presented behind splash; fading out"
+                        );
                         self.boot_stage = 5;
+                        self.boot_fade_started = Some(Instant::now());
+                        if let Some(menu) = &mut self.menu {
+                            menu.set_screen(Some(Screen::Title));
+                        }
                     }
                 } else {
                     self.boot_stage = 5;
+                }
+            }
+            5 => {
+                // Fade-out (title boot): the menu paints the splash as
+                // a translucent overlay whose alpha comes from
+                // `boot_fade_started`; when it reaches 0 the boot is
+                // done. Env boot has no fade and finishes at once.
+                let done = match self.boot_fade_started {
+                    None => true,
+                    Some(started) => started.elapsed().as_millis() as u64 >= BOOT_FADE_OUT_MS,
+                };
+                if done {
+                    self.boot_stage = 6;
+                    self.boot_fade_started = None;
                 }
             }
             _ => {}
@@ -8273,8 +8332,9 @@ impl App {
         }
         // v0.31 staged boot: one heavy stage per frame; the menu's
         // Screen::Boot splash paints between them (progress rides
-        // MenuUiState.loading). Normal rendering resumes at stage 4.
-        if self.boot_stage < 5 {
+        // MenuUiState.loading) while the 3D panorama renders behind
+        // it. Stage 5 (fade-out) ends the sequence at stage 6.
+        if self.boot_stage < 6 {
             self.boot_step();
         }
         if self.renderer.is_none() {
@@ -8319,6 +8379,12 @@ impl App {
         // the 3D backdrop behind the menus stays built).
         let playing = self.screen().is_none();
         let on_title = matches!(self.screen(), Some(Screen::Title));
+        // Panorama framing also applies while the Boot splash is still
+        // up (stages 2-4): the backdrop renders behind the splash with
+        // the title camera, so the first revealed frame is already
+        // the orbiting panorama, not the player's eye view.
+        let on_panorama = on_title
+            || (self.start_at_title && matches!(self.boot_stage, 2 | 3 | 4));
         let on_loading = matches!(self.screen(), Some(Screen::Loading));
         let mut loading_state: Option<(u8, String)> = None;
 
@@ -8480,7 +8546,7 @@ impl App {
         // before ensure_area would regenerate them pristine. On the
         // title screen the panorama camera orbits the spawn point, so
         // stream/mesh around spawn instead (player pos is untouched).
-        let stream_center_pos = if on_title { self.spawn_pos } else { self.player.pos };
+        let stream_center_pos = if on_panorama { self.spawn_pos } else { self.player.pos };
         let (pcx, pcz) = player_chunk(stream_center_pos);
         self.save_doomed_dirty_before_ensure();
         self.load_missing_saved_chunks(pcx, pcz);
@@ -8927,7 +8993,7 @@ impl App {
             self.fov_modifier += (target_mod - self.fov_modifier) * factor;
             self.fov_modifier = self.fov_modifier.clamp(0.1, 1.5);
             self.fov_current = self.fov_base * self.fov_modifier;
-        } else if on_title {
+        } else if on_panorama {
             // Slow panorama drift over the title backdrop (no player/
             // time update; the player's facing is never mutated here).
             self.panorama_yaw += dt * 0.05;
@@ -9002,7 +9068,7 @@ impl App {
         // The eye that built the matrix is kept alongside it: fog needs
         // the camera position, which `draw` cannot recover from the
         // matrix alone.
-        let (view_proj, camera_pos) = if matches!(self.screen(), Some(Screen::Title)) {
+        let (view_proj, camera_pos) = if on_panorama {
             (
                 panorama_view_proj(self.spawn_pos, self.panorama_yaw, aspect, self.fov_current),
                 panorama_eye(self.spawn_pos, self.panorama_yaw),
@@ -9014,7 +9080,8 @@ impl App {
                     Screen::Title
                         | Screen::SelectWorld
                         | Screen::CreateWorld
-                        | Screen::Loading,
+                        | Screen::Loading
+                        | Screen::Boot,
                 )
             )
         {
@@ -9348,7 +9415,8 @@ impl App {
                     Screen::Title
                         | Screen::SelectWorld
                         | Screen::CreateWorld
-                        | Screen::Loading,
+                        | Screen::Loading
+                        | Screen::Boot,
                 )
             ) {
             let cell = entity_light_cell(self.player.pos, mob_height(EntityKind::PlayerWide));
@@ -9686,6 +9754,13 @@ impl App {
             } else {
                 loading_state
             },
+            // Vanilla fade-out overlay alpha (1 = opaque splash,
+            // 0 = gone); computed from the fade start so it keeps
+            // animating even while boot_step's dwell gate holds.
+            boot_fade_alpha: self
+                .boot_fade_started
+                .map(|started| boot_fade_out_alpha(started.elapsed().as_millis() as u64))
+                .unwrap_or(0.0),
             creative: self.is_creative(),
             // Toast derives ONLY from the last successful save (<2s);
             // the menu additionally gates on `autosave_indicator`.
@@ -9753,6 +9828,12 @@ impl App {
             self.handle_menu_action(action);
         }
         frame.present();
+        // Stage-4 gate latch: a fully-meshed panorama frame has now
+        // actually been presented behind the splash, so the next
+        // boot_step may start the fade-out (stage 5).
+        if self.start_at_title && self.boot_stage == 4 && self.boot_pano_frac >= 1.0 {
+            self.boot_pano_presented = true;
+        }
     }
 }
 
@@ -10524,6 +10605,32 @@ mod tests {
         // The full panorama matrix stays finite for a sane aspect/fov.
         let m = panorama_view_proj(spawn, 0.7, 16.0 / 9.0, 70.0);
         assert!(m.iter().flatten().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn panorama_gate_requires_chunks_mesh_and_a_presented_frame() {
+        // The bug this guards: `meshed >= required` at 0/0 dismissed
+        // the splash before the panorama worker enumerated anything.
+        assert!(!panorama_meshing_complete(0, 0, true));
+        assert!(!panorama_meshing_complete(0, 0, false));
+        // Meshed but never presented behind the splash: still held.
+        assert!(!panorama_meshing_complete(169, 169, false));
+        // Partially meshed: held even if a frame was presented.
+        assert!(!panorama_meshing_complete(169, 168, true));
+        // All three conditions: the fade may start.
+        assert!(panorama_meshing_complete(169, 169, true));
+        assert!(panorama_meshing_complete(169, 200, true));
+    }
+
+    #[test]
+    fn boot_fade_out_alpha_matches_vanilla_1000ms_ramp() {
+        assert_eq!(BOOT_FADE_OUT_MS, 1000);
+        assert!((boot_fade_out_alpha(0) - 1.0).abs() < 1e-6);
+        assert!((boot_fade_out_alpha(250) - 0.75).abs() < 1e-6);
+        assert!((boot_fade_out_alpha(500) - 0.5).abs() < 1e-6);
+        assert!((boot_fade_out_alpha(999) - 0.001).abs() < 1e-6);
+        assert_eq!(boot_fade_out_alpha(1000), 0.0);
+        assert_eq!(boot_fade_out_alpha(60_000), 0.0);
     }
 
     #[test]

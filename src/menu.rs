@@ -1349,6 +1349,12 @@ pub struct MenuUiState<'a> {
     pub sensitivity: f32,
     pub options: GameOptions,
     pub loading: Option<(u8, String)>,
+    /// Boot fade-out overlay alpha (v0.35): 1.0 = the rust splash is
+    /// fully opaque over the title, 0.0 = no overlay. Main drives it
+    /// from the vanilla `LoadingOverlay` fade-out clock (1000 ms);
+    /// the menu paints the splash colour + wordmark over the title
+    /// screen at this alpha and swallows actions while it fades.
+    pub boot_fade_alpha: f32,
     pub creative: bool,
     pub show_autosave_toast: bool,
     pub in_world: bool,
@@ -2362,13 +2368,21 @@ impl GameMenu {
         let raw_input = self.winit_state.take_egui_input(&self.window);
         ctx.begin_pass(raw_input);
 
-        let action = match self.screen {
+        let mut action = match self.screen {
             Some(screen) => self.show_screen(ctx, screen, state),
             None => {
                 self.paint_hud(ctx, state);
                 self.paint_chat(ctx).unwrap_or(MenuAction::None)
             }
         };
+        // Boot fade-out (v0.35, vanilla `LoadingOverlay`): while the
+        // splash fades over the (already-rendered) title panorama,
+        // paint it as a translucent foreground overlay and swallow
+        // actions so nothing is clickable under the veil.
+        if state.boot_fade_alpha > 0.0 {
+            self.paint_boot_fade(ctx, state.boot_fade_alpha);
+            action = MenuAction::None;
+        }
         if self.screen == Some(Screen::Inventory) {
             self.draw_cursor_stack(ctx, state);
         }
@@ -3094,13 +3108,9 @@ impl GameMenu {
                 let logo_area_h = scr.height() * 0.30;
                 let logo_y = scr.top() + scr.height() * 0.40;
                 if let Some(logo) = &self.boot_logo {
-                    let img = logo.size_vec2();
-                    let w = (scr.width() * 0.44).min(640.0);
-                    let h = if img.x > 0.0 { w * img.y / img.x } else { logo_area_h };
-                    let min = Pos2::new(center.x - w * 0.5, logo_y - h * 0.5);
                     painter.image(
                         logo.id(),
-                        Rect::from_min_size(min, Vec2::new(w, h)),
+                        Self::boot_logo_rect(scr, logo.size_vec2()),
                         Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                         Color32::WHITE,
                     );
@@ -3150,6 +3160,55 @@ impl GameMenu {
                 // (fill height = bar_h-4 = 6px at the thicker gauge)
             });
         MenuAction::None
+    }
+
+    /// Splash wordmark rect: 44% of screen width (max 640 px), centered
+    /// on the splash axis 40% down the screen. Shared by the opaque
+    /// boot screen and the fade-out overlay so the logo does not jump
+    /// when the fade starts.
+    fn boot_logo_rect(scr: Rect, img: Vec2) -> Rect {
+        let w = (scr.width() * 0.44).min(640.0);
+        let h = if img.x > 0.0 {
+            w * img.y / img.x
+        } else {
+            scr.height() * 0.30
+        };
+        let center = scr.center();
+        let logo_y = scr.top() + scr.height() * 0.40;
+        Rect::from_min_size(
+            Pos2::new(center.x - w * 0.5, logo_y - h * 0.5),
+            Vec2::new(w, h),
+        )
+    }
+
+    /// Boot fade-out overlay (v0.35): the rust splash colour (and the
+    /// wordmark, when present) painted on the foreground layer at
+    /// `alpha` over the title screen — the vanilla `LoadingOverlay`
+    /// fade-out, which blends the whole overlay (logo included) with
+    /// `replaceAlpha` over the revealed scene.
+    fn paint_boot_fade(&self, ctx: &Context, alpha: f32) {
+        let a = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+        if a == 0 {
+            return;
+        }
+        let scr = ctx.screen_rect();
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("boot_fade"),
+        ));
+        painter.rect_filled(
+            scr,
+            egui::CornerRadius::ZERO,
+            Color32::from_rgba_unmultiplied(198, 88, 38, a),
+        );
+        if let Some(logo) = &self.boot_logo {
+            painter.image(
+                logo.id(),
+                Self::boot_logo_rect(scr, logo.size_vec2()),
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                Color32::from_rgba_unmultiplied(255, 255, 255, a),
+            );
+        }
     }
 
     fn show_loading_screen(&mut self, ctx: &Context, state: &MenuUiState) -> MenuAction {
@@ -8472,6 +8531,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn boot_logo_rect_is_stable_between_splash_and_fade() {
+        // The fade overlay reuses this rect, so the wordmark must sit
+        // at the same place/width in both paints: 44% of screen width
+        // (capped at 640), centered horizontally, axis at 40% height.
+        for width in [854.0, 1280.0, 1920.0, 3840.0] {
+            let screen = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(width, 720.0));
+            let rect = GameMenu::boot_logo_rect(screen, Vec2::new(512.0, 128.0));
+            let expect_w = (width * 0.44).min(640.0);
+            assert!((rect.width() - expect_w).abs() < 0.01, "width {width}");
+            assert!((rect.center().x - screen.center().x).abs() < 0.01);
+            assert!((rect.center().y - 720.0 * 0.40).abs() < 0.01, "width {width}");
+            assert!((rect.height() - expect_w * 0.25).abs() < 0.01);
+        }
+    }
+
+    #[test]
     fn title_bottom_row_rect_is_centered_on_screen() {
         for width in [320.0, 854.0, 1024.0, 1280.0, 1920.0, 2560.0] {
             let screen = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(width, 720.0));
@@ -9767,6 +9842,7 @@ mod tests {
             sensitivity: BASE_SENSITIVITY,
             options: GameOptions::default(),
             loading: None,
+            boot_fade_alpha: 0.0,
             creative: false,
             show_autosave_toast: false,
             in_world: true,

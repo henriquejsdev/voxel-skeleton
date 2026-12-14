@@ -34,8 +34,11 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.34.0-boot-pack-headfix` (ver
-`versions/v0.34.0-boot-pack-headfix/manifest.json`) — cabeça do Steve
+Versão atual do snapshot: `v0.34.1-panorama-fade` (ver
+`versions/v0.34.1-panorama-fade/manifest.json`) — panorama renderizado
+atrás do splash até estar 169/169 meshed e apresentado, depois
+fade-out vanilla de 1000 ms (`FADE_OUT_TIME` do `LoadingOverlay`)
+revelando o Title; antes: cabeça do Steve
 com U desinvertido nas faces laterais (pixels do jar), boot com dwell
 desde a janela visível + log do panorama, e packs achados em toda
 raiz possível (compartilhada, pasta do Minecraft, perfis e versões

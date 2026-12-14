@@ -1,0 +1,48 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.34.1-panorama-fade",
+    "previous_version": "0.34.0-boot-pack-headfix",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "632D1AA814CEB77C4C7C2680281AACC00A4F1846D2334143C9E28C890D2DD486",
+        "bytes": 30344056,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "panorama atras do loading + fade vanilla (v0.34.1): causa-raiz encontrada no codigo — o stage 2 do boot trocava a tela de Boot para Title imediatamente, entao o splash sumia ~1s depois do processo, antes de qualquer chunk do panorama ser meshed (a barra nem era pintada, pois o Title a ignora), e o gate antigo `meshed >= required` tambem passava trivialmente em 0/0. Agora: o splash Boot fica por cima nas etapas 2-4 enquanto o panorama renderiza atras dele com a camera orbital (streaming/meshing centrados no spawn); a etapa 4 so completa com required>0, meshed>=required E um frame do panorama ja apresentado atras do splash (log `boot: panorama meshed 169/169 chunks, presented behind splash; fading out`); ai a tela troca para Title e o splash sai em fade-out linear de 1000 ms (constante FADE_OUT_TIME do LoadingOverlay do jar; fadeInAnim=500ms/grace=1000ms conferidos na fonte), pintado como overlay translucido com a wordmark, sem cliques durante a transicao. Testes novos: gate do panorama (3 condicoes) + rampa de alpha 0/250/500/999/1000ms + retangulo do logo estavel entre splash e fade."
+    ],
+    "worlds_packs": [
+        "packs (v0.34.0, mantido): discovery funde compartilhada ~/.voxel-skeleton/resourcepacks, pasta do Minecraft Java, exe-local, profiles desta versao e de todas as versoes irmas em versions/ (dedup por nome), cwd por ultimo. Verificado em runtime nesta build: log `resource packs discovered (1): NewGlowingOres-...zip` vindo de %APPDATA%/.minecraft/resourcepacks."
+    ],
+    "tests": {
+        "lib": 353,
+        "bin": 167,
+        "total": 520
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "exe release lancado duas vezes pelo shell (processo real, janela GPU): na 1a, log completo com packs descobertos + `boot: panorama meshed 169/169 chunks, presented behind splash; fading out`, processo vivo no Title apos 18s; na 2a, o log de fade apareceu aos ~7,7s desde o start do processo (poll de 250ms), i.e. splash visivel ate meshar+apresentar (dwell minimo das etapas + geracao/meshing) e fade de 1s depois — nao e mais um flash."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho (compartilhada/Minecraft/perfis/versoes antigas)."
+    },
+    "scope_notes": [
+        "Clean-room mantido: nenhuma textura/codigo Mojang embutido; numeros do jar (FADE_OUT_TIME=1000ms) re-derivados da fonte do LoadingOverlay."
+    ],
+    "known_limitations": [
+        "LAN simetrica com host autoritativo de mobs (nao e o servidor integrado do Java); Java<->Rust segue pra 1.0",
+        "base do jogo ainda incompleta (comparadores, baus, camas etc.); 1.0 so comeca quando a base estiver fiel — ver roadmap"
+    ],
+    "roadmap": [
+        "comparadores ou baus+cama a partir do jar; P2 densidade",
+        "1.0 (worldgen identica por seed + multiplayer Java<->Rust) somente apos a base estar completa/fiel"
+    ]
+}
