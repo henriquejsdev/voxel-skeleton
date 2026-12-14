@@ -1,0 +1,2007 @@
+use std::collections::{HashMap, HashSet, VecDeque};
+
+use crate::block::Block;
+use crate::noise::Noise2;
+
+/// World convention: x = east, y = up, z = south.
+pub const CHUNK_X: usize = 16;
+pub const CHUNK_Y: usize = 64;
+pub const CHUNK_Z: usize = 16;
+pub const CHUNK_VOLUME: usize = CHUNK_X * CHUNK_Y * CHUNK_Z;
+pub const SEA_LEVEL: i32 = 30;
+pub const DEFAULT_SEED: u64 = 1337;
+/// Global ore-density tuning knob: multiplies every row's expected tries.
+pub const ORE_DENSITY_SCALE: f64 = 1.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Biome {
+    Ocean,
+    Desert,
+    SnowyPlains,
+    Taiga,
+    Jungle,
+    Forest,
+    Plains,
+}
+
+impl Biome {
+    /// Biome water tint (`water_color`): `#3f76e4` for every variant.
+    ///
+    /// Source: `jar-worldgen-report.md` §3, line 133 — in the 10 sampled
+    /// 1.21.11 biomes, `water_color = #3f76e4` is identical in all of
+    /// them, and all 7 local biomes (Ocean, Desert, SnowyPlains, Taiga,
+    /// Jungle, Forest, Plains) are among the sampled set, so a constant
+    /// tint is faithful to the jar. If a future biome ships a different
+    /// water color (e.g. swamp), per-vertex biome tinting becomes its
+    /// own task.
+    pub fn water_color(&self) -> [u8; 3] {
+        match self {
+            Biome::Ocean
+            | Biome::Desert
+            | Biome::SnowyPlains
+            | Biome::Taiga
+            | Biome::Jungle
+            | Biome::Forest
+            | Biome::Plains => [0x3F, 0x76, 0xE4],
+        }
+    }
+}
+
+/// Pure biome selection (report §7.2). Decision order matters: the first
+/// matching rule wins, and `surface_y < SEA_LEVEL` is always Ocean floor.
+pub fn biome_for(temperature: f32, downfall: f32, surface_y: i32) -> Biome {
+    if surface_y < SEA_LEVEL {
+        Biome::Ocean
+    } else if temperature >= 1.35 && downfall <= 0.35 {
+        Biome::Desert
+    } else if temperature <= 0.18 {
+        Biome::SnowyPlains
+    } else if temperature < 0.48 && downfall >= 0.50 {
+        Biome::Taiga
+    } else if temperature >= 0.82 && downfall >= 0.62 {
+        Biome::Jungle
+    } else if downfall >= 0.58 && temperature >= 0.42 {
+        Biome::Forest
+    } else {
+        Biome::Plains
+    }
+}
+
+pub struct Chunk {
+    data: Vec<u8>,
+    /// Sky light 0..=15 per cell (same index layout as `data`). Derived
+    /// state: never serialized (the save format stores block bytes only),
+    /// recomputed from the blocks on every entry into the world
+    /// (generation and `put_chunk_bytes` load). See `World::light_at`.
+    sky_light: Vec<u8>,
+    /// Block light 0..=15 per cell, same layout. Reserved: allocated zero
+    /// and never propagated yet (no light-emitting blocks are wired up),
+    /// so it reads 0 everywhere.
+    block_light: Vec<u8>,
+}
+
+impl Chunk {
+    pub fn new() -> Self {
+        Self {
+            data: vec![Block::Air.id(); CHUNK_VOLUME],
+            sky_light: vec![0; CHUNK_VOLUME],
+            block_light: vec![0; CHUNK_VOLUME],
+        }
+    }
+
+    /// Chunk from raw block bytes (save/load path). Light arrays start
+    /// zeroed; the caller recomputes sky light (it is derived, never
+    /// stored). `data.len()` must be `CHUNK_VOLUME` (checked by
+    /// `World::put_chunk_bytes`, the only caller).
+    fn from_data(data: Vec<u8>) -> Self {
+        Self {
+            data,
+            sky_light: vec![0; CHUNK_VOLUME],
+            block_light: vec![0; CHUNK_VOLUME],
+        }
+    }
+
+    /// Layout: `(y * CHUNK_Z + z) * CHUNK_X + x`.
+    pub fn index(&self, x: usize, y: usize, z: usize) -> usize {
+        (y * CHUNK_Z + z) * CHUNK_X + x
+    }
+
+    pub fn get(&self, x: usize, y: usize, z: usize) -> Block {
+        Block::from_id(self.data[self.index(x, y, z)])
+    }
+
+    pub fn set(&mut self, x: usize, y: usize, z: usize, block: Block) {
+        let i = self.index(x, y, z);
+        self.data[i] = block.id();
+    }
+}
+
+impl Default for Chunk {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+pub struct World {
+    seed: u64,
+    noise: Noise2,
+    temp_noise: Noise2,
+    hum_noise: Noise2,
+    chunks: HashMap<(i32, i32), Chunk>,
+    dirty: HashSet<(i32, i32)>,
+    /// Chunks whose sky light may be stale (edited or bordering a new/
+    /// edited chunk). Drained by `take_light_dirty`/`apply_light_dirty`;
+    /// see `set_block` for why relight is deferred instead of synchronous.
+    light_dirty: HashSet<(i32, i32)>,
+}
+
+/// SplitMix64 finalizer (the mixer the original `tree_hash` inlined).
+fn splitmix_finalizer(mut h: u64) -> u64 {
+    h ^= h >> 30;
+    h = h.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h ^= h >> 27;
+    h = h.wrapping_mul(0x94D0_49BB_1331_11EB);
+    h ^= h >> 31;
+    h
+}
+
+fn tree_hash(seed: u64, x: i32, z: i32, salt: u64) -> u64 {
+    let h = seed
+        ^ (x as u32 as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ (z as u32 as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
+        ^ salt.wrapping_mul(0x1656_6679_82C7_1D25);
+    splitmix_finalizer(h)
+}
+
+/// Generalized chunk hash for ores: same mixer, keyed by `(seed, cx, cz,
+/// salt)`. Ore call sites pass `seed ^ 0x4F52` so the domain never collides
+/// with the tree hash (which keys on world x/z under the raw seed).
+fn hash64(seed: u64, x: i32, z: i32, salt: u64) -> u64 {
+    tree_hash(seed, x, z, salt)
+}
+
+/// Deterministic SplitMix64 stream seeded from `hash64`.
+struct SplitMixRng {
+    state: u64,
+}
+
+impl SplitMixRng {
+    fn new(seed: u64) -> Self {
+        Self { state: seed }
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        splitmix_finalizer(self.state)
+    }
+
+    /// Uniform in [0, 1) with 53-bit granularity (same recipe as `Noise2`).
+    fn next_f64(&mut self) -> f64 {
+        ((self.next_u64() >> 11) as f64) * (1.0 / ((1u64 << 53) as f64))
+    }
+}
+
+/// One row of the ore table (report §7.1): remapped Y band (inclusive),
+/// volume-corrected expected tries per chunk, vein size, air-discard
+/// chance, height shape (uniform vs triangular/trapezoid), and the
+/// mountain gate (see the emerald row).
+struct OreRow {
+    block: Block,
+    min_y: i32,
+    max_y: i32,
+    expected_tries: f64,
+    size: u32,
+    discard: f32,
+    trapezoid: bool,
+    mountain_only: bool,
+}
+
+/// The §7.1 table: remapped bands, expected tries, sizes, discards.
+/// Shapes follow the vanilla height rules behind each row (§4 of the
+/// report): trapezoid where vanilla uses trapezoid, uniform elsewhere.
+/// Three rows deviate from §7.1 expected tries after play-density review
+/// (measured on the seed-1337 3x3-chunk fixture, pre-fix totals):
+/// - Copper (both rows ×0.3, E 4.0 -> 1.2): measured 919 blocks/9 chunks
+///   = ~102/chunk against a theoretical max of 120/chunk (4×10 + 4×20),
+///   an ~85% completion rate. Cut targets ~30 blocks/chunk.
+/// - Gold extra (×0.25, E 7.8 -> 1.95): all gold rows measured 313/9
+///   chunks (~44% of the 78.3/chunk theoretical max, dominated by the
+///   extra row). Cut targets ~6-7 extra blocks/chunk.
+/// - Emerald (E 16.0 -> 2.0, mountain_only): measured 187/9 chunks
+///   = 20.8/chunk, 43% of the 48/chunk max — vanilla rarity-by-air-
+///   exposure was destroyed by triangular Y centring on the surface and
+///   discard=0 salvaging air starts. The mountain gate (column height
+///   >= EMERALD_MOUNTAIN_MIN_HEIGHT, up to 16 column picks per try) plus
+///   aborting tries whose start cell is not a host restores that rarity;
+///   band/size/discard unchanged.
+///
+/// Threshold rationale (round 2): the gate was first set at h>=44, which
+/// is UNREACHABLE — `height_at = 34 + (fbm*10) as i32` over a normalized
+/// weighted-average fbm in [-1, 1] needs fbm >= 1.0 for h>=44, and a
+/// 25M-column scan for seed 1337 found max_h=43 with count(h>=44)=0
+/// (emerald extinct world-wide). At h>=40 the gate is rare but reachable:
+/// count(h>=40) ≈ 0.70% of columns (count(h>=41) ≈ 0.14%), first found
+/// near (-2084, 1500) for seed 1337.
+const EMERALD_MOUNTAIN_MIN_HEIGHT: i32 = 40;
+
+const ORE_ROWS: &[OreRow] = &[
+    OreRow { block: Block::CoalOre, min_y: 12, max_y: 50, expected_tries: 4.0, size: 17, discard: 0.5, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::CoalOre, min_y: 45, max_y: 62, expected_tries: 2.9, size: 17, discard: 0.0, trapezoid: false, mountain_only: false },
+    OreRow { block: Block::IronOre, min_y: 34, max_y: 62, expected_tries: 10.9, size: 9, discard: 0.0, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::IronOre, min_y: 8, max_y: 28, expected_tries: 2.5, size: 9, discard: 0.0, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::IronOre, min_y: 1, max_y: 32, expected_tries: 2.3, size: 4, discard: 0.0, trapezoid: false, mountain_only: false },
+    OreRow { block: Block::CopperOre, min_y: 9, max_y: 41, expected_tries: 1.2, size: 10, discard: 0.0, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::CopperOre, min_y: 9, max_y: 41, expected_tries: 1.2, size: 20, discard: 0.0, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::GoldOre, min_y: 1, max_y: 21, expected_tries: 0.8, size: 9, discard: 0.5, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::GoldOre, min_y: 1, max_y: 4, expected_tries: 0.1, size: 9, discard: 0.5, trapezoid: false, mountain_only: false },
+    OreRow { block: Block::GoldOre, min_y: 21, max_y: 56, expected_tries: 1.95, size: 9, discard: 0.0, trapezoid: false, mountain_only: false },
+    OreRow { block: Block::RedstoneOre, min_y: 1, max_y: 16, expected_tries: 0.8, size: 8, discard: 0.0, trapezoid: false, mountain_only: false },
+    OreRow { block: Block::RedstoneOre, min_y: 1, max_y: 7, expected_tries: 0.8, size: 8, discard: 0.0, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::LapisOre, min_y: 7, max_y: 21, expected_tries: 0.4, size: 7, discard: 0.0, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::LapisOre, min_y: 1, max_y: 30, expected_tries: 0.9, size: 7, discard: 1.0, trapezoid: false, mountain_only: false },
+    OreRow { block: Block::DiamondOre, min_y: 1, max_y: 17, expected_tries: 0.7, size: 4, discard: 0.5, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::DiamondOre, min_y: 1, max_y: 17, expected_tries: 0.4, size: 8, discard: 1.0, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::DiamondOre, min_y: 1, max_y: 11, expected_tries: 0.3, size: 8, discard: 0.5, trapezoid: false, mountain_only: false },
+    OreRow { block: Block::DiamondOre, min_y: 1, max_y: 17, expected_tries: 0.01, size: 12, discard: 0.7, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::EmeraldOre, min_y: 9, max_y: 62, expected_tries: 2.0, size: 3, discard: 0.0, trapezoid: true, mountain_only: true },
+];
+
+fn set_leaf(chunk: &mut Chunk, x: i32, y: i32, z: i32) {
+    if !(0..CHUNK_X as i32).contains(&x)
+        || !(0..CHUNK_Y as i32).contains(&y)
+        || !(0..CHUNK_Z as i32).contains(&z)
+    {
+        return;
+    }
+    let (lx, ly, lz) = (x as usize, y as usize, z as usize);
+    if chunk.get(lx, ly, lz) == Block::Air {
+        chunk.set(lx, ly, lz, Block::Leaves);
+    }
+}
+
+/// Oak/birch/jungle "blob" canopy (the pre-v0.6 canopy, parameterized only
+/// by the trunk height the caller picked): two corner-cut 5x5 layers below
+/// the trunk top, then two full 3x3 layers at/above it.
+fn build_blob_canopy(chunk: &mut Chunk, lx: i32, lz: i32, top: i32) {
+    for y in [top - 2, top - 1] {
+        for dx in -2..=2_i32 {
+            for dz in -2..=2_i32 {
+                if dx.abs() == 2 && dz.abs() == 2 {
+                    continue;
+                }
+                set_leaf(chunk, lx + dx, y, lz + dz);
+            }
+        }
+    }
+    for y in [top, top + 1] {
+        for dx in -1..=1_i32 {
+            for dz in -1..=1_i32 {
+                set_leaf(chunk, lx + dx, y, lz + dz);
+            }
+        }
+    }
+}
+
+/// Spruce cone canopy (report §7.4): radius 2 (corners cut) for the two
+/// lowest canopy layers, radius 1 for the next two, then a 1-block tip
+/// above the trunk top — radius shrinks 2 -> 1 -> 0 every two Y.
+fn build_spruce_cone(chunk: &mut Chunk, lx: i32, lz: i32, top: i32) {
+    for y in [top - 3, top - 2] {
+        for dx in -2..=2_i32 {
+            for dz in -2..=2_i32 {
+                if dx.abs() == 2 && dz.abs() == 2 {
+                    continue;
+                }
+                set_leaf(chunk, lx + dx, y, lz + dz);
+            }
+        }
+    }
+    for y in [top - 1, top] {
+        for dx in -1..=1_i32 {
+            for dz in -1..=1_i32 {
+                set_leaf(chunk, lx + dx, y, lz + dz);
+            }
+        }
+    }
+    set_leaf(chunk, lx, top + 1, lz);
+}
+
+impl World {
+    pub fn new(seed: u64) -> Self {
+        Self {
+            seed,
+            noise: Noise2::new(seed),
+            temp_noise: Noise2::new(seed ^ 0x7E57),
+            hum_noise: Noise2::new(seed ^ 0x8BAD),
+            chunks: HashMap::new(),
+            dirty: HashSet::new(),
+            light_dirty: HashSet::new(),
+        }
+    }
+
+    pub fn height_at(&self, x: i32, z: i32) -> i32 {
+        let h =
+            34 + (self.noise.fbm(x as f32 * 0.012, z as f32 * 0.012, 4) * 10.0) as i32;
+        h.clamp(4, 56)
+    }
+
+    pub fn temperature_at(&self, x: i32, z: i32) -> f32 {
+        -0.15 + 2.05 * (self.temp_noise.fbm(x as f32 * 0.0022, z as f32 * 0.0022, 4) * 0.5 + 0.5)
+    }
+
+    pub fn downfall_at(&self, x: i32, z: i32) -> f32 {
+        0.05 + 0.95 * (self.hum_noise.fbm(x as f32 * 0.0031, z as f32 * 0.0031, 3) * 0.5 + 0.5)
+    }
+
+    pub fn biome_at(&self, x: i32, z: i32) -> Biome {
+        biome_for(
+            self.temperature_at(x, z),
+            self.downfall_at(x, z),
+            self.height_at(x, z),
+        )
+    }
+
+    pub fn get_block(&self, x: i32, y: i32, z: i32) -> Block {
+        if !(0..CHUNK_Y as i32).contains(&y) {
+            return Block::Air;
+        }
+        let cx = x.div_euclid(CHUNK_X as i32);
+        let cz = z.div_euclid(CHUNK_Z as i32);
+        let lx = x.rem_euclid(CHUNK_X as i32) as usize;
+        let lz = z.rem_euclid(CHUNK_Z as i32) as usize;
+        match self.chunks.get(&(cx, cz)) {
+            Some(chunk) => chunk.get(lx, y as usize, lz),
+            None => Block::Air,
+        }
+    }
+
+    /// Sky light (0..=15) at a world cell — the sampling contract for
+    /// the mesher. Derived from the blocks (never saved): solid cells
+    /// store the light that reaches them but never spread it, and light
+    /// decays -1 per step through non-opaque cells from the open-sky
+    /// columns (see `recompute_light`).
+    ///
+    /// Out-of-world / unloaded rules (documented contract):
+    /// - `y < 0` -> 0; `y >= CHUNK_Y` -> 15 (open sky above the build
+    ///   height), whether or not the chunk is loaded.
+    /// - Chunk not loaded (y inside the world) -> 0.
+    ///
+    /// Note: values in a just-edited neighbourhood stay at their
+    /// previous level until the deferred relight runs
+    /// (`apply_light_dirty`); see `set_block`.
+    pub fn light_at(&self, x: i32, y: i32, z: i32) -> u8 {
+        if y < 0 {
+            return 0;
+        }
+        if y >= CHUNK_Y as i32 {
+            return 15;
+        }
+        let cx = x.div_euclid(CHUNK_X as i32);
+        let cz = z.div_euclid(CHUNK_Z as i32);
+        let lx = x.rem_euclid(CHUNK_X as i32) as usize;
+        let lz = z.rem_euclid(CHUNK_Z as i32) as usize;
+        match self.chunks.get(&(cx, cz)) {
+            Some(chunk) => chunk.sky_light[chunk.index(lx, y as usize, lz)],
+            None => 0,
+        }
+    }
+
+    /// Block light (0..=15) at a world cell. Reserved: always 0 today
+    /// (the array exists per chunk but nothing emits or propagates block
+    /// light yet). Unloaded/out-of-world cells also read 0.
+    pub fn block_light_at(&self, x: i32, y: i32, z: i32) -> u8 {
+        if !(0..CHUNK_Y as i32).contains(&y) {
+            return 0;
+        }
+        let cx = x.div_euclid(CHUNK_X as i32);
+        let cz = z.div_euclid(CHUNK_Z as i32);
+        let lx = x.rem_euclid(CHUNK_X as i32) as usize;
+        let lz = z.rem_euclid(CHUNK_Z as i32) as usize;
+        match self.chunks.get(&(cx, cz)) {
+            Some(chunk) => chunk.block_light[chunk.index(lx, y as usize, lz)],
+            None => 0,
+        }
+    }
+
+    /// Full sky-light recompute of one loaded chunk (the generation /
+    /// load entry point — every chunk entering the world is born lit
+    /// through this). Always recomputes from scratch — zero,
+    /// column-seed, BFS — so light can never go stale inside the
+    /// chunk; there is deliberately no incremental removal pass.
+    /// Light leaking across the border is seeded from the currently
+    /// loaded neighbours' *stored* values (opaque neighbours never
+    /// act as sources), so a single-chunk pass is only as fresh as
+    /// its neighbours: one pass over `take_light_dirty` coordinates
+    /// in arbitrary order is NOT convergent (a chunk recomputed
+    /// before its upwind neighbour keeps that neighbour's stale
+    /// inflow, or misses fresh inflow entirely). The converged
+    /// integrator path is `apply_light_dirty`, which recomputes the
+    /// union of the dirty 3x3 neighbourhoods in a single BFS — call
+    /// it before meshing/sampling edited areas.
+    pub fn recompute_light(&mut self, cx: i32, cz: i32) {
+        if !self.chunks.contains_key(&(cx, cz)) {
+            return;
+        }
+        self.light_dirty.remove(&(cx, cz));
+        self.recompute_chunks(&[(cx, cz)]);
+    }
+
+    /// Drains the pending-relight set, sorted ascending, WITHOUT
+    /// relighting anything. Warning: looping `take_light_dirty` +
+    /// one `recompute_light` pass per coordinate is NOT convergent
+    /// as a sole integrator hook — each single-chunk pass seeds its
+    /// border inflow from neighbours' stored values, so order
+    /// decides whose fresh light a border cell sees, and a chunk
+    /// recomputed before its upwind neighbour keeps stale inflow.
+    /// The required call before meshing/sampling edited areas is
+    /// `apply_light_dirty()` (one cross-chunk BFS over the dirty
+    /// union). `take_light_dirty` exists for integrators that need
+    /// the dirty coordinate list itself, not as a relight driver.
+    pub fn take_light_dirty(&mut self) -> Vec<(i32, i32)> {
+        let mut drained: Vec<(i32, i32)> = std::mem::take(&mut self.light_dirty).into_iter().collect();
+        drained.sort_unstable();
+        drained
+    }
+
+    /// Runs the deferred relight and discards the affected-chunk list;
+    /// see [`World::apply_light_dirty_affected`] for the reporting
+    /// variant integrators with baked per-vertex light should prefer.
+    pub fn apply_light_dirty(&mut self) {
+        let _ = self.apply_light_dirty_affected();
+    }
+
+    /// Runs the deferred relight: recomputes the union of every dirty
+    /// chunk plus its loaded neighbours in a single cross-chunk BFS,
+    /// so border inflow converges instead of depending on per-chunk
+    /// order. This is the integrator hook: call it after edits (and
+    /// before meshing/sampling `light_at` over edited areas). Mass
+    /// edits coalesce — N `set_block` calls cost one region recompute.
+    ///
+    /// Returns the recomputed chunks whose stored sky light actually
+    /// changed, sorted ascending: a subset of the recomputed 3×3
+    /// union, detected by comparing each chunk's freshly computed
+    /// `sky_light` array against the stored one at write-back (cheap
+    /// next to the BFS). Empty when nothing was dirty or when the
+    /// recompute rewrote identical values (e.g. an air→glass edit).
+    /// Contract for integrators that bake sampled light into meshes:
+    /// remesh exactly these chunks (intersected with loaded/meshed)
+    /// after draining, or already-meshed neighbour chunks keep
+    /// pre-edit light even though the world values are fresh.
+    pub fn apply_light_dirty_affected(&mut self) -> Vec<(i32, i32)> {
+        let dirty = std::mem::take(&mut self.light_dirty);
+        if dirty.is_empty() {
+            return Vec::new();
+        }
+        let mut targets: HashSet<(i32, i32)> = HashSet::new();
+        for (cx, cz) in dirty {
+            for dx in -1..=1_i32 {
+                for dz in -1..=1_i32 {
+                    let p = (cx.wrapping_add(dx), cz.wrapping_add(dz));
+                    if self.chunks.contains_key(&p) {
+                        targets.insert(p);
+                    }
+                }
+            }
+        }
+        let mut targets: Vec<(i32, i32)> = targets.into_iter().collect();
+        targets.sort_unstable();
+        self.recompute_chunks(&targets)
+    }
+
+    /// Marks a chunk and its loaded 8-neighbours as needing a relight.
+    fn mark_light_dirty_neighborhood(&mut self, cx: i32, cz: i32) {
+        for dx in -1..=1_i32 {
+            for dz in -1..=1_i32 {
+                let p = (cx.wrapping_add(dx), cz.wrapping_add(dz));
+                if self.chunks.contains_key(&p) {
+                    self.light_dirty.insert(p);
+                }
+            }
+        }
+    }
+
+    /// Core sky-light computation over a set of loaded target chunks.
+    ///
+    /// Algorithm (from scratch every call, so removal of light is
+    /// exact — no stale values survive):
+    /// 1. Column seeding: per (x,z) column, walk down from y=CHUNK_Y-1
+    ///    writing 15 into every non-opaque cell and enqueueing them as
+    ///    BFS sources; the first opaque cell met stores 15 as a
+    ///    terminal (it does not spread) and ends the column seed.
+    /// 2. Border inflow: a target border cell next to a loaded
+    ///    non-target neighbour seeds from that neighbour's stored
+    ///    light (non-opaque target: value-1; opaque target: value as
+    ///    terminal). Opaque neighbours never act as sources.
+    /// 3. BFS -1 through the 6 neighbours, restricted to target
+    ///    chunks: stepping into a non-opaque cell offers value-1
+    ///    (re-enqueue on improvement); stepping into an opaque cell
+    ///    stores the entry value but never enqueues it — opaque cells
+    ///    receive, they do not spread.
+    /// Cells never reached stay 0. Block light is untouched (reserved 0).
+    ///
+    /// Returns the target chunks whose stored `sky_light` array changed
+    /// under this recompute, sorted ascending (see
+    /// [`World::apply_light_dirty_affected`]).
+    fn recompute_chunks(&mut self, targets: &[(i32, i32)]) -> Vec<(i32, i32)> {
+        if targets.is_empty() {
+            return Vec::new();
+        }
+        let target_set: HashSet<(i32, i32)> = targets.iter().copied().collect();
+        let mut new_light: HashMap<(i32, i32), Vec<u8>> = HashMap::with_capacity(targets.len());
+        for &coord in targets {
+            new_light.insert(coord, vec![0; CHUNK_VOLUME]);
+        }
+        let mut queue: VecDeque<(i32, i32, i32)> = VecDeque::new();
+
+        // 1) Column seeding.
+        for &(cx, cz) in targets {
+            let chunk = &self.chunks[&(cx, cz)];
+            let sky = new_light.get_mut(&(cx, cz)).expect("target chunk present");
+            let base_x = cx.wrapping_mul(CHUNK_X as i32);
+            let base_z = cz.wrapping_mul(CHUNK_Z as i32);
+            for lx in 0..CHUNK_X {
+                for lz in 0..CHUNK_Z {
+                    for y in (0..CHUNK_Y).rev() {
+                        let idx = chunk.index(lx, y, lz);
+                        sky[idx] = 15;
+                        if chunk.get(lx, y, lz).is_opaque() {
+                            break;
+                        }
+                        queue.push_back((
+                            base_x.wrapping_add(lx as i32),
+                            y as i32,
+                            base_z.wrapping_add(lz as i32),
+                        ));
+                    }
+                }
+            }
+        }
+
+        // 2) Border inflow from loaded non-target neighbours.
+        for &(cx, cz) in targets {
+            let chunk = &self.chunks[&(cx, cz)];
+            let base_x = cx.wrapping_mul(CHUNK_X as i32);
+            let base_z = cz.wrapping_mul(CHUNK_Z as i32);
+            for lx in 0..CHUNK_X as i32 {
+                for lz in 0..CHUNK_Z as i32 {
+                    for (dx, dz) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                        let (wx, wz) = (
+                            base_x.wrapping_add(lx).wrapping_add(dx),
+                            base_z.wrapping_add(lz).wrapping_add(dz),
+                        );
+                        let nc = (wx.div_euclid(CHUNK_X as i32), wz.div_euclid(CHUNK_Z as i32));
+                        if nc == (cx, cz) || target_set.contains(&nc) {
+                            continue;
+                        }
+                        let Some(nchunk) = self.chunks.get(&nc) else {
+                            continue;
+                        };
+                        let nlx = wx.rem_euclid(CHUNK_X as i32) as usize;
+                        let nlz = wz.rem_euclid(CHUNK_Z as i32) as usize;
+                        for y in 0..CHUNK_Y {
+                            if nchunk.get(nlx, y, nlz).is_opaque() {
+                                continue; // opaque cells never act as sources
+                            }
+                            let v = nchunk.sky_light[nchunk.index(nlx, y, nlz)];
+                            if v == 0 {
+                                continue;
+                            }
+                            let idx = chunk.index(lx as usize, y, lz as usize);
+                            let sky =
+                                new_light.get_mut(&(cx, cz)).expect("target chunk present");
+                            if chunk.get(lx as usize, y, lz as usize).is_opaque() {
+                                if v > sky[idx] {
+                                    sky[idx] = v;
+                                }
+                            } else if v > 1 && v - 1 > sky[idx] {
+                                sky[idx] = v - 1;
+                                queue.push_back((
+                                    base_x.wrapping_add(lx),
+                                    y as i32,
+                                    base_z.wrapping_add(lz),
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3) BFS -1 across target chunks; opaque cells are terminals.
+        while let Some((x, y, z)) = queue.pop_front() {
+            let cc = (x.div_euclid(CHUNK_X as i32), z.div_euclid(CHUNK_Z as i32));
+            let (lx, lz) = (
+                x.rem_euclid(CHUNK_X as i32) as usize,
+                z.rem_euclid(CHUNK_Z as i32) as usize,
+            );
+            if self.chunks[&cc].get(lx, y as usize, lz).is_opaque() {
+                continue;
+            }
+            let v = new_light[&cc][self.chunks[&cc].index(lx, y as usize, lz)];
+            if v == 0 {
+                continue;
+            }
+            for (dx, dy, dz) in [
+                (1, 0, 0),
+                (-1, 0, 0),
+                (0, 1, 0),
+                (0, -1, 0),
+                (0, 0, 1),
+                (0, 0, -1),
+            ] {
+                let (nx, ny, nz) = (
+                    x.wrapping_add(dx),
+                    y.wrapping_add(dy),
+                    z.wrapping_add(dz),
+                );
+                if !(0..CHUNK_Y as i32).contains(&ny) {
+                    continue;
+                }
+                let nc = (nx.div_euclid(CHUNK_X as i32), nz.div_euclid(CHUNK_Z as i32));
+                if !target_set.contains(&nc) {
+                    continue;
+                }
+                let nlx = nx.rem_euclid(CHUNK_X as i32) as usize;
+                let nlz = nz.rem_euclid(CHUNK_Z as i32) as usize;
+                let nidx = self.chunks[&nc].index(nlx, ny as usize, nlz);
+                let nsky = new_light.get_mut(&nc).expect("target chunk present");
+                if self.chunks[&nc].get(nlx, ny as usize, nlz).is_opaque() {
+                    if v > nsky[nidx] {
+                        nsky[nidx] = v;
+                    }
+                } else {
+                    let cand = v.saturating_sub(1);
+                    if cand > nsky[nidx] {
+                        nsky[nidx] = cand;
+                        queue.push_back((nx, ny, nz));
+                    }
+                }
+            }
+        }
+
+        let mut changed = Vec::new();
+        for (coord, sky) in new_light {
+            if let Some(chunk) = self.chunks.get_mut(&coord) {
+                if chunk.sky_light != sky {
+                    chunk.sky_light = sky;
+                    changed.push(coord);
+                }
+            }
+        }
+        changed.sort_unstable();
+        changed
+    }
+
+    /// Gameplay edit. Marks the mesh-dirty chunk (existing behaviour)
+    /// plus the light-dirty neighbourhood (edited chunk + loaded
+    /// adjacent chunks). Relight is DEFERRED, deliberately not
+    /// synchronous: mass edit paths (e.g. clearing a chunk cell by
+    /// cell) would otherwise pay a full-chunk BFS per cell. The
+    /// integrator drains the queue with `apply_light_dirty` (one
+    /// coalesced region recompute) before sampling `light_at` over
+    /// edited areas; until then the edited neighbourhood keeps its
+    /// previous light values. Failed edits (unloaded chunk / y out
+    /// of range) mark nothing, exactly like the mesh-dirty path.
+    pub fn set_block(&mut self, x: i32, y: i32, z: i32, block: Block) -> bool {
+        if !(0..CHUNK_Y as i32).contains(&y) {
+            return false;
+        }
+        let cx = x.div_euclid(CHUNK_X as i32);
+        let cz = z.div_euclid(CHUNK_Z as i32);
+        let lx = x.rem_euclid(CHUNK_X as i32) as usize;
+        let lz = z.rem_euclid(CHUNK_Z as i32) as usize;
+        match self.chunks.get_mut(&(cx, cz)) {
+            Some(chunk) => {
+                chunk.set(lx, y as usize, lz, block);
+                self.dirty.insert((cx, cz));
+                self.mark_light_dirty_neighborhood(cx, cz);
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn ensure_chunk(&mut self, cx: i32, cz: i32) {
+        if self.chunks.contains_key(&(cx, cz)) {
+            return;
+        }
+        let chunk = self.generate_chunk(cx, cz);
+        self.chunks.insert((cx, cz), chunk);
+        // Born lit: one full recompute of the new chunk (bulk generation
+        // writes blocks directly, so per-cell propagation never runs).
+        // The neighbourhood is queued for a later `apply_light_dirty`
+        // region pass so cross-border inflow converges once all
+        // neighbours exist; generated terrain has no caves, so the
+        // single-chunk pass is already exact for it.
+        self.recompute_light(cx, cz);
+        self.mark_light_dirty_neighborhood(cx, cz);
+    }
+
+    /// O chamador deve salvar chunks dirty antes; edições de chunks evictados são descartadas.
+    pub fn ensure_area(&mut self, cx: i32, cz: i32, radius: i32) {
+        let radius = radius.max(0);
+        let keep = radius as i64 + 2;
+        self.chunks.retain(|&(x, z), _| {
+            let chebyshev = (x as i64 - cx as i64)
+                .abs()
+                .max((z as i64 - cz as i64).abs());
+            chebyshev <= keep
+        });
+        self.dirty.retain(|pos| self.chunks.contains_key(pos));
+        self.light_dirty.retain(|pos| self.chunks.contains_key(pos));
+        for dx in -radius..=radius {
+            for dz in -radius..=radius {
+                self.ensure_chunk(cx + dx, cz + dz);
+            }
+        }
+    }
+
+    pub fn loaded(&self, cx: i32, cz: i32) -> bool {
+        self.chunks.contains_key(&(cx, cz))
+    }
+
+    pub fn loaded_chunk_positions(&self) -> Vec<(i32, i32)> {
+        let mut positions: Vec<(i32, i32)> = self.chunks.keys().copied().collect();
+        positions.sort_unstable();
+        positions
+    }
+
+    pub fn dirty_chunks(&self) -> Vec<(i32, i32)> {
+        let mut positions: Vec<(i32, i32)> = self.dirty.iter().copied().collect();
+        positions.sort_unstable();
+        positions
+    }
+
+    pub fn chunk_bytes(&self, cx: i32, cz: i32) -> Option<Vec<u8>> {
+        self.chunks.get(&(cx, cz)).map(|chunk| chunk.data.clone())
+    }
+
+    /// Save/load entry point (block bytes only — the on-disk format is
+    /// unchanged). Sky light is derived, never stored: the inserted
+    /// chunk starts zeroed and is recomputed immediately, with its
+    /// neighbourhood queued for a converged `apply_light_dirty` pass.
+    pub fn put_chunk_bytes(&mut self, cx: i32, cz: i32, data: Vec<u8>) -> bool {
+        if data.len() != CHUNK_VOLUME {
+            return false;
+        }
+        self.chunks.insert((cx, cz), Chunk::from_data(data));
+        self.dirty.remove(&(cx, cz));
+        self.recompute_light(cx, cz);
+        self.mark_light_dirty_neighborhood(cx, cz);
+        true
+    }
+
+    pub fn mark_clean(&mut self, cx: i32, cz: i32) {
+        self.dirty.remove(&(cx, cz));
+    }
+
+    /// Ore pass (report §7.3): per row, fractional tries (`floor` plus a
+    /// Bernoulli remainder), then tries + random walk. The walk replaces
+    /// only Stone/Deepslate hosts, aborts on Air exposure per the row's
+    /// discard chance, is bounded by `size * 3` steps, and is clipped to
+    /// this chunk, Y 1..=62, and the row's own band (a rejected step
+    /// leaves the walker in place) — the band clip is what keeps every
+    /// placed ore inside its remapped band (see the deviation note at the
+    /// clip below). Mountain-gated rows (emerald only) additionally
+    /// require a start column with
+    /// `height_at >= EMERALD_MOUNTAIN_MIN_HEIGHT` (40; up to 16 column
+    /// picks per try, else the try is skipped) and abort the try when
+    /// its start cell is not a Stone/Deepslate host, restoring vanilla's
+    /// rarity-by-air-exposure. Fully determined by `(seed, cx, cz, row)`;
+    /// no RNG state lives on `World`.
+    fn place_ores(&self, chunk: &mut Chunk, cx: i32, cz: i32) {
+        for (idx, row) in ORE_ROWS.iter().enumerate() {
+            let mut rng = SplitMixRng::new(hash64(
+                self.seed ^ 0x4F52,
+                cx,
+                cz,
+                idx as u64 + 1,
+            ));
+            let expected = row.expected_tries * ORE_DENSITY_SCALE;
+            let whole = expected.floor();
+            let mut tries = whole as u32;
+            if rng.next_f64() < expected - whole {
+                tries += 1;
+            }
+            for _ in 0..tries {
+                let mut start_x = (rng.next_u64() % CHUNK_X as u64) as i32;
+                let mut start_z = (rng.next_u64() % CHUNK_Z as u64) as i32;
+                if row.mountain_only {
+                    // Mountain gate (emerald): the try's column must be
+                    // high ground (height_at >= 40; h>=44 would be
+                    // unreachable — see EMERALD_MOUNTAIN_MIN_HEIGHT).
+                    // Re-pick the column up to 16 picks total; if none
+                    // qualifies, skip the try.
+                    let base_x = cx.wrapping_mul(CHUNK_X as i32);
+                    let base_z = cz.wrapping_mul(CHUNK_Z as i32);
+                    let mut eligible =
+                        self.height_at(base_x + start_x, base_z + start_z) >= EMERALD_MOUNTAIN_MIN_HEIGHT;
+                    let mut picks = 1;
+                    while !eligible && picks < 16 {
+                        start_x = (rng.next_u64() % CHUNK_X as u64) as i32;
+                        start_z = (rng.next_u64() % CHUNK_Z as u64) as i32;
+                        picks += 1;
+                        eligible =
+                            self.height_at(base_x + start_x, base_z + start_z) >= EMERALD_MOUNTAIN_MIN_HEIGHT;
+                    }
+                    if !eligible {
+                        continue;
+                    }
+                }
+                let span = (row.max_y - row.min_y + 1) as f64;
+                let t = if row.trapezoid {
+                    (rng.next_f64() + rng.next_f64()) * 0.5
+                } else {
+                    rng.next_f64()
+                };
+                let start_y = (row.min_y + (t * span).floor() as i32).clamp(row.min_y, row.max_y);
+
+                if row.mountain_only {
+                    // Emerald only: a non-host start cell aborts the try
+                    // outright (no discard=0 walk salvaging air starts —
+                    // that salvage was the rarity bug).
+                    let start_block =
+                        chunk.get(start_x as usize, start_y as usize, start_z as usize);
+                    if start_block != Block::Stone && start_block != Block::Deepslate {
+                        continue;
+                    }
+                }
+
+                let (mut px, mut py, mut pz) = (start_x, start_y, start_z);
+                let mut placed: u32 = 0;
+                let mut steps: u32 = 0;
+                let max_steps = row.size * 3;
+                while placed < row.size && steps < max_steps {
+                    steps += 1;
+                    let cur = chunk.get(px as usize, py as usize, pz as usize);
+                    if cur == Block::Stone || cur == Block::Deepslate {
+                        chunk.set(px as usize, py as usize, pz as usize, row.block);
+                        placed += 1;
+                        if placed >= row.size {
+                            break;
+                        }
+                    } else if cur == Block::Air && rng.next_f64() < row.discard as f64 {
+                        break;
+                    }
+                    let (nx, ny, nz) = match rng.next_u64() % 6 {
+                        0 => (px + 1, py, pz),
+                        1 => (px - 1, py, pz),
+                        2 => (px, py + 1, pz),
+                        3 => (px, py - 1, pz),
+                        4 => (px, py, pz + 1),
+                        _ => (px, py, pz - 1),
+                    };
+                    // DEVIATION from §7.3, which clips the walk only to
+                    // the chunk and Y 1..=62: the brief's hard-band
+                    // invariant (no ore outside its remapped band, e.g.
+                    // DiamondOre always y <= 17) requires also rejecting
+                    // steps that leave the row's band. A rejected step
+                    // leaves the walker in place (counts against the
+                    // size*3 step budget), so no placement can ever land
+                    // out of band.
+                    if (0..CHUNK_X as i32).contains(&nx)
+                        && (0..CHUNK_Z as i32).contains(&nz)
+                        && (1..=62).contains(&ny)
+                        && ny >= row.min_y
+                        && ny <= row.max_y
+                    {
+                        px = nx;
+                        py = ny;
+                        pz = nz;
+                    }
+                }
+            }
+        }
+    }
+
+    fn generate_chunk(&self, cx: i32, cz: i32) -> Chunk {
+        let mut chunk = Chunk::new();
+        let base_x = cx.wrapping_mul(CHUNK_X as i32);
+        let base_z = cz.wrapping_mul(CHUNK_Z as i32);
+
+        // Terrain, one column at a time. `h` is the y of the surface block.
+        // Recipe (report §7.2), first match wins: Ocean floor, then Beach
+        // (any biome at SEA..=SEA+1), then the biome's own recipe. Below
+        // the subsoil: y <= 11 Deepslate, else Stone — in every biome, but
+        // only below the subsoil (subsoil may itself dip to y <= 11).
+        for lx in 0..CHUNK_X {
+            for lz in 0..CHUNK_Z {
+                let wx = base_x + lx as i32;
+                let wz = base_z + lz as i32;
+                let h = self.height_at(wx, wz);
+                let biome = self.biome_at(wx, wz);
+                let is_beach = (SEA_LEVEL..=SEA_LEVEL + 1).contains(&h);
+                let (top_block, subsoil): (Block, &[Block]) = if biome == Biome::Ocean {
+                    (Block::Sand, &[Block::Sand])
+                } else if is_beach {
+                    (Block::Sand, &[Block::Sand, Block::Sand])
+                } else {
+                    match biome {
+                        Biome::Desert => (
+                            Block::Sand,
+                            &[
+                                Block::Sand,
+                                Block::Sand,
+                                Block::Sand,
+                                Block::Sandstone,
+                                Block::Sandstone,
+                            ],
+                        ),
+                        Biome::SnowyPlains => {
+                            (Block::SnowyGrass, &[Block::Dirt, Block::Dirt, Block::Dirt])
+                        }
+                        _ => (Block::Grass, &[Block::Dirt, Block::Dirt, Block::Dirt]),
+                    }
+                };
+                for y in 0..CHUNK_Y as i32 {
+                    let block = if y == 0 {
+                        Block::Bedrock
+                    } else if y > h {
+                        if h < SEA_LEVEL && y <= SEA_LEVEL {
+                            Block::Water
+                        } else {
+                            Block::Air
+                        }
+                    } else if y == h {
+                        top_block
+                    } else if (h - y - 1) < subsoil.len() as i32 {
+                        subsoil[(h - y - 1) as usize]
+                    } else if y <= 11 {
+                        Block::Deepslate
+                    } else {
+                        Block::Stone
+                    };
+                    if block != Block::Air {
+                        chunk.set(lx, y as usize, lz, block);
+                    }
+                }
+            }
+        }
+
+        // Ores after terrain, before trees: hosts Stone/Deepslate only, so
+        // trees/cacti (placed afterwards) are never overwritten by ore.
+        self.place_ores(&mut chunk, cx, cz);
+
+        // Trees per biome (report §7.4): deterministic per world column,
+        // margin 2 from the chunk border, surface checked against the
+        // biome's top block, written only inside this chunk. Desert,
+        // Ocean, and Beach (Sand top) get no trees.
+        for lx in 0..CHUNK_X as i32 {
+            for lz in 0..CHUNK_Z as i32 {
+                if lx < 2
+                    || lx >= CHUNK_X as i32 - 2
+                    || lz < 2
+                    || lz >= CHUNK_Z as i32 - 2
+                {
+                    continue;
+                }
+                let (ulx, ulz) = (lx as usize, lz as usize);
+                let wx = base_x + lx;
+                let wz = base_z + lz;
+                let h = self.height_at(wx, wz);
+                if h < 1 {
+                    continue;
+                }
+                let biome = self.biome_at(wx, wz);
+                let surface = chunk.get(ulx, h as usize, ulz);
+                let (chance, mut trunk_min, mut trunk_max, is_cone): (f32, i32, i32, bool) =
+                    match biome {
+                        Biome::Plains if surface == Block::Grass => (0.0004, 4, 6, false),
+                        Biome::Forest if surface == Block::Grass => (0.035, 4, 7, false),
+                        Biome::Taiga if surface == Block::Grass => (0.035, 5, 8, true),
+                        Biome::SnowyPlains if surface == Block::SnowyGrass => (0.001, 5, 8, true),
+                        Biome::Jungle if surface == Block::Grass && h <= 46 => (0.10, 4, 12, false),
+                        _ => continue,
+                    };
+                if biome == Biome::Forest {
+                    // Oak 2/3 (trunk 4-6) vs birch 1/3 (trunk 5-7); same
+                    // blob builder and Log/Leaves blocks in v0.6.
+                    if tree_hash(self.seed, wx, wz, 2) % 3 == 0 {
+                        trunk_min = 5;
+                        trunk_max = 7;
+                    } else {
+                        trunk_min = 4;
+                        trunk_max = 6;
+                    }
+                }
+                let roll = tree_hash(self.seed, wx, wz, 0);
+                let roll_chance = ((roll >> 11) as f32) * (1.0 / ((1u64 << 53) as f32));
+                if roll_chance >= chance {
+                    continue;
+                }
+                let trunk_range = (trunk_max - trunk_min + 1) as u64;
+                let trunk_h = trunk_min + (tree_hash(self.seed, wx, wz, 1) % trunk_range) as i32;
+                let top = h + trunk_h;
+                if top + 1 >= CHUNK_Y as i32 {
+                    continue;
+                }
+
+                if is_cone {
+                    build_spruce_cone(&mut chunk, lx, lz, top);
+                } else {
+                    build_blob_canopy(&mut chunk, lx, lz, top);
+                }
+                for y in h + 1..=top {
+                    chunk.set(ulx, y as usize, ulz, Block::Log);
+                }
+            }
+        }
+
+        // Cacti in the desert: own hash salts (fields the tree pass never
+        // uses), margin 1, only on Sand, never horizontally adjacent to
+        // Water at the cactus base height.
+        for lx in 1..CHUNK_X as i32 - 1 {
+            for lz in 1..CHUNK_Z as i32 - 1 {
+                let (ulx, ulz) = (lx as usize, lz as usize);
+                let wx = base_x + lx;
+                let wz = base_z + lz;
+                let h = self.height_at(wx, wz);
+                if h < 1 || h + 1 >= CHUNK_Y as i32 {
+                    continue;
+                }
+                if self.biome_at(wx, wz) != Biome::Desert {
+                    continue;
+                }
+                if chunk.get(ulx, h as usize, ulz) != Block::Sand {
+                    continue;
+                }
+                let base_y = (h + 1) as usize;
+                // Structurally guaranteed empty: Desert requires
+                // h >= SEA_LEVEL (below that biome_at is Ocean), so the
+                // cactus base sits at y >= SEA_LEVEL + 1, above the
+                // waterline — no neighbor can be Water at base_y. The
+                // check is kept as a defensive invariant, not a filter
+                // that can currently fire.
+                let touches_water = [(lx - 1, lz), (lx + 1, lz), (lx, lz - 1), (lx, lz + 1)]
+                    .iter()
+                    .any(|&(nx, nz)| {
+                        chunk.get(nx as usize, base_y, nz as usize) == Block::Water
+                    });
+                if touches_water {
+                    continue;
+                }
+                let roll = tree_hash(self.seed, wx, wz, 0xCA07);
+                let chance = ((roll >> 11) as f32) * (1.0 / ((1u64 << 53) as f32));
+                if chance >= 0.004 {
+                    continue;
+                }
+                let cactus_h = 1 + (tree_hash(self.seed, wx, wz, 0xCA08) % 3) as i32;
+                for y in h + 1..=h + cactus_h {
+                    if y >= CHUNK_Y as i32 {
+                        break;
+                    }
+                    if chunk.get(ulx, y as usize, ulz) == Block::Air {
+                        chunk.set(ulx, y as usize, ulz, Block::Cactus);
+                    }
+                }
+            }
+        }
+
+        chunk
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::block::Block;
+
+    #[test]
+    fn constants_match_brief() {
+        assert_eq!(CHUNK_X, 16);
+        assert_eq!(CHUNK_Y, 64);
+        assert_eq!(CHUNK_Z, 16);
+        assert_eq!(SEA_LEVEL, 30);
+        assert_eq!(DEFAULT_SEED, 1337);
+        assert_eq!(ORE_DENSITY_SCALE, 1.0);
+    }
+
+    #[test]
+    fn chunk_get_set_index_are_consistent() {
+        let mut chunk = Chunk::new();
+        // Fresh chunk is all Air.
+        assert_eq!(chunk.get(0, 0, 0), Block::Air);
+        assert_eq!(chunk.get(15, 63, 15), Block::Air);
+
+        chunk.set(1, 2, 3, Block::Stone);
+        chunk.set(15, 63, 15, Block::Glass);
+        chunk.set(0, 0, 0, Block::Bedrock);
+        assert_eq!(chunk.get(1, 2, 3), Block::Stone);
+        assert_eq!(chunk.get(15, 63, 15), Block::Glass);
+        assert_eq!(chunk.get(0, 0, 0), Block::Bedrock);
+        // Distinct local coords must not alias.
+        assert_eq!(chunk.get(2, 2, 3), Block::Air);
+        assert_eq!(chunk.get(1, 3, 3), Block::Air);
+        assert_ne!(chunk.index(1, 2, 3), chunk.index(2, 2, 3));
+        assert_ne!(chunk.index(1, 2, 3), chunk.index(1, 3, 3));
+        assert_ne!(chunk.index(1, 2, 3), chunk.index(1, 2, 4));
+    }
+
+    #[test]
+    fn same_seed_same_height_and_blocks_in_separate_worlds() {
+        let mut w1 = World::new(DEFAULT_SEED);
+        let mut w2 = World::new(DEFAULT_SEED);
+        w1.ensure_chunk(0, 0);
+        w2.ensure_chunk(0, 0);
+
+        for x in -8..16 {
+            for z in -8..16 {
+                assert_eq!(
+                    w1.height_at(x, z),
+                    w2.height_at(x, z),
+                    "height mismatch at ({x}, {z})"
+                );
+                let (cx, cz) = (x.div_euclid(16), z.div_euclid(16));
+                if !w1.loaded(cx, cz) {
+                    w1.ensure_chunk(cx, cz);
+                }
+                if !w2.loaded(cx, cz) {
+                    w2.ensure_chunk(cx, cz);
+                }
+                for y in [0, 1, 5, 20, 30, 40, 63] {
+                    assert_eq!(
+                        w1.get_block(x, y, z),
+                        w2.get_block(x, y, z),
+                        "block mismatch at ({x}, {y}, {z})"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn bedrock_at_origin() {
+        let mut w = World::new(DEFAULT_SEED);
+        w.ensure_chunk(0, 0);
+        assert_eq!(w.get_block(0, 0, 0), Block::Bedrock);
+        assert_eq!(w.get_block(15, 0, 15), Block::Bedrock);
+    }
+
+    #[test]
+    fn water_at_sea_level_below_sea() {
+        let mut w = World::new(DEFAULT_SEED);
+        let mut found: Option<(i32, i32)> = None;
+        'outer: for x in -64..64 {
+            for z in -64..64 {
+                if w.height_at(x, z) < SEA_LEVEL {
+                    found = Some((x, z));
+                    break 'outer;
+                }
+            }
+        }
+        let (x, z) = found.expect("sampled grid must contain a column below sea level");
+        let cx = x.div_euclid(CHUNK_X as i32);
+        let cz = z.div_euclid(CHUNK_Z as i32);
+        w.ensure_chunk(cx, cz);
+        assert_eq!(
+            w.get_block(x, SEA_LEVEL, z),
+            Block::Water,
+            "column ({x}, {z}) h={} must have Water at SEA_LEVEL",
+            w.height_at(x, z)
+        );
+    }
+
+    #[test]
+    fn ensure_area_loads_square_and_unloaded_is_air() {
+        let mut w = World::new(DEFAULT_SEED);
+        w.ensure_area(0, 0, 2);
+        let mut count = 0;
+        for cx in -2..=2 {
+            for cz in -2..=2 {
+                assert!(w.loaded(cx, cz), "chunk ({cx}, {cz}) should be loaded");
+                count += 1;
+            }
+        }
+        assert_eq!(count, 25);
+        // Outside any loaded chunk -> Air; y outside 0..64 -> Air.
+        assert_eq!(w.get_block(1000, 10, 1000), Block::Air);
+        assert_eq!(w.get_block(0, -1, 0), Block::Air);
+        assert_eq!(w.get_block(0, 64, 0), Block::Air);
+    }
+
+    #[test]
+    fn ensure_area_unloads_beyond_radius_plus_two() {
+        let mut w = World::new(DEFAULT_SEED);
+        w.ensure_area(0, 0, 1);
+        w.ensure_chunk(3, 0);
+        w.ensure_chunk(4, 0);
+        w.ensure_chunk(10, 0);
+        assert!(w.loaded(3, 0));
+        assert!(w.loaded(4, 0));
+        assert!(w.loaded(10, 0));
+
+        // Re-ensuring radius 1 retains Chebyshev <= 1+2 = 3 only.
+        w.ensure_area(0, 0, 1);
+        assert!(w.loaded(3, 0), "Chebyshev 3 == radius+2 must be retained");
+        assert!(!w.loaded(4, 0), "Chebyshev 4 > radius+2 must be unloaded");
+        assert!(!w.loaded(10, 0), "Chebyshev 10 > radius+2 must be unloaded");
+    }
+
+    #[test]
+    fn negative_coords_roundtrip_in_chunk_minus_1_minus_1() {
+        let mut w = World::new(DEFAULT_SEED);
+        w.ensure_chunk(-1, -1);
+        assert!(w.loaded(-1, -1));
+        assert!(w.set_block(-1, 10, -1, Block::Stone));
+        assert_eq!(w.get_block(-1, 10, -1), Block::Stone);
+        // Corner of that chunk: local (0,0) == world (-16,-16) offset.
+        assert!(w.set_block(-16, 20, -16, Block::Glass));
+        assert_eq!(w.get_block(-16, 20, -16), Block::Glass);
+        // set_block fails cleanly when chunk is absent or y is outside.
+        assert!(!w.set_block(1000, 10, 1000, Block::Stone));
+        assert!(!w.set_block(-1, -1, -1, Block::Stone));
+        assert!(!w.set_block(-1, 64, -1, Block::Stone));
+    }
+
+    #[test]
+    fn height_at_is_clamped() {
+        let w = World::new(DEFAULT_SEED);
+        for x in (-200..200).step_by(7) {
+            for z in (-200..200).step_by(7) {
+                let h = w.height_at(x, z);
+                assert!(
+                    (4..=56).contains(&h),
+                    "height {h} out of 4..=56 at ({x}, {z})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn trees_exist_in_sampled_area() {
+        let mut w = World::new(DEFAULT_SEED);
+        w.ensure_area(0, 0, 4);
+        let mut found_log: Option<(i32, i32, i32)> = None;
+        'outer: for x in -64..80 {
+            for z in -64..80 {
+                for y in 1..CHUNK_Y as i32 {
+                    if w.get_block(x, y, z) == Block::Log {
+                        found_log = Some((x, y, z));
+                        break 'outer;
+                    }
+                }
+            }
+        }
+        let (x, y, z) = found_log.expect("sampled area must contain at least one tree trunk");
+        // A trunk is vertical and canopy leaves sit next to its top.
+        assert_eq!(w.get_block(x, y + 1, z), Block::Log);
+        let mut has_leaves = false;
+        for dx in -2..=2 {
+            for dz in -2..=2 {
+                for dy in 0..=3 {
+                    if w.get_block(x + dx, y + dy, z + dz) == Block::Leaves {
+                        has_leaves = true;
+                    }
+                }
+            }
+        }
+        assert!(has_leaves, "tree at ({x}, {y}, {z}) must have a leaf canopy");
+    }
+
+    #[test]
+    fn generated_chunks_are_clean_set_block_marks_dirty_sorted() {
+        let mut w = World::new(DEFAULT_SEED);
+        w.ensure_chunk(0, 0);
+        w.ensure_chunk(-1, 0);
+        assert_eq!(w.loaded_chunk_positions(), vec![(-1, 0), (0, 0)]);
+        assert!(w.dirty_chunks().is_empty(), "generated chunks must be clean");
+
+        assert!(w.set_block(3, 10, 4, Block::Stone));
+        assert_eq!(w.dirty_chunks(), vec![(0, 0)]);
+
+        assert!(w.set_block(-1, 10, 0, Block::Glass));
+        assert_eq!(w.dirty_chunks(), vec![(-1, 0), (0, 0)]);
+
+        // Failed edits must not mark anything dirty.
+        assert!(!w.set_block(1000, 10, 1000, Block::Stone));
+        assert!(!w.set_block(3, 64, 4, Block::Stone));
+        assert_eq!(w.dirty_chunks(), vec![(-1, 0), (0, 0)]);
+
+        w.mark_clean(0, 0);
+        assert_eq!(w.dirty_chunks(), vec![(-1, 0)]);
+        w.mark_clean(0, 0);
+        assert_eq!(w.dirty_chunks(), vec![(-1, 0)]);
+    }
+
+    #[test]
+    fn chunk_bytes_copy_and_put_roundtrip_clean() {
+        let mut w1 = World::new(DEFAULT_SEED);
+        w1.ensure_chunk(0, 0);
+        assert!(w1.set_block(0, 0, 0, Block::Glass));
+
+        let mut bytes = w1.chunk_bytes(0, 0).expect("loaded chunk has bytes");
+        assert_eq!(bytes.len(), CHUNK_VOLUME);
+        bytes[0] = Block::Stone.id();
+        // chunk_bytes is a copy: mutating it must not touch the world.
+        assert_eq!(w1.get_block(0, 0, 0), Block::Glass);
+        assert!(w1.chunk_bytes(9, 9).is_none());
+
+        let bytes = w1.chunk_bytes(0, 0).unwrap();
+        let mut w2 = World::new(DEFAULT_SEED);
+        assert!(w2.put_chunk_bytes(0, 0, bytes));
+        assert!(w2.loaded(0, 0));
+        assert_eq!(w2.get_block(0, 0, 0), Block::Glass);
+        assert!(w2.dirty_chunks().is_empty(), "put_chunk_bytes inserts clean");
+    }
+
+    fn is_ore_block(b: Block) -> bool {
+        matches!(
+            b,
+            Block::CoalOre
+                | Block::IronOre
+                | Block::CopperOre
+                | Block::GoldOre
+                | Block::RedstoneOre
+                | Block::LapisOre
+                | Block::DiamondOre
+                | Block::EmeraldOre
+        )
+    }
+
+    #[test]
+    fn biome_for_threshold_table() {
+        // Ocean wins by height, whatever the climate says.
+        assert_eq!(biome_for(0.8, 0.4, SEA_LEVEL - 1), Biome::Ocean);
+        assert_eq!(biome_for(2.0, 0.0, 4), Biome::Ocean);
+        assert_eq!(biome_for(0.0, 1.0, 29), Biome::Ocean);
+        // surface_y == SEA_LEVEL is land, not ocean.
+        assert_ne!(biome_for(0.8, 0.4, SEA_LEVEL), Biome::Ocean);
+
+        // Desert: temp >= 1.35 && down <= 0.35 (both bounds inclusive).
+        assert_eq!(biome_for(1.35, 0.35, 40), Biome::Desert);
+        assert_eq!(biome_for(2.0, 0.0, 40), Biome::Desert);
+        assert_eq!(biome_for(1.34, 0.0, 40), Biome::Plains);
+        assert_eq!(biome_for(1.35, 0.36, 40), Biome::Plains);
+
+        // SnowyPlains: temp <= 0.18, checked before Taiga/Forest.
+        assert_eq!(biome_for(0.18, 0.0, 40), Biome::SnowyPlains);
+        assert_eq!(biome_for(0.0, 0.9, 40), Biome::SnowyPlains);
+        assert_eq!(biome_for(0.19, 0.9, 40), Biome::Taiga);
+
+        // Taiga: temp < 0.48 && down >= 0.50.
+        assert_eq!(biome_for(0.47, 0.50, 40), Biome::Taiga);
+        assert_eq!(biome_for(0.25, 0.8, 40), Biome::Taiga);
+        assert_eq!(biome_for(0.47, 0.49, 40), Biome::Plains);
+        // temp == 0.48 exits Taiga; wet enough there falls through to Forest.
+        assert_eq!(biome_for(0.48, 0.8, 40), Biome::Forest);
+
+        // Jungle: temp >= 0.82 && down >= 0.62.
+        assert_eq!(biome_for(0.82, 0.62, 40), Biome::Jungle);
+        assert_eq!(biome_for(0.95, 0.9, 40), Biome::Jungle);
+        assert_eq!(biome_for(0.82, 0.61, 40), Biome::Forest);
+        assert_eq!(biome_for(0.81, 0.9, 40), Biome::Forest);
+
+        // Forest: down >= 0.58 && temp >= 0.42 (and not Jungle above).
+        assert_eq!(biome_for(0.70, 0.58, 40), Biome::Forest);
+        assert_eq!(biome_for(0.70, 0.57, 40), Biome::Plains);
+
+        // Else Plains (vanilla plains climate and a mild temperate cell).
+        assert_eq!(biome_for(0.8, 0.4, 40), Biome::Plains);
+        assert_eq!(biome_for(0.5, 0.5, 40), Biome::Plains);
+    }
+
+    #[test]
+    fn biome_water_color_all_variants_match_jar_report() {
+        // jar-worldgen-report §3 (line 133): all 10 sampled 1.21.11
+        // biomes have water_color = #3f76e4 == [63, 118, 228]; all 7
+        // local variants are among the sampled set.
+        for biome in [
+            Biome::Ocean,
+            Biome::Desert,
+            Biome::SnowyPlains,
+            Biome::Taiga,
+            Biome::Jungle,
+            Biome::Forest,
+            Biome::Plains,
+        ] {
+            assert_eq!(
+                biome.water_color(),
+                [63, 118, 228],
+                "{biome:?} water_color must be #3f76e4"
+            );
+            assert_eq!(biome.water_color(), [0x3F, 0x76, 0xE4]);
+        }
+    }
+
+    #[test]
+    fn biome_recipes_desert_and_snowy_columns() {
+        let mut w = World::new(DEFAULT_SEED);
+        let mut desert: Option<(i32, i32, i32)> = None;
+        let mut snowy: Option<(i32, i32, i32)> = None;
+        'scan: for x in (-4096..4096).step_by(16) {
+            for z in (-4096..4096).step_by(16) {
+                let h = w.height_at(x, z);
+                if h <= SEA_LEVEL + 1 {
+                    continue; // beach recipe would mask the biome recipe
+                }
+                match w.biome_at(x, z) {
+                    Biome::Desert if desert.is_none() => desert = Some((x, z, h)),
+                    Biome::SnowyPlains if snowy.is_none() => snowy = Some((x, z, h)),
+                    _ => {}
+                }
+                if desert.is_some() && snowy.is_some() {
+                    break 'scan;
+                }
+            }
+        }
+        let (dx, dz, dh) = desert.expect("grid must contain a Desert column above beach");
+        w.ensure_chunk(dx.div_euclid(16), dz.div_euclid(16));
+        assert_eq!(w.get_block(dx, dh, dz), Block::Sand, "desert top");
+        assert_eq!(w.get_block(dx, dh - 1, dz), Block::Sand);
+        assert_eq!(w.get_block(dx, dh - 2, dz), Block::Sand);
+        assert_eq!(w.get_block(dx, dh - 3, dz), Block::Sand);
+        assert_eq!(w.get_block(dx, dh - 4, dz), Block::Sandstone);
+        assert_eq!(w.get_block(dx, dh - 5, dz), Block::Sandstone);
+
+        let (sx, sz, sh) = snowy.expect("grid must contain a SnowyPlains column above beach");
+        w.ensure_chunk(sx.div_euclid(16), sz.div_euclid(16));
+        assert_eq!(w.get_block(sx, sh, sz), Block::SnowyGrass, "snowy top");
+        assert_eq!(w.get_block(sx, sh - 1, sz), Block::Dirt);
+        assert_eq!(w.get_block(sx, sh - 3, sz), Block::Dirt);
+    }
+
+    #[test]
+    fn deepslate_below_subsoil_on_high_columns() {
+        let mut w = World::new(DEFAULT_SEED);
+        let mut checked = 0;
+        let mut saw_deepslate = false;
+        'scan: for x in (-128..128).step_by(8) {
+            for z in (-128..128).step_by(8) {
+                let h = w.height_at(x, z);
+                if h < 25 {
+                    continue; // y=5 must sit below every recipe's subsoil (max depth 5)
+                }
+                w.ensure_chunk(x.div_euclid(16), z.div_euclid(16));
+                let b = w.get_block(x, 5, z);
+                assert!(
+                    b == Block::Deepslate || is_ore_block(b),
+                    "y=5 below subsoil at ({x}, {z}) h={h} must be Deepslate \
+                     (or an ore replacing it), got {b:?}"
+                );
+                saw_deepslate |= b == Block::Deepslate;
+                checked += 1;
+                if checked >= 20 {
+                    break 'scan;
+                }
+            }
+        }
+        assert!(checked >= 20, "need at least 20 high columns, got {checked}");
+        assert!(saw_deepslate, "sampled y=5 cells must include Deepslate");
+    }
+
+    #[test]
+    fn ores_present_in_bands_never_at_surface_and_deterministic() {
+        let mut w1 = World::new(DEFAULT_SEED);
+        let mut counts1: std::collections::HashMap<Block, usize> = std::collections::HashMap::new();
+        for cx in -1..=1 {
+            for cz in -1..=1 {
+                w1.ensure_chunk(cx, cz);
+            }
+        }
+        for cx in -1..=1 {
+            for cz in -1..=1 {
+                for lx in 0..16 {
+                    for lz in 0..16 {
+                        let (x, z) = (cx * 16 + lx, cz * 16 + lz);
+                        let surface = w1.height_at(x, z);
+                        for y in 0..CHUNK_Y as i32 {
+                            let b = w1.get_block(x, y, z);
+                            if !is_ore_block(b) {
+                                continue;
+                            }
+                            *counts1.entry(b).or_default() += 1;
+                            assert_ne!(y, surface, "ore {b:?} at surface ({x}, {z})");
+                            assert!(
+                                y < surface,
+                                "ore {b:?} at/above surface ({x}, {z}) y={y} h={surface}"
+                            );
+                            let in_band = match b {
+                                Block::CoalOre => (12..=62).contains(&y),
+                                Block::IronOre => (1..=32).contains(&y) || (34..=62).contains(&y),
+                                Block::CopperOre => (9..=41).contains(&y),
+                                Block::GoldOre => (1..=56).contains(&y),
+                                Block::RedstoneOre => (1..=16).contains(&y),
+                                Block::LapisOre => (1..=30).contains(&y),
+                                Block::DiamondOre => y <= 17,
+                                Block::EmeraldOre => (9..=62).contains(&y),
+                                _ => unreachable!(),
+                            };
+                            assert!(in_band, "ore {b:?} out of remapped band at y={y} ({x}, {z})");
+                        }
+                    }
+                }
+            }
+        }
+        // Probe scope matches the generated fixture exactly: chunks
+        // cx,cz in -1..=1 cover world x,z in [-16, 32).
+        let mountain_cols = (-16..32)
+            .flat_map(|x| (-16..32).map(move |z| (x, z)))
+            .filter(|&(x, z)| w1.height_at(x, z) >= EMERALD_MOUNTAIN_MIN_HEIGHT)
+            .count();
+        eprintln!(
+            "mountain columns (h>={EMERALD_MOUNTAIN_MIN_HEIGHT}) in 3x3 fixture \
+             (world x,z in -16..32): {mountain_cols}"
+        );
+        eprintln!("ore counts (3x3 chunks, seed {DEFAULT_SEED}): {counts1:?}");
+        assert!(counts1.get(&Block::CoalOre).copied().unwrap_or(0) >= 1, "expected >=1 CoalOre");
+        assert!(counts1.get(&Block::IronOre).copied().unwrap_or(0) >= 1, "expected >=1 IronOre");
+
+        // Density bounds (round-1 fix): measured post-fix on this fixture
+        // are CopperOre 250 (~27.8/chunk) and GoldOre 108 total; bounds sit
+        // ~50% above those measurements and still catch the pre-fix
+        // CopperOre 919. EmeraldOre here is bounded by the reviewer's
+        // 25 cap rather than 1.5x of its (near-zero) fixture count; it
+        // catches the pre-fix 187 while leaving the h>=40 mountain gate
+        // room to function — positive engagement in highland chunks is
+        // pinned by emerald_engages_in_highland_chunk below.
+        let copper = counts1.get(&Block::CopperOre).copied().unwrap_or(0);
+        let gold = counts1.get(&Block::GoldOre).copied().unwrap_or(0);
+        let emerald = counts1.get(&Block::EmeraldOre).copied().unwrap_or(0);
+        assert!(copper <= 375, "CopperOre density too high: {copper} > 375");
+        assert!(gold <= 162, "GoldOre density too high: {gold} > 162");
+        assert!(emerald <= 25, "EmeraldOre density too high: {emerald} > 25");
+
+        // Same seed => identical ore counts (and blocks) in a second world.
+        let mut w2 = World::new(DEFAULT_SEED);
+        let mut counts2: std::collections::HashMap<Block, usize> = std::collections::HashMap::new();
+        for cx in -1..=1 {
+            for cz in -1..=1 {
+                w2.ensure_chunk(cx, cz);
+                for lx in 0..16 {
+                    for lz in 0..16 {
+                        let (x, z) = (cx * 16 + lx, cz * 16 + lz);
+                        for y in 0..64 {
+                            let b = w2.get_block(x, y, z);
+                            if is_ore_block(b) {
+                                *counts2.entry(b).or_default() += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(counts1, counts2, "same seed must reproduce identical ore counts");
+    }
+
+    #[test]
+    fn cactus_columns_in_desert_area_sit_on_sand() {
+        let mut w = World::new(DEFAULT_SEED);
+        let mut found: Option<(i32, i32)> = None;
+        'scan: for x in (-4096..4096).step_by(16) {
+            for z in (-4096..4096).step_by(16) {
+                if w.height_at(x, z) > SEA_LEVEL + 1 && w.biome_at(x, z) == Biome::Desert {
+                    found = Some((x, z));
+                    break 'scan;
+                }
+            }
+        }
+        let (dx, dz) = found.expect("grid must contain a Desert column above beach");
+        for cx in dx.div_euclid(16) - 1..=dx.div_euclid(16) + 1 {
+            for cz in dz.div_euclid(16) - 1..=dz.div_euclid(16) + 1 {
+                w.ensure_chunk(cx, cz);
+            }
+        }
+        let mut cactus_columns = 0;
+        for x in dx - 24..dx + 24 {
+            for z in dz - 24..dz + 24 {
+                // Base of a cactus column: Cactus with no Cactus below it.
+                if w.get_block(x, w.height_at(x, z) + 1, z) != Block::Cactus {
+                    continue;
+                }
+                cactus_columns += 1;
+                let h = w.height_at(x, z);
+                assert_eq!(w.get_block(x, h, z), Block::Sand, "cactus base at ({x}, {z})");
+                assert_eq!(w.biome_at(x, z), Biome::Desert, "cactus biome at ({x}, {z})");
+                let mut height = 0;
+                while w.get_block(x, h + 1 + height, z) == Block::Cactus {
+                    height += 1;
+                }
+                assert!((1..=3).contains(&height), "cactus height {height} at ({x}, {z})");
+                for (nx, nz) in [(x - 1, z), (x + 1, z), (x, z - 1), (x, z + 1)] {
+                    assert_ne!(
+                        w.get_block(nx, h + 1, nz),
+                        Block::Water,
+                        "cactus adjacent to water at ({x}, {z})"
+                    );
+                }
+            }
+        }
+        eprintln!("cactus columns in 3x3 chunks around desert ({dx}, {dz}): {cactus_columns}");
+        assert!(cactus_columns >= 1, "desert area must contain at least one cactus");
+    }
+
+    #[test]
+    fn taiga_spruce_cone_tree_exists() {
+        let mut w = World::new(DEFAULT_SEED);
+        let mut found: Option<(i32, i32)> = None;
+        'scan: for x in (-4096..4096).step_by(16) {
+            for z in (-4096..4096).step_by(16) {
+                if w.height_at(x, z) > SEA_LEVEL + 1 && w.biome_at(x, z) == Biome::Taiga {
+                    found = Some((x, z));
+                    break 'scan;
+                }
+            }
+        }
+        let (tx, tz) = found.expect("grid must contain a Taiga column above beach");
+        for cx in tx.div_euclid(16) - 1..=tx.div_euclid(16) + 1 {
+            for cz in tz.div_euclid(16) - 1..=tz.div_euclid(16) + 1 {
+                w.ensure_chunk(cx, cz);
+            }
+        }
+        let mut cones = 0;
+        for x in tx - 24..tx + 24 {
+            for z in tz - 24..tz + 24 {
+                if w.biome_at(x, z) != Biome::Taiga {
+                    continue;
+                }
+                let h = w.height_at(x, z);
+                if w.get_block(x, h, z) != Block::Grass {
+                    continue;
+                }
+                let mut top = h;
+                while w.get_block(x, top + 1, z) == Block::Log {
+                    top += 1;
+                }
+                let trunk = top - h;
+                if !(5..=8).contains(&trunk) {
+                    continue;
+                }
+                // Cone signature: tip leaf above the trunk top and a
+                // radius-2 leaf at top-3 (the cone's widest low layer).
+                if w.get_block(x, top + 1, z) == Block::Leaves
+                    && w.get_block(x + 2, top - 3, z) == Block::Leaves
+                {
+                    cones += 1;
+                }
+            }
+        }
+        eprintln!("spruce cones in 3x3 chunks around taiga ({tx}, {tz}): {cones}");
+        assert!(cones >= 1, "taiga area must contain at least one spruce cone tree");
+    }
+
+    #[test]
+    fn emerald_engages_in_highland_chunk() {
+        // Positive engagement for the emerald mountain gate: h>=40
+        // columns are rare (~0.7% for seed 1337, first near (-2084, 1500))
+        // but must actually produce EmeraldOre. Scan a bounded grid
+        // (step 17 over [-2500, 2500]^2), generate each distinct highland
+        // chunk encountered until one yields emerald (bounded at 8
+        // checked chunks; deterministically the first or second).
+        let mut w = World::new(DEFAULT_SEED);
+        let mut checked: HashSet<(i32, i32)> = HashSet::new();
+        let mut found: Option<((i32, i32), usize, i32, i32)> = None;
+        'scan: for x in (-2500..=2500).step_by(17) {
+            for z in (-2500..=2500).step_by(17) {
+                let h = w.height_at(x, z);
+                if h < EMERALD_MOUNTAIN_MIN_HEIGHT {
+                    continue;
+                }
+                let c = (x.div_euclid(16), z.div_euclid(16));
+                if !checked.insert(c) {
+                    continue;
+                }
+                w.ensure_chunk(c.0, c.1);
+                let mut count = 0usize;
+                for lx in 0..16 {
+                    for lz in 0..16 {
+                        for y in 0..CHUNK_Y as i32 {
+                            if w.get_block(c.0 * 16 + lx, y, c.1 * 16 + lz) == Block::EmeraldOre {
+                                count += 1;
+                            }
+                        }
+                    }
+                }
+                eprintln!(
+                    "highland chunk {c:?} (h>={EMERALD_MOUNTAIN_MIN_HEIGHT} col ({x}, {z}) h={h}): \
+                     EmeraldOre={count}"
+                );
+                if count > 0 {
+                    found = Some((c, count, x, z));
+                    break 'scan;
+                }
+                if checked.len() >= 8 {
+                    break 'scan;
+                }
+            }
+        }
+        let ((cx, cz), count, x, z) = found.expect(
+            "emerald mountain gate must engage: EmeraldOre > 0 in a checked highland chunk",
+        );
+        assert!(count > 0, "emerald count in highland chunk ({cx}, {cz}) must be > 0");
+        eprintln!(
+            "emerald engaged: chunk ({cx}, {cz}) via highland column ({x}, {z}) \
+             has {count} EmeraldOre block(s)"
+        );
+        // The 9-chunk spawn-fixture bound (EmeraldOre <= 25) is asserted
+        // in ores_present_in_bands_never_at_surface_and_deterministic.
+    }
+
+    #[test]
+    fn put_chunk_bytes_wrong_size_leaves_world_untouched() {
+        let mut w = World::new(DEFAULT_SEED);
+        w.ensure_chunk(0, 0);
+        assert!(w.set_block(0, 0, 0, Block::Glass));
+        assert_eq!(w.dirty_chunks(), vec![(0, 0)]);
+
+        assert!(!w.put_chunk_bytes(0, 0, vec![0u8; 100]));
+        assert_eq!(w.get_block(0, 0, 0), Block::Glass);
+        assert_eq!(w.dirty_chunks(), vec![(0, 0)], "wrong size must not touch");
+
+        assert!(!w.put_chunk_bytes(4, 4, vec![0u8; 100]));
+        assert!(!w.loaded(4, 4));
+    }
+
+    // ---- Sky-light propagation (v0.10 Task 3) ----
+
+    /// All-Air chunk (0,0) inserted through the save/load entry point:
+    /// light is derived, so it must be computed by `put_chunk_bytes`
+    /// itself with no extra relight call.
+    fn air_world() -> World {
+        let mut w = World::new(DEFAULT_SEED);
+        assert!(w.put_chunk_bytes(0, 0, vec![Block::Air.id(); CHUNK_VOLUME]));
+        w
+    }
+
+    /// Roofed single-layer room in chunk (0,0), built through the public
+    /// edit path: stone floor at y=28 (x,z in 2..=13), air interior at
+    /// y=29, stone ceiling at y=30 covering x in 3..=13 (the x=2 column
+    /// stays an open sky shaft). Light enters only sideways from the
+    /// shaft, so it must decay -1 per step into the room.
+    fn build_roofed_room(w: &mut World) {
+        for x in 2..=13 {
+            for z in 2..=13 {
+                assert!(w.set_block(x, 28, z, Block::Stone));
+            }
+        }
+        for x in 3..=13 {
+            for z in 2..=13 {
+                assert!(w.set_block(x, 30, z, Block::Stone));
+            }
+        }
+        w.apply_light_dirty();
+    }
+
+    #[test]
+    fn sky_light_open_column_is_15_from_top_to_surface() {
+        let mut w = World::new(DEFAULT_SEED);
+        w.ensure_chunk(0, 0);
+        // First column whose cells above the surface block are all Air
+        // (no tree canopy in the way).
+        let mut col: Option<(i32, i32, i32)> = None;
+        'scan: for x in 0..16 {
+            for z in 0..16 {
+                let h = w.height_at(x, z);
+                if w.get_block(x, h + 1, z) == Block::Air
+                    && w.get_block(x, CHUNK_Y as i32 - 1, z) == Block::Air
+                {
+                    col = Some((x, z, h));
+                    break 'scan;
+                }
+            }
+        }
+        let (x, z, h) = col.expect("chunk (0,0) must contain a tree-free column");
+        assert_eq!(w.light_at(x, CHUNK_Y as i32 - 1, z), 15, "top cell");
+        assert_eq!(w.light_at(x, h + 1, z), 15, "first air cell above surface");
+        // The surface (first opaque) cell itself stores the full entry
+        // value: it is the terminal of the seeded sky column.
+        assert_eq!(w.light_at(x, h, z), 15, "surface cell");
+    }
+
+    #[test]
+    fn sky_light_decays_under_opaque_ceiling() {
+        let mut w = air_world();
+        build_roofed_room(&mut w);
+        // Open shaft column: full sky light down to the floor.
+        assert_eq!(w.light_at(2, 29, 8), 15, "shaft cell");
+        // One step sideways under the ceiling: 15-1.
+        let edge = w.light_at(3, 29, 8);
+        assert_eq!(edge, 14, "first cell under the ceiling");
+        assert!(edge <= 14);
+        // Centre of the room: six steps from the shaft -> 15-6.
+        let centre = w.light_at(8, 29, 8);
+        assert_eq!(centre, 9, "room centre");
+        assert!(centre < edge, "centre {centre} must be darker than edge {edge}");
+    }
+
+    #[test]
+    fn sky_light_opaque_block_does_not_propagate_behind_it() {
+        let mut w = air_world();
+        build_roofed_room(&mut w);
+        // Single opaque pillar in the room's middle row, between the
+        // shaft (entry edge at x=3) and the cell behind it (x=7).
+        assert!(w.set_block(6, 29, 8, Block::Stone));
+        w.apply_light_dirty();
+        let source = w.light_at(3, 29, 8);
+        let pillar = w.light_at(6, 29, 8);
+        let behind = w.light_at(7, 29, 8);
+        // Exact values, computed from the geometry (the shaft is the
+        // whole seeded line x=2, z=2..=13 at y=29, value 15):
+        // - source (3,29,8): 1 step from the shaft -> 14.
+        // - pillar (6,29,8): best entry from (5,29,8) at 12 (3 steps
+        //   from (2,29,8)) -> stores 12, spreads nothing.
+        // - behind (7,29,8): shortest path around the pillar from
+        //   the shaft line is Manhattan |7-2| + |8-7| = 6 steps
+        //   (via row z=7) -> 15-6 = 9.
+        // A spread-through-opaque implementation would hand the cell
+        // behind at least pillar-1 = 11, so the exact 9 pins the
+        // no-spread rule (bare inequalities would not).
+        assert_eq!(source, 14, "first cell inside the room");
+        assert_eq!(pillar, 12, "opaque cell stores its entry light");
+        assert_eq!(
+            behind, 9,
+            "cell behind the opaque block must get only the around-path value"
+        );
+    }
+
+    #[test]
+    fn sky_light_crosses_chunk_border_and_opaque_wall_blocks_it() {
+        // Two all-Air chunks; a roofed room spans the x=15|16 border
+        // (chunk (0,0) local x=15 touches chunk (1,0) local x=0).
+        // Floor y=28 and ceiling y=30 cover x=0..=22, z=2..=13, except
+        // the ceiling cell at x=16 — an open sky shaft in chunk (1,0).
+        // The room interior is the single air layer y=29.
+        let mut w = World::new(DEFAULT_SEED);
+        assert!(w.put_chunk_bytes(0, 0, vec![Block::Air.id(); CHUNK_VOLUME]));
+        assert!(w.put_chunk_bytes(1, 0, vec![Block::Air.id(); CHUNK_VOLUME]));
+        for x in 0..=22 {
+            for z in 2..=13 {
+                assert!(w.set_block(x, 28, z, Block::Stone));
+                if x != 16 {
+                    assert!(w.set_block(x, 30, z, Block::Stone));
+                }
+            }
+        }
+        w.apply_light_dirty();
+
+        // Exact values from the shaft (16,29,8)=15, decaying -1/step:
+        // border cell (15,29,8) in chunk (0,0) is 1 step west -> 14;
+        // deep cell (11,29,8) is 5 steps west -> 10. (The around-the-
+        // slab-edge path via the seeded z=1/z=14 columns reaches both
+        // at 15-6=9 via z=14, so the shaft values dominate and these
+        // asserts pin real cross-border inflow, not a local seed.)
+        assert_eq!(w.light_at(16, 29, 8), 15, "shaft cell in chunk (1,0)");
+        assert_eq!(w.light_at(15, 29, 8), 14, "border cell in chunk (0,0)");
+        assert_eq!(w.light_at(11, 29, 8), 10, "deep room cell in chunk (0,0)");
+
+        // Plug the shaft with an opaque wall at the interior level on
+        // the chunk-(1,0) side of the border. The wall cells store
+        // their entry light (15 from the seeded shaft column above)
+        // but must not pass any of it west: both cells fall back to
+        // the around-the-edge path only (seeded (x,29,14)=15, 6 steps
+        // to z=8 -> 9). Through-opaque spread would keep 14/10.
+        for z in 2..=13 {
+            assert!(w.set_block(16, 29, z, Block::Stone));
+        }
+        w.apply_light_dirty();
+        assert_eq!(w.light_at(16, 29, 8), 15, "wall cell stores entry light");
+        assert_eq!(w.light_at(15, 29, 8), 9, "border cell: shaft path walled off");
+        assert_eq!(w.light_at(11, 29, 8), 9, "deep cell: shaft path walled off");
+    }
+
+    #[test]
+    fn sky_light_edit_removing_ceiling_relights_and_replacing_restores() {
+        let mut w = air_world();
+        build_roofed_room(&mut w);
+        let shaded = w.light_at(8, 29, 8);
+        assert!(shaded < 15, "under-ceiling centre starts shaded, got {shaded}");
+
+        // Open a hole in the ceiling directly above the centre.
+        assert!(w.set_block(8, 30, 8, Block::Air));
+        w.apply_light_dirty();
+        assert_eq!(
+            w.light_at(8, 29, 8),
+            15,
+            "centre must rise to open-sky value once the ceiling opens"
+        );
+
+        // Seal it again: the full recompute must erase the stale 15.
+        assert!(w.set_block(8, 30, 8, Block::Stone));
+        w.apply_light_dirty();
+        assert_eq!(
+            w.light_at(8, 29, 8),
+            shaded,
+            "centre must fall back to the shaded value, no stale light"
+        );
+    }
+
+    #[test]
+    fn sky_light_unloaded_chunk_and_block_light_rules() {
+        let w = World::new(DEFAULT_SEED);
+        // Documented rule: unloaded chunk -> 15 at/above CHUNK_Y, else 0.
+        assert_eq!(w.light_at(1000, CHUNK_Y as i32, 1000), 15);
+        assert_eq!(w.light_at(1000, 200, 1000), 15);
+        assert_eq!(w.light_at(1000, CHUNK_Y as i32 - 1, 1000), 0);
+        assert_eq!(w.light_at(1000, 10, 1000), 0);
+        assert_eq!(w.light_at(1000, -1, 1000), 0);
+        // Reserved block light is 0 everywhere (loaded or not).
+        assert_eq!(w.block_light_at(1000, 200, 1000), 0);
+        assert_eq!(w.block_light_at(1000, 10, 1000), 0);
+
+        let w2 = air_world();
+        assert_eq!(w2.block_light_at(8, 32, 8), 0, "loaded chunk block light reserved 0");
+        assert_eq!(w2.light_at(8, CHUNK_Y as i32, 8), 15, "above world height");
+        assert_eq!(w2.light_at(8, -1, 8), 0, "below world");
+    }
+
+    #[test]
+    fn sky_light_derived_on_load_and_solid_chunk_does_not_spread() {
+        // Solid stone chunk via the load path: top cell is the seeded
+        // terminal (15); everything below stores 0 because opaque cells
+        // never spread light to their neighbours.
+        let mut w = World::new(DEFAULT_SEED);
+        assert!(w.put_chunk_bytes(0, 0, vec![Block::Stone.id(); CHUNK_VOLUME]));
+        assert_eq!(w.light_at(8, CHUNK_Y as i32 - 1, 8), 15, "top terminal cell");
+        assert_eq!(w.light_at(8, 32, 8), 0, "deep opaque cell receives nothing");
+    }
+
+    #[test]
+    fn light_dirty_marks_edited_chunk_plus_loaded_adjacent_and_drains() {
+        let mut w = World::new(DEFAULT_SEED);
+        w.ensure_chunk(0, 0);
+        w.ensure_chunk(1, 0);
+        w.apply_light_dirty(); // clear any generation marks
+        assert!(w.take_light_dirty().is_empty());
+
+        // Edit on the shared border column x=15 of chunk (0,0): marks
+        // the edited chunk and its loaded adjacent (1,0) only.
+        assert!(w.set_block(15, 10, 8, Block::Stone));
+        assert_eq!(w.take_light_dirty(), vec![(0, 0), (1, 0)]);
+        assert!(w.take_light_dirty().is_empty(), "second take drains nothing");
+    }
+
+    #[test]
+    fn apply_light_dirty_affected_reports_chunks_whose_light_changed_across_border() {
+        // Same two-chunk roofed room spanning the x=15|16 border as
+        // `sky_light_crosses_chunk_border_and_opaque_wall_blocks_it`:
+        // shaft at (16,29,8) in chunk (1,0) lights both chunks.
+        let mut w = World::new(DEFAULT_SEED);
+        assert!(w.put_chunk_bytes(0, 0, vec![Block::Air.id(); CHUNK_VOLUME]));
+        assert!(w.put_chunk_bytes(1, 0, vec![Block::Air.id(); CHUNK_VOLUME]));
+        for x in 0..=22 {
+            for z in 2..=13 {
+                assert!(w.set_block(x, 28, z, Block::Stone));
+                if x != 16 {
+                    assert!(w.set_block(x, 30, z, Block::Stone));
+                }
+            }
+        }
+        w.apply_light_dirty();
+        assert!(
+            w.apply_light_dirty_affected().is_empty(),
+            "nothing dirty -> no affected chunks"
+        );
+
+        // Plug the shaft: chunk (1,0) loses its seeded column light and
+        // chunk (0,0) falls back from 14/10 to the around-the-edge 9 —
+        // both chunks' stored sky light changes, across the border.
+        for z in 2..=13 {
+            assert!(w.set_block(16, 29, z, Block::Stone));
+        }
+        let affected = w.apply_light_dirty_affected();
+        assert_eq!(
+            affected,
+            vec![(0, 0), (1, 0)],
+            "both chunks changed light (sorted ascending)"
+        );
+        assert_eq!(w.light_at(15, 29, 8), 9, "border cell really relit");
+        assert!(
+            w.apply_light_dirty_affected().is_empty(),
+            "drain is consumed: a second call reports nothing"
+        );
+    }
+
+    #[test]
+    fn apply_light_dirty_affected_empty_when_edit_changes_no_light() {
+        let mut w = air_world();
+        w.apply_light_dirty();
+        // Glass is non-opaque and propagates sky light exactly like the
+        // air it replaces: the recompute rewrites identical values, so
+        // no chunk counts as affected even though the edit marked the
+        // chunk dirty.
+        assert!(w.set_block(8, 10, 8, Block::Glass));
+        assert_eq!(w.light_at(8, 10, 8), 15, "pre-drain stored value sanity");
+        let affected = w.apply_light_dirty_affected();
+        assert!(affected.is_empty(), "identical light -> empty, got {affected:?}");
+        assert_eq!(w.light_at(8, 10, 8), 15);
+    }
+}

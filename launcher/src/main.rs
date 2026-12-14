@@ -1,0 +1,26 @@
+mod app;
+
+use app::LauncherApp;
+
+fn main() {
+    let options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_inner_size([920.0, 620.0])
+            .with_min_inner_size([720.0, 480.0]),
+        ..Default::default()
+    };
+
+    let result = eframe::run_native(
+        "Voxel Launcher",
+        options,
+        Box::new(|cc: &eframe::CreationContext<'_>| {
+            app::apply_theme(&cc.egui_ctx);
+            Ok(Box::new(LauncherApp::new()) as Box<dyn eframe::App>)
+        }),
+    );
+
+    if let Err(e) = result {
+        eprintln!("Erro ao abrir o Voxel Launcher: {e}");
+        std::process::exit(1);
+    }
+}

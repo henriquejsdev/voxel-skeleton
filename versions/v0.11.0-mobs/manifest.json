@@ -1,0 +1,62 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.11.0-mobs",
+    "previous_version": "0.10.0-engine",
+    "snapshot_date": "2026-12-13",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "A761B87258E4AE7E33F92FA10984626FC2EF2119883F9F7722F1DA0EB76F57AA",
+        "bytes": 29405476,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "mobs passivos funcionais (v0.11, runtime, nunca salvos): porco/vaca/ovelha/galinha com spawn por bioma (Plains/Forest/Taiga os 4; Jungle so galinha; Desert/SnowyPlains/Ocean sem passivos modelados), anel 20-40 blocos do jogador, luz do ceu >= 7, celula livre com chao solido, cap de 12 e tentativa a cada 2 s",
+        "IA de mob (v0.11): Idle/Wander/Graze/Flee/Follow com timers aleatorios (xorshift64*), gravidade + pouso + passo de 1 bloco sem pathfinding (buraco bloqueia, documentado), ovelha pasta (graze 40 ticks) e galinha bate asas no ar; maca na mao atrai (substituto do trigo ate o item existir) e alimenta (RMB no mob: +2 de vida, segue por 10 s, coracoes, consome 1 maca)",
+        "dano e morte de mob (v0.11): clique esquerdo acerta o mob sob a mira (ray vs AABB, alcance 3.5, bloco na frente corta), flash de dano, fuga por 3 s e tombo de morte (tilt de vertices por 0.4 s) com poof de particulas; vida por especie (porco/vaca 10, ovelha 8, galinha 4); drops de mob ainda vazios (itens de carne/pena/la exigiriam a 4a linha do atlas - tarefa propria)",
+        "animacao procedural estilo vanilla (v0.11, pose_at em entity.rs): balanco de caminhada com fase/amplitude por especie (jogador ±1.4 pernas e ±1.0 bracos antifase; quadrupedes trot com pares diagonais; galinha pernas alternadas), cabeca olhando com clamp (+-50 graus yaw, +-90 pitch), pastar da ovelha (escala de posicao/angulo da pesquisa, ramp corrigida), asas da galinha (integrator flap), swing WHACK de ataque do jogador (6 ticks, ease outQuart) e overlay/la seguem os pais; parametros do jar 1.21.11 em anim-research-report.md",
+        "mao em primeira pessoa (v1.0.11): braco direito (quad da frente da manga da skin wide/slim) ancorado a direita/abaixo a frente da camera, item segurado no punho - bloco = mini-cubo 3D com tiles do atlas, item plano = quad orientado -, balanco de ataque/swing no clique e ao colocar (tabela do jar §6.3); aproximacoes documentadas: braco e quad plano e sem depth-clear separado",
+        "slim (Linha) no jogo (v0.11): geometria PlayerSlim (bracos 3px, §5 da pesquisa) no doll do inventario e no modelo F5 quando a skin resolvida e slim - chave slim/alex do pack vencedora ou skin-model.txt 'slim' ao lado do skin.png; wide default",
+        "skin gerenciada pelo launcher (v0.11): pagina Skin com preview frontal 2D por regioes da skin classica 64x64, aplicar arquivo validado, remover, seletor Classico/Linha persistido e baixar por nome (Minotar, best-effort em thread); grava skin.png + skin-model.txt em <perfil>/resourcepacks/ (cwd do jogo lancado = perfil)",
+        "item entities + Q (v0.11): item no chao com gravidade/pouso por coluna (scan do trecho varrido), bobbing/giro, pickup a 1.2 bl apos 0.5 s empilhando no inventario (resto fica no chao), Q larga 1 do slot selecionado com impulso, despawn 300 s; render bloco = mini-cubo atlas, plano = quad girando",
+        "particulas minimas (v0.11): coracoes ao alimentar e poof na morte, billboards no passe transparente do atlas com arte placeholder documentada (redstone/stone) ate existirem texturas de particula",
+        "base v0.10 (modelos, luz e debug; manifesto completo em versions/v0.10.0-engine/manifest.json): AO por vertice (ambos-os-lados x0.45), luz do ceu propagada 0-15 + luz por vertice + curva do dia, fog seco/submerso, skin do jogador montada por regioes no inventario, icones 3D de blocos, sistema de modelos de entidade (preview F6), perspectiva F5 (1a -> 3a tras -> 3a frente), overlay F3, distancia de renderizacao 2..=16 (padrao 5)",
+        "base v0.9/v0.8 (GUI fiel + modelos element-based; manifesto completo em versions/v0.9.0-gui/manifest.json): HUD ancorada na hotbar, inventario/bancada sobre textura de container do pack, agua tingida #3F76E4, opcoes com sliders/titulos pintados, sprint (Ctrl L/R + double-tap 350 ms) e agachar (1,31 m/s, altura 1,5, protecao de borda), modelos de bloco element-based do pack com fallback procedural (cacto 3 caixas, mesa frente oeste), tiles 44-47",
+        "base v0.5-v0.7 (crafting, biomas, minerios, arvores, menus classicos, pausa fiel, Resource Packs em runtime, dia/noite) mantidas integralmente"
+    ],
+    "tests": {
+        "lib": 288,
+        "bin": 77,
+        "total": 365
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; resourcepacks/ aqui ao lado ou no cwd do projeto (ou no cwd/perfil lancado pelo launcher); mundos em saves/ sob VOXEL_WORLDS_DIR ou cwd; sem VOXEL_WORLD abre no titulo classico; packs e ordem em options.json; skin do jogador via pack (entity/player/*) ou skin.png (+ skin-model.txt opcional wide/slim) ao lado do exe/depois no cwd; gerenciada pela pagina Skin do launcher"
+    },
+    "scope_notes": [
+        "Esta snapshot fecha a fatia v0.11 (mobs + animacoes + mao + skin no launcher) sobre a arvore cumulativa da v0.10.0-engine: mobs passivos funcionais com IA/fisica/dano/morte e animacao procedural estilo vanilla, mao com item em primeira pessoa, geometria slim do jogador, item entities (Q/pickup), particulas minimas e gerenciamento de skin (wide/slim) pelo launcher. Launcher: 59 testes lib (pagina Skin nova) - o launcher muda nesta fatia em contraste com a v0.10.",
+        "Clean-room: nenhum asset ou codigo da Mojang incluido; packs sao arquivos locais do usuario lidos em runtime; as tabelas de geometria/anima\u00e7\u00e3o sao numeros pesquisados do jar local, documentados em .superpowers/sdd.",
+        "Saves antigos abrem intactos: mobs, itens no chao, particulas e flags de animacao sao estado de runtime e nao entram no save; o formato de chunk/meta nao mudou nesta fatia.",
+        "Verificacao: suite do jogo 288 lib + 77 bin verdes; launcher 59 lib verdes (controlador re-executou); release build ok. Smokes visuais da 0.11 pendentes alem dos herdados da 0.10 (HUD, inventario, F5 selfie, F6 preview) - mob andando/mao/opcoes ficam para a conferencia do operador no launcher."
+    ],
+    "known_limitations": [
+        "mobs nao persistem no save (re-spawnam ao carregar o mundo) e nao dropam itens ainda: os itens de carne/pena/la exigiriam a 4a linha do atlas, tarefa propria",
+        "sem pathfinding: mobs andam reto com passo de 1 bloco; buracos bloqueiam o movimento",
+        "mobs nao tem som (nenhum sistema de audio existe) nem dano ao jogador (so os passivos desta fatia)",
+        "animacao do jogador em 1a pessoa se limita ao braco; pernas/corpo nao aparecem",
+        "mao em 1a pessoa e aproximada: braco como quad plano e item sem depth-clear separado da vanilla",
+        "doll do inventario e preview F6 usam pose estatica por frame (animacao roda nos mobs do mundo, nao nesses previews)",
+        "distancia de renderizacao 16 e pesada (~9-10 fps parado na maquina de desenvolvimento): o teto e opt-in, padrao 5",
+        "sem cavernas, estruturas, fornalha, espadas, armaduras, sons, rebind de teclas, comandos de cheat",
+        "protocolo Java<->Rust e mods continuam por ultimo (fora de escopo)"
+    ],
+    "roadmap": [
+        "v0.12: otimizacao pesada (o jogo roda ~30 fps; orcamento de frame, meshing/streaming em threads, batching/reducoes de draw call, luz incremental) - spec/prep apos esta build",
+        "mobs hostis (zumbi/esqueleto/creeper/aranha) com combate do jogador",
+        "drops de mob e mais itens (4a linha do atlas), fornalha/fundicao, mais receitas",
+        "sons/musica (motor de audio) e rebind de teclas",
+        "slice de protocolo: cliente para servidor Minecraft Java, mods por ultimo"
+    ]
+}

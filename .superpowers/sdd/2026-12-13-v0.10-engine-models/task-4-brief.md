@@ -1,0 +1,17 @@
+### Task 4: Luz por vértice + fog no pipeline (mesher.rs, render.rs, main.rs hooks)
+
+**Files:** Modify `src/mesher.rs`, `src/render.rs`, `src/main.rs` (só uniforms/hook de relight). **Despacho só depois** que a T7 (ícones 3D) fechar e liberar o `main.rs`, e com a T3 (luz) aprovada — a API `World::light_at/block_light_at` é o contrato.
+**Contexto:** a T3 (world.rs) computa luz do céu 0–15 por célula com relight deferido via `apply_light_dirty()`; a T2 pôs AO no `shade`. Falta a cor final: luz amostrada por vértice combinada no shader com o ciclo dia/noite, + fog. Plano: `docs/superpowers/plans/2026-12-13-v0.10-engine-models.md` Task 4.
+
+**Produces:**
+- `Vertex` (mesher.rs) ganha `pub light: [f32; 2]` (sky, block normalizados 0..1 = nível/15). Mesher amostra `world.light_at(bx, by, bz)`/`block_light_at` na célula do bloco (pra elementos de modelo, célula do bloco — simplificação documentada no código) e emite nos vértices de todas as faces (opacas e transparentes). Todos os construtores de `Vertex` em `render.rs` (HUD, rachaduras) usam `light: [1.0, 1.0]`, HUD visualmente intocado.
+- `render.rs`: pipeline ganha atributo `@location(3)` light; `VertexOutput` carrega `light` e a posição de mundo; `Uniforms` ganha fog (`fog_color: vec4`, `fog_range: vec4` = near, far, unused, unused) espelhado no WGSL; `fs_main`: `lvl = max(light_sky * day_factor, light_block)` onde `day_factor` é o fator dia/noite que o main já passa (params.x — confira a semântica atual e não escureça duas vezes: se params.x já é o multiplicador final de luz do dia, remova o `* params.x` solto e use-o só no `lvl`); curva de brilho monotônica documentada no shader (ex.: `0.04 + 0.96 * pow(lvl, 1.5)` — escolha e justifique no relatório; lvl=0 ⇒ quase preto, lvl=1 dia ⇒ 1.0); fog linear `smoothstep(near, far, dist(world_pos, camera_pos))` — posição da câmera via uniform existente se houver view-proj inverso disponível, senão acrescente `cam_pos` no Uniforms; `mix(cor, fog_color.rgb, f)` por último. `fs_hud`/`vs_hud` ignoram fog/luz (só passam os varyings).
+- `main.rs`: chama `world.apply_light_dirty()` antes dos pontos de meshing de cada frame (após processar edições/entradas, antes de `mesh_batch`/`remesh_dirty` — ache os call sites atuais); atualiza fog por frame: fora d'água near/far proporcionais à distância de renderização (near ≈ dist*16*0.55, far ≈ dist*16*0.95) e cor = cor do horizonte/céu que o main já calcula por horário; câmera em bloco de água (`get_block` na posição do olho == Water) → near 1, far ~14, cor azul-esverdeada densa (constante documentada).
+- Bônus junto: assert do fallthrough AO ×0.65 (um lado + diagonal sólidos) no mesher, resíduo do review da T2.
+
+- [ ] **Step 1: Testes que falham** — mesher: bloco sob teto opaco emite `light[0] < 1.0`, bloco a céu aberto emite `light[0] == 1.0`, `light[1] == 0.0` em tudo (sem tochas ainda); assert ×0.65 do AO. (Shader/fog: sem teste unitário — evidência por build + smoke de boot.)
+- [ ] **Step 2:** Confirmar FAIL. **Step 3:** Implementar. **Step 4:** `cargo test` jogo verde + smoke: boot até o título e mundo por ~15 s sem panic (erro de shader do wgpu aparece no log/panic na criação do pipeline).
+
+Build: `$env:PATH = "$env:USERPROFILE\\.cargo\\bin;$env:USERPROFILE\\mingw64\\bin;$env:PATH"; $env:CARGO_TARGET_DIR = "C:\\Users\\atale\\voxel-target"`.
+
+Paralelismo: nenhuma outra tarefa em voo nesses três arquivos quando despachar (T7/T3 fechadas). Não toque em world.rs/menu.rs/player.rs/texture.rs/block.rs/model.rs/resourcepack.rs.

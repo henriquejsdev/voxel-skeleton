@@ -1,0 +1,7928 @@
+mod menu;
+mod render;
+
+use std::collections::{HashMap, VecDeque};
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::{Context, Poll, Wake, Waker};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use menu::{
+    biome_label, cardinal_from_yaw, cardinal_label, container_sprites_from_pack,
+    difficulty_label, find_skin_file,
+    game_mode_label, gui_buttons_from_pack, hud_sprites_from_pack, level_from_total_xp,
+    load_skin_file,
+    skin_file_is_slim, skin_from_pack, skin_texture_from_image, DebugInfo, GameMenu, MenuAction,
+    MenuUiState, PackInfo, Screen,
+    SKIN_TEXTURE_KEYS,
+    SlotButton,
+};
+use render::{build_item_entity_vertices, HudData, ItemDraw, Renderer};
+use image::{DynamicImage, ImageBuffer, Rgba};
+use voxel_skeleton::block::{Block, Face, HOTBAR};
+use voxel_skeleton::crafting::{consume_recipe, match_recipe};
+use voxel_skeleton::entity::{
+    build_entity_layer_mesh, build_entity_layer_mesh_posed, build_player_mesh_posed_offsets, pose_at,
+    AnimState, EntityKind,
+};
+use voxel_skeleton::inventory::{break_drops, Inventory, Item, ItemStack};
+use voxel_skeleton::mesher::{build_chunk_mesh_with_models, dirty_chunks_for_edit};
+use voxel_skeleton::model::{resolve_block_model, ResolvedModel};
+use voxel_skeleton::player::{block_cell_intersects_player, InputState, Player};
+use voxel_skeleton::raycast::raycast;
+use voxel_skeleton::save::{
+    chunk_file_names, ensure_world_dir, list_worlds, load_chunk_into, load_meta, save_dirty_chunks,
+    save_meta, valid_world_name, worlds_root, GameMode, SavedPlayer, SavedStack, WorldMeta,
+    SAVE_FORMAT_VERSION,
+};
+use voxel_skeleton::survival::{fall_damage_for, Difficulty, Survival};
+use voxel_skeleton::resourcepack::{
+    discover_resourcepacks, load_pack_models, order_and_filter_packs, read_pack_description,
+};
+use voxel_skeleton::texture::load_startup_atlas_and_packs_filtered;
+use voxel_skeleton::world::{Biome, World, CHUNK_Y, DEFAULT_SEED};
+use winit::application::ApplicationHandler;
+use winit::dpi::LogicalSize;
+use winit::event::{
+    DeviceEvent, DeviceId, ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent,
+};
+use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::window::{CursorGrabMode, Fullscreen, Window, WindowAttributes, WindowId};
+
+// Render distance (options, default 5) drives both radii: load radius is
+// render+1 and mesh-scan/draw radius is render (renderer.set_draw_radius).
+// Loading one ring beyond the draw radius lets border chunks mesh their
+// neighbors; meshing the load-edge ring would leave border faces (visible
+// seams on water/glass) forever.
+const REACH: f32 = 6.0;
+/// Base mouse sensitivity (options slider factor 1.0); the live value is
+/// `MOUSE_SENSITIVITY * App::options.sensitivity`, loaded from options.json.
+const MOUSE_SENSITIVITY: f32 = 0.0025;
+const EPHEMERAL_SEED: u64 = 1337;
+const MESH_BATCH_PER_FRAME: usize = 8;
+const PITCH_LIMIT: f32 = 1.553; // ~89 degrees
+const NEAR: f32 = 0.1;
+const FAR: f32 = 1000.0;
+const MAX_DT: f32 = 0.05;
+const AUTOSAVE_INTERVAL: Duration = Duration::from_secs(5);
+const TICKS_PER_DAY: u32 = 24_000;
+const NEW_WORLD_TIME_OF_DAY: u32 = 1000;
+const DOUBLE_TAP_SPRINT_WINDOW: Duration = Duration::from_millis(350);
+
+/// Pure double-tap decision, evaluated at a fresh W press: active when
+/// W is held and the previous W press was at most
+/// `DOUBLE_TAP_SPRINT_WINDOW` ago. The caller latches the result in
+/// `w_double_tap_sprint` (cleared on W release/reset), so sprinting
+/// persists while W stays held instead of expiring 350 ms after the
+/// second press.
+fn sprint_double_tap(last_press: Option<Instant>, now: Instant, w_held: bool) -> bool {
+    w_held
+        && matches!(
+            last_press,
+            Some(last) if last <= now && now.duration_since(last) <= DOUBLE_TAP_SPRINT_WINDOW
+        )
+}
+/// Pure rolling-FPS rate for one completed window: frames counted
+/// over the window's actual elapsed seconds (the 0.5 s window in
+/// `render_frame`); zero/negative/non-finite windows read 0.
+fn fps_average(frames: u32, window_secs: f32) -> f32 {
+    if frames == 0 || !window_secs.is_finite() || window_secs <= 0.0 {
+        0.0
+    } else {
+        frames as f32 / window_secs
+    }
+}
+
+/// F6 entity-preview cycle: off -> Pig -> Cow -> Sheep -> Chicken -> off.
+/// Pure so the cycle order is testable without a window.
+fn next_entity_preview(current: Option<EntityKind>) -> Option<EntityKind> {
+    match current {
+        None => Some(EntityKind::Pig),
+        Some(EntityKind::Pig) => Some(EntityKind::Cow),
+        Some(EntityKind::Cow) => Some(EntityKind::Sheep),
+        Some(EntityKind::Sheep) => Some(EntityKind::Chicken),
+        Some(EntityKind::Chicken) => None,
+        // The F6 preview never yields the player model; keep off.
+        Some(EntityKind::PlayerWide) => None,
+    }
+}
+
+/// Feet point for the static F6 preview: 3 blocks ahead of the player along
+/// the horizontal look direction (player yaw 0 = +Z), on the local ground —
+/// the surface height of that column via `World::height_at` (the same column
+/// height spawn uses), so feet rest at `height + 1`.
+fn entity_preview_feet(world: &World, player: &Player) -> [f32; 3] {
+    let (sin_yaw, cos_yaw) = player.yaw.sin_cos();
+    let ahead_x = player.pos[0] + sin_yaw * 3.0;
+    let ahead_z = player.pos[2] + cos_yaw * 3.0;
+    let bx = ahead_x.floor() as i32;
+    let bz = ahead_z.floor() as i32;
+    [ahead_x, (world.height_at(bx, bz) + 1) as f32, ahead_z]
+}
+
+/// F5 camera perspective cycle: first person -> third person behind ->
+/// third person front (selfie) -> first person. Pure so the cycle order
+/// is testable without a window. Ephemeral session state (like vanilla):
+/// never written to the save.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Perspective {
+    #[default]
+    FirstPerson,
+    ThirdPersonBack,
+    ThirdPersonFront,
+}
+
+impl Perspective {
+    fn next(self) -> Self {
+        match self {
+            Perspective::FirstPerson => Perspective::ThirdPersonBack,
+            Perspective::ThirdPersonBack => Perspective::ThirdPersonFront,
+            Perspective::ThirdPersonFront => Perspective::FirstPerson,
+        }
+    }
+
+    fn is_third_person(self) -> bool {
+        !matches!(self, Perspective::FirstPerson)
+    }
+}
+
+/// Target third-person camera distance from the player's eye (blocks).
+const THIRD_PERSON_DISTANCE: f32 = 4.0;
+/// Voxel raycast step for shortening the third-person camera (blocks).
+const CAMERA_STEP: f32 = 0.25;
+
+/// Shortened camera distance along `dir` from `origin`: samples at
+/// `CAMERA_STEP` increments up to `max_dist` and stops one step before
+/// the first sample point inside a solid block (`Block::is_solid`, so
+/// glass/leaves shorten but water/air do not). A clear path returns
+/// `max_dist`; a wall whose face is X blocks ahead returns the last
+/// 0.25-step sample strictly before the wall cell. Pure/testable.
+fn camera_distance(world: &World, origin: [f32; 3], dir: [f32; 3], max_dist: f32) -> f32 {
+    if !max_dist.is_finite() || max_dist <= 0.0 {
+        return 0.0;
+    }
+    let dir = normalize(dir);
+    let mut step = CAMERA_STEP;
+    while step <= max_dist + 1e-6 {
+        let point = [
+            origin[0] + dir[0] * step,
+            origin[1] + dir[1] * step,
+            origin[2] + dir[2] * step,
+        ];
+        let cell = [
+            point[0].floor() as i32,
+            point[1].floor() as i32,
+            point[2].floor() as i32,
+        ];
+        if world.get_block(cell[0], cell[1], cell[2]).is_solid() {
+            return (step - CAMERA_STEP).max(0.0);
+        }
+        step += CAMERA_STEP;
+    }
+    max_dist
+}
+
+/// Camera `(eye, view_forward)` for a perspective (no bob; first person
+/// keeps the existing `view_proj` path in the frame code). Back mode
+/// places the eye behind the player eye along `-look` shortened by
+/// [`camera_distance`], view unchanged; front (selfie) places it ahead
+/// along `+look` (same shortening) with the view inverted (the player
+/// looks at the camera).
+fn perspective_camera(
+    world: &World,
+    player: &Player,
+    perspective: Perspective,
+) -> ([f32; 3], [f32; 3]) {
+    let eye = player.eye_pos();
+    let forward = player.look_dir();
+    match perspective {
+        Perspective::FirstPerson => (eye, forward),
+        Perspective::ThirdPersonBack => {
+            let back = [-forward[0], -forward[1], -forward[2]];
+            let dist = camera_distance(world, eye, back, THIRD_PERSON_DISTANCE);
+            (
+                [
+                    eye[0] + back[0] * dist,
+                    eye[1] + back[1] * dist,
+                    eye[2] + back[2] * dist,
+                ],
+                forward,
+            )
+        }
+        Perspective::ThirdPersonFront => {
+            let dist = camera_distance(world, eye, forward, THIRD_PERSON_DISTANCE);
+            (
+                [
+                    eye[0] + forward[0] * dist,
+                    eye[1] + forward[1] * dist,
+                    eye[2] + forward[2] * dist,
+                ],
+                [-forward[0], -forward[1], -forward[2]],
+            )
+        }
+    }
+}
+
+/// Fills one rectangle of a skin image buffer (end-exclusive, clipped to
+/// the buffer) — the coarse-region painter for the fallback skin below.
+fn fill_skin_rect(
+    buf: &mut ImageBuffer<Rgba<u8>, Vec<u8>>,
+    u0: u32,
+    v0: u32,
+    u1: u32,
+    v1: u32,
+    color: [u8; 4],
+) {
+    for y in v0..v1.min(buf.height()) {
+        for x in u0..u1.min(buf.width()) {
+            buf.put_pixel(x, y, Rgba(color));
+        }
+    }
+}
+
+/// Procedural Steve-tinted 64x64 fallback skin (research §5 wide layout),
+/// uploaded to the entity cache when neither the packs nor a loose
+/// `skin.png` provide a skin image: skin-tone base, brown hair on the
+/// head top/back/sides + hat layer, teal shirt torso/sleeves, blue pants
+/// legs. Every sampled footprint rect is filled (the opaque pipeline
+/// ignores texture alpha, so no transparent texels may leak through).
+fn procedural_player_skin_image() -> DynamicImage {
+    const SKIN: [u8; 4] = [197, 167, 140, 255];
+    const HAIR: [u8; 4] = [74, 50, 29, 255];
+    const SHIRT: [u8; 4] = [0, 170, 170, 255];
+    const SHIRT_DARK: [u8; 4] = [0, 145, 145, 255];
+    const PANTS: [u8; 4] = [55, 60, 150, 255];
+    const PANTS_DARK: [u8; 4] = [45, 50, 125, 255];
+    const EYE: [u8; 4] = [40, 30, 20, 255];
+    let mut buf = ImageBuffer::from_pixel(64, 64, Rgba(SKIN));
+    // Head footprint (0,0)-(32,16): hair top/back + upper sides, eyes on
+    // the front segment (8,8)-(16,16) at y=12 (research §5 evidence).
+    fill_skin_rect(&mut buf, 16, 0, 24, 8, HAIR); // top
+    fill_skin_rect(&mut buf, 24, 8, 32, 16, HAIR); // back
+    fill_skin_rect(&mut buf, 0, 8, 8, 12, HAIR); // left upper
+    fill_skin_rect(&mut buf, 16, 8, 24, 12, HAIR); // right upper
+    fill_skin_rect(&mut buf, 9, 12, 11, 14, EYE);
+    fill_skin_rect(&mut buf, 13, 12, 15, 14, EYE);
+    // Hat footprint (32,0)-(64,16): hair-brown shell.
+    fill_skin_rect(&mut buf, 32, 0, 64, 16, HAIR);
+    // Body teal, jacket region slightly darker.
+    fill_skin_rect(&mut buf, 16, 16, 40, 32, SHIRT);
+    fill_skin_rect(&mut buf, 16, 32, 40, 48, SHIRT_DARK);
+    // Arms: skin base (already), sleeve footprints teal.
+    fill_skin_rect(&mut buf, 40, 32, 56, 48, SHIRT);
+    fill_skin_rect(&mut buf, 48, 48, 64, 64, SHIRT_DARK);
+    // Legs blue; pants overlays darker; shoe rows at each leg bottom.
+    fill_skin_rect(&mut buf, 0, 16, 16, 32, PANTS);
+    fill_skin_rect(&mut buf, 16, 48, 32, 64, PANTS);
+    fill_skin_rect(&mut buf, 0, 32, 16, 48, PANTS_DARK);
+    fill_skin_rect(&mut buf, 0, 48, 16, 64, PANTS_DARK);
+    DynamicImage::ImageRgba8(buf)
+}
+
+/// Whether a winning pack skin key denotes the slim player model
+/// (research §5): keys under the `slim/` folder are slim regardless of
+/// the named skin, and alex-named keys are slim in any spelling (vanilla
+/// defaults: Steve = wide model, Alex = slim model — so a pack whose
+/// only winning skin is alex resolves slim). Wide steve (nested or
+/// flattened) stays wide. Only the *winning* key counts: priority order
+/// is unchanged, this just records which key won.
+fn skin_key_is_slim(key: &str) -> bool {
+    key.contains("/slim/") || key.rsplit('/').next() == Some("alex.png")
+}
+
+/// Resolves the player skin as `(image, slim)` with the same priority
+/// the menu doll uses for its egui handle: pack keys in
+/// `SKIN_TEXTURE_KEYS` order (the actual list, `resourcepack.rs`:
+/// wide steve -> flattened steve -> wide alex -> flattened alex ->
+/// slim steve -> slim alex; zero-size entries are skipped), then a
+/// loose `skin.png` file (`find_skin_file` discovery). `slim` is the
+/// winning key's variant ([`skin_key_is_slim`]) for a pack win, or the
+/// `skin-model.txt` flag next to the found file
+/// ([`menu::skin_file_is_slim`]; missing/garbled = wide). `None` (no
+/// pack skin and no loose file) feeds [`procedural_player_skin_image`]
+/// with `slim = false` at the caller.
+fn resolve_player_skin_image(
+    pack_textures: &HashMap<String, DynamicImage>,
+) -> Option<(DynamicImage, bool)> {
+    let found = find_skin_file();
+    resolve_player_skin_image_from(pack_textures, found.as_deref())
+}
+
+/// [`resolve_player_skin_image`] with the loose-file candidate injected
+/// (the testable core; `None` = no loose file, pack-only resolution).
+fn resolve_player_skin_image_from(
+    pack_textures: &HashMap<String, DynamicImage>,
+    skin_file: Option<&Path>,
+) -> Option<(DynamicImage, bool)> {
+    for key in SKIN_TEXTURE_KEYS {
+        if let Some(image) = pack_textures.get(key) {
+            if image.width() > 0 && image.height() > 0 {
+                return Some((image.clone(), skin_key_is_slim(key)));
+            }
+        }
+    }
+    skin_file.and_then(|path| {
+        load_skin_file(path).map(|image| (image, skin_file_is_slim(path)))
+    })
+}
+
+/// Uploads every entity texture layer from the pack map (or a procedural
+/// solid-tint fallback per species when the pack lacks the key) and returns
+/// the real pixel size per `(kind, wool_layer)` for UV scaling in the
+/// entity mesh builder, plus the resolved player-skin slim flag. Called
+/// at boot and on resource-pack reload. The player skin additionally
+/// resolves through [`resolve_player_skin_image`] (pack skin keys ->
+/// `skin.png` file -> procedural Steve tint) and uploads under
+/// `EntityKind::PlayerWide` — the one texture-cache key for both player
+/// variants (slim changes only the CPU-built F5 geometry, see
+/// `entity::build_player_mesh`); the procedural fallback resolves wide.
+fn upload_entity_textures(
+    renderer: &mut Renderer,
+    pack_textures: &HashMap<String, DynamicImage>,
+) -> (HashMap<(EntityKind, bool), (u32, u32)>, bool) {
+    let mut sizes = HashMap::new();
+    for kind in EntityKind::ALL {
+        // Key 0 is the base skin; key 1 (sheep only) is the wool layer.
+        for (index, key) in kind.pack_texture_keys().iter().enumerate() {
+            let wool_layer = index == 1;
+            let size = match pack_textures.get(*key) {
+                Some(image) => {
+                    if wool_layer {
+                        renderer.set_entity_texture_layer(kind, true, image)
+                    } else {
+                        renderer.set_entity_texture(kind, image)
+                    }
+                }
+                None => {
+                    let (w, h) = kind.texture_size();
+                    let image = DynamicImage::ImageRgba8(ImageBuffer::from_pixel(
+                        u32::from(w),
+                        u32::from(h),
+                        Rgba(kind.fallback_tint(wool_layer)),
+                    ));
+                    renderer.set_entity_texture_layer(kind, wool_layer, &image)
+                }
+            };
+            sizes.insert((kind, wool_layer), size);
+        }
+    }
+    // Player skin (third-person model): pack skin keys -> loose
+    // `skin.png` -> procedural Steve tint, uploaded under PlayerWide.
+    // The procedural fallback keeps the pre-existing wide behavior.
+    let (player_image, player_slim) = match resolve_player_skin_image(pack_textures) {
+        Some((image, slim)) => (image, slim),
+        None => (procedural_player_skin_image(), false),
+    };
+    let player_size = renderer.set_entity_texture(EntityKind::PlayerWide, &player_image);
+    sizes.insert((EntityKind::PlayerWide, false), player_size);
+    (sizes, player_slim)
+}
+
+/// F3 clock label (`HH:MM`) for a tick of the day (0..24000). Tick 0 is
+/// sunrise in this game (`daylight_at` phase 0 rises through 0 at t=0),
+/// so tick 0 = 06:00, 6000 = noon, 12000 = sunset, 18000 = midnight.
+fn debug_time_label(time_of_day: u32) -> String {
+    let t = time_of_day % TICKS_PER_DAY;
+    let hours = ((t / 1000) + 6) % 24;
+    let minutes = ((t % 1000) as f32 * 60.0 / 1000.0) as u32;
+    format!("{hours:02}:{minutes:02}")
+}
+
+/// Seconds of held RMB it takes to finish eating one apple (survival).
+const EAT_SECONDS: f32 = 1.6;
+
+/// Minimal hand-written `block_on` (waker + `thread::park`) so no new crate
+/// is needed for the adapter/device futures.
+struct ThreadWaker(std::thread::Thread);
+
+impl Wake for ThreadWaker {
+    fn wake(self: Arc<Self>) {
+        self.0.unpark();
+    }
+}
+
+fn block_on<F: Future>(future: F) -> F::Output {
+    let mut fut: Pin<Box<F>> = Box::pin(future);
+    let waker = Waker::from(Arc::new(ThreadWaker(std::thread::current())));
+    let mut cx = Context::from_waker(&waker);
+    loop {
+        match fut.as_mut().poll(&mut cx) {
+            Poll::Ready(value) => return value,
+            Poll::Pending => std::thread::park(),
+        }
+    }
+}
+
+/// Deterministic spawn search: expanding Chebyshev rings (radius 0..=16,
+/// tie-break by dz then dx, both ascending) around column (8, 8). Picks the
+/// first column whose surface block at `height_at(x, z)` is Grass and whose
+/// entire 3x3 footprint (dx, dz in [-1, 0, 1]) is Air at `height + 1 ..=
+/// height + 4`, so the player never spawns inside (or immediately facing) a
+/// trunk or canopy. Falls back to the original literal formula when no clean
+/// column is found.
+fn spawn_position(world: &World) -> [f32; 3] {
+    for radius in 0..=16_i32 {
+        for dz in -radius..=radius {
+            for dx in -radius..=radius {
+                if dx.abs().max(dz.abs()) != radius {
+                    continue;
+                }
+                let (x, z) = (8 + dx, 8 + dz);
+                let h = world.height_at(x, z);
+                if world.get_block(x, h, z) != Block::Grass {
+                    continue;
+                }
+                let clear = (-1..=1_i32).all(|ddx| {
+                    (-1..=1_i32).all(|ddz| {
+                        (h + 1..=h + 4)
+                            .all(|y| world.get_block(x + ddx, y, z + ddz) == Block::Air)
+                    })
+                });
+                if clear {
+                    return [x as f32 + 0.5, (h + 1) as f32, z as f32 + 0.5];
+                }
+            }
+        }
+    }
+    [8.5, world.height_at(8, 8) as f32 + 2.0, 8.5]
+}
+
+/// Defense-in-depth against falling through the world (e.g. a hole in the
+/// bedrock layer): if the player ends up below y = -10, respawn at the spawn
+/// position grounded and not flying. Bedrock itself is unbreakable (see
+/// `update_breaking`), so this should be unreachable in normal play.
+fn respawn_if_fallen(player: &mut Player, world: &World) {
+    if player.pos[1] < -10.0 {
+        // Whole-player respawn via Player::new (never just `pos`): the
+        // private fall peak must reset to the spawn Y too.
+        *player = Player::new(spawn_position(world));
+    }
+}
+
+/// Pure day/night brightness for a time of day (0..24000): noon (6000) is
+/// 1.0, midnight (18000) is 0.18, with a smooth sine curve between them
+/// (sun elevation `sin(phase)`, phase 0 at t=0 sunrise).
+fn daylight_at(time_of_day: u32) -> f32 {
+    let t = time_of_day % TICKS_PER_DAY;
+    let phase = t as f32 / TICKS_PER_DAY as f32 * std::f32::consts::TAU;
+    let elevation = phase.sin();
+    0.18 + 0.82 * (0.5 * (elevation + 1.0))
+}
+
+/// Autosave toast visibility window after a successful save.
+const AUTOSAVE_TOAST_WINDOW: Duration = Duration::from_secs(2);
+
+/// Whether the "Salvando…" toast should show: only a successful save
+/// stamps `last_successful_save`, and only for
+/// [`AUTOSAVE_TOAST_WINDOW`] afterwards. `None` (never saved, or cleared
+/// on world load/switch) and future timestamps never show it. This is
+/// deliberately separate from the autosave clock (`last_autosave`), which
+/// also advances on loading completion / failure retry-arm and must not
+/// by itself trigger the toast.
+fn toast_visible(last_successful_save: Option<Instant>, now: Instant) -> bool {
+    match last_successful_save {
+        Some(saved) if now >= saved => now.duration_since(saved) < AUTOSAVE_TOAST_WINDOW,
+        _ => false,
+    }
+}
+
+/// Sky colour for a daylight factor: lerp night `[0.02, 0.03, 0.08, 1]` to
+/// day `[0.45, 0.65, 0.95, 1]` by the same factor daylight_at derives.
+fn sky_color_at(daylight: f32) -> [f32; 4] {
+    let f = ((daylight - 0.18) / 0.82).clamp(0.0, 1.0);
+    let night = [0.02, 0.03, 0.08, 1.0];
+    let day = [0.45, 0.65, 0.95, 1.0];
+    std::array::from_fn(|i| night[i] + (day[i] - night[i]) * f)
+}
+
+/// Underwater fog: dense blue-green murk (documented constant). Visibility
+/// collapses within ~14 blocks, unlike the dry-air horizon fog.
+const UNDERWATER_FOG_COLOR: [f32; 4] = [0.05, 0.25, 0.35, 1.0];
+const UNDERWATER_FOG_NEAR: f32 = 1.0;
+const UNDERWATER_FOG_FAR: f32 = 14.0;
+
+/// Per-frame fog `(color, near, far)` fed to the renderer. Dry air: the
+/// colour is the same horizon/sky colour the frame already computed for
+/// the clear colour (pause-dimmed included), and the range scales with
+/// the render distance so the far edge sits just inside the draw radius
+/// (near = dist*16*0.55, far = dist*16*0.95). Underwater (camera eye cell
+/// is `Block::Water`): the dense constant above instead.
+fn frame_fog(underwater: bool, sky: [f32; 4], render_distance: i32) -> ([f32; 4], f32, f32) {
+    if underwater {
+        (UNDERWATER_FOG_COLOR, UNDERWATER_FOG_NEAR, UNDERWATER_FOG_FAR)
+    } else {
+        let reach = render_distance as f32 * 16.0;
+        (sky, reach * 0.55, reach * 0.95)
+    }
+}
+
+/// Converts saved stacks (canonical names) into an `Inventory` via
+/// `Item::from_canonical_name`; unknown names become empty slots (with a
+/// log line) and `Item::Block(Block::Air)` stacks are filtered to empty
+/// slots too, so a hand-edited `minecraft:air` save never materializes a
+/// ghost stack. Counts/durability go through `Inventory::from_saved`
+/// (zero counts dropped, counts clamped to 64, tool durabilities clamped).
+fn inventory_from_saved(stacks: &[Option<SavedStack>]) -> Inventory {
+    let converted: Vec<Option<(Item, u8, Option<u16>)>> = stacks
+        .iter()
+        .map(|stack| match stack {
+            None => None,
+            Some(saved) => match Item::from_canonical_name(&saved.block) {
+                Some(Item::Block(Block::Air)) => None,
+                Some(item) => Some((item, saved.count, saved.durability)),
+                None => {
+                    eprintln!(
+                        "unknown saved item name {:?}; slot left empty",
+                        saved.block
+                    );
+                    None
+                }
+            },
+        })
+        .collect();
+    Inventory::from_saved(&converted)
+}
+
+/// Hotbar HUD tiles derived from inventory slots 0..9: `item.icon_tile()`
+/// of the stack in each slot, or `None` for an empty slot.
+fn hud_tiles(inventory: &Inventory) -> [Option<u16>; 9] {
+    std::array::from_fn(|i| inventory.slots[i].map(|stack| stack.item.icon_tile()))
+}
+
+/// Effective survival break time in seconds for `block` while holding
+/// `held` (`None` = empty hand): `ceil(hardness * divisor / speed)` ticks
+/// at 20 ticks/s, where divisor is 30 when the held item is the correct
+/// tool for the block OR the block needs no specific tool (every block
+/// except Stone/Cobblestone), and 100 otherwise. Speed =
+/// `tool_speed_for` of the held item (1 for non-tools / empty hand).
+/// `None` for blocks with no hand break time (Air/Water/Bedrock).
+fn effective_break_seconds(block: Block, held: Option<Item>) -> Option<f32> {
+    block.break_seconds_hand()?;
+    let needs_tool = matches!(block, Block::Stone | Block::Cobblestone);
+    let correct = held.is_some_and(|item| item.is_correct_tool_for(block));
+    let divisor = if correct || !needs_tool { 30.0 } else { 100.0 };
+    let speed = held.map_or(1, |item| item.tool_speed_for(block)).max(1) as f32;
+    let ticks = (block.hardness() * divisor / speed).ceil();
+    Some(ticks / 20.0)
+}
+
+/// One xorshift64* step: advances `state` and returns the mixed output.
+/// A zero state is reseeded so the roll sequence never sticks at zero.
+fn next_rng(state: &mut u64) -> u64 {
+    let mut x = *state;
+    if x == 0 {
+        x = 0x9e37_79b9_7f4a_7c15;
+    }
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    *state = x;
+    x.wrapping_mul(0x2545_F491_4F6C_DD1D)
+}
+
+/// XP granted for breaking an ore: only with the correct pickaxe (the
+/// same oracle as `break_drops`, empty without it). Table is the
+/// documented v0.12 simplification of vanilla: coal/iron/copper 1,
+/// gold/redstone/lapis 2, diamond/emerald 4.
+fn ore_break_xp(block: Block, held: Option<Item>) -> u32 {
+    let xp = match block {
+        Block::CoalOre => 1,
+        Block::IronOre => 1,
+        Block::CopperOre => 1,
+        Block::GoldOre => 2,
+        Block::RedstoneOre => 2,
+        Block::LapisOre => 2,
+        Block::DiamondOre => 4,
+        Block::EmeraldOre => 4,
+        _ => 0,
+    };
+    if xp == 0 || break_drops(block, held).is_empty() {
+        0
+    } else {
+        xp
+    }
+}
+
+/// Deterministic 0.5% leaves-apple roll (5 in 1000) over `rng_state`.
+fn roll_leaves_apple(rng_state: &mut u64) -> bool {
+    next_rng(rng_state) % 1000 < 5
+}
+
+/// Eating one apple from the selected slot: refuses (false, nothing
+/// consumed) when hunger is full, the selected slot is not an apple, or
+/// the slot is empty. On success consumes exactly one apple via
+/// `decrement_selected`, then `food = min(20, food + 4)` and
+/// `saturation = min(food, saturation + 2.4)`.
+fn try_eat(inventory: &mut Inventory, survival: &mut Survival) -> bool {
+    if survival.food >= 20 {
+        return false;
+    }
+    if inventory.selected_stack().map(|stack| stack.item) != Some(Item::Apple) {
+        return false;
+    }
+    match inventory.decrement_selected() {
+        Some(Item::Apple) => {}
+        _ => return false,
+    }
+    survival.food = (survival.food + 4).min(20);
+    survival.saturation = (survival.saturation + 2.4).min(survival.food as f32);
+    true
+}
+
+/// --- Item entities (v0.11 T4): dropped items with gravity/landing,
+/// pickup into the inventory, and the Q drop. Runtime-only state (never
+/// saved, cleared on world switch); mobs (T3) spawn their drops through
+/// [`App::spawn_dropped_item`] / [`App::spawn_dropped_stack`].
+
+/// Pickup radius (blocks, centre-to-centre from the player's body centre
+/// at feet + 0.9): an entity this close and at least
+/// [`ITEM_PICKUP_MIN_AGE`] old stacks into the inventory.
+const ITEM_PICKUP_RADIUS: f32 = 1.2;
+/// Seconds a fresh drop is immune to pickup (so Q cannot instantly
+/// re-collect the item it just tossed).
+const ITEM_PICKUP_MIN_AGE: f32 = 0.5;
+/// Entities despawn at this age (5 minutes, per plan).
+const ITEM_DESPAWN_AGE: f32 = 300.0;
+/// Below this Y an entity is void-despawned instead of falling forever.
+const ITEM_VOID_Y: f32 = -10.0;
+/// Gravity for item entities (same constant family as the player: 28).
+const ITEM_GRAVITY: f32 = 28.0;
+const ITEM_TERMINAL_VELOCITY: f32 = -40.0;
+/// Resting centre height above the supporting block's top face, derived
+/// in `render.rs` as max half-size (sprite 0.13) + bob amplitude (0.08)
+/// + 0.01 epsilon = 0.22, so the render bob trough never clips a
+/// resting item into the block below (`ITEM_MIN_REST_OFFSET` there is
+/// the single source for the shape/bob constants this derives from).
+const ITEM_REST_OFFSET: f32 = render::ITEM_MIN_REST_OFFSET;
+/// Q toss: impulse along the look direction (blocks/s) plus a small
+/// upward component so the drop arcs clear of the player's feet.
+const ITEM_DROP_FORWARD_SPEED: f32 = 2.5;
+const ITEM_DROP_UP_SPEED: f32 = 1.5;
+
+/// One dropped item in the world. `pos` is the entity centre (rendering
+/// adds the bob offset on top; physics rests at ground top +
+/// [`ITEM_REST_OFFSET`]). `stack.count` is 1..=64 (tools always 1, with
+/// their durability preserved).
+#[derive(Clone, Debug, PartialEq)]
+struct ItemEntity {
+    stack: ItemStack,
+    pos: [f32; 3],
+    vel: [f32; 3],
+    age: f32,
+    on_ground: bool,
+}
+
+/// Pushes an entity onto `items`, normalizing the stack first (tools
+/// count 1 with durability filled when absent, other counts clamped to
+/// 1..=64 with no durability). `Block(Air)` never spawns. Returns
+/// whether an entity was pushed. This is the vec-level core behind the
+/// App spawn APIs the mob task calls for drops.
+fn push_item_entity(
+    items: &mut Vec<ItemEntity>,
+    mut stack: ItemStack,
+    pos: [f32; 3],
+    vel: [f32; 3],
+) -> bool {
+    if stack.item == Item::Block(Block::Air) {
+        return false;
+    }
+    if stack.item.is_tool() {
+        stack.count = 1;
+        if stack.durability.is_none() {
+            stack.durability = stack.item.max_durability();
+        }
+    } else {
+        stack.count = stack.count.clamp(1, 64);
+        stack.durability = None;
+    }
+    items.push(ItemEntity {
+        stack,
+        pos,
+        vel,
+        age: 0.0,
+        on_ground: false,
+    });
+    true
+}
+
+/// Top face (world Y) of the highest solid block in the column at `pos`,
+/// scanning down from the higher of the previous and new centre cells.
+/// The swept start matters at terminal velocity: one step can travel
+/// `MAX_DT × 40 = 2.0` blocks, so scanning only from the new centre
+/// cell would skip a 1-block-thick platform entirely (the previous
+/// centre cell is still above its top). `None` when the swept column
+/// has no solid block (open shaft / void).
+fn item_ground_top(world: &World, pos: [f32; 3], prev_y: f32) -> Option<f32> {
+    let bx = pos[0].floor() as i32;
+    let bz = pos[2].floor() as i32;
+    let start = (pos[1].floor() as i32)
+        .max(prev_y.floor() as i32)
+        .min(CHUNK_Y as i32 - 1);
+    for y in (0..=start).rev() {
+        if world.get_block(bx, y, bz).is_solid() {
+            return Some(y as f32 + 1.0);
+        }
+    }
+    None
+}
+
+/// Advances one entity by `dt` (clamped to the frame `MAX_DT`): gravity
+/// when airborne, per-axis horizontal motion cancelled when the
+/// destination centre cell is solid (no step-up, no wall clipping at
+/// centre height), then landing/support from the swept column scan
+/// (previous→new centre cells — see [`item_ground_top`]). Grounded
+/// entities lose horizontal speed exponentially.
+fn step_item_entity(world: &World, e: &mut ItemEntity, dt: f32) {
+    let dt = dt.clamp(0.0, MAX_DT);
+    e.age += dt;
+    // Unloaded column: hold position (age still advances toward the
+    // despawn) instead of void-falling through missing terrain.
+    let (ecx, ecz) = player_chunk(e.pos);
+    if !world.loaded(ecx, ecz) {
+        return;
+    }
+    if !e.on_ground {
+        e.vel[1] = (e.vel[1] - ITEM_GRAVITY * dt).max(ITEM_TERMINAL_VELOCITY);
+    }
+    for axis in [0usize, 2usize] {
+        if e.vel[axis] == 0.0 {
+            continue;
+        }
+        let mut dest = e.pos;
+        dest[axis] += e.vel[axis] * dt;
+        let cell = [
+            dest[0].floor() as i32,
+            dest[1].floor() as i32,
+            dest[2].floor() as i32,
+        ];
+        if world.get_block(cell[0], cell[1], cell[2]).is_solid() {
+            e.vel[axis] = 0.0;
+        } else {
+            e.pos[axis] = dest[axis];
+        }
+    }
+    let prev_y = e.pos[1];
+    if !e.on_ground {
+        e.pos[1] += e.vel[1] * dt;
+    }
+    match item_ground_top(world, e.pos, prev_y) {
+        Some(top) => {
+            let rest_y = top + ITEM_REST_OFFSET;
+            if e.pos[1] <= rest_y {
+                e.pos[1] = rest_y;
+                e.vel[1] = 0.0;
+                e.on_ground = true;
+            } else if e.on_ground {
+                // Support is no longer under the centre at this height
+                // (block removed / stepped past an edge): start falling.
+                e.on_ground = false;
+            }
+        }
+        None => e.on_ground = false,
+    }
+    if e.on_ground {
+        let damp = (-6.0 * dt).exp();
+        e.vel[0] *= damp;
+        e.vel[2] *= damp;
+    }
+}
+
+/// Steps every entity, despawns at [`ITEM_DESPAWN_AGE`], then picks up
+/// entities aged at least [`ITEM_PICKUP_MIN_AGE`] whose centre is within
+/// [`ITEM_PICKUP_RADIUS`] of the player body centre (`player_pos` feet +
+/// 0.9). Pickup reuses [`return_stack_to_inventory`] exactly: stackables
+/// top up existing stacks to 64 then open empty slots (any leftover
+/// stays on the ground with its reduced count), tools land whole with
+/// their durability in the first empty slot.
+fn update_item_entities(
+    world: &World,
+    items: &mut Vec<ItemEntity>,
+    inventory: &mut Inventory,
+    player_pos: [f32; 3],
+    dt: f32,
+) {
+    let dt = dt.clamp(0.0, MAX_DT);
+    for e in items.iter_mut() {
+        step_item_entity(world, e, dt);
+    }
+    items.retain(|e| e.age < ITEM_DESPAWN_AGE && e.pos[1] >= ITEM_VOID_Y);
+    merge_item_entities(items);
+    let player_centre = [player_pos[0], player_pos[1] + 0.9, player_pos[2]];
+    let radius_sq = ITEM_PICKUP_RADIUS * ITEM_PICKUP_RADIUS;
+    let mut i = 0;
+    while i < items.len() {
+        let e = &items[i];
+        let dx = e.pos[0] - player_centre[0];
+        let dy = e.pos[1] - player_centre[1];
+        let dz = e.pos[2] - player_centre[2];
+        if e.age >= ITEM_PICKUP_MIN_AGE && dx * dx + dy * dy + dz * dz <= radius_sq {
+            match return_stack_to_inventory(inventory, e.stack) {
+                None => {
+                    items.remove(i);
+                    continue;
+                }
+                Some(leftover) => items[i].stack = leftover,
+            }
+        }
+        i += 1;
+    }
+}
+
+/// Small random pop velocity for a broken block's drops: a little sideways
+/// scatter plus a slight upward toss (vanilla items pop out of the block).
+fn drop_toss(rng: &mut u64) -> [f32; 3] {
+    let r = mob_rand(rng);
+    [
+        ((r & 0xFF) as f32 / 255.0 - 0.5) * 0.2,
+        0.2,
+        (((r >> 8) & 0xFF) as f32 / 255.0 - 0.5) * 0.2,
+    ]
+}
+
+/// Merges touching dropped stacks of the same stackable item (vanilla items
+/// merge on contact), up to 64 per entity. Tools and durability-carrying
+/// stacks never merge (each has its own wear).
+fn merge_item_entities(items: &mut Vec<ItemEntity>) {
+    let mut i = 0;
+    while i < items.len() {
+        let mut j = i + 1;
+        while j < items.len() {
+            let (item_i, dur_i, count_i, pos_i) = (
+                items[i].stack.item,
+                items[i].stack.durability,
+                items[i].stack.count,
+                items[i].pos,
+            );
+            let (item_j, dur_j, count_j, pos_j) = (
+                items[j].stack.item,
+                items[j].stack.durability,
+                items[j].stack.count,
+                items[j].pos,
+            );
+            let same = item_i == item_j
+                && !item_i.is_tool()
+                && dur_i.is_none()
+                && dur_j.is_none();
+            let close = (pos_i[0] - pos_j[0]).abs() < 0.5
+                && (pos_i[1] - pos_j[1]).abs() < 0.5
+                && (pos_i[2] - pos_j[2]).abs() < 0.5;
+            if same && close && count_i < 64 {
+                let moved = (64 - count_i).min(count_j);
+                items[i].stack.count += moved;
+                items[j].stack.count -= moved;
+                if items[j].stack.count == 0 {
+                    items.remove(j);
+                    continue;
+                }
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+}
+
+/// Throws one whole stack into the world in front of the player: the
+/// shared spawn math of every drop path (Q, outside-click, container
+/// close overflow). `pos` is half a block past the eye along the look
+/// direction, with [`ITEM_DROP_FORWARD_SPEED`] plus the small upward
+/// toss. Durability survives via [`push_item_entity`].
+fn throw_stack(stack: ItemStack, player: &Player, items: &mut Vec<ItemEntity>) -> bool {
+    let look = player.look_dir();
+    let eye = player.eye_pos();
+    let pos = [
+        eye[0] + look[0] * 0.5,
+        eye[1] + look[1] * 0.5,
+        eye[2] + look[2] * 0.5,
+    ];
+    let vel = [
+        look[0] * ITEM_DROP_FORWARD_SPEED,
+        look[1] * ITEM_DROP_FORWARD_SPEED + ITEM_DROP_UP_SPEED,
+        look[2] * ITEM_DROP_FORWARD_SPEED,
+    ];
+    push_item_entity(items, stack, pos, vel)
+}
+
+/// Q drop: takes one unit from the selected hotbar slot (a tool leaves
+/// whole with its durability via `take_selected`; anything else goes
+/// through `decrement_selected`) and spawns it half a block ahead of the
+/// eye with [`ITEM_DROP_FORWARD_SPEED`] along the look direction plus a
+/// small upward toss. Both survival and creative drop this way (the
+/// stack always loses the unit — documented simplification for 0.11).
+/// Returns false (spawning nothing) on an empty/Air selected slot.
+fn drop_selected_item(
+    inventory: &mut Inventory,
+    player: &Player,
+    items: &mut Vec<ItemEntity>,
+) -> bool {
+    let Some(stack) = inventory.selected_stack() else {
+        return false;
+    };
+    if stack.item == Item::Block(Block::Air) || stack.count == 0 {
+        return false;
+    }
+    let dropped = if stack.item.is_tool() {
+        match inventory.take_selected() {
+            Some(stack) => stack,
+            None => return false,
+        }
+    } else {
+        match inventory.decrement_selected() {
+            Some(item) => ItemStack::new(item, 1),
+            None => return false,
+        }
+    };
+    throw_stack(dropped, player, items)
+}
+
+// ---- v0.11 T8: minimal particles ----
+
+/// Tiny billboard particle. Art is placeholder: no particle textures exist
+/// in the pack map yet, so each kind samples an existing atlas tile
+/// (documented per kind) and fades by shrinking shade.
+#[derive(Clone, Copy, Debug)]
+struct Particle {
+    kind: ParticleKind,
+    pos: [f32; 3],
+    vel: [f32; 3],
+    age: f32,
+    life: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ParticleKind {
+    /// Red hearts when a mob is fed (redstone tile stands in for art).
+    Heart,
+    /// Grey poof when a mob dies/despawns (stone tile).
+    Poof,
+}
+
+const PARTICLE_GRAVITY: f32 = 9.0;
+/// Atlas tile sampled per kind until real particle textures exist.
+fn particle_tile(kind: ParticleKind) -> u16 {
+    match kind {
+        ParticleKind::Heart => 40, // redstone item icon (red)
+        ParticleKind::Poof => 3,   // stone (grey)
+    }
+}
+
+fn spawn_particle(particles: &mut Vec<Particle>, kind: ParticleKind, pos: [f32; 3], seed: u64) {
+    // Deterministic scatter from the mob position + a counter-ish seed.
+    let r = |n: u64, m: f32| -> f32 {
+        ((seed.wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(n as u32) >> 33) as f32
+            / (u32::MAX >> 1) as f32)
+            * m
+            - m * 0.5
+    };
+    particles.push(Particle {
+        kind,
+        pos,
+        vel: [r(0, 1.2), 1.6 + r(1, 0.6), r(2, 1.2)],
+        age: 0.0,
+        life: 0.7,
+    });
+}
+
+fn update_particles(particles: &mut Vec<Particle>, dt: f32) {
+    for p in particles.iter_mut() {
+        p.age += dt;
+        p.vel[1] -= PARTICLE_GRAVITY * dt;
+        for a in 0..3 {
+            p.pos[a] += p.vel[a] * dt;
+        }
+    }
+    particles.retain(|p| p.age < p.life);
+}
+
+/// Appends camera-facing quads for every live particle to the transparent
+///
+/// atlas vertex list (same pipeline as flat item sprites).
+fn append_particle_vertices(
+    particles: &[Particle],
+    right: [f32; 3],
+    up: [f32; 3],
+    out: &mut Vec<voxel_skeleton::mesher::Vertex>,
+) {
+    for p in particles {
+        let fade = (1.0 - p.age / p.life).clamp(0.0, 1.0);
+        let size = 0.09 * (0.5 + 0.5 * fade);
+        let (u0, v0, u1, v1) = voxel_skeleton::texture::atlas_uv(particle_tile(p.kind));
+        let corner = |sx: f32, sy: f32| -> [f32; 3] {
+            [
+                p.pos[0] + right[0] * sx * size + up[0] * sy * size,
+                p.pos[1] + right[1] * sx * size + up[1] * sy * size,
+                p.pos[2] + right[2] * sx * size + up[2] * sy * size,
+            ]
+        };
+        let v = |pos: [f32; 3], uv: [f32; 2]| voxel_skeleton::mesher::Vertex {
+            pos,
+            uv,
+            shade: fade,
+            light: [1.0, 1.0],
+        };
+        let tl = v(corner(-1.0, 1.0), [u0, v0]);
+        let tr = v(corner(1.0, 1.0), [u1, v0]);
+        let br = v(corner(1.0, -1.0), [u1, v1]);
+        let bl = v(corner(-1.0, -1.0), [u0, v1]);
+        out.extend_from_slice(&[tl, tr, br, tl, br, bl]);
+    }
+}
+
+// ---- v0.11 T3: passive mobs ----
+
+/// Runtime passive mob. Never saved: mobs die with the world (the slice's
+/// documented runtime-only rule), and the save format does not change.
+#[derive(Clone, Debug)]
+struct Mob {
+    kind: EntityKind,
+    /// Feet position in world blocks.
+    pos: [f32; 3],
+    /// Physics velocity in blocks/tick (vanilla `deltaMovement` units:
+    /// horizontal post-friction, vertical post-gravity).
+    vel: [f32; 3],
+    /// Body yaw in degrees (player convention: 0 faces +Z/south).
+    yaw: f32,
+    target_yaw: f32,
+    state: MobState,
+    state_timer: f32,
+    health: f32,
+    hurt_timer: f32,
+    /// Counts down while dying (lying pose); the mob is removed at 0.
+    death_timer: f32,
+    age: f32,
+    /// Walk-animation position/speed (research §1 `WalkAnimationState`).
+    anim_pos: f32,
+    anim_speed: f32,
+    flap: f32,
+    flap_speed: f32,
+    /// Sheep graze countdown 0..=40 (research §4).
+    graze_tick: f32,
+    on_ground: bool,
+    /// Leftover fraction of a physics tick carried between frames (the
+    /// 20 Hz fixed-tick accumulator, same model as the player).
+    tick_accumulator: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MobState {
+    Idle,
+    Wander,
+    Graze,
+    Flee,
+    Follow,
+}
+
+const MOB_CAP: usize = 12;
+const MOB_SPAWN_RING_MIN: f32 = 20.0;
+const MOB_SPAWN_RING_MAX: f32 = 40.0;
+const MOB_DESPAWN_DIST: f32 = 64.0;
+const MOB_HURT_TIME: f32 = 0.3;
+/// Knockback impulse (blocks/tick) away from the attacker and the little
+/// upward hop on a hit (vanilla-ish: ~0.4 horizontal, 0.4 vertical).
+const MOB_KNOCKBACK: f32 = 0.4;
+const MOB_KNOCKBACK_UP: f32 = 0.4;
+/// Marker written in the block-light channel of hurt entities: the cutout
+/// fragment shader paints them red instead of reading it as a light level
+/// (a real level is 0..=1, this is negative).
+const HURT_FLASH_LIGHT_Y: f32 = -1.0;
+const MOB_DEATH_TIME: f32 = 0.4;
+const MOB_REACH: f32 = 3.5;
+/// Vanilla runs 20 ticks per second; the walk-animation state advances
+/// per tick, so frame dt is scaled by this for `anim_pos`.
+const MOB_TICK_HZ: f32 = 20.0;
+
+// --- Fixed-tick mob physics (Minecraft Java constants, blocks & ticks) ---
+/// One physics tick; mobs run on the player's 20 Hz clock.
+const MOB_TICK: f32 = 1.0 / MOB_TICK_HZ;
+/// Spiral-of-death guard: one frame never runs more than this many ticks
+/// (same cap as the player accumulator).
+const MOB_MAX_TICKS_PER_UPDATE: u32 = 5;
+const MOB_MAX_FRAME_DT: f32 = MOB_TICK * MOB_MAX_TICKS_PER_UPDATE as f32;
+/// Float slack so an accumulated remainder like 0.049999997 still fires.
+const MOB_TICK_EPSILON: f32 = 1e-6;
+/// Vanilla gravity 0.08 blocks/tick^2, then vertical drag 0.98; drag alone
+/// caps the fall at 3.92 blocks/tick (no hard terminal clamp).
+const MOB_GRAVITY_PER_TICK: f32 = 0.08;
+const MOB_VERTICAL_DRAG: f32 = 0.98;
+/// Vanilla jump impulse: apex 1.2522 blocks, enough to clear one block.
+const MOB_JUMP_VELOCITY: f32 = 0.42;
+/// Ground friction = slipperiness 0.6 * air 0.91; air friction is 0.91.
+const MOB_GROUND_FRICTION: f32 = 0.6 * 0.91;
+const MOB_AIR_FRICTION: f32 = 0.91;
+/// Steady-state horizontal speed per state in blocks/tick (vanilla-ish
+/// passive walk ~0.2; follow and flee scale up).
+const MOB_WALK_PER_TICK: f32 = 0.2;
+const MOB_FOLLOW_PER_TICK: f32 = 0.24;
+const MOB_FLEE_PER_TICK: f32 = 0.3;
+/// AABB inset so a face clamped exactly onto a cell boundary does not
+/// re-collide on the next axis pass (`mob_cell_blocked` uses the same 1 mm).
+const MOB_COLLIDE_EPS: f32 = 1e-3;
+
+/// Advances a `WalkAnimationState`-style `(position, speed)` pair by one
+/// frame from the entity's horizontal displacement `moved` (blocks):
+/// `target = min(blocks_per_tick * 4, 1)`, speed approaches it with the
+/// 0.4-per-tick blend, position integrates speed at 20 ticks/s
+/// (research §1). Shared by the mobs and the third-person player.
+fn step_walk_anim(anim_pos: &mut f32, anim_speed: &mut f32, moved: f32, dt: f32) {
+    let dt = dt.clamp(0.0, MAX_DT);
+    let lerp = 1.0 - 0.6f32.powf(dt * MOB_TICK_HZ); // 0.4/tick approach
+    let target = (moved / dt.max(1e-6) / MOB_TICK_HZ * 4.0).min(1.0);
+    *anim_speed += (target - *anim_speed) * lerp;
+    *anim_pos += *anim_speed * dt * MOB_TICK_HZ;
+}
+/// Spawn attempt cadence in seconds.
+const MOB_SPAWN_PERIOD: f32 = 2.0;
+/// Sky-light floor for passive spawns (vanilla hostile-free surface).
+const MOB_SPAWN_MIN_LIGHT: u8 = 7;
+
+/// Feet-to-top collision height per species (vanilla hitbox heights,
+/// rounded to the modelled proportions).
+fn mob_height(kind: EntityKind) -> f32 {
+    match kind {
+        EntityKind::Pig => 0.9,
+        EntityKind::Cow => 1.4,
+        EntityKind::Sheep => 1.3,
+        EntityKind::Chicken => 0.7,
+        EntityKind::PlayerWide => 1.8,
+    }
+}
+
+/// Light-sample cell for a rendered entity: the cell containing its BODY
+/// CENTRE, `pos + height/2` floored, not its feet cell. Feet rest on a
+/// block top, so `floor(pos.y)` can land in the solid block under the
+/// entity (dark) whenever physics settles the feet a hair below the
+/// surface — the F4b "mobs render dark" bug. The centre is always in the
+/// air the entity occupies. `height` is feet-to-top (see `mob_height`);
+/// the X/Z column stays the entity's own.
+fn entity_light_cell(pos: [f32; 3], height: f32) -> [i32; 3] {
+    [
+        pos[0].floor() as i32,
+        (pos[1] + height * 0.5).floor() as i32,
+        pos[2].floor() as i32,
+    ]
+}
+
+fn mob_half_width(kind: EntityKind) -> f32 {
+    match kind {
+        EntityKind::Chicken => 0.2,
+        _ => 0.45,
+    }
+}
+
+fn mob_max_health(kind: EntityKind) -> f32 {
+    match kind {
+        EntityKind::Pig | EntityKind::Cow => 10.0,
+        EntityKind::Sheep => 8.0,
+        EntityKind::Chicken => 4.0,
+        EntityKind::PlayerWide => 20.0,
+    }
+}
+
+/// Species that spawn in a biome (simplified vanilla spawn table: only the
+/// modelled passives; snowy plains/desert/ocean spawn rabbit/polar bear in
+/// vanilla, not modelled here, so they stay empty and documented).
+fn mob_spawn_kinds(biome: Biome) -> &'static [EntityKind] {
+    match biome {
+        Biome::Plains | Biome::Forest | Biome::Taiga => &[
+            EntityKind::Pig,
+            EntityKind::Cow,
+            EntityKind::Sheep,
+            EntityKind::Chicken,
+        ],
+        Biome::Jungle => &[EntityKind::Chicken],
+        Biome::SnowyPlains | Biome::Desert | Biome::Ocean => &[],
+    }
+}
+
+/// xorshift64* step (same family as the leaves roll rng).
+fn mob_rand(state: &mut u64) -> u64 {
+    let mut x = *state;
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    *state = x;
+    x.wrapping_mul(0x2545_F491_4F6C_DD1D)
+}
+
+/// Uniform f32 in `0..1`.
+fn mob_rand_f32(state: &mut u64) -> f32 {
+    (mob_rand(state) >> 40) as f32 / (1u64 << 24) as f32
+}
+
+/// XP for killing a mob: chicken 1, pig/cow/sheep 1..=3 from the roll
+/// (vanilla passive-mob range; the roll is the caller's `mob_rand` step).
+fn mob_xp(kind: EntityKind, roll: u64) -> u32 {
+    match kind {
+        EntityKind::Chicken => 1,
+        _ => 1 + (roll % 3) as u32,
+    }
+}
+
+/// Top solid block's upper Y (the feet level) under `(x, z)`, scanning down
+/// from `max_y`; `None` when no solid block is loaded in that column.
+fn mob_ground_top(world: &World, x: f32, z: f32, max_y: i32) -> Option<f32> {
+    let (bx, bz) = (x.floor() as i32, z.floor() as i32);
+    let top = max_y.min(CHUNK_Y as i32 - 1);
+    for y in (0..=top).rev() {
+        if world.get_block(bx, y, bz).is_solid() {
+            return Some((y + 1) as f32);
+        }
+    }
+    None
+}
+
+/// True when the mob's AABB (feet `pos`, species height/width) overlaps a
+/// solid cell at that position.
+fn mob_cell_blocked(world: &World, kind: EntityKind, pos: [f32; 3]) -> bool {
+    let h = mob_height(kind);
+    let hw = mob_half_width(kind);
+    let y0 = pos[1].floor() as i32;
+    let y1 = (pos[1] + h - 0.001).floor() as i32;
+    let xs = [pos[0] - hw + 0.001, pos[0] + hw - 0.001];
+    let zs = [pos[2] - hw + 0.001, pos[2] + hw - 0.001];
+    for y in y0..=y1 {
+        for &sx in &xs {
+            for &sz in &zs {
+                if world
+                    .get_block(sx.floor() as i32, y, sz.floor() as i32)
+                    .is_solid()
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Solid cells strictly overlapped by a mob AABB (`pos` is the feet
+/// centre, species width/height) - the collision twin of
+/// [`mob_cell_blocked`], inset so a clamped face counts as touching.
+fn mob_solid_colliders(world: &World, kind: EntityKind, pos: [f32; 3]) -> Vec<[i32; 3]> {
+    let hw = mob_half_width(kind);
+    let min = [
+        pos[0] - hw + MOB_COLLIDE_EPS,
+        pos[1],
+        pos[2] - hw + MOB_COLLIDE_EPS,
+    ];
+    let max = [
+        pos[0] + hw - MOB_COLLIDE_EPS,
+        pos[1] + mob_height(kind) - MOB_COLLIDE_EPS,
+        pos[2] + hw - MOB_COLLIDE_EPS,
+    ];
+    let lo = [
+        min[0].floor() as i32,
+        min[1].floor() as i32,
+        min[2].floor() as i32,
+    ];
+    let hi = [
+        max[0].floor() as i32,
+        max[1].floor() as i32,
+        max[2].floor() as i32,
+    ];
+    let mut cells = Vec::new();
+    for cx in lo[0]..=hi[0] {
+        for cy in lo[1]..=hi[1] {
+            for cz in lo[2]..=hi[2] {
+                let cell_min = [cx as f32, cy as f32, cz as f32];
+                let cell_max = [cell_min[0] + 1.0, cell_min[1] + 1.0, cell_min[2] + 1.0];
+                let overlaps = min[0] < cell_max[0]
+                    && max[0] > cell_min[0]
+                    && min[1] < cell_max[1]
+                    && max[1] > cell_min[1]
+                    && min[2] < cell_max[2]
+                    && max[2] > cell_min[2];
+                if overlaps && world.get_block(cx, cy, cz).is_solid() {
+                    cells.push([cx, cy, cz]);
+                }
+            }
+        }
+    }
+    cells
+}
+
+/// Move the mob one axis by `vel[axis]` (blocks this tick), snap out of any
+/// solid cell the AABB entered and cancel that axis' velocity only. Returns
+/// true when a solid cell clamped the movement (the jump trigger).
+fn mob_move_axis(world: &World, mob: &mut Mob, axis: usize) -> bool {
+    mob.pos[axis] += mob.vel[axis];
+    if mob.vel[axis] == 0.0 {
+        return false;
+    }
+    let colliders = mob_solid_colliders(world, mob.kind, mob.pos);
+    if colliders.is_empty() {
+        return false;
+    }
+    let hw = mob_half_width(mob.kind);
+    let h = mob_height(mob.kind);
+    if mob.vel[axis] > 0.0 {
+        let boundary = colliders
+            .iter()
+            .map(|c| c[axis] as f32)
+            .fold(f32::INFINITY, f32::min);
+        mob.pos[axis] = if axis == 1 { boundary - h } else { boundary - hw };
+    } else {
+        let boundary = colliders
+            .iter()
+            .map(|c| c[axis] as f32 + 1.0)
+            .fold(f32::NEG_INFINITY, f32::max);
+        mob.pos[axis] = if axis == 1 { boundary } else { boundary + hw };
+        if axis == 1 {
+            mob.on_ground = true;
+        }
+    }
+    mob.vel[axis] = 0.0;
+    true
+}
+
+/// One 1/20 s physics tick with the vanilla constants: horizontal
+/// acceleration from the AI state, axis-separated AABB moves, a jump when
+/// grounded and blocked, then gravity/drag after the move (the ordering
+/// that keeps the 0.42 jump apex at 1.2522 blocks - same as the player).
+fn mob_tick(world: &World, mob: &mut Mob) {
+    let speed = match mob.state {
+        MobState::Wander => MOB_WALK_PER_TICK,
+        MobState::Follow => MOB_FOLLOW_PER_TICK,
+        MobState::Flee => MOB_FLEE_PER_TICK,
+        MobState::Idle | MobState::Graze => 0.0,
+    };
+    let has_input = speed > 0.0;
+    let (sin_yaw, cos_yaw) = mob.yaw.to_radians().sin_cos();
+    if has_input {
+        // a / (1 - friction) is the steady-state displacement, so the mob
+        // settles exactly on the state speed.
+        let friction = if mob.on_ground {
+            MOB_GROUND_FRICTION
+        } else {
+            MOB_AIR_FRICTION
+        };
+        let accel = speed * (1.0 - friction);
+        mob.vel[0] += sin_yaw * accel;
+        mob.vel[2] += cos_yaw * accel;
+    }
+
+    // X and Z separately: a wall cancels only the blocked axis.
+    let blocked_x = mob_move_axis(world, mob, 0);
+    let blocked_z = mob_move_axis(world, mob, 2);
+
+    // Jump: grounded, moving, and a wall stopped this tick's move. 0.42 is
+    // the vanilla impulse; gravity carries the arc over the one-block
+    // ledge - no auto step-up, no teleport.
+    if mob.on_ground && has_input && (blocked_x || blocked_z) {
+        mob.vel[1] = MOB_JUMP_VELOCITY;
+    }
+
+    mob.on_ground = false;
+    mob_move_axis(world, mob, 1);
+    // Vanilla order: move first, then gravity and drag.
+    mob.vel[1] = (mob.vel[1] - MOB_GRAVITY_PER_TICK) * MOB_VERTICAL_DRAG;
+    let friction = if mob.on_ground {
+        MOB_GROUND_FRICTION
+    } else {
+        MOB_AIR_FRICTION
+    };
+    mob.vel[0] *= friction;
+    mob.vel[2] *= friction;
+}
+
+/// Fixed-tick physics driver: `dt` feeds a 20 Hz accumulator (the player's
+/// model), whole ticks run back to back at most [`MOB_MAX_TICKS_PER_UPDATE`]
+/// per call, and the leftover fraction is carried to the next one.
+fn step_mob(world: &World, mob: &mut Mob, dt: f32) {
+    mob.tick_accumulator += dt.clamp(0.0, MOB_MAX_FRAME_DT);
+    let mut ticks = 0;
+    while mob.tick_accumulator >= MOB_TICK - MOB_TICK_EPSILON
+        && ticks < MOB_MAX_TICKS_PER_UPDATE
+    {
+        mob.tick_accumulator -= MOB_TICK;
+        mob_tick(world, mob);
+        ticks += 1;
+    }
+    mob.tick_accumulator = mob.tick_accumulator.max(0.0);
+}
+
+/// Wrap an angle in degrees to `0..360`.
+fn wrap_yaw(deg: f32) -> f32 {
+    ((deg % 360.0) + 360.0) % 360.0
+}
+
+/// Smallest signed delta from `from` to `to` in degrees (`-180..180`).
+fn yaw_delta(from: f32, to: f32) -> f32 {
+    let d = wrap_yaw(to - from);
+    if d > 180.0 {
+        d - 360.0
+    } else {
+        d
+    }
+}
+
+/// Per-frame mob simulation: state machine (idle/wander/graze/flee/follow),
+/// physics via [`step_mob`], walk-animation accumulation (research §1) and
+/// despawn. `holding_apple` tempts animals within 8 blocks (apple stands in
+/// for vanilla wheat until the item exists); `player_pos`/`player_yaw`
+/// drive following and look-at-head. Dying mobs just count their death
+/// timer down here (the renderer tips them over).
+fn update_mobs(
+    world: &World,
+    mobs: &mut Vec<Mob>,
+    player_pos: [f32; 3],
+    holding_apple: bool,
+    dt: f32,
+    rng: &mut u64,
+) {
+    let dt = dt.clamp(0.0, MAX_DT);
+    let lerp = 1.0 - 0.6f32.powf(dt * MOB_TICK_HZ); // 0.4/tick approach
+    for m in mobs.iter_mut() {
+        m.age += dt;
+        if m.death_timer > 0.0 {
+            m.death_timer -= dt;
+            continue;
+        }
+        if m.hurt_timer > 0.0 {
+            m.hurt_timer -= dt;
+        }
+        let dx = player_pos[0] - m.pos[0];
+        let dz = player_pos[2] - m.pos[2];
+        let dist = (dx * dx + dz * dz).sqrt();
+
+        // Tempting item overrides idle/wander/graze (not fleeing).
+        if holding_apple && dist < 8.0 && m.state != MobState::Flee {
+            if m.state != MobState::Follow {
+                m.state = MobState::Follow;
+                m.state_timer = 1.0;
+            }
+            if dist > 2.0 {
+                m.target_yaw = dx.atan2(dz).to_degrees();
+            }
+        } else if m.state == MobState::Follow {
+            m.state = MobState::Idle;
+            m.state_timer = 0.0;
+        }
+
+        m.state_timer -= dt;
+        if m.state_timer <= 0.0 {
+            match m.state {
+                MobState::Flee => {
+                    m.state = MobState::Idle;
+                    m.state_timer = 2.0;
+                }
+                _ => {
+                    let roll = mob_rand_f32(rng);
+                    if roll < 0.5 {
+                        m.state = MobState::Wander;
+                        m.state_timer = 2.0 + mob_rand_f32(rng) * 3.0;
+                        m.target_yaw = mob_rand_f32(rng) * 360.0;
+                    } else if roll < 0.8 && matches!(m.kind, EntityKind::Sheep | EntityKind::Chicken)
+                    {
+                        m.state = MobState::Graze;
+                        m.state_timer = 2.0 + mob_rand_f32(rng) * 3.0;
+                        if m.kind == EntityKind::Sheep {
+                            m.graze_tick = 40.0;
+                        }
+                    } else {
+                        m.state = MobState::Idle;
+                        m.state_timer = 1.5 + mob_rand_f32(rng) * 3.0;
+                    }
+                }
+            }
+        }
+
+        // Turn smoothly toward the target yaw while moving.
+        if matches!(m.state, MobState::Wander | MobState::Follow | MobState::Flee) {
+            m.yaw = wrap_yaw(m.yaw + yaw_delta(m.yaw, m.target_yaw) * lerp * 4.0);
+        }
+        if m.graze_tick > 0.0 {
+            m.graze_tick = (m.graze_tick - dt * MOB_TICK_HZ).max(0.0);
+        }
+
+        let before = m.pos;
+        step_mob(world, m, dt);
+        let moved = ((m.pos[0] - before[0]).powi(2) + (m.pos[2] - before[2]).powi(2)).sqrt();
+
+        // Walk animation (§1): target = min(dist_per_tick * 4, 1);
+        // position += speed per tick (same blend as the player).
+        step_walk_anim(&mut m.anim_pos, &mut m.anim_speed, moved, dt);
+
+        // Chicken wing flap (§5): airborne flaps, ground decays.
+        if m.kind == EntityKind::Chicken {
+            let target_flap = if m.on_ground { 0.0 } else { 1.0 };
+            m.flap_speed += (target_flap - m.flap_speed) * (dt * MOB_TICK_HZ * 0.3).min(1.0);
+            m.flap += m.flap_speed * 2.0 * dt * MOB_TICK_HZ;
+        }
+    }
+    let limit_sq = MOB_DESPAWN_DIST * MOB_DESPAWN_DIST;
+    mobs.retain(|m| {
+        // Still dying keeps the mob for the tip-over, else alive mobs
+        // inside the despawn radius stay and everything else goes
+        // (distance despawn and the finished death timer).
+        if m.death_timer > 0.0 {
+            return true;
+        }
+        if m.health <= 0.0 {
+            return false;
+        }
+        let dx = m.pos[0] - player_pos[0];
+        let dz = m.pos[2] - player_pos[2];
+        dx * dx + dz * dz <= limit_sq
+    });
+}
+
+/// Spawn attempt: keep up to [`MOB_CAP`] mobs alive in a ring around the
+/// player, on loaded open-sky surface cells of a biome that spawns the
+/// species (light ≥ 7, air at the feet, solid below).
+fn try_spawn_mob(
+    world: &World,
+    mobs: &[Mob],
+    player_pos: [f32; 3],
+    rng: &mut u64,
+) -> Option<Mob> {
+    if mobs.len() >= MOB_CAP {
+        return None;
+    }
+    let angle = mob_rand_f32(rng) * std::f32::consts::TAU;
+    let r = MOB_SPAWN_RING_MIN + mob_rand_f32(rng) * (MOB_SPAWN_RING_MAX - MOB_SPAWN_RING_MIN);
+    let x = player_pos[0] + angle.cos() * r;
+    let z = player_pos[2] + angle.sin() * r;
+    let biome = world.biome_at(x.floor() as i32, z.floor() as i32);
+    let kinds = mob_spawn_kinds(biome);
+    if kinds.is_empty() {
+        return None;
+    }
+    let kind = kinds[(mob_rand_f32(rng) * kinds.len() as f32) as usize % kinds.len()];
+    let top = mob_ground_top(world, x, z, CHUNK_Y as i32 - 1)?;
+    if !mob_spawn_cell_ok(world, kind, x, top, z) {
+        return None;
+    }
+    Some(Mob {
+        kind,
+        pos: [x, top, z],
+        vel: [0.0; 3],
+        yaw: mob_rand_f32(rng) * 360.0,
+        target_yaw: 0.0,
+        state: MobState::Idle,
+        state_timer: 1.0,
+        health: mob_max_health(kind),
+        hurt_timer: 0.0,
+        death_timer: 0.0,
+        age: 0.0,
+        anim_pos: 0.0,
+        anim_speed: 0.0,
+        flap: 0.0,
+        flap_speed: 0.0,
+        graze_tick: 0.0,
+        on_ground: false,
+        tick_accumulator: 0.0,
+    })
+}
+
+/// Whether a mob of `kind` may spawn with feet at `(x, top, z)`: open-sky
+/// light ≥ [`MOB_SPAWN_MIN_LIGHT`] on the feet cell, air there, and head
+/// clearance for species taller than one block.
+fn mob_spawn_cell_ok(world: &World, kind: EntityKind, x: f32, top: f32, z: f32) -> bool {
+    let (bx, by, bz) = (x.floor() as i32, top as i32, z.floor() as i32);
+    if world.light_at(bx, by, bz) < MOB_SPAWN_MIN_LIGHT {
+        return false;
+    }
+    if world.get_block(bx, by, bz) != Block::Air {
+        return false;
+    }
+    if mob_height(kind) > 1.0 && world.get_block(bx, by + 1, bz).is_solid() {
+        return false;
+    }
+    true
+}
+
+/// Slab-test ray vs axis-aligned box: the entry distance `t >= 0` when the
+/// ray `origin + t * dir` hits `[min, max]`, `None` otherwise. `dir` is
+/// assumed normalized (player look). The origin-inside case returns 0.
+fn ray_aabb(
+    origin: [f32; 3],
+    dir: [f32; 3],
+    min: [f32; 3],
+    max: [f32; 3],
+) -> Option<f32> {
+    let mut t_min = 0.0f32;
+    let mut t_max = f32::INFINITY;
+    for axis in 0..3 {
+        let d = dir[axis];
+        if d.abs() < 1e-8 {
+            if origin[axis] < min[axis] || origin[axis] > max[axis] {
+                return None;
+            }
+        } else {
+            let inv = 1.0 / d;
+            let mut t0 = (min[axis] - origin[axis]) * inv;
+            let mut t1 = (max[axis] - origin[axis]) * inv;
+            if t0 > t1 {
+                std::mem::swap(&mut t0, &mut t1);
+            }
+            t_min = t_min.max(t0);
+            t_max = t_max.min(t1);
+            if t_min > t_max {
+                return None;
+            }
+        }
+    }
+    Some(t_min)
+}
+
+// ---- v0.11 T5 / v0.12.1 P2: first-person hands ----
+
+/// Arm swing duration in seconds (vanilla default attack animation is
+/// 6 ticks at 20 tps).
+const HAND_SWING_TIME: f32 = 6.0 / 20.0;
+/// Item anchor in camera space (blocks): right 0.56, down 0.38, 0.72
+/// ahead. The jar's `applyItemArmTransform` says down 0.52 (research §8.1),
+/// but that value is authored for the full hand render pass whose extra
+/// scale/offset is an explicit §10 gap ("renderer-internal"); against the
+/// operator's Java screenshot the held block sits higher and much smaller
+/// than 0.52/0.40 would project. The anchor y and the display scales below
+/// are calibrated to that reference (block ~15% of the screen width,
+/// fully visible in the corner). The ARM uses its own jar-literal anchor
+/// (0.64, -0.6, -0.72) inside [`hand_arm_matrix`].
+const HAND_ANCHOR: [f32; 3] = [0.56, -0.38, -0.72];
+/// Display scale multiplier applied on top of the jar display scales
+/// (0.40 block / 0.68 flat) to match the reference proportions; see
+/// [`HAND_ANCHOR`] for why the jar table alone over-projects.
+const HAND_DISPLAY_CALIBRATION: f32 = 0.42;
+
+/// Row-major 4x4 (same convention as [`mat_mul`] / the view-projection):
+/// points are columns, `m * p`.
+type Mat4 = [[f32; 4]; 4];
+
+fn mat_identity() -> Mat4 {
+    let mut m = [[0.0f32; 4]; 4];
+    for (i, row) in m.iter_mut().enumerate() {
+        row[i] = 1.0;
+    }
+    m
+}
+
+fn mat_translate(x: f32, y: f32, z: f32) -> Mat4 {
+    let mut m = mat_identity();
+    m[0][3] = x;
+    m[1][3] = y;
+    m[2][3] = z;
+    m
+}
+
+fn mat_scale(s: f32) -> Mat4 {
+    let mut m = mat_identity();
+    m[0][0] = s;
+    m[1][1] = s;
+    m[2][2] = s;
+    m
+}
+
+/// Right-handed rotation about X (camera space: y up, z toward the eye).
+fn mat_rot_x(a: f32) -> Mat4 {
+    let (s, c) = a.sin_cos();
+    [[1.0, 0.0, 0.0, 0.0], [0.0, c, -s, 0.0], [0.0, s, c, 0.0], [0.0, 0.0, 0.0, 1.0]]
+}
+
+fn mat_rot_y(a: f32) -> Mat4 {
+    let (s, c) = a.sin_cos();
+    [[c, 0.0, s, 0.0], [0.0, 1.0, 0.0, 0.0], [-s, 0.0, c, 0.0], [0.0, 0.0, 0.0, 1.0]]
+}
+
+fn mat_rot_z(a: f32) -> Mat4 {
+    let (s, c) = a.sin_cos();
+    [[c, -s, 0.0, 0.0], [s, c, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]
+}
+
+/// Product of matrices, first element applied first: `chain([A, B]) * p =
+/// A * (B * p)`.
+fn mat_chain(mats: &[Mat4]) -> Mat4 {
+    mats.iter().fold(mat_identity(), |acc, m| mat_mul(acc, *m))
+}
+
+/// Transform a point (w = 1).
+fn mat_apply(m: &Mat4, p: [f32; 3]) -> [f32; 3] {
+    let v = [p[0], p[1], p[2], 1.0];
+    let mut out = [0.0f32; 3];
+    for (r, slot) in out.iter_mut().enumerate() {
+        *slot = (0..4).map(|c| m[r][c] * v[c]).sum();
+    }
+    out
+}
+
+fn v_cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn v_norm(a: [f32; 3]) -> [f32; 3] {
+    let len = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt().max(1e-6);
+    [a[0] / len, a[1] / len, a[2] / len]
+}
+
+/// First-person arm matrix for one hand (`side` +1 = right/main, -1 =
+/// left/offhand) at attack progress `t` (0 rest, 1 end). Maps the player
+/// model part space of the arm/sleeve boxes (px, Y down, pivot at the
+/// shoulder) into camera space with the jar's literal chain (research §8.1
+/// `renderPlayerArm`, [jar-constants]):
+///
+/// ```text
+/// translate(0.64 - 0.3·sin(√t·π), 0.4·sin(√t·2π) - 0.6, -0.72 - 0.4·sin(t·π))
+/// rotateY(45°); rotateY(70°·sin(√t·π)); rotateZ(-20°·sin(t²·π))
+/// [mesh space 1/16 scale]
+/// translate(-1.0, 3.6, 3.5); rotateZ(120°); rotateX(200°); rotateY(-135°)
+/// translate(5.6, 0, 0)
+/// ```
+///
+/// The final block is what folds the arm into the lower-right of the view:
+/// without it the arm points down out of the frustum.
+fn hand_arm_matrix(side: f32, t: f32) -> Mat4 {
+    let t = t.clamp(0.0, 1.0);
+    let sq = t.sqrt();
+    let pi = std::f32::consts::PI;
+    let deg = f32::to_radians;
+    mat_chain(&[
+        mat_translate(
+            side * (0.64 - 0.3 * (sq * pi).sin()),
+            0.4 * (sq * std::f32::consts::TAU).sin() - 0.6,
+            -0.72 - 0.4 * (t * pi).sin(),
+        ),
+        mat_rot_y(side * deg(45.0)),
+        mat_rot_y(side * deg(70.0) * (sq * pi).sin()),
+        mat_rot_z(side * deg(-20.0) * (t * t * pi).sin()),
+        mat_scale(1.0 / 16.0),
+        mat_translate(-side * 1.0, 3.6, 3.5),
+        mat_rot_z(side * deg(120.0)),
+        mat_rot_x(deg(200.0)),
+        mat_rot_y(side * deg(-135.0)),
+        mat_translate(side * 5.6, 0.0, 0.0),
+    ])
+}
+
+/// First-person held-item matrix: the §8.1 item anchor plus the §6.3
+/// `applyItemArmAttackTransform` swing *delta* on top of the §8.1 base
+/// `rotateY(45°)` pose the display transform is applied inside; at
+/// rest this is the anchor plus the base yaw, ready for the display.
+fn hand_item_matrix(side: f32, t: f32) -> Mat4 {
+    let t = t.clamp(0.0, 1.0);
+    let sq = t.sqrt();
+    let pi = std::f32::consts::PI;
+    let deg = f32::to_radians;
+    mat_chain(&[
+        mat_translate(
+            side * (HAND_ANCHOR[0] - 0.4 * (sq * pi).sin()),
+            HAND_ANCHOR[1] + 0.2 * (sq * std::f32::consts::TAU).sin(),
+            HAND_ANCHOR[2] - 0.2 * (t * pi).sin(),
+        ),
+        mat_rot_y(side * deg(45.0)),
+        mat_rot_y(side * deg(-20.0) * (t * t * pi).sin()),
+        mat_rot_z(side * deg(-20.0) * (sq * pi).sin()),
+        mat_rot_x(deg(-80.0) * (sq * pi).sin()),
+    ])
+}
+
+/// Block display transform, first person (§8.2 block table): rotation
+/// `[0, 45, 0]` right / `[0, 225, 0]` left, no translation, scale
+/// 0.40 × [`HAND_DISPLAY_CALIBRATION`].
+fn hand_block_display(side: f32) -> Mat4 {
+    let yaw: f32 = if side > 0.0 { 45.0 } else { 225.0 };
+    mat_chain(&[
+        mat_rot_y(yaw.to_radians()),
+        mat_scale(0.40 * HAND_DISPLAY_CALIBRATION),
+    ])
+}
+
+/// Flat-item display transform, first person (§8.2): generated items
+/// `[0, -90, 25]°` / translate `[1.13, 3.2, 1.13]` px / scale
+/// 0.68 × [`HAND_DISPLAY_CALIBRATION`] (the left hand falls back to the
+/// right entry); handheld tools mirror the left-hand row `[0, 90, -25]°`.
+fn hand_flat_display(side: f32, is_tool: bool) -> Mat4 {
+    let yaw: f32 = if side > 0.0 || !is_tool { -90.0 } else { 90.0 };
+    let roll: f32 = if side > 0.0 || !is_tool { 25.0 } else { -25.0 };
+    mat_chain(&[
+        mat_translate(1.13 / 16.0, 3.2 / 16.0, 1.13 / 16.0),
+        mat_rot_y(yaw.to_radians()),
+        mat_rot_z(roll.to_radians()),
+        mat_scale(0.68 * HAND_DISPLAY_CALIBRATION),
+    ])
+}
+
+/// Camera basis at the eye as a matrix: camera space (x right, y up,
+/// z toward the eye) → world space.
+fn camera_to_world(eye: [f32; 3], right: [f32; 3], up: [f32; 3], back: [f32; 3]) -> Mat4 {
+    [
+        [right[0], up[0], back[0], eye[0]],
+        [right[1], up[1], back[1], eye[1]],
+        [right[2], up[2], back[2], eye[2]],
+        [0.0, 0.0, 0.0, 1.0],
+    ]
+}
+
+/// Relative head yaw for the third-person player model (§2.2): the head may
+/// deviate from the body by at most ±50° (blocking ±15° is not modelled).
+/// The body follows the look yaw in this game, so the normal input pair is
+/// equal and the result is 0; the wrap + clamp only matter if the body ever
+/// lags behind the look.
+fn relative_head_yaw(body_yaw_rad: f32, look_yaw_rad: f32) -> f32 {
+    let two_pi = std::f32::consts::TAU;
+    let d = (look_yaw_rad - body_yaw_rad + std::f32::consts::PI).rem_euclid(two_pi)
+        - std::f32::consts::PI;
+    d.clamp(
+        -voxel_skeleton::entity::HEAD_YAW_LIMIT,
+        voxel_skeleton::entity::HEAD_YAW_LIMIT,
+    )
+}
+
+/// Body-yaw matrix in engine space: the same XZ rotation
+/// `entity::yaw_rotate` applies (+Z toward +X as yaw increases).
+fn engine_yaw_matrix(yaw_deg: f32) -> Mat4 {
+    let (sin_yaw, cos_yaw) = yaw_deg.to_radians().sin_cos();
+    [
+        [cos_yaw, 0.0, sin_yaw, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [-sin_yaw, 0.0, cos_yaw, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ]
+}
+
+/// World matrix for one part of the third-person player model: maps part
+/// space (model px, Y down, part pivot at the origin) into world space with
+/// exactly the transform `entity::build_player_mesh_posed` uses (pose
+/// rotation X→Y→Z about the pivot, model→engine `(x, 24−y, −z)/16`, body
+/// yaw, then the feet position), plus a part-space `offset` (the crouch
+/// translations).
+fn player_part_matrix(
+    pos: [f32; 3],
+    yaw_deg: f32,
+    pivot: [f32; 3],
+    pose: [f32; 3],
+    offset: [f32; 3],
+) -> Mat4 {
+    let model_to_engine = [
+        [1.0 / 16.0, 0.0, 0.0, 0.0],
+        [0.0, -1.0 / 16.0, 0.0, 1.5],
+        [0.0, 0.0, -1.0 / 16.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    let rot = mat_chain(&[
+        mat_rot_z(pose[2]),
+        mat_rot_y(pose[1]),
+        mat_rot_x(pose[0]),
+    ]);
+    mat_chain(&[
+        mat_translate(pos[0], pos[1], pos[2]),
+        engine_yaw_matrix(yaw_deg),
+        model_to_engine,
+        mat_translate(pivot[0], pivot[1], pivot[2]),
+        rot,
+        mat_translate(offset[0], offset[1], offset[2]),
+    ])
+}
+
+/// Six faces of a centred unit cube: face, shade and unit corners (0..1),
+/// the same atlas face order the world mesher uses.
+const ITEM_CUBE_FACES: [(Face, f32, [[f32; 3]; 4]); 6] = [
+    (Face::Top, 1.0, [[0.0, 1.0, 0.0], [0.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, 0.0]]),
+    (Face::Bottom, 0.55, [[0.0, 0.0, 1.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 1.0]]),
+    (Face::North, 0.65, [[1.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 1.0, 0.0]]),
+    (Face::South, 0.65, [[0.0, 1.0, 1.0], [0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, 1.0, 1.0]]),
+    (Face::East, 0.8, [[1.0, 1.0, 1.0], [1.0, 0.0, 1.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]]),
+    (Face::West, 0.8, [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [0.0, 1.0, 1.0]]),
+];
+
+/// Appends one block item as a centred unit cube through `m`: opaque
+/// blocks go to `cube`, glass to `sprite` (the transparent pass).
+fn push_block_item(
+    m: &Mat4,
+    block: Block,
+    light: [f32; 2],
+    cube: &mut Vec<voxel_skeleton::mesher::Vertex>,
+    sprite: &mut Vec<voxel_skeleton::mesher::Vertex>,
+) {
+    use voxel_skeleton::mesher::Vertex;
+    for &(face, shade, cs) in &ITEM_CUBE_FACES {
+        let (a, b, c, d) = voxel_skeleton::texture::atlas_uv(block.tile(face));
+        let uvs = [[a, b], [a, d], [c, d], [c, b]];
+        let mut quad = [Vertex::default(); 4];
+        for i in 0..4 {
+            let p = [cs[i][0] - 0.5, cs[i][1] - 0.5, cs[i][2] - 0.5];
+            quad[i] = Vertex {
+                pos: mat_apply(m, p),
+                uv: uvs[i],
+                shade,
+                light,
+            };
+        }
+        let tris = [quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]];
+        if block == Block::Glass {
+            sprite.extend_from_slice(&tris);
+        } else {
+            cube.extend_from_slice(&tris);
+        }
+    }
+}
+
+/// Appends one flat item icon as a centred unit quad (XY plane, facing +Z)
+/// through `m` to `sprite` (the transparent pass).
+fn push_flat_item(
+    m: &Mat4,
+    item: Item,
+    light: [f32; 2],
+    sprite: &mut Vec<voxel_skeleton::mesher::Vertex>,
+) {
+    use voxel_skeleton::mesher::Vertex;
+    let (a, b, c, d) = voxel_skeleton::texture::atlas_uv(item.icon_tile());
+    let v = |sx: f32, sy: f32, uv: [f32; 2]| Vertex {
+        pos: mat_apply(m, [sx * 0.5, sy * 0.5, 0.0]),
+        uv,
+        shade: 1.0,
+        light,
+    };
+    let tl = v(-1.0, 1.0, [a, b]);
+    let tr = v(1.0, 1.0, [c, b]);
+    let br = v(1.0, -1.0, [c, d]);
+    let bl = v(-1.0, -1.0, [a, d]);
+    sprite.extend_from_slice(&[tl, tr, br, tl, br, bl]);
+}
+
+/// Rotates world-space vertices about `pivot` around the Z axis by
+/// `angle` radians (the death tip-over).
+fn tilt_vertices_z(vertices: &mut [voxel_skeleton::mesher::Vertex], pivot: [f32; 3], angle: f32) {
+    let (sin, cos) = angle.sin_cos();
+    for v in vertices {
+        let x = v.pos[0] - pivot[0];
+        let y = v.pos[1] - pivot[1];
+        v.pos[0] = pivot[0] + x * cos - y * sin;
+        v.pos[1] = pivot[1] + x * sin + y * cos;
+    }
+}
+
+/// Left-click on a slot/craft cell with a cursor stack, vanilla
+/// `AbstractContainerMenu` PICKUP semantics: empty cursor picks up the
+/// whole target stack; a held stack merges into a same-item stackable
+/// target up to 64 (it does not swap); anything else (different item,
+/// tool, or a durability-carrying stack) swaps, which on an empty target
+/// is a plain move.
+fn cursor_left_click(cursor: &mut Option<ItemStack>, target: &mut Option<ItemStack>) {
+    match *cursor {
+        None => {
+            *cursor = target.take();
+        }
+        Some(held) => {
+            let mergeable = target.is_some_and(|stack| {
+                held.item == stack.item
+                    && !held.item.is_tool()
+                    && held.durability.is_none()
+                    && stack.durability.is_none()
+                    && stack.count < voxel_skeleton::inventory::MAX_STACK
+            });
+            if mergeable {
+                let stack = target.as_mut().expect("checked above");
+                let moved = (voxel_skeleton::inventory::MAX_STACK - stack.count).min(held.count);
+                stack.count += moved;
+                if let Some(slot) = cursor.as_mut() {
+                    slot.count -= moved;
+                    if slot.count == 0 {
+                        *cursor = None;
+                    }
+                }
+            } else {
+                let held = cursor.take();
+                *cursor = *target;
+                *target = held;
+            }
+        }
+    }
+}
+
+/// Right-click on a slot/craft cell with a cursor stack, vanilla
+/// `AbstractContainerMenu` PICKUP (button 1) semantics: with an empty
+/// cursor, pick up CEIL(n/2) of the target stack (5 -> 3 held / 2 left,
+/// 4 -> 2 held; a single unit moves whole with its durability); with a
+/// held stack, place exactly ONE unit into an empty or same-item
+/// non-tool target below 64. Tools never merge and right-click never
+/// swaps (left-click still moves tools whole).
+fn cursor_right_click(cursor: &mut Option<ItemStack>, target: &mut Option<ItemStack>) {
+    let Some(held) = *cursor else {
+        let Some(stack) = *target else {
+            return;
+        };
+        if stack.count <= 1 {
+            *cursor = target.take();
+        } else {
+            let mut picked = stack;
+            picked.count = (stack.count + 1) / 2;
+            if let Some(slot) = target.as_mut() {
+                slot.count -= picked.count;
+            }
+            *cursor = Some(picked);
+        }
+        return;
+    };
+    match *target {
+        None => {
+            if held.count <= 1 {
+                *target = cursor.take();
+            } else {
+                let mut placed = held;
+                placed.count = 1;
+                if let Some(slot) = cursor.as_mut() {
+                    slot.count -= 1;
+                }
+                *target = Some(placed);
+            }
+        }
+        Some(stack) => {
+            if held.item == stack.item
+                && !held.item.is_tool()
+                && held.durability.is_none()
+                && stack.durability.is_none()
+                && stack.count < voxel_skeleton::inventory::MAX_STACK
+            {
+                if let Some(slot) = target.as_mut() {
+                    slot.count += 1;
+                }
+                if let Some(slot) = cursor.as_mut() {
+                    slot.count -= 1;
+                    if slot.count == 0 {
+                        *cursor = None;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Pure inventory-slot click decision (vanilla container semantics with
+/// this game's hotbar-select affordance kept): a left-click on a hotbar
+/// slot (0..9) with an empty cursor selects it and returns `Some(slot)`;
+/// every other click edits the cursor/target pair through
+/// [`cursor_left_click`]/[`cursor_right_click`] and returns `None`.
+fn inventory_slot_click(
+    slot: usize,
+    button: SlotButton,
+    cursor: &mut Option<ItemStack>,
+    target: &mut Option<ItemStack>,
+) -> Option<usize> {
+    if button == SlotButton::Left
+        && slot < voxel_skeleton::inventory::HOTBAR_SLOTS
+        && cursor.is_none()
+    {
+        return Some(slot);
+    }
+    match button {
+        SlotButton::Left => cursor_left_click(cursor, target),
+        SlotButton::Right => cursor_right_click(cursor, target),
+    }
+    None
+}
+
+/// Vanilla "click outside to drop": a press that missed the container
+/// panel throws the carried stack (`AbstractContainerMenu` slot -999)
+/// instead of being a no-op.
+fn outside_press_throws(over_panel: bool, cursor_held: bool) -> bool {
+    cursor_held && !over_panel
+}
+
+/// True when a press at `pos` landed on the open container panel. The
+/// panel is the egui menu window, i.e. any non-background layer; the
+/// dimmed backdrop is the background layer. `None` (no layer at all)
+/// counts as outside.
+fn press_over_panel(layer: Option<egui::LayerId>) -> bool {
+    layer.is_some_and(|layer| layer != egui::LayerId::background())
+}
+
+/// Outside-click throw: the whole carried stack leaves the cursor for
+/// the world (durability preserved). False on an empty cursor.
+fn throw_cursor_stack(
+    cursor: &mut Option<ItemStack>,
+    player: &Player,
+    items: &mut Vec<ItemEntity>,
+) -> bool {
+    match cursor.take() {
+        Some(stack) => throw_stack(stack, player, items),
+        None => false,
+    }
+}
+
+/// Vanilla hotbar key (1-9) while a cursor stack is held: swap the held
+/// stack with that hotbar slot (the carried stack lands in the slot and
+/// the slot's stack comes to the cursor).
+fn swap_cursor_with_hotbar(
+    cursor: &mut Option<ItemStack>,
+    inventory: &mut Inventory,
+    hotkey: usize,
+) {
+    if hotkey >= voxel_skeleton::inventory::HOTBAR_SLOTS {
+        return;
+    }
+    std::mem::swap(cursor, &mut inventory.slots[hotkey]);
+}
+
+/// Hotbar index for a digit key: 1-9 -> 0-8, anything else `None`.
+fn digit_hotkey(code: KeyCode) -> Option<usize> {
+    Some(match code {
+        KeyCode::Digit1 => 0,
+        KeyCode::Digit2 => 1,
+        KeyCode::Digit3 => 2,
+        KeyCode::Digit4 => 3,
+        KeyCode::Digit5 => 4,
+        KeyCode::Digit6 => 5,
+        KeyCode::Digit7 => 6,
+        KeyCode::Digit8 => 7,
+        KeyCode::Digit9 => 8,
+        _ => return None,
+    })
+}
+
+/// Q on a held cursor stack (vanilla Q over the carried stack): toss one
+/// unit into the world in front of the player; a single unit (or a tool)
+/// leaves whole with its durability. Returns false on an empty cursor.
+fn drop_cursor_item(
+    cursor: &mut Option<ItemStack>,
+    player: &Player,
+    items: &mut Vec<ItemEntity>,
+) -> bool {
+    let Some(held) = *cursor else {
+        return false;
+    };
+    if held.count == 0 || held.item == Item::Block(Block::Air) {
+        return false;
+    }
+    let dropped = if held.count <= 1 || held.item.is_tool() {
+        match cursor.take() {
+            Some(stack) => stack,
+            None => return false,
+        }
+    } else {
+        let mut one = held;
+        one.count = 1;
+        if let Some(slot) = cursor.as_mut() {
+            slot.count -= 1;
+        }
+        one
+    };
+    throw_stack(dropped, player, items)
+}
+
+/// Returns an exact stack (cursor or craft-grid leftover) to the
+/// inventory: stackable items merge via `add_item`; tools and
+/// durability-carrying stacks keep their exact durability in the first
+/// empty slot. Returns the leftover stack still homeless (`None` when
+/// everything fit) — callers keep it in the cursor/grid cell so it never
+/// vanishes.
+fn return_stack_to_inventory(inventory: &mut Inventory, stack: ItemStack) -> Option<ItemStack> {
+    if !stack.item.is_tool() && stack.durability.is_none() {
+        let leftover = inventory.add_item(stack.item, u32::from(stack.count));
+        if leftover == 0 {
+            None
+        } else {
+            Some(ItemStack {
+                item: stack.item,
+                count: leftover as u8,
+                durability: None,
+            })
+        }
+    } else if let Some(slot) = inventory.slots.iter_mut().find(|slot| slot.is_none()) {
+        *slot = Some(stack);
+        None
+    } else {
+        Some(stack)
+    }
+}
+
+/// Vanilla `AbstractContainerMenu::removed` when a container closes: the
+/// carried stack goes back into the inventory (`placeItemBackInInventory`)
+/// and whatever no longer fits is thrown into the world instead of
+/// staying on the now-hidden cursor (no silent loss). Returns whether
+/// anything had to be thrown.
+fn return_cursor_or_throw(
+    inventory: &mut Inventory,
+    cursor: &mut Option<ItemStack>,
+    player: &Player,
+    items: &mut Vec<ItemEntity>,
+) -> bool {
+    let Some(stack) = cursor.take() else {
+        return false;
+    };
+    match return_stack_to_inventory(inventory, stack) {
+        None => false,
+        Some(leftover) => throw_stack(leftover, player, items),
+    }
+}
+
+/// World name from `VOXEL_WORLD` when set (and valid), else `default`.
+fn resolve_world_name() -> String {
+    match std::env::var("VOXEL_WORLD") {
+        Ok(name) if !name.is_empty() => {
+            if valid_world_name(&name) {
+                name
+            } else {
+                eprintln!("invalid VOXEL_WORLD {name:?}; falling back to 'default'");
+                "default".to_string()
+            }
+        }
+        _ => "default".to_string(),
+    }
+}
+
+/// `VOXEL_WORLD` present, non-empty and valid (the same validity boot
+/// resolution applies in [`resolve_world_name`]): boot straight into the
+/// game. An invalid value falls back to `default` AND shows the title,
+/// exactly like an unset one.
+fn voxel_world_env_present() -> bool {
+    matches!(std::env::var("VOXEL_WORLD"), Ok(name) if !name.is_empty() && valid_world_name(&name))
+}
+
+/// Canonical difficulty string -> [`Difficulty`] (unknown -> Normal).
+fn difficulty_from_canonical(value: &str) -> Difficulty {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "peaceful" => Difficulty::Peaceful,
+        "easy" => Difficulty::Easy,
+        "hard" => Difficulty::Hard,
+        _ => Difficulty::Normal,
+    }
+}
+
+fn difficulty_to_canonical(difficulty: Difficulty) -> &'static str {
+    match difficulty {
+        Difficulty::Peaceful => "peaceful",
+        Difficulty::Easy => "easy",
+        Difficulty::Normal => "normal",
+        Difficulty::Hard => "hard",
+    }
+}
+
+fn canonical_difficulty(value: &str) -> String {
+    difficulty_to_canonical(difficulty_from_canonical(value)).to_string()
+}
+
+fn game_mode_from_canonical(value: &str) -> GameMode {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "creative" => GameMode::Creative,
+        _ => GameMode::Survival,
+    }
+}
+
+/// Random seed for a new world whose seed text was left empty: wall-clock
+/// nanoseconds mixed with the pid (no rand crate needed).
+fn random_seed() -> u64 {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0x9e37_79b9);
+    let pid = std::process::id() as u64;
+    nanos ^ pid.wrapping_mul(0x9e37_79b9_7f4a_7c15)
+}
+
+/// Folder slug for a display name (lowercase, non `[a-z0-9_-]` runs become
+/// `-`, edges trimmed). Empty when the name has no slug characters at all.
+fn slug_base(name: &str) -> String {
+    let mut slug = String::new();
+    for ch in name.trim().chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+        } else if ch == '_' || ch == '-' {
+            slug.push(ch);
+        } else if !slug.is_empty() && !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    slug.trim_matches(|c| c == '-' || c == '_').to_string()
+}
+
+fn truncate_slug(slug: &str, max: usize) -> String {
+    slug.chars()
+        .take(max)
+        .collect::<String>()
+        .trim_end_matches('-')
+        .to_string()
+}
+
+/// Unique folder slug for a new world under `root`: slugified display name
+/// truncated to 32 chars, with `-2`, `-3`, ... appended on collision.
+fn unique_world_slug(name: &str, root: &Path) -> String {
+    let base = slug_base(name);
+    let base = if base.is_empty() {
+        "mundo".to_string()
+    } else {
+        base
+    };
+    let candidate = truncate_slug(&base, 32);
+    if !candidate.is_empty() && !root.join(&candidate).exists() {
+        return candidate;
+    }
+    for n in 2.. {
+        let suffix = format!("-{n}");
+        let keep = 32usize.saturating_sub(suffix.len());
+        let mut candidate = truncate_slug(&base, keep.max(1));
+        if candidate.is_empty() {
+            candidate = "mundo".to_string();
+        }
+        candidate.push_str(&suffix);
+        if !root.join(&candidate).exists() {
+            return candidate;
+        }
+    }
+    unreachable!()
+}
+
+/// Desired surface present mode for the vsync option: Fifo for vsync,
+/// Immediate when supported (and not vsync), otherwise Fifo as fallback.
+fn desired_present_mode(vsync: bool, supported: &[wgpu::PresentMode]) -> wgpu::PresentMode {
+    if vsync {
+        wgpu::PresentMode::Fifo
+    } else if supported.contains(&wgpu::PresentMode::Immediate) {
+        wgpu::PresentMode::Immediate
+    } else {
+        wgpu::PresentMode::Fifo
+    }
+}
+
+/// `worlds_root().parent()/options.json` (parent of a relative `saves`
+/// root is empty, yielding `./options.json`).
+fn options_path_for_root(root: &Path) -> PathBuf {
+    match root.parent() {
+        Some(parent) => parent.join("options.json"),
+        None => PathBuf::from("options.json"),
+    }
+}
+
+/// Parses persisted options text into the menu's [`menu::GameOptions`]
+/// (serde defaults fill missing fields) and clamps it. The clamped()
+/// conversion migrates legacy sensitivity values (< 0.1 rad/px) to the
+/// 0.5-2.5 multiplier form.
+fn parse_options_text(text: &str) -> Option<menu::GameOptions> {
+    serde_json::from_str::<menu::GameOptions>(text)
+        .ok()
+        .map(|options| options.clamped())
+}
+
+/// Tolerant load: any read/parse failure yields defaults; parsed values
+/// are clamped into their option ranges (with the legacy sensitivity
+/// migration applied by `clamped`).
+fn load_options(path: &Path) -> menu::GameOptions {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return menu::GameOptions::default();
+    };
+    parse_options_text(&text).unwrap_or_default()
+}
+
+fn save_options_file(path: &Path, options: &menu::GameOptions) {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            if let Err(e) = std::fs::create_dir_all(parent) {
+                eprintln!("failed to create options dir {}: {e}", parent.display());
+            }
+        }
+    }
+    match serde_json::to_string_pretty(options) {
+        Ok(text) => {
+            if let Err(e) = std::fs::write(path, text) {
+                eprintln!("failed to write options {}: {e}", path.display());
+            }
+        }
+        Err(e) => eprintln!("failed to serialize options: {e}"),
+    }
+}
+
+/// Builds the `PackInfo` list shown on the Resource Packs page from the
+/// discovered packs (all of them, disabled included), in display order:
+/// `order` first, then discovery order. `name` is the path `file_name`
+/// (lossy), `description` comes from `read_pack_description`, and `enabled`
+/// is whether the name is absent from `disabled`.
+fn build_pack_infos(disabled: &[String], order: &[String]) -> Vec<PackInfo> {
+    order_and_filter_packs(discover_resourcepacks(), &[], order)
+        .into_iter()
+        .map(|path| {
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let enabled = !disabled.iter().any(|d| d == &name);
+            PackInfo {
+                description: read_pack_description(&path),
+                enabled,
+                name,
+            }
+        })
+        .collect()
+}
+
+/// The packs the atlas/texture load consumed, filtered and ordered by the
+/// pack options — the same list `load_pack_models` must read so models
+/// and textures come from the same pack set.
+fn filtered_resource_packs(disabled: &[String], order: &[String]) -> Vec<PathBuf> {
+    order_and_filter_packs(discover_resourcepacks(), disabled, order)
+}
+
+/// Resolves pack block models for every `Block` variant (ids 0..=24):
+/// loads `(models, blockstates)` from `packs`, looks each block up by its
+/// canonical name minus the `minecraft:` namespace, and keeps every
+/// `Some` resolution (water resolves to empty elements — the mesher
+/// falls back for those). Blocks without a resolvable model stay absent
+/// and mesh through `model::fallback_elements`.
+fn build_block_models(packs: &[PathBuf]) -> HashMap<Block, ResolvedModel> {
+    let (models, blockstates) = load_pack_models(packs);
+    let mut resolved = HashMap::new();
+    for id in 0..=24u8 {
+        let block = Block::from_id(id);
+        let canonical = block.canonical_name();
+        let key = canonical.strip_prefix("minecraft:").unwrap_or(canonical);
+        if let Some(model) =
+            resolve_block_model(blockstates.get(key).map(|s| s.as_str()), &models)
+        {
+            resolved.insert(block, model);
+        }
+    }
+    resolved
+}
+
+/// Opens the first existing `resourcepacks` directory (`<exe_dir>/resourcepacks`
+/// before `./resourcepacks`) in Explorer. When neither exists, logs and
+/// opens nothing. Never panics.
+fn open_resource_packs_folder() {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            candidates.push(parent.join("resourcepacks"));
+        }
+    }
+    candidates.push(PathBuf::from("resourcepacks"));
+    let Some(dir) = candidates.into_iter().find(|d| d.is_dir()) else {
+        eprintln!("resourcepacks folder not found; nothing opened");
+        return;
+    };
+    match std::process::Command::new("explorer").arg(&dir).spawn() {
+        Ok(_) => eprintln!("opened resourcepacks folder {}", dir.display()),
+        Err(e) => eprintln!("failed to open resourcepacks folder {}: {e}", dir.display()),
+    }
+}
+
+/// Everything needed to enter a world directory, produced by
+/// [`load_world_from`] (the shared T7 boot logic).
+struct LoadedWorld {
+    name: String,
+    seed: u64,
+    world: World,
+    player: Player,
+    survival: Survival,
+    /// Total experience points (level derived, never stored).
+    xp: u32,
+    inventory: Inventory,
+    spawn_pos: [f32; 3],
+    time_of_day: u32,
+    is_new_world: bool,
+    game_mode: GameMode,
+    difficulty: String,
+    allow_cheats: bool,
+}
+
+/// Meta overrides for a brand-new world (from `NewWorldData`): applied
+/// only when the directory has no valid meta of its own.
+#[derive(Debug, Clone)]
+struct NewWorldMeta {
+    name: String,
+    game_mode: GameMode,
+    difficulty: String,
+    allow_cheats: bool,
+}
+
+fn load_world_from(dir: &Path, seed_override: Option<u64>, load_radius: i32) -> LoadedWorld {
+    load_world_from_inner(dir, seed_override, load_radius, None)
+}
+
+/// In-memory-only backdrop world for the title screen (no directory, never
+/// persisted): seed [`EPHEMERAL_SEED`] with the spawn area generated.
+fn ephemeral_loaded(load_radius: i32) -> LoadedWorld {
+    let mut world = World::new(EPHEMERAL_SEED);
+    world.ensure_area(0, 0, load_radius);
+    let spawn = spawn_position(&world);
+    LoadedWorld {
+        name: String::new(),
+        seed: EPHEMERAL_SEED,
+        world,
+        player: Player::new(spawn),
+        survival: Survival::new(),
+        xp: 0,
+        inventory: Inventory::new(),
+        spawn_pos: spawn,
+        time_of_day: NEW_WORLD_TIME_OF_DAY,
+        is_new_world: false,
+        game_mode: GameMode::Survival,
+        difficulty: "normal".to_string(),
+        allow_cheats: false,
+    }
+}
+
+/// Corrupt-meta quarantine: when the meta load failed/invalid
+/// (`meta_ok == false`) AND `dir` has chunk `.bin` files, rename
+/// `chunks/` to `chunks-corrupt-backup` (appending `-2`, `-3`, ... if
+/// taken) so the orphaned edits are not loaded against a freshly
+/// generated seed/meta. Logs loudly on every path that quarantines
+/// (and on failure); returns whether a quarantine happened.
+fn quarantine_chunks_if_meta_invalid(dir: &Path, meta_ok: bool) -> bool {
+    if meta_ok || chunk_file_names(dir).is_empty() {
+        return false;
+    }
+    let chunks = dir.join("chunks");
+    let mut backup = dir.join("chunks-corrupt-backup");
+    let mut suffix = 2u32;
+    while backup.exists() {
+        backup = dir.join(format!("chunks-corrupt-backup-{suffix}"));
+        suffix += 1;
+    }
+    match std::fs::rename(&chunks, &backup) {
+        Ok(()) => {
+            eprintln!(
+                "WARNING: world meta in {} is missing/invalid; quarantined saved chunks {} -> {} \
+                 (starting a new world in the same folder; edits preserved in the backup)",
+                dir.display(),
+                chunks.display(),
+                backup.display()
+            );
+            true
+        }
+        Err(e) => {
+            eprintln!(
+                "WARNING: world meta in {} is missing/invalid and quarantining chunks {} -> {} \
+                 FAILED: {e} (saved chunks will still be scanned)",
+                dir.display(),
+                chunks.display(),
+                backup.display()
+            );
+            false
+        }
+    }
+}
+
+/// Loads (or generates) the world in `dir`: meta-version-gated, chunks
+/// from disk over generated terrain, saved player restored (a saved-dead
+/// player fully respawns at spawn, inventory kept), else a fresh spawn
+/// with the starter planks (Survival only). `seed_override` and
+/// `new_meta` only apply to a world with no valid meta.
+fn load_world_from_inner(
+    dir: &Path,
+    seed_override: Option<u64>,
+    load_radius: i32,
+    new_meta: Option<NewWorldMeta>,
+) -> LoadedWorld {
+    let meta = load_meta(dir);
+    // Quarantine orphaned chunk edits BEFORE scanning/loading chunks:
+    // with no valid meta there is no trustworthy seed to pair them with.
+    let _quarantined = quarantine_chunks_if_meta_invalid(dir, meta.is_some());
+    let is_new_world = meta.is_none();
+    let seed = meta
+        .as_ref()
+        .map(|m| m.seed)
+        .unwrap_or_else(|| seed_override.unwrap_or(DEFAULT_SEED));
+    let name = meta.as_ref().map(|m| m.name.clone()).unwrap_or_else(|| {
+        match &new_meta {
+            Some(creation) if !creation.name.trim().is_empty() => creation.name.clone(),
+            _ => dir
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "default".to_string()),
+        }
+    });
+    let game_mode = meta.as_ref().map(|m| m.game_mode).unwrap_or_else(|| {
+        new_meta
+            .as_ref()
+            .map(|creation| creation.game_mode)
+            .unwrap_or(GameMode::Survival)
+    });
+    // Creative always persists difficulty "normal".
+    let difficulty = if game_mode == GameMode::Creative {
+        "normal".to_string()
+    } else {
+        meta.as_ref()
+            .map(|m| canonical_difficulty(&m.difficulty))
+            .unwrap_or_else(|| {
+                new_meta
+                    .as_ref()
+                    .map(|creation| canonical_difficulty(&creation.difficulty))
+                    .unwrap_or_else(|| "normal".to_string())
+            })
+    };
+    let allow_cheats = meta.as_ref().map(|m| m.allow_cheats).unwrap_or_else(|| {
+        new_meta
+            .as_ref()
+            .map(|creation| creation.allow_cheats)
+            .unwrap_or(false)
+    });
+    let mut world = World::new(seed);
+    for (cx, cz) in chunk_file_names(dir) {
+        load_chunk_into(&mut world, dir, cx, cz);
+    }
+
+    let (spawn_pos, player, survival, inventory, time_of_day, xp) = match meta {
+        Some(meta) => {
+            let (scx, scz) = player_chunk(meta.spawn);
+            world.ensure_area(scx, scz, load_radius);
+            let inv = inventory_from_saved(&meta.player.inventory);
+            if meta.player.health <= 0.0 {
+                eprintln!("saved player in '{}' was dead; full respawn at spawn", meta.name);
+                let mut fresh = Survival::new();
+                fresh.set_difficulty(difficulty_from_canonical(&difficulty));
+                (
+                    meta.spawn,
+                    Player::new(meta.spawn),
+                    fresh,
+                    inv,
+                    meta.time_of_day % TICKS_PER_DAY,
+                    meta.player.xp,
+                )
+            } else {
+                let mut p = Player::new(meta.player.pos);
+                p.yaw = meta.player.yaw;
+                p.pitch = meta.player.pitch;
+                let mut surv = Survival {
+                    difficulty: Difficulty::Normal,
+                    health: meta.player.health,
+                    food: meta.player.food,
+                    saturation: meta.player.saturation,
+                    exhaustion: meta.player.exhaustion,
+                    regen_timer: 0.0,
+                    starve_timer: 0.0,
+                };
+                surv.set_difficulty(difficulty_from_canonical(&difficulty));
+                (
+                    meta.spawn,
+                    p,
+                    surv,
+                    inv,
+                    meta.time_of_day % TICKS_PER_DAY,
+                    meta.player.xp,
+                )
+            }
+        }
+        None => {
+            world.ensure_area(0, 0, load_radius);
+            let spawn = spawn_position(&world);
+            let mut inv = Inventory::new();
+            // Starter planks only in Survival; Creative starts empty and
+            // places from the HOTBAR palette instead.
+            if game_mode == GameMode::Survival {
+                let _ = inv.add_item(Item::Block(Block::Planks), 16);
+                inv.selected = 0;
+            }
+            let mut fresh = Survival::new();
+            fresh.set_difficulty(difficulty_from_canonical(&difficulty));
+            (
+                spawn,
+                Player::new(spawn),
+                fresh,
+                inv,
+                NEW_WORLD_TIME_OF_DAY,
+                0,
+            )
+        }
+    };
+
+    LoadedWorld {
+        name,
+        seed,
+        world,
+        player,
+        survival,
+        xp,
+        inventory,
+        spawn_pos,
+        time_of_day,
+        is_new_world,
+        game_mode,
+        difficulty,
+        allow_cheats,
+    }
+}
+
+fn paths_equal(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => false,
+    }
+}
+
+/// Whether `dir` lives strictly under `root` (canonicalized when possible,
+/// lexical fallback) — the delete-world safety gate.
+fn is_path_under_root(root: &Path, dir: &Path) -> bool {
+    let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    dir != root && dir.starts_with(&root)
+}
+
+fn player_chunk(pos: [f32; 3]) -> (i32, i32) {
+    (
+        (pos[0].floor() as i32).div_euclid(16),
+        (pos[2].floor() as i32).div_euclid(16),
+    )
+}
+
+fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn normalize(v: [f32; 3]) -> [f32; 3] {
+    let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    if len > 0.0 {
+        [v[0] / len, v[1] / len, v[2] / len]
+    } else {
+        v
+    }
+}
+
+/// Row-major 4×4 multiply: `out = a * b`.
+fn mat_mul(a: [[f32; 4]; 4], b: [[f32; 4]; 4]) -> [[f32; 4]; 4] {
+    let mut out = [[0.0f32; 4]; 4];
+    for i in 0..4 {
+        for j in 0..4 {
+            out[i][j] = (0..4).map(|k| a[i][k] * b[k][j]).sum();
+        }
+    }
+    out
+}
+
+/// Perspective view-projection matching the `Player` basis: forward is
+/// `look_dir`, right = normalize(cross(forward, up)) — the same right
+/// vector `player.rs` uses for movement — back = -forward, and the camera
+/// up is cross(back, right). Right-handed look-at (view space looks down
+/// -Z), perspective with vertical fov `fov_y_deg` (the configured base,
+/// sprinting = base + 10 capped at 110, interpolated by the caller),
+/// near 0.1, far 1000, wgpu clip
+/// depth in [0, 1]. Returned row-major ([row][col]); `render.rs` transposes
+/// for the column-major WGSL uniform.
+fn view_proj(player: &Player, aspect: f32, fov_y_deg: f32, bob_y_offset: f32) -> [[f32; 4]; 4] {
+    let mut eye = player.eye_pos();
+    eye[1] += bob_y_offset;
+    look_at_view_proj(eye, player.look_dir(), aspect, fov_y_deg)
+}
+
+/// Right-handed look-at view-projection from an explicit `eye` and
+/// `forward` (the shared core of the player camera and the title
+/// panorama camera; see [`view_proj`] for the basis convention).
+fn look_at_view_proj(
+    eye: [f32; 3],
+    forward: [f32; 3],
+    aspect: f32,
+    fov_y_deg: f32,
+) -> [[f32; 4]; 4] {
+    let forward = normalize(forward);
+    let right = normalize(cross(forward, [0.0, 1.0, 0.0]));
+    let back = [-forward[0], -forward[1], -forward[2]];
+    let up = cross(back, right);
+
+    let view = [
+        [right[0], right[1], right[2], -dot(right, eye)],
+        [up[0], up[1], up[2], -dot(up, eye)],
+        [back[0], back[1], back[2], -dot(back, eye)],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+
+    let f = 1.0 / (fov_y_deg.to_radians() / 2.0).tan();
+    let proj = [
+        [f / aspect, 0.0, 0.0, 0.0],
+        [0.0, f, 0.0, 0.0],
+        [0.0, 0.0, FAR / (NEAR - FAR), (NEAR * FAR) / (NEAR - FAR)],
+        [0.0, 0.0, -1.0, 0.0],
+    ];
+
+    mat_mul(proj, view)
+}
+
+/// Title panorama eye: orbits the spawn point at radius 14, height
+/// spawn.y + 6 (the yaw is the App-owned `panorama_yaw`, never the
+/// player's facing).
+fn panorama_eye(spawn_pos: [f32; 3], yaw: f32) -> [f32; 3] {
+    [
+        spawn_pos[0] + yaw.sin() * 14.0,
+        spawn_pos[1] + 6.0,
+        spawn_pos[2] + yaw.cos() * 14.0,
+    ]
+}
+
+/// Title panorama view-projection: `panorama_eye` looking at
+/// spawn + (0, 2, 0), Minecraft-title style.
+fn panorama_view_proj(
+    spawn_pos: [f32; 3],
+    yaw: f32,
+    aspect: f32,
+    fov_y_deg: f32,
+) -> [[f32; 4]; 4] {
+    let eye = panorama_eye(spawn_pos, yaw);
+    let target = [spawn_pos[0], spawn_pos[1] + 2.0, spawn_pos[2]];
+    let forward = [
+        target[0] - eye[0],
+        target[1] - eye[1],
+        target[2] - eye[2],
+    ];
+    look_at_view_proj(eye, forward, aspect, fov_y_deg)
+}
+
+struct App {
+    window: Option<Arc<Window>>,
+    surface: Option<wgpu::Surface<'static>>,
+    device: Option<wgpu::Device>,
+    queue: Option<wgpu::Queue>,
+    config: Option<wgpu::SurfaceConfiguration>,
+    renderer: Option<Renderer>,
+    world: World,
+    player: Player,
+    input: InputState,
+    inventory: Inventory,
+    /// Offhand (left-hand) stack. Session state owned here because
+    /// `Inventory` has no offhand slot in this version; `F` swaps it with
+    /// the selected hotbar stack and the inventory screen's offhand slot
+    /// reaches it through the `slot >= INV_SLOTS` sentinel (the slot itself
+    /// is owned by the inventory UI). Not persisted: saving it needs an
+    /// inventory/save format change outside this file set.
+    offhand_stack: Option<ItemStack>,
+    survival: Survival,
+    /// Total experience points (level derived via `menu::level_from_total_xp`).
+    xp: u32,
+    world_name: String,
+    /// `None` while the ephemeral title backdrop is loaded: every save
+    /// path is a no-op in that state, so nothing reaches disk.
+    current_world_dir: Option<PathBuf>,
+    game_mode: GameMode,
+    difficulty: String,
+    allow_cheats: bool,
+    seed: u64,
+    spawn_pos: [f32; 3],
+    time_of_day: u32,
+    time_accumulator: f32,
+    fov_base: f32,
+    fov_current: f32,
+    captured: bool,
+    last_frame: Instant,
+    suspended: bool,
+    last_surface_error: Option<String>,
+    /// Autosave clock/throttle only: stamped at loading completion, on
+    /// autosave failure (retry-arm) and on successful saves. Must never
+    /// drive the toast by itself.
+    last_autosave: Option<Instant>,
+    /// Toast only: stamped ONLY after a successful `save_all`/meta write,
+    /// cleared on world switch/load. See [`toast_visible`].
+    last_successful_save: Option<Instant>,
+    ctrl_left_held: bool,
+    ctrl_right_held: bool,
+    shift_left_held: bool,
+    shift_right_held: bool,
+    w_double_tap_sprint: bool,
+    last_w_press: Option<Instant>,
+    /// Last jump press, for the creative double-tap flight toggle.
+    last_space_press: Option<Instant>,
+    lmb_held: bool,
+    rmb_held: bool,
+    /// First-person arm swing countdown (seconds, from [`HAND_SWING_TIME`]
+    /// on every left click and block placement). Drives the hand pose; the
+    /// first-person hand is only built while it is positive or an item is
+    /// held.
+    swing_timer: f32,
+    eat_progress: f32,
+    /// Break-target key: block position + held item identity (`None` held
+    /// = bare hand). Changing either restarts break progress.
+    break_target: Option<([i32; 3], Option<Item>)>,
+    break_progress: f32,
+    /// Stack held on the mouse cursor while the inventory is open.
+    cursor_stack: Option<ItemStack>,
+    /// Crafting cells (2x2 uses 0..4, 3x3 uses 0..9).
+    craft_grid: [Option<ItemStack>; 9],
+    /// True while the inventory is open in crafting-table mode (3x3).
+    crafting_open: bool,
+    /// xorshift64* state for the leaves apple roll (time^pid seeded).
+    rng_state: u64,
+    menu: Option<GameMenu>,
+    egui_ctx: egui::Context,
+    options: menu::GameOptions,
+    options_path: PathBuf,
+    /// Cached pack list for the Resource Packs page: built at boot and
+    /// rebuilt only on `ResourcePacksChanged`, never re-read from disk
+    /// per frame.
+    pack_infos: Vec<PackInfo>,
+    /// Block models resolved from the filtered packs at boot and rebuilt
+    /// on `ResourcePacksChanged`; empty until the first renderer boot
+    /// fills it (meshing then falls back to cube shapes).
+    block_models: HashMap<Block, ResolvedModel>,
+    start_at_title: bool,
+    quit_requested: bool,
+    /// Title panorama orbit angle (radians); drifts only while the
+    /// title screen is up and never touches `player.yaw`.
+    panorama_yaw: f32,
+    loading_center: Option<(i32, i32)>,
+    bob_phase: f32,
+    present_modes: Vec<wgpu::PresentMode>,
+    /// F3 overlay bookkeeping: frames counted since `fps_window_start`
+    /// (0.5 s windows over the existing `last_frame` clock, rolled into
+    /// `fps_rolling`) plus the last ~120 raw frame durations (ms) behind
+    /// the overlay minigraph. Updated every frame (a few integer ops);
+    /// the `DebugInfo` snapshot is built only while F3 is open.
+    fps_window_start: Instant,
+    fps_window_frames: u32,
+    fps_rolling: f32,
+    frame_times_ms: VecDeque<f32>,
+    /// F6 static entity preview kind (`None` = off). Debug visual only:
+    /// no AI/spawn/collision; cleared on world switch.
+    entity_preview: Option<EntityKind>,
+    /// Dropped item entities in the world (Q drops + mob drops via
+    /// `spawn_dropped_item`). Runtime-only: never saved, cleared on
+    /// world switch, despawned at `ITEM_DESPAWN_AGE`.
+    item_entities: Vec<ItemEntity>,
+    /// Passive mobs alive in the world. Runtime-only: never saved, cleared
+    /// on world switch, despawned past `MOB_DESPAWN_DIST`.
+    mobs: Vec<Mob>,
+    /// Seconds until the next spawn attempt.
+    mob_spawn_timer: f32,
+    /// xorshift64* state for wander/spawn rolls (seeded from the clock).
+    mob_rng: u64,
+    /// Short-lived particles (hearts, poofs). Runtime-only, cleared on
+    /// world switch.
+    particles: Vec<Particle>,
+    /// F5 camera perspective (session-ephemeral, never saved).
+    perspective: Perspective,
+    /// Walk-animation position/speed of the player's own movement, the
+    /// same `WalkAnimationState` blend the mobs use (research §1): drives
+    /// the third-person player pose (limb swing) in F5.
+    player_anim_pos: f32,
+    player_anim_speed: f32,
+    /// Seconds the current world has been played, for
+    /// `AnimState.age_ticks` (`age * 20`) on the player pose.
+    player_age: f32,
+    /// Real pixel size of each uploaded entity texture layer
+    /// `(kind, wool_layer)`, filled at boot/reload for UV scaling.
+    entity_texture_sizes: HashMap<(EntityKind, bool), (u32, u32)>,
+    /// Slim-model flag of the currently resolved player skin (winning
+    /// pack key or sibling `skin-model.txt`; wide for pack steve, a
+    /// flag-less file and the procedural fallback). Filled from
+    /// `upload_entity_textures` at boot/reload and drives both the F5
+    /// third-person geometry and the inventory doll's slim arms. The
+    /// skin texture itself stays cached under `(PlayerWide, false)`.
+    player_skin_slim: bool,
+}
+
+impl App {
+    fn new() -> Self {
+        let root = worlds_root();
+        let options_path = options_path_for_root(&root);
+        let options = load_options(&options_path);
+        let pack_infos = build_pack_infos(&options.disabled_packs, &options.pack_order);
+        let load_radius = options.render_distance + 1;
+        let env_present = voxel_world_env_present();
+        let (loaded, current_world_dir, save_new_world) = if env_present {
+            let name = resolve_world_name();
+            let dir_existed = root.join(&name).is_dir();
+            let dir = ensure_world_dir(&root, &name).unwrap_or_else(|e| {
+                eprintln!("failed to create world dir for '{name}': {e}");
+                root.join(&name)
+            });
+            let loaded = load_world_from(&dir, None, load_radius);
+            if loaded.is_new_world && dir_existed {
+                eprintln!(
+                    "world '{name}' meta missing/invalid in {}; starting a new world in the same folder",
+                    dir.display()
+                );
+            }
+            let save_new = loaded.is_new_world;
+            (loaded, Some(dir), save_new)
+        } else {
+            // No VOXEL_WORLD: ephemeral title backdrop, never persisted.
+            (ephemeral_loaded(load_radius), None, false)
+        };
+        let loading_center = if env_present {
+            Some(player_chunk(loaded.spawn_pos))
+        } else {
+            None
+        };
+
+        let mut app = Self {
+            window: None,
+            surface: None,
+            device: None,
+            queue: None,
+            config: None,
+            renderer: None,
+            world: loaded.world,
+            player: loaded.player,
+            input: InputState::default(),
+            inventory: loaded.inventory,
+            offhand_stack: None,
+            survival: loaded.survival,
+            xp: loaded.xp,
+            world_name: loaded.name,
+            current_world_dir,
+            game_mode: loaded.game_mode,
+            difficulty: loaded.difficulty,
+            allow_cheats: loaded.allow_cheats,
+            seed: loaded.seed,
+            spawn_pos: loaded.spawn_pos,
+            time_of_day: loaded.time_of_day,
+            time_accumulator: 0.0,
+            fov_base: options.fov as f32,
+            fov_current: options.fov as f32,
+            captured: false,
+            last_frame: Instant::now(),
+            suspended: false,
+            last_surface_error: None,
+            last_autosave: None,
+            last_successful_save: None,
+            ctrl_left_held: false,
+            ctrl_right_held: false,
+            shift_left_held: false,
+            shift_right_held: false,
+            w_double_tap_sprint: false,
+            last_w_press: None,
+            last_space_press: None,
+            lmb_held: false,
+            rmb_held: false,
+            swing_timer: 0.0,
+            eat_progress: 0.0,
+            break_target: None,
+            break_progress: 0.0,
+            cursor_stack: None,
+            craft_grid: [None; 9],
+            crafting_open: false,
+            rng_state: random_seed(),
+            menu: None,
+            egui_ctx: egui::Context::default(),
+            options,
+            options_path,
+            pack_infos,
+            block_models: HashMap::new(),
+            start_at_title: !env_present,
+            quit_requested: false,
+            panorama_yaw: 0.0,
+            loading_center,
+            bob_phase: 0.0,
+            present_modes: Vec::new(),
+            fps_window_start: Instant::now(),
+            fps_window_frames: 0,
+            fps_rolling: 0.0,
+            frame_times_ms: VecDeque::new(),
+            entity_preview: None,
+            item_entities: Vec::new(),
+            mobs: Vec::new(),
+            particles: Vec::new(),
+            mob_spawn_timer: 1.0,
+            mob_rng: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos() as u64)
+                .unwrap_or(0x9E37_79B9_7F4A_7C15)
+                | 1,
+            perspective: Perspective::default(),
+            player_anim_pos: 0.0,
+            player_anim_speed: 0.0,
+            player_age: 0.0,
+            entity_texture_sizes: HashMap::new(),
+            player_skin_slim: false,
+        };
+        if save_new_world {
+            // Fresh world (incl. freshly created dir): write its meta now.
+            app.save_all();
+        }
+        // Boot is a load entry point (`load_world_from` above): never let
+        // the initial meta write (or any prior state) show the toast as
+        // loading completes into play.
+        app.last_successful_save = None;
+        app
+    }
+
+    fn screen(&self) -> Option<Screen> {
+        self.menu.as_ref().and_then(|menu| menu.screen())
+    }
+
+    fn set_screen(&mut self, screen: Option<Screen>) {
+        if let Some(menu) = &mut self.menu {
+            menu.set_screen(screen);
+        }
+    }
+
+    /// Load radius = render distance + 1 (see the constants note above).
+    fn load_radius(&self) -> i32 {
+        self.options.render_distance + 1
+    }
+
+    /// Mesh-scan radius = render distance (matches `renderer.set_draw_radius`).
+    fn mesh_scan_radius(&self) -> i32 {
+        self.options.render_distance
+    }
+
+    fn is_creative(&self) -> bool {
+        self.game_mode == GameMode::Creative
+    }
+
+    fn fresh_survival(&self) -> Survival {
+        let mut survival = Survival::new();
+        survival.set_difficulty(difficulty_from_canonical(&self.difficulty));
+        survival
+    }
+
+    /// Centralized input reset, reused on Esc/pause, death, focus loss,
+    /// inventory open and world switches: clears held movement/sprint
+    /// keys, LMB and the crack overlay so nothing sticks across screens.
+    fn reset_input(&mut self) {
+        self.input = InputState::default();
+        self.ctrl_left_held = false;
+        self.ctrl_right_held = false;
+        self.shift_left_held = false;
+        self.shift_right_held = false;
+        self.w_double_tap_sprint = false;
+        self.last_w_press = None;
+        self.last_space_press = None;
+        self.lmb_held = false;
+        self.rmb_held = false;
+        self.eat_progress = 0.0;
+        self.player.sprinting = false;
+        self.player.sneaking = false;
+        self.reset_breaking();
+    }
+
+    fn open_pause(&mut self) {
+        self.reset_input();
+        self.release_cursor();
+        self.set_screen(Some(Screen::Paused));
+    }
+
+    fn open_inventory(&mut self) {
+        self.open_inventory_mode(false);
+    }
+
+    /// Opens the inventory in crafting-table mode (3x3 grid).
+    fn open_crafting_table(&mut self) {
+        self.open_inventory_mode(true);
+    }
+
+    fn open_inventory_mode(&mut self, crafting_table: bool) {
+        self.reset_input();
+        self.release_cursor();
+        self.crafting_open = crafting_table;
+        self.set_screen(Some(Screen::Inventory));
+    }
+
+    /// Returns the cursor stack and any craft-grid leftovers to the
+    /// inventory. Whatever still does not fit stays exactly where it was
+    /// (cursor cell / grid cell) and reappears on the next open — it
+    /// never vanishes.
+    fn return_cursor_and_grid(&mut self) {
+        if let Some(stack) = self.cursor_stack.take() {
+            self.cursor_stack = return_stack_to_inventory(&mut self.inventory, stack);
+        }
+        for cell in &mut self.craft_grid {
+            if let Some(stack) = cell.take() {
+                *cell = return_stack_to_inventory(&mut self.inventory, stack);
+            }
+        }
+    }
+
+    /// Closes the inventory screen (Esc/E): the carried stack goes back
+    /// to the inventory and its overflow is thrown into the world
+    /// (vanilla `placeItemBackInInventory`, never silently kept on the
+    /// hidden cursor); grid leftovers return as before; the
+    /// crafting-table flag clears and play resumes.
+    fn close_inventory(&mut self) {
+        return_cursor_or_throw(
+            &mut self.inventory,
+            &mut self.cursor_stack,
+            &self.player,
+            &mut self.item_entities,
+        );
+        for cell in &mut self.craft_grid {
+            if let Some(stack) = cell.take() {
+                *cell = return_stack_to_inventory(&mut self.inventory, stack);
+            }
+        }
+        self.crafting_open = false;
+        self.reset_input();
+        self.set_screen(None);
+        self.release_cursor();
+    }
+
+    /// Survival + RMB held + apple selected + food < 20: eating owns the
+    /// frame (no placing, no breaking) until the button releases, the
+    /// slot changes, or a screen opens.
+    fn is_eating_candidate(&self) -> bool {
+        !self.is_creative()
+            && self.rmb_held
+            && self.survival.food < 20
+            && self.inventory.selected_stack().map(|stack| stack.item) == Some(Item::Apple)
+    }
+
+    /// Advances the held-RMB eating progress; at [`EAT_SECONDS`] the
+    /// apple is eaten via [`try_eat`]. Any frame that is not an eating
+    /// candidate zeroes the progress (release / slot change / screen).
+    fn update_eating(&mut self, dt: f32) {
+        if !self.is_eating_candidate() {
+            self.eat_progress = 0.0;
+            return;
+        }
+        self.eat_progress += dt;
+        if self.eat_progress >= EAT_SECONDS {
+            self.eat_progress = 0.0;
+            try_eat(&mut self.inventory, &mut self.survival);
+        }
+    }
+
+    /// Spawn API for dropped items (mob drops in T3, and any future
+    /// world spawner): spawns `count` of `item` (clamped to 1..=64;
+    /// tools always 1 at full durability) at `pos` — the entity centre
+    /// (not feet) — with velocity `vel` (blocks/s). Returns false only
+    /// for `Block(Air)`.
+    // Consumed by the mob task (T3) drops; unused until that lands.
+    #[allow(dead_code)]
+    fn spawn_dropped_item(
+        &mut self,
+        item: Item,
+        count: u8,
+        pos: [f32; 3],
+        vel: [f32; 3],
+    ) -> bool {
+        push_item_entity(
+            &mut self.item_entities,
+            ItemStack::new(item, count),
+            pos,
+            vel,
+        )
+    }
+
+    /// Stack-exact variant of [`App::spawn_dropped_item`]: preserves a
+    /// tool's durability (the Q drop path). Counts still clamp to
+    /// 1..=64 (tools 1). `pos` is the entity centre (not feet).
+    #[allow(dead_code)]
+    fn spawn_dropped_stack(&mut self, stack: ItemStack, pos: [f32; 3], vel: [f32; 3]) -> bool {
+        push_item_entity(&mut self.item_entities, stack, pos, vel)
+    }
+
+    /// Q: drops one unit of the selected hotbar stack into the world
+    /// (survival and creative alike; see [`drop_selected_item`]).
+    fn drop_selected_hotbar_item(&mut self) -> bool {
+        drop_selected_item(&mut self.inventory, &self.player, &mut self.item_entities)
+    }
+
+    /// Q with a held cursor stack (inventory screen): tosses one unit of
+    /// the carried stack into the world (see [`drop_cursor_item`]).
+    fn drop_cursor_hotbar_item(&mut self) -> bool {
+        drop_cursor_item(&mut self.cursor_stack, &self.player, &mut self.item_entities)
+    }
+
+    /// Outside-click with a held cursor stack: throws the whole stack
+    /// into the world (see [`throw_cursor_stack`]).
+    fn drop_cursor_stack(&mut self) -> bool {
+        throw_cursor_stack(&mut self.cursor_stack, &self.player, &mut self.item_entities)
+    }
+
+    /// Whether the pointer is over the open container panel (the egui
+    /// menu window) rather than the dimmed backdrop.
+    fn pointer_over_panel(&self) -> bool {
+        let pos = self.egui_ctx.input(|i| i.pointer.interact_pos());
+        press_over_panel(pos.and_then(|pos| self.egui_ctx.layer_id_at(pos)))
+    }
+
+    /// Per-frame item physics + pickup (play only; frozen with the rest
+    /// of gameplay while a screen is open).
+    fn tick_item_entities(&mut self, dt: f32) {
+        update_item_entities(
+            &self.world,
+            &mut self.item_entities,
+            &mut self.inventory,
+            self.player.pos,
+            dt,
+        );
+    }
+
+    /// Per-frame mob simulation + spawn attempts (play only).
+    fn tick_mobs(&mut self, dt: f32) {
+        let holding_apple = matches!(
+            self.inventory.selected_stack().map(|s| s.item),
+            Some(Item::Apple)
+        );
+        update_mobs(
+            &self.world,
+            &mut self.mobs,
+            self.player.pos,
+            holding_apple,
+            dt,
+            &mut self.mob_rng,
+        );
+        self.mob_spawn_timer -= dt;
+        if self.mob_spawn_timer <= 0.0 {
+            self.mob_spawn_timer = MOB_SPAWN_PERIOD;
+            if let Some(mob) = try_spawn_mob(
+                &self.world,
+                &self.mobs,
+                self.player.pos,
+                &mut self.mob_rng,
+            ) {
+                self.mobs.push(mob);
+            }
+        }
+    }
+
+    /// Nearest living mob under the crosshair within [`MOB_REACH`] and not
+    /// behind a block (the block raycast distance caps the mob ray).
+    fn aim_mob(&self) -> Option<usize> {
+        let eye = self.player.eye_pos();
+        let dir = self.player.look_dir();
+        let block_dist = self
+            .aim_hit()
+            .map(|hit| hit.dist)
+            .unwrap_or(MOB_REACH)
+            .min(MOB_REACH);
+        let mut best: Option<(usize, f32)> = None;
+        for (i, m) in self.mobs.iter().enumerate() {
+            if m.death_timer > 0.0 {
+                continue;
+            }
+            let hw = mob_half_width(m.kind);
+            let min = [m.pos[0] - hw, m.pos[1], m.pos[2] - hw];
+            let max = [m.pos[0] + hw, m.pos[1] + mob_height(m.kind), m.pos[2] + hw];
+            if let Some(t) = ray_aabb(eye, dir, min, max) {
+                if t <= block_dist && best.map_or(true, |(_, bt)| t < bt) {
+                    best = Some((i, t));
+                }
+            }
+        }
+        best.map(|(i, _)| i)
+    }
+
+    /// Left-click attack: one hit on the aimed mob (hurt flash, knockback,
+    /// flee). A killing hit starts the death timer (tip-over); the drop
+    /// table is empty until the item atlas grows (see the 0.11 ledger).
+    fn attack_mob(&mut self) {
+        let Some(i) = self.aim_mob() else {
+            return;
+        };
+        // Read before the `mobs` borrow: a method call on `self` would
+        // conflict with the held `&mut self.mobs[i]`.
+        let creative = self.game_mode == GameMode::Creative;
+        let dx = self.mobs[i].pos[0] - self.player.pos[0];
+        let dz = self.mobs[i].pos[2] - self.player.pos[2];
+        let len = (dx * dx + dz * dz).sqrt().max(1e-3);
+        let mob = &mut self.mobs[i];
+        mob.health -= 1.0;
+        mob.hurt_timer = MOB_HURT_TIME;
+        mob.state = MobState::Flee;
+        mob.state_timer = 3.0;
+        mob.target_yaw = (mob.pos[0] - self.player.pos[0])
+            .atan2(mob.pos[2] - self.player.pos[2])
+            .to_degrees();
+        // Knockback away from the attacker plus the vanilla little hop
+        // (velocity is blocks/tick in the tick physics).
+        mob.vel[0] += dx / len * MOB_KNOCKBACK;
+        mob.vel[2] += dz / len * MOB_KNOCKBACK;
+        mob.vel[1] = mob.vel[1].max(MOB_KNOCKBACK_UP);
+        // Hitting wears the held tool (vanilla), never in creative.
+        if !creative {
+            self.inventory.damage_selected_tool();
+        }
+        if mob.health <= 0.0 {
+            mob.death_timer = MOB_DEATH_TIME;
+            let pos = [mob.pos[0], mob.pos[1] + 0.4, mob.pos[2]];
+            let kind = mob.kind;
+            let seed = self.mob_rng;
+            let roll = mob_rand(&mut self.mob_rng);
+            if !creative {
+                self.xp = self.xp.saturating_add(mob_xp(kind, roll));
+            }
+            for k in 0..6 {
+                spawn_particle(
+                    &mut self.particles,
+                    ParticleKind::Poof,
+                    pos,
+                    seed.wrapping_add(k),
+                );
+            }
+        }
+    }
+
+    /// RMB on a mob while holding an apple: heals it, makes it follow for
+    /// a while and spawns hearts (apple stands in for vanilla wheat until
+    /// that item exists). Returns true when the apple was consumed, so the
+    /// caller skips block placement.
+    fn feed_mob(&mut self) -> bool {
+        let Some(i) = self.aim_mob() else {
+            return false;
+        };
+        if !matches!(
+            self.inventory.selected_stack().map(|s| s.item),
+            Some(Item::Apple)
+        ) {
+            return false;
+        }
+        if self.inventory.decrement_selected().is_none() {
+            return false;
+        }
+        let kind = self.mobs[i].kind;
+        self.mobs[i].health = (self.mobs[i].health + 2.0).min(mob_max_health(kind));
+        self.mobs[i].state = MobState::Follow;
+        self.mobs[i].state_timer = 10.0;
+        let pos = [
+            self.mobs[i].pos[0],
+            self.mobs[i].pos[1] + mob_height(kind) * 0.8,
+            self.mobs[i].pos[2],
+        ];
+        let seed = self.mob_rng;
+        for k in 0..5 {
+            spawn_particle(
+                &mut self.particles,
+                ParticleKind::Heart,
+                pos,
+                seed.wrapping_add(k),
+            );
+        }
+        true
+    }
+
+    /// Builds this frame's first-person hand vertices for both hands: the
+    /// arm + sleeve boxes of the player skin (main hand always, offhand
+    /// while it holds something), the held block mini-cube and the flat
+    /// item quad, each at its hand end. Empty in third person or while a
+    /// screen is open. Held items are not depth-cleared from the world
+    /// like vanilla renders them: a documented approximation.
+    fn build_hand_vertices(
+        &self,
+    ) -> (
+        Vec<voxel_skeleton::mesher::Vertex>,
+        Vec<voxel_skeleton::mesher::Vertex>,
+        Vec<voxel_skeleton::mesher::Vertex>,
+    ) {
+        use voxel_skeleton::mesher::Vertex;
+        if self.screen().is_some() || self.perspective.is_third_person() {
+            return (Vec::new(), Vec::new(), Vec::new());
+        }
+        let eye = self.player.eye_pos();
+        let forward = self.player.look_dir();
+        let right = v_norm(v_cross(forward, [0.0, 1.0, 0.0]));
+        let up = v_cross(right, forward);
+        let back = [-forward[0], -forward[1], -forward[2]];
+        let t = 1.0 - (self.swing_timer / HAND_SWING_TIME).clamp(0.0, 1.0);
+        // The hand lives at eye level: sample the light of the air the
+        // player occupies, not the feet cell (which can be the ground).
+        let cell = entity_light_cell(eye, 0.0);
+        let light = [
+            self.world.light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
+            self.world.block_light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
+        ];
+        let mut arm = Vec::new();
+        let mut cube = Vec::new();
+        let mut sprite = Vec::new();
+        let c2w = camera_to_world(eye, right, up, back);
+        // Main hand: right arm + sleeve (parts 4/5). Offhand: left arm +
+        // sleeve (parts 6/7), drawn only while it holds an item (vanilla
+        // renders the offhand arm only with an offhand item).
+        let hands = [
+            (1.0f32, 4usize, 5usize, self.inventory.selected_stack()),
+            (-1.0, 6, 7, self.offhand_stack),
+        ];
+        for (side, arm_part, sleeve_part, stack) in hands {
+            match stack {
+                // Holding an item: vanilla draws the item only - the bare
+                // arm quad is never drawn behind it.
+                Some(stack) => {
+                    let item_m = hand_item_matrix(side, t);
+                    match stack.item {
+                        Item::Block(block) if block != Block::Air && block != Block::Water => {
+                            let m = mat_mul(c2w, mat_mul(item_m, hand_block_display(side)));
+                            push_block_item(&m, block, light, &mut cube, &mut sprite);
+                        }
+                        _ => {
+                            let m = mat_mul(
+                                c2w,
+                                mat_mul(item_m, hand_flat_display(side, stack.item.is_tool())),
+                            );
+                            push_flat_item(&m, stack.item, light, &mut sprite);
+                        }
+                    }
+                }
+                // Empty hand: the arm (empty offhand draws nothing).
+                None => {
+                    if side < 0.0 {
+                        continue;
+                    }
+                    let arm_m = hand_arm_matrix(side, t);
+                    // Arm skin box, then the sleeve overlay box: the overlay's
+                    // own alpha decides where the cuff ends, like the model.
+                    for part in [arm_part, sleeve_part] {
+                        for (local, uv) in voxel_skeleton::entity::player_box_faces(
+                            self.player_skin_slim,
+                            part,
+                            0,
+                        ) {
+                            arm.push(Vertex {
+                                pos: mat_apply(&mat_mul(c2w, arm_m), local),
+                                uv,
+                                shade: 1.0,
+                                light,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        (arm, cube, sprite)
+    }
+
+    /// Drops every chunk mesh in the renderer (old-world meshes would
+    /// otherwise be mistaken for the new world's by `has_mesh`).
+    fn clear_renderer_meshes(&mut self) {
+        if let Some(renderer) = &mut self.renderer {
+            for (cx, cz) in renderer.chunk_keys() {
+                renderer.remove_chunk(cx, cz);
+            }
+        }
+    }
+
+    /// Loads `dir`'s world (caller has already saved the current world
+    /// when switching) and enters it through the progressive Loading
+    /// screen: swaps world/player/survival/inventory, clears renderer
+    /// meshes, and remembers the spawn chunk as the meshing center. A
+    /// brand-new world gets its meta written now.
+    fn start_loading(
+        &mut self,
+        dir: &Path,
+        seed_override: Option<u64>,
+        new_meta: Option<NewWorldMeta>,
+    ) {
+        // World-switch/load entry point: drop any toast timestamp from
+        // the outgoing world (cleared again below after a brand-new
+        // world's initial meta write, so neither can toast on entry).
+        self.last_successful_save = None;
+        // The F6 preview is world-local debug state: it dies on switch.
+        self.entity_preview = None;
+        // Dropped items and mobs are world-local runtime state: they die
+        // on switch.
+        self.item_entities.clear();
+        self.mobs.clear();
+        self.particles.clear();
+        // Cursor/grid leftovers return to the outgoing inventory first;
+        // anything still homeless stays in the cursor/grid (never lost).
+        self.return_cursor_and_grid();
+        self.crafting_open = false;
+        let loaded = load_world_from_inner(dir, seed_override, self.load_radius(), new_meta);
+        let is_new_world = loaded.is_new_world;
+        self.world = loaded.world;
+        self.player = loaded.player;
+        self.survival = loaded.survival;
+        self.xp = loaded.xp;
+        self.inventory = loaded.inventory;
+        self.spawn_pos = loaded.spawn_pos;
+        self.time_of_day = loaded.time_of_day;
+        self.seed = loaded.seed;
+        self.world_name = loaded.name;
+        self.game_mode = loaded.game_mode;
+        self.difficulty = loaded.difficulty;
+        self.allow_cheats = loaded.allow_cheats;
+        self.current_world_dir = Some(dir.to_path_buf());
+        self.loading_center = Some(player_chunk(self.spawn_pos));
+        self.time_accumulator = 0.0;
+        self.fov_current = self.fov_base;
+        self.bob_phase = 0.0;
+        // Walk-anim state is world-local too: a fresh world starts at rest.
+        self.player_anim_pos = 0.0;
+        self.player_anim_speed = 0.0;
+        self.player_age = 0.0;
+        if let Some(renderer) = &mut self.renderer {
+            renderer.clear_entity_preview();
+        }
+        self.clear_renderer_meshes();
+        self.reset_input();
+        if is_new_world {
+            self.save_all();
+        }
+        // Loading completion advances only the autosave clock; the toast
+        // stays cleared until a real in-world autosave succeeds.
+        self.last_successful_save = None;
+        self.set_screen(Some(Screen::Loading));
+        self.release_cursor();
+    }
+
+    /// Swaps the backdrop back to the ephemeral world (no directory, no
+    /// saves): used at boot without VOXEL_WORLD and after deleting the
+    /// currently loaded world, so a deleted world is never resurrected
+    /// by a later autosave. The open menu screen is left untouched.
+    fn load_ephemeral_backdrop(&mut self) {
+        self.return_cursor_and_grid();
+        self.crafting_open = false;
+        let loaded = ephemeral_loaded(self.load_radius());
+        self.world = loaded.world;
+        self.player = loaded.player;
+        self.survival = loaded.survival;
+        self.xp = loaded.xp;
+        self.inventory = loaded.inventory;
+        self.spawn_pos = loaded.spawn_pos;
+        self.time_of_day = loaded.time_of_day;
+        self.seed = loaded.seed;
+        self.world_name = loaded.name;
+        self.game_mode = loaded.game_mode;
+        self.difficulty = loaded.difficulty;
+        self.allow_cheats = loaded.allow_cheats;
+        self.current_world_dir = None;
+        // The F6 preview belongs to the outgoing world: clear it here too.
+        self.entity_preview = None;
+        self.item_entities.clear();
+        self.mobs.clear();
+        self.particles.clear();
+        self.loading_center = None;
+        self.last_autosave = None;
+        self.last_successful_save = None;
+        self.time_accumulator = 0.0;
+        self.fov_current = self.fov_base;
+        self.bob_phase = 0.0;
+        // Walk-anim state is world-local too: a fresh world starts at rest.
+        self.player_anim_pos = 0.0;
+        self.player_anim_speed = 0.0;
+        self.player_age = 0.0;
+        if let Some(renderer) = &mut self.renderer {
+            renderer.clear_entity_preview();
+        }
+        self.clear_renderer_meshes();
+        self.reset_input();
+        self.release_cursor();
+    }
+
+    fn apply_present_mode(&mut self) {
+        let desired = desired_present_mode(self.options.vsync, &self.present_modes);
+        let needs = self
+            .config
+            .as_ref()
+            .map(|config| config.present_mode != desired)
+            .unwrap_or(false);
+        if needs {
+            if let Some(config) = &mut self.config {
+                config.present_mode = desired;
+            }
+            self.reconfigure_surface();
+        }
+    }
+
+    fn apply_fullscreen(&mut self) {
+        if let Some(window) = &self.window {
+            if self.options.fullscreen {
+                window.set_fullscreen(Some(Fullscreen::Borderless(None)));
+            } else {
+                window.set_fullscreen(None);
+            }
+        }
+    }
+
+    /// Applies a full options set from the menu and persists it.
+    fn apply_options(&mut self, options: menu::GameOptions) {
+        let options = options.clamped();
+        self.options = options.clone();
+        self.fov_base = options.fov as f32;
+        self.fov_current = self.fov_base;
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_draw_radius(options.render_distance);
+        }
+        self.apply_present_mode();
+        self.apply_fullscreen();
+        save_options_file(&self.options_path, &options);
+    }
+
+    /// Applies a Resource Packs page change: updates the persisted pack
+    /// options, reloads the filtered/ordered packs, recomposes the atlas
+    /// and reloads it into the renderer, rebuilds the block-model map
+    /// and the menu's GUI button, HUD and container sprites from the
+    /// new packs, remeshes the chunks already in memory with the new
+    /// model map, and refreshes the cached `pack_infos`.
+    fn reload_resource_packs(&mut self, disabled: Vec<String>, order: Vec<String>) {
+        self.options.disabled_packs = disabled.clone();
+        self.options.pack_order = order.clone();
+        let options_path = self.options_path.clone();
+        save_options_file(&options_path, &self.options);
+        self.pack_infos = build_pack_infos(&disabled, &order);
+        let (atlas, pack_textures) =
+            load_startup_atlas_and_packs_filtered(&disabled, &order);
+        let packs = filtered_resource_packs(&disabled, &order);
+        self.block_models = build_block_models(&packs);
+        let device = self.device.clone();
+        let queue = self.queue.clone();
+        if let (Some(renderer), Some(device), Some(queue)) =
+            (self.renderer.as_mut(), device.as_ref(), queue.as_ref())
+        {
+            renderer.reload_atlas(device, queue, &atlas);
+        }
+        // Entity textures reload with the packs (pack image or procedural
+        // fallback per species); sizes refresh for the mesh builder, and
+        // the player-skin slim flag refreshes with the same resolution
+        // the doll below reads (one pack map, one winner).
+        let entity_upload = self
+            .renderer
+            .as_mut()
+            .map(|renderer| upload_entity_textures(renderer, &pack_textures));
+        if let Some((sizes, slim)) = entity_upload {
+            self.entity_texture_sizes = sizes;
+            self.player_skin_slim = slim;
+        }
+        let gui_buttons = gui_buttons_from_pack(&self.egui_ctx, &pack_textures);
+        let hud_sprites = hud_sprites_from_pack(&self.egui_ctx, &pack_textures);
+        let container_sprites = container_sprites_from_pack(&self.egui_ctx, &pack_textures);
+        let skin = skin_from_pack(&self.egui_ctx, &pack_textures).or_else(|| {
+            find_skin_file()
+                .and_then(|p| load_skin_file(&p))
+                .and_then(|img| skin_texture_from_image(&self.egui_ctx, &img))
+        });
+        if let Some(menu) = &mut self.menu {
+            menu.set_atlas(&self.egui_ctx, &atlas);
+            menu.set_gui_buttons(gui_buttons);
+            menu.set_hud_sprites(hud_sprites);
+            menu.set_container_sprites(container_sprites);
+            menu.set_block_models(self.block_models.clone());
+            menu.set_skin(skin);
+            menu.set_skin_slim(self.player_skin_slim);
+        }
+        // Drain any pending relight before remeshing with the new model
+        // map, so vertices sample converged light. The affected list
+        // needs no separate pass here: the loop below remeshes every
+        // loaded chunk that already has a mesh — a superset of the
+        // light-affected chunks — with the fresh values.
+        let _affected = self.world.apply_light_dirty_affected();
+        // Remesh every loaded chunk that already has a mesh in memory so
+        // the new model map applies without a restart.
+        for (cx, cz) in self.world.loaded_chunk_positions() {
+            let has_mesh = self
+                .renderer
+                .as_ref()
+                .map(|r| r.has_mesh(cx, cz))
+                .unwrap_or(false);
+            if !has_mesh {
+                continue;
+            }
+            let mesh = build_chunk_mesh_with_models(&self.world, cx, cz, &self.block_models);
+            if let Some(renderer) = &mut self.renderer {
+                renderer.set_chunk_mesh(cx, cz, &mesh);
+            }
+        }
+        eprintln!(
+            "resource packs reloaded ({} disabled, {} in order)",
+            disabled.len(),
+            order.len()
+        );
+    }
+
+    /// Shared dead-player handling for entering play in the current
+    /// world (Continue/LoadWorld/NewWorld naming it): a dead player
+    /// respawns at spawn with fresh survival, inventory kept.
+    fn respawn_if_dead(&mut self) {
+        if !self.is_creative() && self.survival.is_dead() {
+            self.player = Player::new(self.spawn_pos);
+            self.survival = self.fresh_survival();
+        }
+    }
+
+    fn is_current_world(&self, dir: &Path) -> bool {
+        self.current_world_dir
+            .as_deref()
+            .map(|current| paths_equal(current, dir))
+            .unwrap_or(false)
+    }
+
+    /// Creates (or, on the legacy action, enters) a new world from display
+    /// data: a unique folder slug under `worlds_root()`, an empty seed
+    /// becomes a time+pid random one, Creative forces difficulty
+    /// "normal", and entry goes through the Loading screen.
+    fn create_new_world(
+        &mut self,
+        display_name: &str,
+        seed: Option<u64>,
+        game_mode_value: &str,
+        difficulty_value: &str,
+        allow_cheats: bool,
+    ) {
+        let display_name = display_name.trim();
+        if display_name.is_empty() {
+            eprintln!("refusing to create world with empty name");
+            return;
+        }
+        let game_mode = game_mode_from_canonical(game_mode_value);
+        let difficulty = if game_mode == GameMode::Creative {
+            "normal".to_string()
+        } else {
+            canonical_difficulty(difficulty_value)
+        };
+        let seed = seed.unwrap_or_else(random_seed);
+        let root = worlds_root();
+        let slug = unique_world_slug(display_name, &root);
+        let dir = match ensure_world_dir(&root, &slug) {
+            Ok(dir) => dir,
+            Err(e) => {
+                eprintln!("failed to create world dir for '{slug}': {e}");
+                return;
+            }
+        };
+        let creation = NewWorldMeta {
+            name: display_name.to_string(),
+            game_mode,
+            difficulty,
+            allow_cheats,
+        };
+        // Return cursor/grid leftovers to the outgoing inventory first
+        // (so they persist in its save), then save it (no-op while
+        // ephemeral); homeless leftovers stay in the cursor/grid.
+        self.return_cursor_and_grid();
+        self.save_all();
+        self.start_loading(&dir, Some(seed), Some(creation));
+    }
+
+    /// Deletes a world folder after validating it lives under
+    /// `worlds_root()`. Deleting the loaded world swaps the backdrop back
+    /// to the ephemeral world *without* saving first, so nothing
+    /// resurrects the folder afterwards.
+    fn delete_world(&mut self, dir: &Path) {
+        if !is_path_under_root(&worlds_root(), dir) {
+            eprintln!("refusing to delete world outside worlds root: {}", dir.display());
+            return;
+        }
+        let was_loaded = self.is_current_world(dir);
+        match std::fs::remove_dir_all(dir) {
+            Ok(()) => {}
+            Err(e) => {
+                eprintln!("failed to delete world {}: {e}", dir.display());
+                return;
+            }
+        }
+        if was_loaded {
+            self.load_ephemeral_backdrop();
+        }
+    }
+
+    fn handle_menu_action(&mut self, action: MenuAction) {
+        match action {
+            MenuAction::None => {}
+            MenuAction::ContinueSelected => {
+                // From the title, Continue enters the most-recently-
+                // modified world when it differs from the loaded one
+                // (`list_worlds` is already sorted modified desc); from
+                // pause it simply resumes. With no worlds at all and only
+                // the ephemeral backdrop loaded there is nothing to
+                // continue into, so the title stays up.
+                if matches!(self.screen(), Some(Screen::Title)) {
+                    match list_worlds(&worlds_root()).into_iter().next() {
+                        Some(most_recent) => {
+                            if !self.is_current_world(&most_recent.dir) {
+                                self.return_cursor_and_grid();
+                                self.save_all();
+                                self.start_loading(&most_recent.dir, None, None);
+                                return;
+                            }
+                        }
+                        None => {
+                            if self.current_world_dir.is_none() {
+                                return;
+                            }
+                        }
+                    }
+                }
+                // A dead player who went back to the title and continues
+                // respawns here (kept inventory), matching the boot path.
+                self.respawn_if_dead();
+                self.reset_input();
+                self.set_screen(None);
+                self.release_cursor();
+            }
+            MenuAction::LoadWorld(dir) => {
+                if self.is_current_world(&dir) {
+                    self.respawn_if_dead();
+                    self.reset_input();
+                    self.set_screen(None);
+                    self.release_cursor();
+                } else {
+                    self.return_cursor_and_grid();
+                    self.save_all();
+                    self.start_loading(&dir, None, None);
+                }
+            }
+            MenuAction::NewWorld { name, seed } => {
+                // Legacy action: plain Survival/normal creation.
+                self.create_new_world(&name, seed, "survival", "normal", false);
+            }
+            MenuAction::NewWorldData {
+                name,
+                seed,
+                game_mode,
+                difficulty,
+                allow_cheats,
+            } => {
+                self.create_new_world(&name, seed, &game_mode, &difficulty, allow_cheats);
+            }
+            MenuAction::DeleteWorld(dir) => self.delete_world(&dir),
+            MenuAction::RenameWorld { dir, new_name } => {
+                let new_name = new_name.trim();
+                if new_name.is_empty() {
+                    eprintln!("refusing to rename world {} to an empty name", dir.display());
+                    return;
+                }
+                // Display name only: the folder never moves.
+                match load_meta(&dir) {
+                    Some(mut meta) => {
+                        meta.name = new_name.to_string();
+                        if let Err(e) = save_meta(&dir, &meta) {
+                            eprintln!("failed to save renamed meta {}: {e}", dir.display());
+                            return;
+                        }
+                    }
+                    None => {
+                        eprintln!("refusing to rename world without valid meta: {}", dir.display());
+                        return;
+                    }
+                }
+                if self.is_current_world(&dir) {
+                    self.world_name = new_name.to_string();
+                }
+            }
+            MenuAction::SetDifficulty(difficulty) => {
+                let canonical = canonical_difficulty(&difficulty);
+                self.difficulty = canonical.clone();
+                self.survival
+                    .set_difficulty(difficulty_from_canonical(&canonical));
+                if let Some(dir) = self.current_world_dir.clone() {
+                    let meta = self.current_meta();
+                    match save_meta(&dir, &meta) {
+                        Ok(()) => {
+                            // Successful meta write: advance the autosave
+                            // clock and stamp the toast (same instant).
+                            let now = Instant::now();
+                            self.last_autosave = Some(now);
+                            self.last_successful_save = Some(now);
+                        }
+                        Err(e) => eprintln!("failed to save difficulty meta: {e}"),
+                    }
+                }
+            }
+            MenuAction::SaveWorld => {
+                self.save_all();
+            }
+            MenuAction::ExitToTitle => {
+                self.return_cursor_and_grid();
+                self.crafting_open = false;
+                self.save_all();
+                self.reset_input();
+                self.release_cursor();
+                self.set_screen(Some(Screen::Title));
+            }
+            MenuAction::Respawn => {
+                self.return_cursor_and_grid();
+                self.player = Player::new(self.spawn_pos);
+                self.survival = self.fresh_survival();
+                self.reset_input();
+                self.set_screen(None);
+                self.release_cursor();
+            }
+            MenuAction::Quit => {
+                self.return_cursor_and_grid();
+                self.save_all();
+                self.quit_requested = true;
+            }
+            MenuAction::OptionsChanged(options) => self.apply_options(options),
+            MenuAction::OpenResourcePacksFolder => open_resource_packs_folder(),
+            MenuAction::ResourcePacksChanged { disabled, order } => {
+                self.reload_resource_packs(disabled, order)
+            }
+            MenuAction::InventorySlotClick { slot, button } => {
+                self.handle_inventory_slot_click(slot, button);
+            }
+            MenuAction::CraftSlotClick { cell, button } => {
+                self.handle_craft_slot_click(cell, button);
+            }
+            MenuAction::CraftResultClick => self.handle_craft_result_click(),
+            MenuAction::InventoryHotkey { slot, hotkey } => {
+                // Empty cursor: 1-9 swap-moves a hovered stack with the
+                // hotbar, or selects the hotbar slot when the hovered one
+                // is empty (vanilla). Held stack: the hotkey swaps the
+                // carried stack with that hotbar slot (vanilla).
+                if self.cursor_stack.is_none() {
+                    if self.inventory.slots[slot].is_some() {
+                        self.inventory.swap_slots(slot, hotkey);
+                    } else {
+                        self.inventory.set_selected(hotkey);
+                    }
+                } else {
+                    swap_cursor_with_hotbar(&mut self.cursor_stack, &mut self.inventory, hotkey);
+                }
+            }
+        }
+    }
+
+    /// Active crafting width: 3 on a crafting table, 2 otherwise. The
+    /// active cells are the contiguous prefix `0..width*width` of
+    /// `craft_grid`, which is exactly the slice the matcher consumes.
+    fn craft_width(&self) -> usize {
+        if self.crafting_open { 3 } else { 2 }
+    }
+
+    fn handle_inventory_slot_click(&mut self, slot: usize, button: SlotButton) {
+        if slot >= voxel_skeleton::inventory::INV_SLOTS {
+            // Offhand sentinel: the inventory UI's offhand slot lives
+            // outside the 36-slot array, and `App::offhand_stack` owns
+            // that stack (no armor system exists, so any out-of-range
+            // index is the offhand slot until one does).
+            let cursor = &mut self.cursor_stack;
+            let target = &mut self.offhand_stack;
+            match button {
+                SlotButton::Left => cursor_left_click(cursor, target),
+                SlotButton::Right => cursor_right_click(cursor, target),
+            }
+            return;
+        }
+        // Hotbar left-click with an empty cursor selects the slot (the
+        // v0.2 affordance, preserved); with a held stack the same click
+        // places/swaps through the vanilla cursor rules instead.
+        let selected = {
+            let cursor = &mut self.cursor_stack;
+            let target = &mut self.inventory.slots[slot];
+            inventory_slot_click(slot, button, cursor, target)
+        };
+        if let Some(selected) = selected {
+            self.inventory.set_selected(selected);
+        }
+    }
+
+    fn handle_craft_slot_click(&mut self, cell: usize, button: SlotButton) {
+        let width = self.craft_width();
+        if cell >= width * width || cell >= self.craft_grid.len() {
+            return;
+        }
+        let cursor = &mut self.cursor_stack;
+        let target = &mut self.craft_grid[cell];
+        match button {
+            SlotButton::Left => cursor_left_click(cursor, target),
+            SlotButton::Right => cursor_right_click(cursor, target),
+        }
+    }
+
+    /// Left-click on the crafting result: consume one unit from each
+    /// pattern cell of the active grid and add the result to the
+    /// inventory (tools land in an empty slot at full durability). When
+    /// the inventory cannot take the full result, the leftover goes to
+    /// the cursor if it can hold it; if neither fits, nothing is consumed.
+    fn handle_craft_result_click(&mut self) {
+        let width = self.craft_width();
+        let active_len = width * width;
+        let Some(result) = match_recipe(&self.craft_grid[..active_len], width) else {
+            return;
+        };
+        // Fit pre-check on a clone, so a full inventory never eats the grid.
+        let mut sim = self.inventory.clone();
+        let leftover = sim.add_item(result.item, u32::from(result.count));
+        let cursor_takes = leftover == 0
+            || match self.cursor_stack {
+                None => true,
+                Some(cursor) => {
+                    cursor.item == result.item
+                        && !result.item.is_tool()
+                        && cursor.durability.is_none()
+                        && result.durability.is_none()
+                        && u32::from(cursor.count) + leftover <= 64
+                }
+            };
+        if !cursor_takes {
+            return;
+        }
+        let Some(consumed) = consume_recipe(&mut self.craft_grid[..active_len], width) else {
+            return;
+        };
+        let leftover = self
+            .inventory
+            .add_item(consumed.item, u32::from(consumed.count));
+        if leftover > 0 {
+            let mut rest = consumed;
+            rest.count = leftover as u8;
+            // The fit pre-check above guarantees the cursor can take it:
+            // empty cursor takes the stack, a matching one tops up.
+            if let Some(cursor) = &mut self.cursor_stack {
+                debug_assert_eq!(cursor.item, rest.item);
+                cursor.count += rest.count;
+            } else {
+                self.cursor_stack = Some(rest);
+            }
+        }
+    }
+
+    fn current_meta(&self) -> WorldMeta {
+        WorldMeta {
+            version: SAVE_FORMAT_VERSION,
+            name: self.world_name.clone(),
+            seed: self.seed,
+            game_mode: self.game_mode,
+            difficulty: self.difficulty.clone(),
+            allow_cheats: self.allow_cheats,
+            spawn: self.spawn_pos,
+            time_of_day: self.time_of_day,
+            player: SavedPlayer {
+                pos: self.player.pos,
+                yaw: self.player.yaw,
+                pitch: self.player.pitch,
+                health: self.survival.health,
+                food: self.survival.food,
+                saturation: self.survival.saturation,
+                exhaustion: self.survival.exhaustion,
+                xp: self.xp,
+                inventory: self
+                    .inventory
+                    .to_saved()
+                    .into_iter()
+                    .map(|slot| {
+                        slot.map(|(item, count, durability)| SavedStack {
+                            block: item.canonical_name().to_string(),
+                            count,
+                            durability,
+                        })
+                    })
+                    .collect(),
+            },
+        }
+    }
+
+    /// Saves every dirty chunk plus the full meta. Errors are logged, not
+    /// propagated: autosave/close must never panic the game loop. While
+    /// the ephemeral backdrop is loaded this is a no-op (returns false)
+    /// so nothing is ever written to disk from the title backdrop. A
+    /// fully successful save stamps both `last_autosave` (clock) and
+    /// `last_successful_save` (toast); a meta-only success stamps only
+    /// the clock, so a failed chunk write never toasts as saved.
+    fn save_all(&mut self) -> bool {
+        let Some(dir) = self.current_world_dir.clone() else {
+            return false;
+        };
+        let chunks_ok = match save_dirty_chunks(&mut self.world, &dir) {
+            Ok(_) => true,
+            Err(e) => {
+                eprintln!("save_dirty_chunks failed: {e}");
+                false
+            }
+        };
+        let meta = self.current_meta();
+        let meta_ok = match save_meta(&dir, &meta) {
+            Ok(()) => true,
+            Err(e) => {
+                eprintln!("save_meta failed: {e}");
+                false
+            }
+        };
+        if meta_ok {
+            let now = Instant::now();
+            self.last_autosave = Some(now);
+            if chunks_ok {
+                self.last_successful_save = Some(now);
+            }
+        }
+        chunks_ok && meta_ok
+    }
+
+    /// Before any `ensure_area` eviction in a frame: if a dirty chunk sits
+    /// beyond `load_radius + 2` (Chebyshev) of the player chunk, the next
+    /// `ensure_area` would evict and discard it — save dirty chunks first.
+    fn save_doomed_dirty_before_ensure(&mut self) {
+        let Some(dir) = self.current_world_dir.clone() else {
+            return;
+        };
+        let (pcx, pcz) = player_chunk(self.player.pos);
+        let keep = self.load_radius() as i64 + 2;
+        let doomed = self.world.dirty_chunks().iter().any(|&(cx, cz)| {
+            (cx as i64 - pcx as i64)
+                .abs()
+                .max((cz as i64 - pcz as i64).abs())
+                > keep
+        });
+        if doomed {
+            match save_dirty_chunks(&mut self.world, &dir) {
+                Ok(n) => eprintln!("saved {n} dirty chunk(s) before unload"),
+                Err(e) => eprintln!("save before unload failed: {e}"),
+            }
+        }
+    }
+
+    /// Reloads saved chunks from disk for not-yet-loaded chunks in the load
+    /// area, before `ensure_area` would generate pristine terrain over
+    /// their saved edits (e.g. chunks saved before an eviction).
+    fn load_missing_saved_chunks(&mut self, pcx: i32, pcz: i32) {
+        let Some(dir) = self.current_world_dir.clone() else {
+            return;
+        };
+        let radius = self.load_radius();
+        for cx in (pcx - radius)..=(pcx + radius) {
+            for cz in (pcz - radius)..=(pcz + radius) {
+                if !self.world.loaded(cx, cz) {
+                    load_chunk_into(&mut self.world, &dir, cx, cz);
+                }
+            }
+        }
+    }
+
+    fn reset_breaking(&mut self) {
+        self.break_target = None;
+        self.break_progress = 0.0;
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_crack(None);
+        }
+    }
+
+    fn grab_cursor(&mut self) {
+        let Some(window) = self.window.clone() else {
+            return;
+        };
+        let grabbed = window
+            .set_cursor_grab(CursorGrabMode::Confined)
+            .or_else(|_| window.set_cursor_grab(CursorGrabMode::Locked))
+            .is_ok();
+        if grabbed {
+            window.set_cursor_visible(false);
+            self.captured = true;
+        }
+    }
+
+    fn release_cursor(&mut self) {
+        if let Some(window) = &self.window {
+            let _ = window.set_cursor_grab(CursorGrabMode::None);
+            window.set_cursor_visible(true);
+        }
+        self.captured = false;
+    }
+
+    /// Gameplay keys only: called from `window_event` solely in `Playing`
+    /// (no screen open). Esc opens the pause screen, E the inventory;
+    /// both go through the centralized input reset + cursor release.
+    /// F3 toggles the debug overlay under this same no-screen guard
+    /// (and the menu re-checks `screen.is_none()` before flipping).
+    fn handle_key(&mut self, event: KeyEvent) {
+        let pressed = event.state == ElementState::Pressed;
+        let PhysicalKey::Code(code) = event.physical_key else {
+            return;
+        };
+        match code {
+            KeyCode::KeyW => {
+                self.input.forward = pressed;
+                if pressed && !event.repeat {
+                    let now = Instant::now();
+                    if sprint_double_tap(self.last_w_press, now, true) {
+                        self.w_double_tap_sprint = true;
+                    }
+                    self.last_w_press = Some(now);
+                } else if !pressed {
+                    self.w_double_tap_sprint = false;
+                }
+            }
+            KeyCode::KeyS => self.input.back = pressed,
+            KeyCode::KeyA => self.input.left = pressed,
+            KeyCode::KeyD => self.input.right = pressed,
+            KeyCode::Space => {
+                self.input.jump = pressed;
+                // Creative flight is toggled by DOUBLE-TAPPING jump (vanilla),
+                // not by a letter key.
+                if pressed && !event.repeat && self.is_creative() {
+                    let now = Instant::now();
+                    if sprint_double_tap(self.last_space_press, now, true) {
+                        self.player.flying = !self.player.flying;
+                        self.last_space_press = None;
+                    } else {
+                        self.last_space_press = Some(now);
+                    }
+                }
+            }
+            // Shift (either side): fly descend via `down`, sneak via
+            // `sneak` (the player ignores sneak while flying). Both
+            // flags are tracked so releasing one Shift while the other
+            // is still held does not drop the state.
+            KeyCode::ShiftLeft => {
+                self.shift_left_held = pressed;
+                let shift = self.shift_left_held || self.shift_right_held;
+                self.input.down = shift;
+                self.input.sneak = shift && !self.player.flying;
+            }
+            KeyCode::ShiftRight => {
+                self.shift_right_held = pressed;
+                let shift = self.shift_left_held || self.shift_right_held;
+                self.input.down = shift;
+                self.input.sneak = shift && !self.player.flying;
+            }
+            KeyCode::ControlLeft => self.ctrl_left_held = pressed,
+            KeyCode::ControlRight => self.ctrl_right_held = pressed,
+
+            KeyCode::Digit1 if pressed => {
+                self.inventory.set_selected(0);
+                self.eat_progress = 0.0;
+            }
+            KeyCode::Digit2 if pressed => {
+                self.inventory.set_selected(1);
+                self.eat_progress = 0.0;
+            }
+            KeyCode::Digit3 if pressed => {
+                self.inventory.set_selected(2);
+                self.eat_progress = 0.0;
+            }
+            KeyCode::Digit4 if pressed => {
+                self.inventory.set_selected(3);
+                self.eat_progress = 0.0;
+            }
+            KeyCode::Digit5 if pressed => {
+                self.inventory.set_selected(4);
+                self.eat_progress = 0.0;
+            }
+            KeyCode::Digit6 if pressed => {
+                self.inventory.set_selected(5);
+                self.eat_progress = 0.0;
+            }
+            KeyCode::Digit7 if pressed => {
+                self.inventory.set_selected(6);
+                self.eat_progress = 0.0;
+            }
+            KeyCode::Digit8 if pressed => {
+                self.inventory.set_selected(7);
+                self.eat_progress = 0.0;
+            }
+            KeyCode::Digit9 if pressed => {
+                self.inventory.set_selected(8);
+                self.eat_progress = 0.0;
+            }
+            // F1 hides/shows the HUD (vanilla); toggle lives on the menu
+            // like F3's debug overlay, F3 stays visible while hidden.
+            KeyCode::F1 if pressed && !event.repeat => {
+                if let Some(menu) = &mut self.menu {
+                    let hidden = menu.hud_hidden();
+                    menu.set_hud_hidden(!hidden);
+                }
+            }
+            KeyCode::F3 if pressed && !event.repeat => {
+                if let Some(menu) = &mut self.menu {
+                    menu.toggle_debug();
+                }
+            }
+            // F6 cycles the static entity preview (off -> Pig -> Cow ->
+            // Sheep -> Chicken -> off). Gameplay keys only run with no
+            // screen open, i.e. with a world open; the preview also clears
+            // on world switch (start_loading / load_ephemeral_backdrop).
+            KeyCode::F6 if pressed && !event.repeat => {
+                self.entity_preview = next_entity_preview(self.entity_preview);
+            }
+            // F5 cycles the camera perspective (1st -> 3rd back -> 3rd
+            // front/selfie -> 1st). Same no-screen guard as F3/F6 (this
+            // handler only runs with no screen open); never persisted.
+            KeyCode::F5 if pressed && !event.repeat => {
+                self.perspective = self.perspective.next();
+            }
+            // Q drops one unit of the selected hotbar stack (gameplay
+            // keys only run with no screen open, so menus never drop).
+            KeyCode::KeyQ if pressed && !event.repeat => {
+                self.drop_selected_hotbar_item();
+            }
+            // F swaps the selected hotbar stack with the offhand (vanilla;
+            // the inventory screen's offhand slot reaches the same stack
+            // through the `slot >= INV_SLOTS` sentinel).
+            KeyCode::KeyF if pressed && !event.repeat => {
+                std::mem::swap(
+                    &mut self.offhand_stack,
+                    &mut self.inventory.slots[self.inventory.selected],
+                );
+                self.eat_progress = 0.0;
+            }
+            KeyCode::Escape if pressed && !event.repeat => self.open_pause(),
+            KeyCode::KeyE if pressed && !event.repeat => self.open_inventory(),
+            _ => {}
+        }
+    }
+
+    /// Keys while a screen is open (gameplay keys are suppressed by the
+    /// caller; the event has already been forwarded to egui, which is
+    /// what drives sliders/text fields/inventory hotkeys): Esc in
+    /// Paused/Inventory closes back to play (mouse free; next click
+    /// recaptures), E in Paused/Inventory also closes back to play.
+    /// Title/Dead ignore both (E is text input on the title screen).
+    fn handle_screen_key(&mut self, event: KeyEvent) {
+        if event.state != ElementState::Pressed || event.repeat {
+            return;
+        }
+        let PhysicalKey::Code(code) = event.physical_key else {
+            return;
+        };
+        match (self.screen(), code) {
+            (Some(Screen::Paused), KeyCode::Escape) => {
+                self.reset_input();
+                self.set_screen(None);
+                self.release_cursor();
+            }
+            (Some(Screen::Paused), KeyCode::KeyE) => {
+                self.reset_input();
+                self.set_screen(None);
+                self.release_cursor();
+            }
+            (Some(Screen::Inventory), KeyCode::Escape | KeyCode::KeyE) => {
+                self.close_inventory();
+            }
+            // With a stack on the cursor the inventory hotbar keys swap it
+            // with that hotbar slot (menu.rs stays silent while the cursor
+            // is occupied), and Q tosses one unit of it into the world.
+            (Some(Screen::Inventory), key) if self.cursor_stack.is_some() => {
+                if let Some(hotkey) = digit_hotkey(key) {
+                    swap_cursor_with_hotbar(&mut self.cursor_stack, &mut self.inventory, hotkey);
+                    self.eat_progress = 0.0;
+                } else if key == KeyCode::KeyQ {
+                    self.drop_cursor_hotbar_item();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Remeshes already-meshed chunks whose sampled sky light changed
+    /// under a relight drain (`apply_light_dirty_affected`), so border
+    /// strips of neighbour chunks don't keep pre-edit baked light.
+    /// Bounded: only affected chunks that are loaded AND already have
+    /// a mesh (unmeshed chunks get fresh light when `mesh_batch` later
+    /// builds them); `skip` lists chunks the caller just rebuilt.
+    fn remesh_light_affected(&mut self, affected: Vec<(i32, i32)>, skip: &[(i32, i32)]) {
+        for (cx, cz) in affected {
+            if skip.contains(&(cx, cz)) || !self.world.loaded(cx, cz) {
+                continue;
+            }
+            let has_mesh = self
+                .renderer
+                .as_ref()
+                .map(|r| r.has_mesh(cx, cz))
+                .unwrap_or(false);
+            if !has_mesh {
+                continue;
+            }
+            let mesh = build_chunk_mesh_with_models(&self.world, cx, cz, &self.block_models);
+            if let Some(renderer) = &mut self.renderer {
+                renderer.set_chunk_mesh(cx, cz, &mesh);
+            }
+        }
+    }
+
+    fn remesh_dirty(&mut self, x: i32, z: i32) {
+        // Drain the deferred relight queued by the edit's `set_block`
+        // before meshing, so the new vertices sample fresh sky/block
+        // light (no-op when nothing is dirty).
+        let affected = self.world.apply_light_dirty_affected();
+        let edit_chunks = dirty_chunks_for_edit(x, z);
+        for &(cx, cz) in &edit_chunks {
+            if self.world.loaded(cx, cz) {
+                let mesh =
+                    build_chunk_mesh_with_models(&self.world, cx, cz, &self.block_models);
+                if let Some(renderer) = &mut self.renderer {
+                    renderer.set_chunk_mesh(cx, cz, &mesh);
+                }
+            }
+        }
+        // Neighbour chunks across the border whose light changed (but
+        // whose geometry an edit-chunk remesh doesn't cover) refresh
+        // their baked light too; edit chunks were just rebuilt above.
+        self.remesh_light_affected(affected, &edit_chunks);
+    }
+
+    fn aim_hit(&self) -> Option<voxel_skeleton::raycast::RayHit> {
+        raycast(
+            &self.world,
+            self.player.eye_pos(),
+            self.player.look_dir(),
+            REACH,
+        )
+    }
+
+    /// Builds the F3 snapshot from existing state (called per frame
+    /// only while the overlay is open; see the `set_debug` call site in
+    /// `render_frame`). Yaw display wraps the unbounded radian yaw to
+    /// 0..360 (0 = +Z = south in the player/world convention; see
+    /// `menu::cardinal_label`); pitch is the raw player pitch in
+    /// degrees (positive = looking up, matching `look_dir`'s
+    /// `sin(pitch)` Y component). Meshed chunks = meshes currently in
+    /// the renderer (`chunk_keys().len()`).
+    fn build_debug_info(&self, frame_ms: f32) -> DebugInfo {
+        let lang = self.options.lang;
+        let pos = self.player.pos;
+        let cell = [
+            pos[0].floor() as i32,
+            pos[1].floor() as i32,
+            pos[2].floor() as i32,
+        ];
+        let target = self.aim_hit().map(|hit| {
+            let block = self
+                .world
+                .get_block(hit.block[0], hit.block[1], hit.block[2]);
+            block
+                .canonical_name()
+                .strip_prefix("minecraft:")
+                .unwrap_or_else(|| block.canonical_name())
+                .to_string()
+        });
+        let yaw_deg = self.player.yaw.to_degrees().rem_euclid(360.0);
+        DebugInfo {
+            fps: self.fps_rolling,
+            frame_ms,
+            frame_times_ms: self.frame_times_ms.iter().copied().collect(),
+            pos,
+            chunk: player_chunk(pos),
+            yaw_deg,
+            pitch_deg: self.player.pitch.to_degrees(),
+            cardinal: if lang == menu::Lang::Pt {
+                cardinal_from_yaw(yaw_deg)
+            } else {
+                cardinal_label(lang, yaw_deg)
+            },
+            biome_label: biome_label(lang, self.world.biome_at(cell[0], cell[2])),
+            target,
+            seed: self.seed,
+            time_label: debug_time_label(self.time_of_day),
+            mode_label: game_mode_label(
+                lang,
+                if self.is_creative() {
+                    "creative"
+                } else {
+                    "survival"
+                },
+            ),
+            difficulty_label: if self.is_creative() {
+                String::new()
+            } else {
+                difficulty_label(lang, &self.difficulty)
+            },
+            light_sky: self.world.light_at(cell[0], cell[1], cell[2]),
+            light_block: self.world.block_light_at(cell[0], cell[1], cell[2]),
+            chunks_loaded: self.world.loaded_chunk_positions().len(),
+            chunks_meshed: self
+                .renderer
+                .as_ref()
+                .map(|r| r.chunk_keys().len())
+                .unwrap_or(0),
+        }
+    }
+
+    /// Hold-to-break: while LMB is held, progress on the aimed block by
+    /// `dt / effective_seconds`; a new/released target zeroes progress and
+    /// the crack stage shown is `min(9, floor(progress * 10))`. The target
+    /// key includes the held item identity, so swapping the held stack
+    /// mid-break (hand→tool included) also restarts progress. Survival
+    /// time is tool-aware ([`effective_break_seconds`]); on completion it
+    /// grants [`break_drops`] for the held item, damages the held tool
+    /// once, adds 0.005 mining exhaustion, and leaves roll a 0.5% apple —
+    /// but only if every drop (plus a rolled apple) fits in the current
+    /// inventory (clone-simulated first); with a full inventory the break
+    /// aborts with progress reset and the block left intact. Creative
+    /// stays instant with no drops/durability/exhaustion.
+    /// Unbreakable blocks (Bedrock/Air/Water) never progress — this keeps
+    /// the v0.1 bedrock guard. Eating (held RMB + apple) suppresses
+    /// breaking entirely.
+    fn update_breaking(&mut self, dt: f32) {
+        if !self.lmb_held || !self.captured || self.is_eating_candidate() {
+            self.reset_breaking();
+            return;
+        }
+        // A mob under the crosshair owns the click: no block breaking
+        // through it (vanilla reach rule).
+        if self.aim_mob().is_some() {
+            self.reset_breaking();
+            return;
+        }
+        let Some(hit) = self.aim_hit() else {
+            self.reset_breaking();
+            return;
+        };
+        let block = self.world.get_block(hit.block[0], hit.block[1], hit.block[2]);
+        let held = self.inventory.selected_stack().map(|stack| stack.item);
+        let seconds = if self.is_creative() {
+            block.break_seconds_hand()
+        } else {
+            effective_break_seconds(block, held)
+        };
+        let Some(seconds) = seconds else {
+            self.reset_breaking();
+            return;
+        };
+        if self.break_target != Some((hit.block, held)) {
+            self.break_target = Some((hit.block, held));
+            self.break_progress = 0.0;
+        }
+        if self.is_creative() {
+            // Instant break: progress completes on the first held frame.
+            self.break_progress = 1.0;
+        } else {
+            self.break_progress += dt / seconds;
+        }
+        if self.break_progress >= 1.0 {
+            if self
+                .world
+                .set_block(hit.block[0], hit.block[1], hit.block[2], Block::Air)
+            {
+                self.remesh_dirty(hit.block[0], hit.block[2]);
+                if !self.is_creative() {
+                    // Vanilla: the broken block's drops pop out as item
+                    // entities at the block (never straight into the
+                    // inventory); a full inventory simply leaves them on
+                    // the ground. Pickup then goes through the item system.
+                    let centre = [
+                        hit.block[0] as f32 + 0.5,
+                        hit.block[1] as f32 + 0.5,
+                        hit.block[2] as f32 + 0.5,
+                    ];
+                    for drop in break_drops(block, held) {
+                        let vel = drop_toss(&mut self.rng_state);
+                        self.spawn_dropped_item(drop, 1, centre, vel);
+                    }
+                    if block == Block::Leaves && roll_leaves_apple(&mut self.rng_state) {
+                        let vel = drop_toss(&mut self.rng_state);
+                        self.spawn_dropped_item(Item::Apple, 1, centre, vel);
+                    }
+                    self.inventory.damage_selected_tool();
+                    self.survival.add_exhaustion(0.005);
+                    self.xp = self.xp.saturating_add(ore_break_xp(block, held));
+                }
+            }
+            self.reset_breaking();
+            return;
+        }
+        let stage = ((self.break_progress * 10.0).floor() as u8).min(9);
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_crack(Some((hit.block, stage)));
+        }
+    }
+
+    fn place_block(&mut self) {
+        let Some(hit) = self.aim_hit() else {
+            return;
+        };
+        // Eye inside the hit block: breaking is allowed, placing is not.
+        if hit.normal == [0, 0, 0] {
+            return;
+        }
+        let target = [
+            hit.block[0] + hit.normal[0],
+            hit.block[1] + hit.normal[1],
+            hit.block[2] + hit.normal[2],
+        ];
+        let existing = self.world.get_block(target[0], target[1], target[2]);
+        if existing != Block::Air && existing != Block::Water {
+            return;
+        }
+        if block_cell_intersects_player(&self.player, target) {
+            return;
+        }
+        if self.is_creative() {
+            // Place without consuming: the selected block stack when it
+            // holds a placeable block; the HOTBAR palette block for the
+            // selected slot only when the slot is empty. A selected tool
+            // or food item places nothing.
+            let block = match self.inventory.selected_stack() {
+                Some(stack) => match stack.item {
+                    Item::Block(b) if b != Block::Air && b != Block::Water => Some(b),
+                    _ => None,
+                },
+                None => Some(HOTBAR[self.inventory.selected]),
+            };
+            let Some(block) = block else {
+                return;
+            };
+            if self.world.set_block(target[0], target[1], target[2], block) {
+                self.remesh_dirty(target[0], target[2]);
+            }
+            return;
+        }
+        // Survival: peek first — only a selected placeable block stack
+        // places, and only once every guard above has passed. A selected
+        // tool/food item places nothing and is never consumed.
+        let Some(block) = self
+            .inventory
+            .selected_stack()
+            .and_then(|stack| match stack.item {
+                Item::Block(b) if b != Block::Air && b != Block::Water => Some(b),
+                _ => None,
+            })
+        else {
+            return;
+        };
+        match self.inventory.decrement_selected() {
+            Some(Item::Block(placed)) if placed == block => {}
+            _ => return,
+        }
+        if self.world.set_block(target[0], target[1], target[2], block) {
+            self.remesh_dirty(target[0], target[2]);
+        } else {
+            let leftover = self.inventory.add_item(Item::Block(block), 1);
+            if leftover > 0 {
+                eprintln!("could not refund {block:?} after failed placement");
+            }
+        }
+    }
+
+    fn reconfigure_surface(&mut self) {
+        if let (Some(surface), Some(device), Some(config)) = (
+            self.surface.as_ref(),
+            self.device.as_ref(),
+            self.config.as_ref(),
+        ) {
+            surface.configure(device, config);
+        }
+    }
+
+    /// Meshes at most `max_chunks` still-unmeshed loaded chunks inside
+    /// `radius` of `center`, returning (meshed, required) counts over that
+    /// disc so the loading screen can show a real percentage.
+    fn mesh_batch(&mut self, center: (i32, i32), radius: i32, max_chunks: usize) -> (usize, usize) {
+        let (ccx, ccz) = center;
+        let mut required = 0usize;
+        let mut meshed = 0usize;
+        let mut missing: Vec<(i32, i32)> = Vec::new();
+        for cx in (ccx - radius)..=(ccx + radius) {
+            for cz in (ccz - radius)..=(ccz + radius) {
+                if !self.world.loaded(cx, cz) {
+                    continue;
+                }
+                required += 1;
+                let has = self
+                    .renderer
+                    .as_ref()
+                    .map(|r| r.has_mesh(cx, cz))
+                    .unwrap_or(false);
+                if has {
+                    meshed += 1;
+                } else {
+                    missing.push((cx, cz));
+                }
+            }
+        }
+        let mut built = 0usize;
+        for (cx, cz) in missing.into_iter().take(max_chunks) {
+            let mesh = build_chunk_mesh_with_models(&self.world, cx, cz, &self.block_models);
+            if let Some(renderer) = &mut self.renderer {
+                renderer.set_chunk_mesh(cx, cz, &mesh);
+            }
+            built += 1;
+        }
+        (meshed + built, required)
+    }
+
+    fn render_frame(&mut self) {
+        if self.suspended || self.surface.is_none() || self.renderer.is_none() {
+            return;
+        }
+
+        // FPS limiter: sleep out the remainder of the frame interval
+        // before doing any work this frame.
+        if self.options.max_fps > 0 {
+            let interval = Duration::from_secs_f64(1.0 / f64::from(self.options.max_fps));
+            let elapsed = self.last_frame.elapsed();
+            if elapsed < interval {
+                std::thread::sleep(interval - elapsed);
+            }
+        }
+
+        let now = Instant::now();
+        let raw_dt = (now - self.last_frame).as_secs_f32();
+        let dt = raw_dt.clamp(0.0, MAX_DT);
+        self.last_frame = now;
+
+        // F3 bookkeeping on the same clock: raw (unclamped) frame
+        // duration into the ~120-sample ring, and the frame count for
+        // the rolling 0.5 s FPS window (`fps_average` on completion).
+        let frame_ms = raw_dt * 1000.0;
+        if frame_ms.is_finite() {
+            if self.frame_times_ms.len() >= 120 {
+                self.frame_times_ms.pop_front();
+            }
+            self.frame_times_ms.push_back(frame_ms);
+        }
+        self.fps_window_frames += 1;
+        let fps_window_secs = now.duration_since(self.fps_window_start).as_secs_f32();
+        if fps_window_secs >= 0.5 {
+            self.fps_rolling = fps_average(self.fps_window_frames, fps_window_secs);
+            self.fps_window_frames = 0;
+            self.fps_window_start = now;
+        }
+
+        // Frozen while any screen is open: no player/survival/time/
+        // breaking/autosave updates (chunk streaming below still runs so
+        // the 3D backdrop behind the menus stays built).
+        let playing = self.screen().is_none();
+        let on_title = matches!(self.screen(), Some(Screen::Title));
+        let on_loading = matches!(self.screen(), Some(Screen::Loading));
+        let mut loading_state: Option<(u8, String)> = None;
+
+        if playing {
+            // Day/night clock: dt * 20 ticks/s, fractional ticks accumulate.
+            self.time_accumulator += dt * 20.0;
+            let whole_ticks = self.time_accumulator.floor() as u32;
+            self.time_accumulator -= whole_ticks as f32;
+            self.time_of_day = (self.time_of_day + whole_ticks) % TICKS_PER_DAY;
+
+            // Shift state: descend while flying, sneak on the ground
+            // (recomputed here so toggling flight with F while Shift is
+            // held switches immediately; `Player::update` re-gates sneak
+            // on `!flying` as well).
+            self.input.down = self.shift_left_held || self.shift_right_held;
+            self.input.sneak = self.input.down && !self.player.flying;
+
+            // Sprint input: held Ctrl (either side) or double-tapped W,
+            // forward only, never flying or sneaking; hunger-gated in
+            // Survival, free in Creative. (`Player::update` re-checks
+            // forward/back/flying/sneak, so the gate holds either way.)
+            self.input.sprint = (self.ctrl_left_held
+                || self.ctrl_right_held
+                || self.w_double_tap_sprint)
+                && self.input.forward
+                && !self.input.back
+                && !self.player.flying
+                && !self.input.sneak
+                && (self.is_creative() || self.survival.can_sprint());
+
+            // Periodic autosave (dirty chunks + meta) every 5 s. Saves only
+            // happen in play and on explicit menu/close actions, and never
+            // while the ephemeral backdrop is loaded.
+            let autosave_due = match self.last_autosave {
+                Some(last) => now.duration_since(last) >= AUTOSAVE_INTERVAL,
+                None => true,
+            };
+            if autosave_due && self.current_world_dir.is_some() {
+                let saved = self.save_all();
+                if !saved {
+                    // Throttle retries without losing the 5 s cadence.
+                    // Failure arms ONLY the autosave clock: it must not
+                    // stamp `last_successful_save` (no toast on failure).
+                    self.last_autosave = Some(Instant::now());
+                }
+            }
+        }
+
+        // Stream chunks around the player and keep meshes in sync. Dirty
+        // chunks that the coming ensure_area would evict must be saved
+        // before it runs; saved chunks in the load area reload from disk
+        // before ensure_area would regenerate them pristine. On the
+        // title screen the panorama camera orbits the spawn point, so
+        // stream/mesh around spawn instead (player pos is untouched).
+        let stream_center_pos = if on_title { self.spawn_pos } else { self.player.pos };
+        let (pcx, pcz) = player_chunk(stream_center_pos);
+        self.save_doomed_dirty_before_ensure();
+        self.load_missing_saved_chunks(pcx, pcz);
+        self.world.ensure_area(pcx, pcz, self.load_radius());
+
+        // Scan radius = draw radius = render distance; the load radius
+        // above only loads chunks one ring further out. Meshing runs in
+        // batches of at most 8 per frame, both for the progressive
+        // loading screen (centered on the spawn chunk) and for normal
+        // in-game streaming (centered on the player).
+        // Drain the deferred relight (generation/edits since last frame)
+        // before any meshing this frame, so `mesh_batch` samples fresh
+        // per-vertex light. Edit-driven remeshes between frames drain it
+        // themselves in `remesh_dirty`; this call is a no-op then.
+        // Already-meshed chunks whose light changed across a border are
+        // remeshed right away; affected chunks without a mesh yet pick
+        // up the fresh light when `mesh_batch` builds them below.
+        let affected = self.world.apply_light_dirty_affected();
+        self.remesh_light_affected(affected, &[]);
+        let mesh_radius = self.mesh_scan_radius();
+        let mesh_center = if on_loading {
+            self.loading_center.unwrap_or_else(|| player_chunk(self.spawn_pos))
+        } else {
+            (pcx, pcz)
+        };
+        let (meshed, required) =
+            self.mesh_batch(mesh_center, mesh_radius, MESH_BATCH_PER_FRAME);
+        if on_loading {
+            if required == 0 || meshed >= required {
+                // Complete: enter play and restart the autosave clock
+                // ONLY. No save happened here, so the toast timestamp
+                // stays cleared (on load) until a real autosave succeeds.
+                self.loading_center = None;
+                self.last_autosave = Some(Instant::now());
+                self.set_screen(None);
+            } else {
+                let pct = ((meshed * 100) / required.max(1)) as u8;
+                loading_state = Some((pct.min(100), "Carregando blocos…".to_string()));
+            }
+        }
+
+        let keys = self
+            .renderer
+            .as_ref()
+            .map(|r| r.chunk_keys())
+            .unwrap_or_default();
+        for (cx, cz) in keys {
+            if !self.world.loaded(cx, cz) {
+                if let Some(renderer) = &mut self.renderer {
+                    renderer.remove_chunk(cx, cz);
+                }
+            }
+        }
+
+        if playing {
+            let pos_before = self.player.pos;
+            let events = self.player.update(&self.world, &self.input, dt);
+
+            // View bobbing: grounded horizontal displacement advances the
+            // phase (the eye offset itself is applied in view_proj below).
+            // First person only: bob is off in both third-person modes.
+            let horizontal =
+                (self.player.pos[0] - pos_before[0]).hypot(self.player.pos[2] - pos_before[2]);
+            if self.options.view_bobbing
+                && self.perspective == Perspective::FirstPerson
+                && self.player.on_ground
+                && horizontal > 0.0
+            {
+                self.bob_phase += horizontal * 1.8;
+            }
+
+            // Walk animation for the third-person player model: the same
+            // blend the mobs use, driven by this frame's actual horizontal
+            // move (independent of the bobbing option, which only moves
+            // the first-person eye).
+            step_walk_anim(
+                &mut self.player_anim_pos,
+                &mut self.player_anim_speed,
+                horizontal,
+                dt,
+            );
+            self.player_age += dt;
+
+            if !self.is_creative() {
+                // Survival loop: price this frame's movement events
+                // (sprint-jump takes priority over a plain jump — never
+                // both), fall damage only through fall_damage_for, then
+                // tick hunger/regen/starvation. Creative skips all of it:
+                // no exhaustion, no fall damage, no death.
+                let jump_exhaustion = if events.sprint_jumped {
+                    0.2
+                } else if events.jumped {
+                    0.05
+                } else {
+                    0.0
+                };
+                let exhaustion = events.sprinted_distance * 0.1
+                    + events.swam_distance * 0.01
+                    + jump_exhaustion;
+                if exhaustion > 0.0 {
+                    self.survival.add_exhaustion(exhaustion);
+                }
+                if events.landed_fall_distance > 0.0 {
+                    self.survival
+                        .damage(fall_damage_for(events.landed_fall_distance));
+                }
+                self.survival.tick(dt);
+                if self.survival.is_dead() {
+                    // Death screen (no instant respawn anymore): cursor/grid
+                    // leftovers return to the inventory, freeze play, free
+                    // the cursor and clear every held input/crack state.
+                    self.return_cursor_and_grid();
+                    self.crafting_open = false;
+                    self.reset_input();
+                    self.release_cursor();
+                    self.set_screen(Some(Screen::Dead));
+                }
+            }
+            respawn_if_fallen(&mut self.player, &self.world);
+
+            self.update_eating(dt);
+            self.update_breaking(dt);
+            self.tick_item_entities(dt);
+            self.tick_mobs(dt);
+            update_particles(&mut self.particles, dt);
+            self.swing_timer = (self.swing_timer - dt).max(0.0);
+
+            // Dynamic FOV: lerp toward base + 10 (capped at 110) while
+            // sprinting, back to base else.
+            let fov_target = if self.player.sprinting && self.options.fov_effects {
+                (self.fov_base + 10.0).min(110.0)
+            } else {
+                self.fov_base
+            };
+            let fov_lerp = (dt * 10.0).clamp(0.0, 1.0);
+            self.fov_current += (fov_target - self.fov_current) * fov_lerp;
+        } else if on_title {
+            // Slow panorama drift over the title backdrop (no player/
+            // time update; the player's facing is never mutated here).
+            self.panorama_yaw += dt * 0.05;
+        }
+
+        // Day/night lighting for this frame; the brightness option
+        // multiplies the daylight factor before it reaches the renderer
+        // (clamped to 0.0..=2.0 there, so >1.0 multipliers brighten).
+        // Pause/inventory/death additionally dim the world by 0.55 so the
+        // open screen reads as "over a darkened backdrop"; Title and
+        // Loading keep the full effective daylight.
+        let daylight = daylight_at(self.time_of_day);
+        let pause_dim = if matches!(
+            self.screen(),
+            Some(Screen::Paused | Screen::Inventory | Screen::Dead)
+        ) {
+            0.55
+        } else {
+            1.0
+        };
+        // Sky dims with pause too: scale RGB by the same pause_dim factor
+        // (alpha unchanged) so the clear color matches terrain. Hoisted
+        // out of the renderer borrow: the same colour is reused as the
+        // dry-air fog colour below.
+        let mut sky = sky_color_at(daylight);
+        sky[0] *= pause_dim;
+        sky[1] *= pause_dim;
+        sky[2] *= pause_dim;
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_daylight(
+                render::effective_daylight(daylight, self.options.brightness) * pause_dim,
+            );
+            renderer.set_sky_color(sky);
+            renderer.set_time_of_day(self.time_of_day);
+        }
+
+        // 3D HUD (hotbar/crosshair) and the selection highlight are drawn
+        // only in play: with any screen open (incl. Loading) both stay off
+        // so nothing shows behind the egui menus. `aim_hit` itself is
+        // ungated, so the highlight must be gated here, not assumed None.
+        // When the pack provides a HUD hotbar sprite, egui owns the hotbar
+        // (and the crosshair sprite when present), so the 3D hotbar and
+        // crosshair stand down; the highlight stays gated by screen only.
+        let hud_active = self
+            .menu
+            .as_ref()
+            .is_some_and(|menu| menu.hud_sprites().hotbar.is_some());
+        let show_hud_3d = self.screen().is_none() && !hud_active;
+        let show_crosshair_3d = show_hud_3d
+            && self
+                .menu
+                .as_ref()
+                .map_or(true, |menu| menu.hud_sprites().crosshair.is_none());
+        let highlight = if self.screen().is_none() {
+            self.aim_hit()
+        } else {
+            None
+        };
+        let aspect = {
+            let config = self.config.as_ref().expect("surface configured");
+            config.width as f32 / config.height.max(1) as f32
+        };
+        // Bob offset applies in first person only (third-person cameras
+        // use perspective_camera, which never adds it).
+        let bob_y = if self.options.view_bobbing && self.perspective == Perspective::FirstPerson {
+            self.bob_phase.sin() * 0.045
+        } else {
+            0.0
+        };
+        // Title uses the panorama camera orbiting spawn; every other
+        // screen (and play) keeps the player's eye camera untouched.
+        // The eye that built the matrix is kept alongside it: fog needs
+        // the camera position, which `draw` cannot recover from the
+        // matrix alone.
+        let (view_proj, camera_pos) = if matches!(self.screen(), Some(Screen::Title)) {
+            (
+                panorama_view_proj(self.spawn_pos, self.panorama_yaw, aspect, self.fov_current),
+                panorama_eye(self.spawn_pos, self.panorama_yaw),
+            )
+        } else if self.perspective.is_third_person()
+            && !matches!(
+                self.screen(),
+                Some(
+                    Screen::Title
+                        | Screen::SelectWorld
+                        | Screen::CreateWorld
+                        | Screen::Loading,
+                )
+            )
+        {
+            // Third-person (behind or selfie-front): shortened camera
+            // offset from the eye, no bob; front mode inverts the view.
+            // Excluded on the title/select/create/loading backdrops (same
+            // list that hides the player model below): those keep the
+            // first-person framing instead of shifting to the offset eye.
+            let (eye, forward) = perspective_camera(&self.world, &self.player, self.perspective);
+            (look_at_view_proj(eye, forward, aspect, self.fov_current), eye)
+        } else {
+            let mut eye = self.player.eye_pos();
+            eye[1] += bob_y;
+            (view_proj(&self.player, aspect, self.fov_current, bob_y), eye)
+        };
+        let hud = HudData {
+            selected: self.inventory.selected,
+            tiles: hud_tiles(&self.inventory),
+        };
+
+        let frame = match self
+            .surface
+            .as_ref()
+            .expect("surface present")
+            .get_current_texture()
+        {
+            Ok(frame) => frame,
+            Err(wgpu::SurfaceError::Outdated | wgpu::SurfaceError::Lost) => {
+                self.reconfigure_surface();
+                return;
+            }
+            Err(e) => {
+                // Throttled: log only when the error changes, not every frame.
+                let debug = format!("{e:?}");
+                if self.last_surface_error.as_deref() != Some(debug.as_str()) {
+                    eprintln!("surface error: {debug}");
+                    self.last_surface_error = Some(debug);
+                }
+                return;
+            }
+        };
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let device = self.device.clone().expect("device present");
+        let queue = self.queue.clone().expect("queue present");
+        // egui-wgpu's ScreenDescriptor carries no format (the Renderer
+        // was created with the surface format in `resumed`).
+        let size = {
+            let config = self.config.as_ref().expect("surface configured");
+            [config.width, config.height]
+        };
+        let pc = (pcx, pcz);
+        // Per-frame fog uniforms: underwater when the camera eye cell is
+        // water, otherwise dry-air fog scaled by the render distance and
+        // coloured with this frame's (pause-dimmed) sky colour.
+        let eye_cell = [
+            camera_pos[0].floor() as i32,
+            camera_pos[1].floor() as i32,
+            camera_pos[2].floor() as i32,
+        ];
+        let underwater = self.world.get_block(eye_cell[0], eye_cell[1], eye_cell[2]) == Block::Water;
+        let (fog_color, fog_near, fog_far) =
+            frame_fog(underwater, sky, self.options.render_distance);
+        // Entity draw list this frame: the F6 static preview (fixed offset
+        // ahead of the player) plus every simulated mob, each built from its
+        // animation pose (`pose_at`). Dying mobs tip over (Z tilt) over
+        // `MOB_DEATH_TIME`. Hidden while any screen is open; kinds/kinds
+        // also clear on world switch.
+        let mut entity_preview: Vec<(EntityKind, Vec<voxel_skeleton::mesher::Vertex>, Option<Vec<voxel_skeleton::mesher::Vertex>>)> = Vec::new();
+        if self.screen().is_none() {
+            if let Some(kind) = self.entity_preview {
+                let pos = entity_preview_feet(&self.world, &self.player);
+                let cell = entity_light_cell(pos, mob_height(kind));
+                let light = [
+                    self.world.light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
+                    self.world.block_light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
+                ];
+                let yaw_deg = self.player.yaw.to_degrees();
+                let real_size = |wool: bool| {
+                    self.entity_texture_sizes
+                        .get(&(kind, wool))
+                        .map(|&(w, h)| (w as u16, h as u16))
+                        .unwrap_or_else(|| kind.texture_size())
+                };
+                let base =
+                    build_entity_layer_mesh(kind, pos, yaw_deg, light, false, real_size(false));
+                let wool = if kind == EntityKind::Sheep {
+                    Some(build_entity_layer_mesh(
+                        kind,
+                        pos,
+                        yaw_deg,
+                        light,
+                        true,
+                        real_size(true),
+                    ))
+                } else {
+                    None
+                };
+                entity_preview.push((kind, base, wool));
+            }
+            for m in &self.mobs {
+                let cell = entity_light_cell(m.pos, mob_height(m.kind));
+                // Hurt mobs carry the red-flash marker in the block-light
+                // channel (see HURT_FLASH_LIGHT_Y).
+                let light = if m.hurt_timer > 0.0 {
+                    [1.0, HURT_FLASH_LIGHT_Y]
+                } else {
+                    [
+                        self.world.light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
+                        self.world.block_light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
+                    ]
+                };
+                let head_yaw = yaw_delta(m.yaw, self.player.yaw + 180.0)
+                    .to_radians()
+                    .clamp(-0.87, 0.87);
+                let anim = AnimState {
+                    walk_pos: m.anim_pos,
+                    walk_speed: m.anim_speed,
+                    swing: 0.0,
+                    head_yaw,
+                    head_pitch: 0.0,
+                    age_ticks: m.age * MOB_TICK_HZ,
+                    graze_tick: m.graze_tick,
+                    flap: m.flap,
+                    flap_speed: m.flap_speed,
+                    ..AnimState::default()
+                };
+                let pose = pose_at(m.kind, &anim);
+                let yaw_deg = m.yaw;
+                let real_size = |wool: bool| {
+                    self.entity_texture_sizes
+                        .get(&(m.kind, wool))
+                        .map(|&(w, h)| (w as u16, h as u16))
+                        .unwrap_or_else(|| m.kind.texture_size())
+                };
+                let mut base = build_entity_layer_mesh_posed(
+                    m.kind,
+                    m.pos,
+                    yaw_deg,
+                    light,
+                    false,
+                    real_size(false),
+                    &pose,
+                );
+                let mut wool = if m.kind == EntityKind::Sheep {
+                    Some(build_entity_layer_mesh_posed(
+                        m.kind,
+                        m.pos,
+                        yaw_deg,
+                        light,
+                        true,
+                        real_size(true),
+                        &pose,
+                    ))
+                } else {
+                    None
+                };
+                if m.death_timer > 0.0 {
+                    let angle = (1.0 - m.death_timer / MOB_DEATH_TIME)
+                        * std::f32::consts::FRAC_PI_2;
+                    tilt_vertices_z(&mut base, m.pos, angle);
+                    if let Some(w) = wool.as_mut() {
+                        tilt_vertices_z(w, m.pos, angle);
+                    }
+                }
+                entity_preview.push((m.kind, base, wool));
+            }
+        }
+        // Third-person player model (§5 geometry, skin texture from the
+        // entity cache): posed at the player's feet with body yaw = look
+        // yaw, light sampled at the player's body centre (F4b: the feet
+        // cell can land in the ground block under the player). Rendered
+        // only in third-person modes; hidden on the title/select/loading
+        // backdrops (pause/inventory/death keep it, like the preview's
+        // in-world backdrop). Slim skins get the §5 slim arms (the
+        // geometry must match the skin or the arm texture stretches).
+        // Held items are appended to the world item passes: right hand =
+        // selected hotbar stack, left hand = offhand stack.
+        let crouch = if self.player.sneaking { 1.0 } else { 0.0 };
+        let (player_model, held_cube, held_sprite) = if self.perspective.is_third_person()
+            && !matches!(
+                self.screen(),
+                Some(
+                    Screen::Title
+                        | Screen::SelectWorld
+                        | Screen::CreateWorld
+                        | Screen::Loading,
+                )
+            ) {
+            let cell = entity_light_cell(self.player.pos, mob_height(EntityKind::PlayerWide));
+            let light = [
+                self.world.light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
+                self.world.block_light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
+            ];
+            let real_size = self
+                .entity_texture_sizes
+                .get(&(EntityKind::PlayerWide, false))
+                .map(|&(w, h)| (w as u16, h as u16))
+                .unwrap_or_else(|| EntityKind::PlayerWide.texture_size());
+            let yaw_deg = self.player.yaw.to_degrees();
+            let anim = AnimState {
+                walk_pos: self.player_anim_pos,
+                walk_speed: self.player_anim_speed,
+                // Swing progress shares the hand's clock: 0 at the click,
+                // 1 at rest (the pose curve is zero at both ends).
+                swing: 1.0 - (self.swing_timer / HAND_SWING_TIME).clamp(0.0, 1.0),
+                // The body follows the look direction, so the head's
+                // relative offset is 0 (§2.2 clamp only matters when the
+                // body lags the look).
+                head_yaw: relative_head_yaw(self.player.yaw, self.player.yaw),
+                // `pose_at` rotates the head part about part-space X, whose
+                // positive direction tips the face DOWN (part Y points
+                // down); `Player::pitch` is positive looking UP (`look_dir`
+                // y = sin pitch), so the engine pitch enters negated.
+                head_pitch: -self.player.pitch,
+                age_ticks: self.player_age * MOB_TICK_HZ,
+                crouch,
+                ..AnimState::default()
+            };
+            let pose = pose_at(EntityKind::PlayerWide, &anim);
+            let offsets = voxel_skeleton::entity::player_crouch_offsets(crouch);
+            let model = build_player_mesh_posed_offsets(
+                self.player_skin_slim,
+                &pose,
+                &offsets,
+                self.player.pos,
+                yaw_deg,
+                light,
+                real_size,
+            );
+            // Held items: (arm part, hand x in part px, stack). The hand
+            // centre is 10 px down the arm from the shoulder pivot.
+            let model_geo = voxel_skeleton::entity::model_for_player(self.player_skin_slim);
+            let hands = [
+                (4usize, -1.0f32, self.inventory.selected_stack()),
+                (6, 0.5, self.offhand_stack),
+            ];
+            let mut cube = Vec::new();
+            let mut sprite = Vec::new();
+            for (arm_part, hand_x, stack) in hands {
+                let Some(stack) = stack else { continue };
+                let pivot = model_geo.parts[arm_part].pivot;
+                let hand = mat_apply(
+                    &player_part_matrix(
+                        self.player.pos,
+                        yaw_deg,
+                        pivot,
+                        pose[arm_part],
+                        offsets[arm_part],
+                    ),
+                    [hand_x, 10.0, 0.0],
+                );
+                let place = mat_translate(hand[0], hand[1], hand[2]);
+                match stack.item {
+                    Item::Block(block) if block != Block::Air && block != Block::Water => {
+                        // §8.2 third-person block: [75, 45, 0], 0.375.
+                        let m = mat_chain(&[
+                            place,
+                            engine_yaw_matrix(yaw_deg),
+                            mat_rot_y(45f32.to_radians()),
+                            mat_rot_x(75f32.to_radians()),
+                            mat_scale(0.375),
+                        ]);
+                        push_block_item(&m, block, light, &mut cube, &mut sprite);
+                    }
+                    _ => {
+                        // Flat items face the way the player faces with a
+                        // slight roll, so the icon reads from both F5 views.
+                        let m = mat_chain(&[
+                            place,
+                            engine_yaw_matrix(yaw_deg),
+                            mat_rot_z(20f32.to_radians()),
+                            mat_scale(0.55),
+                        ]);
+                        push_flat_item(&m, stack.item, light, &mut sprite);
+                    }
+                }
+            }
+            (Some(model), cube, sprite)
+        } else {
+            (None, Vec::new(), Vec::new())
+        };
+        // Item entities (runtime drops): rebuilt each frame from the
+        // live list (bob/spin are pure functions of age in render.rs).
+        // Hidden on the title/select/create/loading backdrops like the
+        // player model; pause/inventory keep them frozen in the backdrop.
+        let item_draws: Vec<ItemDraw> = if matches!(
+            self.screen(),
+            Some(
+                Screen::Title | Screen::SelectWorld | Screen::CreateWorld | Screen::Loading,
+            )
+        ) {
+            Vec::new()
+        } else {
+            self.item_entities
+                .iter()
+                .map(|e| {
+                    // Resting drops hover just above the ground; half of the
+                    // small stack height (+0.25) keeps the sample in the air
+                    // cell instead of the floor block when pos.y settles a
+                    // hair under the surface.
+                    let cell = entity_light_cell(e.pos, 0.5);
+                    ItemDraw {
+                        item: e.stack.item,
+                        pos: e.pos,
+                        age: e.age,
+                        light: [
+                            self.world.light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
+                            self.world.block_light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
+                        ],
+                    }
+                })
+                .collect()
+        };
+        let (mut item_cubes, mut item_sprites) = build_item_entity_vertices(&item_draws);
+        // Third-person held items ride the same atlas passes.
+        item_cubes.extend_from_slice(&held_cube);
+        item_sprites.extend_from_slice(&held_sprite);
+        // Particles ride the flat-item transparent pass; billboards face
+        // the player look (exact in first person, approximate in third).
+        {
+            let forward = self.player.look_dir();
+            let right = v_norm(v_cross(forward, [0.0, 1.0, 0.0]));
+            let up = v_cross(right, forward);
+            append_particle_vertices(&self.particles, right, up, &mut item_sprites);
+        }
+        let (hand_arm, hand_cube, hand_sprite) = self.build_hand_vertices();
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_camera_pos(camera_pos);
+            renderer.set_fog(fog_color, fog_near, fog_far);
+            renderer.set_entity_preview(entity_preview);
+            renderer.set_player_model(player_model);
+            renderer.set_item_entities(item_cubes, item_sprites);
+            renderer.set_hand_vertices(hand_arm, hand_cube, hand_sprite);
+            renderer.draw(
+                &device,
+                &queue,
+                &view,
+                view_proj,
+                pc,
+                highlight,
+                &hud,
+                show_hud_3d,
+                show_crosshair_3d,
+            );
+        }
+
+        // egui pass on top of the 3D frame (own encoder, LoadOp::Load):
+        // the open menu screen, or only the survival HUD when playing.
+        // The world list is read from disk only for the title screen.
+        let egui_ctx = self.egui_ctx.clone();
+        let on_worlds_screens = matches!(
+            self.screen(),
+            Some(Screen::Title | Screen::SelectWorld | Screen::CreateWorld)
+        );
+        let worlds = if on_worlds_screens {
+            list_worlds(&worlds_root())
+        } else {
+            Vec::new()
+        };
+        let (xp_level, xp_progress) = level_from_total_xp(self.xp);
+        let ui_state = MenuUiState {
+            worlds,
+            inventory: &self.inventory,
+            health: self.survival.health,
+            food: self.survival.food,
+            xp_level,
+            xp_progress,
+            fov: self.options.fov,
+            render_distance: self.options.render_distance,
+            sensitivity: MOUSE_SENSITIVITY * self.options.sensitivity,
+            options: self.options.clone(),
+            loading: loading_state,
+            creative: self.is_creative(),
+            // Toast derives ONLY from the last successful save (<2s);
+            // the menu additionally gates on `autosave_indicator`.
+            show_autosave_toast: toast_visible(self.last_successful_save, now),
+            in_world: !matches!(
+                self.screen(),
+                Some(Screen::Title | Screen::SelectWorld | Screen::CreateWorld | Screen::Loading)
+            ),
+            difficulty: if self.current_world_dir.is_some() {
+                self.difficulty.clone()
+            } else {
+                "normal".to_string()
+            },
+            crafting_table: self.crafting_open,
+            craft_grid: &self.craft_grid,
+            cursor: self.cursor_stack.as_ref(),
+            packs: self.pack_infos.clone(),
+        };
+        // F3 snapshot: built only while the overlay is open and no
+        // screen is up (the paint side is `paint_hud`-only), so a
+        // closed overlay costs nothing beyond the toggle check.
+        if self.menu.as_ref().map(|m| m.debug_overlay()).unwrap_or(false)
+            && self.screen().is_none()
+        {
+            let info = self.build_debug_info(frame_ms);
+            if let Some(menu) = &mut self.menu {
+                menu.set_debug(info);
+            }
+        }
+        // The real offhand stack lives here (it swaps with the cursor); the
+        // menu only displays it in the offhand slot.
+        if let Some(menu) = &mut self.menu {
+            menu.set_offhand(self.offhand_stack);
+        }
+        let action = match &mut self.menu {
+            Some(menu) => menu.show(&egui_ctx, &device, &queue, &view, size, &ui_state),
+            None => MenuAction::None,
+        };
+        if action != MenuAction::None {
+            self.handle_menu_action(action);
+        }
+        frame.present();
+    }
+}
+
+impl ApplicationHandler for App {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.window.is_some() {
+            return;
+        }
+        // Size to at most 80% of the primary monitor (logical px, min 320 per
+        // axis) and center it below; without a monitor, keep the old default.
+        let primary_monitor = event_loop.primary_monitor();
+        let mut window_attrs = WindowAttributes::default().with_title("Voxel Skeleton");
+        match &primary_monitor {
+            Some(monitor) if monitor.scale_factor() > 0.0 => {
+                let scale = monitor.scale_factor();
+                let physical = monitor.size();
+                let logical_w = physical.width as f64 / scale;
+                let logical_h = physical.height as f64 / scale;
+                let desired_w = (1280.0f64).min(logical_w * 0.8).max(320.0);
+                let desired_h = (720.0f64).min(logical_h * 0.8).max(320.0);
+                window_attrs =
+                    window_attrs.with_inner_size(LogicalSize::new(desired_w, desired_h));
+            }
+            _ => {
+                window_attrs =
+                    window_attrs.with_inner_size(LogicalSize::new(1280.0, 720.0));
+            }
+        }
+        let window = match event_loop.create_window(window_attrs) {
+            Ok(window) => window,
+            Err(e) => {
+                eprintln!("failed to create window: {e}");
+                event_loop.exit();
+                return;
+            }
+        };
+        let window = Arc::new(window);
+        // Center on the window's current monitor (falling back to the
+        // primary monitor captured above). i32 math throughout; the clamp
+        // keeps the corner on-monitor when the window exceeds the monitor.
+        if let Some(monitor) = window.current_monitor().or(primary_monitor) {
+            let outer = window.outer_size();
+            let mon_pos = monitor.position();
+            let mon_size = monitor.size();
+            let x = mon_pos
+                .x
+                .saturating_add((mon_size.width as i32).saturating_sub(outer.width as i32) / 2)
+                .max(mon_pos.x);
+            let y = mon_pos
+                .y
+                .saturating_add((mon_size.height as i32).saturating_sub(outer.height as i32) / 2)
+                .max(mon_pos.y);
+            window.set_outer_position(winit::dpi::PhysicalPosition::new(x, y));
+        }
+
+        let instance = wgpu::Instance::default();
+        let surface = match instance.create_surface(window.clone()) {
+            Ok(surface) => surface,
+            Err(e) => {
+                eprintln!("failed to create wgpu surface: {e}");
+                event_loop.exit();
+                return;
+            }
+        };
+        let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::default(),
+            compatible_surface: Some(&surface),
+            force_fallback_adapter: false,
+        }));
+        let Some(adapter) = adapter else {
+            eprintln!("no suitable GPU adapter found");
+            event_loop.exit();
+            return;
+        };
+        let (device, queue) = match block_on(adapter.request_device(
+            &wgpu::DeviceDescriptor {
+                label: Some("voxel-device"),
+                required_features: wgpu::Features::empty(),
+                required_limits: wgpu::Limits::default(),
+                memory_hints: wgpu::MemoryHints::default(),
+            },
+            None,
+        )) {
+            Ok(pair) => pair,
+            Err(e) => {
+                eprintln!("failed to create wgpu device: {e}");
+                event_loop.exit();
+                return;
+            }
+        };
+
+        let size = window.inner_size();
+        let width = size.width.max(1);
+        let height = size.height.max(1);
+        let caps = surface.get_capabilities(&adapter);
+        self.present_modes = caps.present_modes.clone();
+        let mut config = match surface.get_default_config(&adapter, width, height) {
+            Some(config) => config,
+            None => {
+                eprintln!("surface is not supported by the chosen adapter");
+                event_loop.exit();
+                return;
+            }
+        };
+        config.present_mode = desired_present_mode(self.options.vsync, &self.present_modes);
+        surface.configure(&device, &config);
+
+        // Options were loaded in `App::new`, before the atlas: the initial
+        // atlas is born filtered/ordered by the persisted pack options.
+        let (atlas, pack_textures) = load_startup_atlas_and_packs_filtered(
+            &self.options.disabled_packs,
+            &self.options.pack_order,
+        );
+        let mut renderer = Renderer::new(&surface, &device, &queue, config.format, &atlas);
+        renderer.resize(config.width, config.height);
+        renderer.set_draw_radius(self.options.render_distance);
+        // Entity textures: pack images when present, procedural solid
+        // tints per species otherwise (sizes kept for UV scaling). The
+        // slim flag comes from the same resolution the doll reads.
+        let (entity_sizes, player_slim) = upload_entity_textures(&mut renderer, &pack_textures);
+        self.entity_texture_sizes = entity_sizes;
+        self.player_skin_slim = player_slim;
+
+        // egui menu over the same device/format; the atlas pixels are
+        // copied into an egui texture here (nearest), so `atlas` can drop.
+        let gui_buttons = gui_buttons_from_pack(&self.egui_ctx, &pack_textures);
+        let hud_sprites = hud_sprites_from_pack(&self.egui_ctx, &pack_textures);
+        let container_sprites = container_sprites_from_pack(&self.egui_ctx, &pack_textures);
+        let skin = skin_from_pack(&self.egui_ctx, &pack_textures).or_else(|| {
+            find_skin_file()
+                .and_then(|p| load_skin_file(&p))
+                .and_then(|img| skin_texture_from_image(&self.egui_ctx, &img))
+        });
+        let packs =
+            filtered_resource_packs(&self.options.disabled_packs, &self.options.pack_order);
+        self.block_models = build_block_models(&packs);
+        let mut menu = GameMenu::new(
+            &self.egui_ctx,
+            &atlas,
+            &device,
+            config.format,
+            window.clone(),
+            gui_buttons,
+            hud_sprites,
+            container_sprites,
+        );
+        menu.set_block_models(self.block_models.clone());
+        menu.set_skin(skin);
+        menu.set_skin_slim(self.player_skin_slim);
+        if self.start_at_title {
+            menu.set_screen(Some(Screen::Title));
+        } else {
+            // VOXEL_WORLD boot: enter through the progressive loading screen.
+            menu.set_screen(Some(Screen::Loading));
+        }
+        if self.options.fullscreen {
+            window.set_fullscreen(Some(Fullscreen::Borderless(None)));
+        }
+
+        self.surface = Some(surface);
+        self.device = Some(device);
+        self.queue = Some(queue);
+        self.config = Some(config);
+        self.renderer = Some(renderer);
+        self.menu = Some(menu);
+        window.request_redraw();
+        self.window = Some(window);
+    }
+
+    fn window_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        _window_id: WindowId,
+        event: WindowEvent,
+    ) {
+        // Routing: egui receives every event while a screen is open, and
+        // resizes always (so it tracks the window size in play too).
+        // Gameplay handlers below then stay gated on `Playing`.
+        let screen_open = self.screen().is_some();
+        let is_resize = matches!(event, WindowEvent::Resized(_));
+        if is_resize || screen_open {
+            let ctx = self.egui_ctx.clone();
+            if let Some(menu) = &mut self.menu {
+                menu.handle_event(&ctx, &event);
+            }
+        }
+        match event {
+            WindowEvent::CloseRequested => {
+                // Saves before exiting with or without a screen open.
+                self.return_cursor_and_grid();
+                self.save_all();
+                event_loop.exit();
+            }
+            WindowEvent::Focused(false) => {
+                self.reset_input();
+                self.release_cursor();
+            }
+            WindowEvent::Resized(size) => {
+                if size.width == 0 || size.height == 0 {
+                    self.suspended = true;
+                    return;
+                }
+                self.suspended = false;
+                if let Some(config) = &mut self.config {
+                    config.width = size.width;
+                    config.height = size.height;
+                }
+                self.reconfigure_surface();
+                if let Some(renderer) = &mut self.renderer {
+                    renderer.resize(size.width, size.height);
+                }
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                if screen_open {
+                    self.handle_screen_key(event);
+                } else {
+                    self.handle_key(event);
+                }
+            }
+            WindowEvent::MouseInput {
+                state, button, ..
+            } if !screen_open => {
+                match (button, state) {
+                    (MouseButton::Left, ElementState::Pressed) => {
+                        if self.captured {
+                            self.lmb_held = true;
+                            self.swing_timer = HAND_SWING_TIME;
+                            // One hit per press on the aimed mob; holding
+                            // the button keeps breaking the block behind.
+                            self.attack_mob();
+                        } else {
+                            self.grab_cursor();
+                        }
+                    }
+                    (MouseButton::Left, ElementState::Released) => {
+                        self.lmb_held = false;
+                    }
+                    (MouseButton::Right, ElementState::Pressed) => {
+                        if self.captured {
+                            self.rmb_held = true;
+                            // Feeding a mob (apple in hand, mob aimed)
+                            // owns the click over placement.
+                            if !self.feed_mob() {
+                                let aiming_table = self.aim_hit().is_some_and(|hit| {
+                                    self.world.get_block(hit.block[0], hit.block[1], hit.block[2])
+                                        == Block::CraftingTable
+                                });
+                                if aiming_table {
+                                    // Opens the 3x3 grid instead of placing;
+                                    // open_* resets rmb/eat state.
+                                    self.open_crafting_table();
+                                } else if self.is_eating_candidate() {
+                                    // Eating owns held RMB: no placement.
+                                    self.eat_progress = 0.0;
+                                } else {
+                                    self.place_block();
+                                    self.swing_timer = HAND_SWING_TIME;
+                                }
+                            }
+                        }
+                    }
+                    (MouseButton::Right, ElementState::Released) => {
+                        self.rmb_held = false;
+                        self.eat_progress = 0.0;
+                    }
+                    _ => {}
+                }
+            }
+            // Vanilla click-outside-to-drop while the inventory is open:
+            // a press on the dim backdrop (outside the container panel)
+            // throws the carried stack - left: whole stack, right: one
+            // unit. Presses on the panel are slot/hotkey routing instead.
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button,
+                ..
+            } if screen_open && self.screen() == Some(Screen::Inventory) => {
+                if outside_press_throws(self.pointer_over_panel(), self.cursor_stack.is_some()) {
+                    match button {
+                        MouseButton::Left => {
+                            self.drop_cursor_stack();
+                        }
+                        MouseButton::Right => {
+                            self.drop_cursor_hotbar_item();
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            WindowEvent::MouseWheel { delta, .. } if !screen_open => {
+                let scroll_y = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => y,
+                    MouseScrollDelta::PixelDelta(position) => position.y as f32,
+                };
+                if scroll_y > 0.0 {
+                    // Wheel up = previous slot.
+                    self.inventory.selected = (self.inventory.selected + 8) % 9;
+                    self.eat_progress = 0.0;
+                } else if scroll_y < 0.0 {
+                    self.inventory.selected = (self.inventory.selected + 1) % 9;
+                    self.eat_progress = 0.0;
+                }
+            }
+            WindowEvent::RedrawRequested => {
+                self.render_frame();
+                if self.quit_requested {
+                    event_loop.exit();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn device_event(
+        &mut self,
+        _event_loop: &ActiveEventLoop,
+        _device_id: DeviceId,
+        event: DeviceEvent,
+    ) {
+        if let DeviceEvent::MouseMotion { delta: (dx, dy) } = event {
+            if self.captured && self.screen().is_none() {
+                let sign_x = if self.options.invert_x { -1.0 } else { 1.0 };
+                let sign_y = if self.options.invert_y { -1.0 } else { 1.0 };
+                let sens_x = sign_x * MOUSE_SENSITIVITY * self.options.sensitivity;
+                let sens_y = sign_y * MOUSE_SENSITIVITY * self.options.sensitivity;
+                self.player.yaw -= dx as f32 * sens_x;
+                self.player.pitch =
+                    (self.player.pitch - dy as f32 * sens_y).clamp(-PITCH_LIMIT, PITCH_LIMIT);
+            }
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if self.quit_requested {
+            event_loop.exit();
+            return;
+        }
+        if self.suspended {
+            return;
+        }
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
+    }
+}
+
+fn main() {
+    let event_loop = EventLoop::new().expect("create event loop");
+    let mut app = App::new();
+    event_loop
+        .run_app(&mut app)
+        .expect("run voxel-skeleton event loop");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sprint_double_tap_350ms_window_and_w_held_gate() {
+        let t0 = Instant::now();
+        // No previous press: never active.
+        assert!(!sprint_double_tap(None, t0, true));
+        // Re-press inside the window with W held: active (incl. boundary).
+        assert!(sprint_double_tap(
+            Some(t0),
+            t0 + Duration::from_millis(300),
+            true
+        ));
+        assert!(sprint_double_tap(
+            Some(t0),
+            t0 + Duration::from_millis(350),
+            true
+        ));
+        // Past the window: inactive.
+        assert!(!sprint_double_tap(
+            Some(t0),
+            t0 + Duration::from_millis(400),
+            true
+        ));
+        // W released: inactive regardless of timing.
+        assert!(!sprint_double_tap(
+            Some(t0),
+            t0 + Duration::from_millis(100),
+            false
+        ));
+        // A future stamp never activates.
+        assert!(!sprint_double_tap(Some(t0 + Duration::from_secs(1)), t0, true));
+    }
+
+    #[test]
+    fn entity_preview_cycle_order_is_off_pig_cow_sheep_chicken_off() {
+        assert_eq!(next_entity_preview(None), Some(EntityKind::Pig));
+        assert_eq!(
+            next_entity_preview(Some(EntityKind::Pig)),
+            Some(EntityKind::Cow)
+        );
+        assert_eq!(
+            next_entity_preview(Some(EntityKind::Cow)),
+            Some(EntityKind::Sheep)
+        );
+        assert_eq!(
+            next_entity_preview(Some(EntityKind::Sheep)),
+            Some(EntityKind::Chicken)
+        );
+        assert_eq!(next_entity_preview(Some(EntityKind::Chicken)), None);
+    }
+
+    #[test]
+    fn entity_light_cell_samples_the_body_centre_not_the_feet() {
+        // A mob standing on a floor: feet at y=11 on top of the block at
+        // y=10 must sample the air cell (11) it occupies, never the floor
+        // block below (10).
+        let mob = entity_light_cell([8.5, 11.0, 8.5], mob_height(EntityKind::Pig));
+        assert_eq!(mob[1], 11, "0.9-tall mob at y=11 samples the air cell, not the floor");
+        // Feet wedged 1 mm into the floor top (what physics settling
+        // produces): the feet cell floors into the ground block, the body
+        // centre does not. This is the F4b dark-mob case.
+        let wedged = entity_light_cell([8.5, 10.999, 8.5], mob_height(EntityKind::Chicken));
+        assert_eq!(wedged[1], 11, "0.7-tall chicken at y=10.999 samples y=11");
+        // A 2-block-tall entity samples its centre, one block up.
+        let tall = entity_light_cell([8.5, 11.0, 8.5], 2.0);
+        assert_eq!(tall[1], 12, "2-block entity samples its centre");
+        // X/Z stay the entity's own column.
+        assert_eq!((mob[0], mob[2]), (8, 8));
+    }
+
+    #[test]
+    fn entity_preview_feet_is_three_ahead_on_local_ground() {
+        let world = World::new(DEFAULT_SEED);
+        // yaw 0 = +Z: 3 ahead of (8.5, *, 8.5) is (8.5, *, 11.5), column (8, 11).
+        let player = Player::new([8.5, 0.0, 8.5]);
+        let feet = entity_preview_feet(&world, &player);
+        assert!((feet[0] - 8.5).abs() < 1e-4);
+        assert!((feet[2] - 11.5).abs() < 1e-4);
+        assert_eq!(feet[1], (world.height_at(8, 11) + 1) as f32);
+
+        // yaw +90deg = +X: 3 ahead is (11.5, *, 8.5), column (11, 8).
+        let mut east = Player::new([8.5, 0.0, 8.5]);
+        east.yaw = std::f32::consts::FRAC_PI_2;
+        let feet = entity_preview_feet(&world, &east);
+        assert!((feet[0] - 11.5).abs() < 1e-4);
+        assert!((feet[2] - 8.5).abs() < 1e-4);
+        assert_eq!(feet[1], (world.height_at(11, 8) + 1) as f32);
+    }
+
+    #[test]
+    fn f5_perspective_cycle_order_and_wrap() {
+        assert_eq!(Perspective::default(), Perspective::FirstPerson);
+        assert_eq!(
+            Perspective::FirstPerson.next(),
+            Perspective::ThirdPersonBack
+        );
+        assert_eq!(
+            Perspective::ThirdPersonBack.next(),
+            Perspective::ThirdPersonFront
+        );
+        assert_eq!(
+            Perspective::ThirdPersonFront.next(),
+            Perspective::FirstPerson
+        );
+        assert!(!Perspective::FirstPerson.is_third_person());
+        assert!(Perspective::ThirdPersonBack.is_third_person());
+        assert!(Perspective::ThirdPersonFront.is_third_person());
+    }
+
+    #[test]
+    fn camera_distance_free_is_max_and_wall_shortens() {
+        // ensure_chunk generates terrain; clear it so only the blocks
+        // placed below can shorten the ray.
+        fn clear_world() -> World {
+            let mut w = World::new(DEFAULT_SEED);
+            w.ensure_chunk(0, 0);
+            for x in 0..16 {
+                for y in 0..64 {
+                    for z in 0..16 {
+                        assert!(w.set_block(x, y, z, Block::Air));
+                    }
+                }
+            }
+            w
+        }
+        let mut world = clear_world();
+        let origin = [8.5, 12.5, 8.5];
+        // Free path: the full target distance.
+        assert_eq!(
+            camera_distance(&world, origin, [1.0, 0.0, 0.0], 4.0),
+            4.0
+        );
+        // Wall cell at x=11 (face 2.5 ahead of the eye): the camera stops
+        // one 0.25 step before the first solid sample, at 2.25.
+        assert!(world.set_block(11, 12, 8, Block::Stone));
+        let dist = camera_distance(&world, origin, [1.0, 0.0, 0.0], 4.0);
+        assert!(dist <= 2.5 && dist >= 2.0, "wall dist {dist}");
+        assert!((dist - 2.25).abs() < 1e-4, "wall dist {dist}");
+        // Non-solid (glass is solid here; water is not) never shortens:
+        // a water cell ahead leaves the free distance intact.
+        let mut water_world = clear_world();
+        assert!(water_world.set_block(10, 12, 8, Block::Water));
+        assert_eq!(
+            camera_distance(&water_world, origin, [1.0, 0.0, 0.0], 4.0),
+            4.0
+        );
+    }
+
+    #[test]
+    fn perspective_front_camera_inverts_offset_and_view() {
+        let world = World::new(DEFAULT_SEED);
+        // yaw 0 = +Z, pitch 0: eye is (8.5, 11.62, 8.5).
+        let player = Player::new([8.5, 10.0, 8.5]);
+        let (eye, fwd) = perspective_camera(&world, &player, Perspective::FirstPerson);
+        assert_eq!(eye, player.eye_pos());
+        assert_eq!(fwd, [0.0, 0.0, 1.0]);
+
+        // Back: camera behind the eye (-forward), view keeps looking +Z.
+        let (eye, fwd) = perspective_camera(&world, &player, Perspective::ThirdPersonBack);
+        assert!((eye[2] - (8.5 - 4.0)).abs() < 1e-4, "back eye {eye:?}");
+        assert_eq!(fwd, [0.0, 0.0, 1.0]);
+
+        // Front (selfie): camera ahead of the eye (+forward), view inverted.
+        let (eye, fwd) = perspective_camera(&world, &player, Perspective::ThirdPersonFront);
+        assert!((eye[2] - (8.5 + 4.0)).abs() < 1e-4, "front eye {eye:?}");
+        assert_eq!(fwd, [0.0, 0.0, -1.0]);
+    }
+
+    #[test]
+    fn procedural_player_skin_has_region_tints() {
+        let img = procedural_player_skin_image();
+        assert_eq!((img.width(), img.height()), (64, 64));
+        let rgba = img.to_rgba8();
+        // Torso front teal (body front rect (20,20)-(28,32)).
+        assert_eq!(rgba.get_pixel(24, 26).0, [0, 170, 170, 255]);
+        // Head front skin tone (front segment (8,8)-(16,16), away from eyes).
+        assert_eq!(rgba.get_pixel(12, 10).0, [197, 167, 140, 255]);
+        // Hair top (16,0)-(24,8); pants leg (right_leg front (4,20)-(8,32)).
+        assert_eq!(rgba.get_pixel(20, 4).0, [74, 50, 29, 255]);
+        assert_eq!(rgba.get_pixel(5, 26).0, [55, 60, 150, 255]);
+    }
+
+    #[test]
+    fn resolve_player_skin_image_pack_priority_and_zero_skip() {
+        fn solid(w: u32, h: u32, px: [u8; 4]) -> DynamicImage {
+            DynamicImage::ImageRgba8(ImageBuffer::from_pixel(w, h, Rgba(px)))
+        }
+        // Wide steve present (non-empty) beats flattened + slim entries.
+        let mut map: HashMap<String, DynamicImage> = HashMap::new();
+        map.insert(
+            "entity/player/slim/steve.png".to_string(),
+            solid(4, 4, [255, 0, 0, 255]),
+        );
+        map.insert(
+            "entity/player/steve.png".to_string(),
+            solid(4, 4, [0, 255, 0, 255]),
+        );
+        map.insert(
+            "entity/player/wide/steve.png".to_string(),
+            solid(4, 4, [0, 0, 255, 255]),
+        );
+        let (img, slim) = resolve_player_skin_image(&map).expect("wide steve wins");
+        assert!(!slim, "wide steve pack skin must resolve wide");
+        assert_eq!(img.to_rgba8().get_pixel(0, 0).0, [0, 0, 255, 255]);
+
+        // Zero-size wide steve is skipped; flattened steve then beats slim.
+        map.insert(
+            "entity/player/wide/steve.png".to_string(),
+            solid(0, 0, [0, 0, 255, 255]),
+        );
+        let (img, slim) = resolve_player_skin_image(&map).expect("flattened steve wins");
+        assert!(!slim, "flattened steve pack skin must resolve wide");
+        assert_eq!(img.to_rgba8().get_pixel(0, 0).0, [0, 255, 0, 255]);
+    }
+
+    #[test]
+    fn skin_key_is_slim_table() {
+        // Slim-folder keys are slim regardless of the named skin; alex-named
+        // keys are slim in any folder/flattened spelling (vanilla default:
+        // Steve = wide model, Alex = slim model); steve wide/flattened keys
+        // stay wide.
+        assert!(skin_key_is_slim("entity/player/slim/steve.png"));
+        assert!(skin_key_is_slim("entity/player/slim/alex.png"));
+        assert!(skin_key_is_slim("entity/player/wide/alex.png"));
+        assert!(skin_key_is_slim("entity/player/alex.png"));
+        assert!(!skin_key_is_slim("entity/player/wide/steve.png"));
+        assert!(!skin_key_is_slim("entity/player/steve.png"));
+    }
+
+    #[test]
+    fn resolve_player_skin_alex_or_slim_key_wins_slim_steve_wins_wide() {
+        fn solid(px: [u8; 4]) -> DynamicImage {
+            DynamicImage::ImageRgba8(ImageBuffer::from_pixel(4, 4, Rgba(px)))
+        }
+        // Brief Step 1: a synthetic map with only alex resolves slim=true.
+        // Covers every alex spelling that can win the priority scan.
+        for (key, px) in [
+            ("entity/player/wide/alex.png", [10, 0, 0, 255]),
+            ("entity/player/alex.png", [20, 0, 0, 255]),
+            ("entity/player/slim/alex.png", [30, 0, 0, 255]),
+            ("entity/player/slim/steve.png", [40, 0, 0, 255]),
+        ] {
+            let mut map: HashMap<String, DynamicImage> = HashMap::new();
+            map.insert(key.to_string(), solid(px));
+            let (img, slim) =
+                resolve_player_skin_image_from(&map, None).expect("sole skin key wins");
+            assert!(slim, "{key} must resolve slim");
+            assert_eq!(img.to_rgba8().get_pixel(0, 0).0, px, "{key} image");
+        }
+        // Pack steve wins over alex (priority order unchanged: only the
+        // winning key decides slim-ness) -> wide, steve image.
+        let mut map: HashMap<String, DynamicImage> = HashMap::new();
+        map.insert(
+            "entity/player/wide/alex.png".to_string(),
+            solid([10, 0, 0, 255]),
+        );
+        map.insert(
+            "entity/player/wide/steve.png".to_string(),
+            solid([0, 0, 99, 255]),
+        );
+        let (img, slim) = resolve_player_skin_image_from(&map, None).expect("steve wins");
+        assert!(!slim, "winning wide steve key must resolve wide");
+        assert_eq!(img.to_rgba8().get_pixel(0, 0).0, [0, 0, 99, 255]);
+        // Zero-size slim alex is skipped; with no file either, resolution is
+        // None (the caller then feeds the procedural wide fallback).
+        let mut map: HashMap<String, DynamicImage> = HashMap::new();
+        map.insert(
+            "entity/player/slim/alex.png".to_string(),
+            DynamicImage::ImageRgba8(ImageBuffer::from_pixel(0, 0, Rgba([1, 1, 1, 255]))),
+        );
+        assert!(resolve_player_skin_image_from(&map, None).is_none());
+    }
+
+    #[test]
+    fn resolve_player_skin_file_reads_slim_flag_next_to_skin_png() {
+        // Temp-dir pattern from the resourcepack tests (no tempfile dep).
+        struct Tmp(std::path::PathBuf);
+        impl Tmp {
+            fn new(name: &str) -> Self {
+                let path = std::env::temp_dir()
+                    .join(format!("voxel-skinres-{}-{name}", std::process::id()));
+                let _ = std::fs::remove_dir_all(&path);
+                std::fs::create_dir_all(&path).expect("create temp dir");
+                Self(path)
+            }
+        }
+        impl Drop for Tmp {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let tmp = Tmp::new("flag");
+        let dir = tmp.0.join("resourcepacks");
+        std::fs::create_dir_all(&dir).expect("create resourcepacks dir");
+        let skin_path = dir.join("skin.png");
+        DynamicImage::ImageRgba8(ImageBuffer::from_pixel(4, 4, Rgba([7, 7, 7, 255])))
+            .save(&skin_path)
+            .expect("save skin.png");
+        let empty: HashMap<String, DynamicImage> = HashMap::new();
+        // No flag next to the found skin.png -> wide.
+        let (img, slim) = resolve_player_skin_image_from(&empty, Some(&skin_path))
+            .expect("loose skin.png resolves");
+        assert!(!slim, "missing skin-model.txt must be wide");
+        assert_eq!(img.to_rgba8().get_pixel(0, 0).0, [7, 7, 7, 255]);
+        // Flag slim -> slim; wide/garbled -> wide; case/whitespace tolerated.
+        for (content, expected) in [
+            ("slim", true),
+            ("wide", false),
+            ("garbage", false),
+            (" Slim\n", true),
+        ] {
+            std::fs::write(dir.join("skin-model.txt"), content).expect("write flag");
+            let (_img, slim) = resolve_player_skin_image_from(&empty, Some(&skin_path))
+                .expect("loose skin.png resolves");
+            assert_eq!(slim, expected, "flag {content:?}");
+        }
+        // A pack skin still wins over the loose file (priority unchanged),
+        // and its own key decides slim-ness (wide steve -> wide here).
+        std::fs::write(dir.join("skin-model.txt"), "slim").expect("write flag");
+        let mut map: HashMap<String, DynamicImage> = HashMap::new();
+        map.insert(
+            "entity/player/wide/steve.png".to_string(),
+            DynamicImage::ImageRgba8(ImageBuffer::from_pixel(4, 4, Rgba([1, 2, 3, 255]))),
+        );
+        let (img, slim) = resolve_player_skin_image_from(&map, Some(&skin_path))
+            .expect("pack skin wins");
+        assert!(!slim, "winning pack steve key must resolve wide");
+        assert_eq!(img.to_rgba8().get_pixel(0, 0).0, [1, 2, 3, 255]);
+    }
+
+    #[test]
+    fn spawn_is_on_grass_with_clear_air_above_head() {
+        let mut world = World::new(DEFAULT_SEED);
+        world.ensure_area(0, 0, 2);
+
+        let spawn = spawn_position(&world);
+        let feet = [
+            spawn[0].floor() as i32,
+            spawn[1].floor() as i32,
+            spawn[2].floor() as i32,
+        ];
+        assert_eq!(spawn[1], feet[1] as f32, "feet rest on a block boundary");
+
+        let under_feet = world.get_block(feet[0], feet[1] - 1, feet[2]);
+        assert_ne!(under_feet, Block::Leaves);
+        assert_ne!(under_feet, Block::Log);
+        assert_eq!(under_feet, Block::Grass);
+
+        // The player's own cells are clear, and there are at least two
+        // cells of air above the head (head top is at feet + 1.8).
+        assert_eq!(world.get_block(feet[0], feet[1], feet[2]), Block::Air);
+        assert_eq!(world.get_block(feet[0], feet[1] + 1, feet[2]), Block::Air);
+        assert_eq!(world.get_block(feet[0], feet[1] + 2, feet[2]), Block::Air);
+        assert_eq!(world.get_block(feet[0], feet[1] + 3, feet[2]), Block::Air);
+
+        // The whole 3x3 footprint is clear air for feet..=feet+3, so no
+        // trunk/leaf block sits immediately beside the spawn either.
+        for dx in -1..=1_i32 {
+            for dz in -1..=1_i32 {
+                for dy in 0..=3_i32 {
+                    assert_eq!(
+                        world.get_block(feet[0] + dx, feet[1] + dy, feet[2] + dz),
+                        Block::Air,
+                        "3x3 airspace must be clear at dx={dx} dz={dz} dy={dy}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn panorama_eye_orbits_spawn_at_radius_14_and_height_6() {
+        let spawn = [8.5, 40.0, 8.5];
+        for yaw in [0.0_f32, 0.7, 1.9, 4.2] {
+            let eye = panorama_eye(spawn, yaw);
+            assert!((eye[1] - (spawn[1] + 6.0)).abs() < 1e-6, "eye={eye:?} yaw={yaw}");
+            let dx = eye[0] - spawn[0];
+            let dz = eye[2] - spawn[2];
+            assert!(
+                ((dx * dx + dz * dz).sqrt() - 14.0).abs() < 1e-4,
+                "eye={eye:?} yaw={yaw} radius={}",
+                (dx * dx + dz * dz).sqrt()
+            );
+        }
+        // The full panorama matrix stays finite for a sane aspect/fov.
+        let m = panorama_view_proj(spawn, 0.7, 16.0 / 9.0, 70.0);
+        assert!(m.iter().flatten().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn respawn_if_fallen_resets_below_void_threshold_only() {
+        let mut world = World::new(DEFAULT_SEED);
+        world.ensure_area(0, 0, 2);
+        let spawn = spawn_position(&world);
+
+        let mut player = Player::new([spawn[0], -11.0, spawn[2]]);
+        player.vel = [1.0, -5.0, 2.0];
+        player.flying = true;
+        respawn_if_fallen(&mut player, &world);
+        assert_eq!(player.pos, spawn);
+        assert_eq!(player.vel, [0.0, 0.0, 0.0]);
+        assert!(!player.flying);
+
+        // Above the threshold the player is untouched.
+        let mut safe = Player::new([spawn[0], -5.0, spawn[2]]);
+        safe.vel = [0.0, -1.0, 0.0];
+        safe.flying = true;
+        respawn_if_fallen(&mut safe, &world);
+        assert_eq!(safe.pos, [spawn[0], -5.0, spawn[2]]);
+        assert_eq!(safe.vel, [0.0, -1.0, 0.0]);
+        assert!(safe.flying);
+    }
+
+    #[test]
+    fn debug_fps_average_and_time_label() {
+        // fps_average(frames, window_secs): plain rate, zero-safe.
+        assert_eq!(fps_average(60, 1.0), 60.0);
+        assert_eq!(fps_average(30, 0.5), 60.0);
+        assert_eq!(fps_average(0, 0.5), 0.0);
+        assert_eq!(fps_average(60, 0.0), 0.0);
+        assert_eq!(fps_average(60, -1.0), 0.0);
+        // Tick 0 is sunrise in this game (`daylight_at` phase 0 rises
+        // through 0 at t=0): 06:00. 6000=noon, 12000=sunset, 18000=midnight.
+        assert_eq!(debug_time_label(0), "06:00");
+        assert_eq!(debug_time_label(1000), "07:00");
+        assert_eq!(debug_time_label(6000), "12:00");
+        assert_eq!(debug_time_label(12000), "18:00");
+        assert_eq!(debug_time_label(18000), "00:00");
+        assert_eq!(debug_time_label(25000), "07:00");
+    }
+
+    #[test]
+    fn daylight_at_noon_is_bright_and_midnight_is_dim() {
+        assert!(daylight_at(6000) >= 0.9, "noon = {}", daylight_at(6000));
+        assert!(daylight_at(18000) <= 0.3, "midnight = {}", daylight_at(18000));
+        assert!((daylight_at(6000) - 1.0).abs() < 1e-6);
+        assert!((daylight_at(18000) - 0.18).abs() < 1e-6);
+    }
+
+    #[test]
+    fn daylight_at_descends_monotonically_from_noon_to_midnight() {
+        let mut prev = daylight_at(6000);
+        for t in (6100..=18000).step_by(100) {
+            let cur = daylight_at(t);
+            assert!(cur <= prev + 1e-6, "t={t}: {cur} > previous {prev}");
+            assert!((0.18..=1.0).contains(&cur), "t={t}: {cur} out of range");
+            prev = cur;
+        }
+    }
+
+    #[test]
+    fn daylight_at_wraps_the_day() {
+        assert_eq!(daylight_at(24000), daylight_at(0));
+        assert_eq!(daylight_at(30000), daylight_at(6000));
+        let sky_noon = sky_color_at(daylight_at(6000));
+        let sky_midnight = sky_color_at(daylight_at(18000));
+        assert_eq!(sky_noon, [0.45, 0.65, 0.95, 1.0]);
+        assert_eq!(sky_midnight, [0.02, 0.03, 0.08, 1.0]);
+    }
+
+    #[test]
+    fn brightness_above_one_reaches_renderer_value_above_one_at_noon() {
+        // Noon daylight is 1.0; with the Video brightness multiplier
+        // (>1.0) the value handed to the renderer must stay >1.0 (the
+        // old 0.0..=1.0 clamp in `set_daylight` silently capped it).
+        let noon = daylight_at(6000);
+        assert!((noon - 1.0).abs() < 1e-6);
+        let brightened = render::effective_daylight(noon, 1.5);
+        assert!(brightened > 1.0, "expected >1.0 at noon, got {brightened}");
+        assert!((brightened - 1.5).abs() < 1e-6);
+        assert_eq!(render::effective_daylight(noon, 2.0), 2.0);
+        // Default multiplier unchanged, ceiling still applies.
+        assert_eq!(render::effective_daylight(noon, 1.0), 1.0);
+        assert_eq!(render::effective_daylight(noon, 3.0), 2.0);
+    }
+
+    #[test]
+    fn frame_fog_dry_air_scales_with_render_distance() {
+        let sky = [0.45, 0.65, 0.95, 1.0];
+        let (color, near, far) = frame_fog(false, sky, 5);
+        assert_eq!(color, sky, "dry fog colour is the frame sky colour");
+        assert!((near - 5.0 * 16.0 * 0.55).abs() < 1e-6, "near={near}");
+        assert!((far - 5.0 * 16.0 * 0.95).abs() < 1e-6, "far={far}");
+        assert!(far > near);
+        // Wider render distance pushes both edges out proportionally.
+        let (_, near8, far8) = frame_fog(false, sky, 8);
+        assert!((near8 - 8.0 * 16.0 * 0.55).abs() < 1e-6);
+        assert!((far8 - 8.0 * 16.0 * 0.95).abs() < 1e-6);
+    }
+
+    #[test]
+    fn frame_fog_underwater_is_dense_and_short() {
+        let sky = [0.45, 0.65, 0.95, 1.0];
+        let (color, near, far) = frame_fog(true, sky, 5);
+        assert_eq!(color, UNDERWATER_FOG_COLOR);
+        assert_eq!(near, 1.0);
+        assert_eq!(far, 14.0);
+    }
+
+    #[test]
+    fn ore_break_xp_table_requires_the_right_pickaxe() {
+        let pick = Some(Item::WoodenPickaxe);
+        for (block, xp) in [
+            (Block::CoalOre, 1),
+            (Block::IronOre, 1),
+            (Block::CopperOre, 1),
+            (Block::GoldOre, 2),
+            (Block::RedstoneOre, 2),
+            (Block::LapisOre, 2),
+            (Block::DiamondOre, 4),
+            (Block::EmeraldOre, 4),
+        ] {
+            assert_eq!(ore_break_xp(block, pick), xp, "{block:?} with pickaxe");
+            assert_eq!(ore_break_xp(block, None), 0, "{block:?} bare hand");
+        }
+        // Non-ores never grant XP, whatever the tool.
+        assert_eq!(ore_break_xp(Block::Stone, pick), 0);
+        assert_eq!(ore_break_xp(Block::Dirt, None), 0);
+    }
+
+    #[test]
+    fn mob_xp_is_species_weighted_and_bounded() {
+        assert_eq!(mob_xp(EntityKind::Chicken, 0), 1);
+        assert_eq!(mob_xp(EntityKind::Chicken, u64::MAX), 1);
+        for kind in [EntityKind::Pig, EntityKind::Cow, EntityKind::Sheep] {
+            let mut seen = [false; 4];
+            for roll in 0..12u64 {
+                let xp = mob_xp(kind, roll);
+                assert!((1..=3).contains(&xp), "{kind:?} roll {roll} -> {xp}");
+                seen[xp as usize] = true;
+            }
+            assert!(seen[1] && seen[2] && seen[3], "{kind:?} must span 1..=3");
+        }
+    }
+
+    #[test]
+    fn toast_visible_only_for_recent_successful_save() {
+        let now = Instant::now();
+        // Never saved / cleared on load: no toast (loading completion
+        // only advances the autosave clock, never this timestamp).
+        assert!(!toast_visible(None, now));
+        // Just saved, and just inside the 2 s window: visible.
+        assert!(toast_visible(Some(now), now));
+        assert!(toast_visible(
+            Some(now - Duration::from_millis(1_500)),
+            now
+        ));
+        // At/after the window, and future stamps: not visible.
+        assert!(!toast_visible(
+            Some(now - Duration::from_secs(2)),
+            now
+        ));
+        assert!(!toast_visible(
+            Some(now - Duration::from_secs(3)),
+            now
+        ));
+        assert!(!toast_visible(
+            Some(now + Duration::from_secs(1)),
+            now
+        ));
+    }
+
+    #[test]
+    fn inventory_from_saved_filters_air_and_keeps_tool_durability() {
+        let saved = |block: &str, count: u8, durability: Option<u16>| {
+            Some(SavedStack {
+                block: block.to_string(),
+                count,
+                durability,
+            })
+        };
+        let inv = inventory_from_saved(&[
+            // Hand-edited air stack: filtered to an empty slot, no ghost.
+            saved("minecraft:air", 5, None),
+            saved("minecraft:wooden_pickaxe", 1, Some(42)),
+            saved("minecraft:stick", 3, None),
+            saved("minecraft:crafting_table", 2, None),
+            saved("minecraft:tnt", 1, None),
+            None,
+            // v0.6 content round-trips through the same canonical-name path.
+            saved("minecraft:coal", 7, None),
+            saved("minecraft:raw_iron", 3, None),
+            saved("minecraft:raw_copper", 2, None),
+            saved("minecraft:raw_gold", 1, None),
+            saved("minecraft:redstone", 9, None),
+            saved("minecraft:lapis_lazuli", 4, None),
+            saved("minecraft:diamond", 2, None),
+            saved("minecraft:emerald", 1, None),
+            saved("minecraft:sandstone", 12, None),
+            saved("minecraft:snow_block", 6, None),
+            saved("minecraft:cactus", 5, None),
+            saved("minecraft:deepslate", 8, None),
+            saved("minecraft:coal_ore", 1, None),
+            saved("minecraft:diamond_ore", 1, None),
+            saved("minecraft:emerald_ore", 1, None),
+        ]);
+        assert_eq!(inv.slots[0], None, "air must not materialize a stack");
+        assert_eq!(
+            inv.slots[1],
+            Some(ItemStack {
+                item: Item::WoodenPickaxe,
+                count: 1,
+                durability: Some(42),
+            })
+        );
+        assert_eq!(
+            inv.slots[2],
+            Some(ItemStack::new(Item::Stick, 3))
+        );
+        assert_eq!(
+            inv.slots[3],
+            Some(ItemStack::new(Item::Block(Block::CraftingTable), 2))
+        );
+        assert_eq!(inv.slots[4], None, "unknown names stay empty");
+        assert_eq!(inv.slots[5], None);
+        assert_eq!(inv.slots[6], Some(ItemStack::new(Item::Coal, 7)));
+        assert_eq!(inv.slots[7], Some(ItemStack::new(Item::RawIron, 3)));
+        assert_eq!(inv.slots[8], Some(ItemStack::new(Item::RawCopper, 2)));
+        assert_eq!(inv.slots[9], Some(ItemStack::new(Item::RawGold, 1)));
+        assert_eq!(inv.slots[10], Some(ItemStack::new(Item::Redstone, 9)));
+        assert_eq!(inv.slots[11], Some(ItemStack::new(Item::Lapis, 4)));
+        assert_eq!(inv.slots[12], Some(ItemStack::new(Item::Diamond, 2)));
+        assert_eq!(inv.slots[13], Some(ItemStack::new(Item::Emerald, 1)));
+        assert_eq!(
+            inv.slots[14],
+            Some(ItemStack::new(Item::Block(Block::Sandstone), 12))
+        );
+        assert_eq!(
+            inv.slots[15],
+            Some(ItemStack::new(Item::Block(Block::SnowyGrass), 6))
+        );
+        assert_eq!(
+            inv.slots[16],
+            Some(ItemStack::new(Item::Block(Block::Cactus), 5))
+        );
+        assert_eq!(
+            inv.slots[17],
+            Some(ItemStack::new(Item::Block(Block::Deepslate), 8))
+        );
+        assert_eq!(
+            inv.slots[18],
+            Some(ItemStack::new(Item::Block(Block::CoalOre), 1))
+        );
+        assert_eq!(
+            inv.slots[19],
+            Some(ItemStack::new(Item::Block(Block::DiamondOre), 1))
+        );
+        assert_eq!(
+            inv.slots[20],
+            Some(ItemStack::new(Item::Block(Block::EmeraldOre), 1))
+        );
+    }
+
+    #[test]
+    fn hud_tiles_derive_from_inventory_slots_via_icon_tile() {
+        let mut inv = Inventory::new();
+        assert_eq!(inv.add_item(Item::Block(Block::Planks), 16), 0);
+        assert_eq!(inv.add_item(Item::Apple, 2), 0);
+        let tiles = hud_tiles(&inv);
+        assert_eq!(tiles[0], Some(Item::Block(Block::Planks).icon_tile()));
+        assert_eq!(tiles[1], Some(Item::Apple.icon_tile()));
+        assert!(tiles[2..].iter().all(|tile| tile.is_none()));
+    }
+
+    #[test]
+    fn quarantine_chunks_if_meta_invalid_renames_only_when_invalid() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "voxel-quarantine-test-{}-{n}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("create temp root");
+
+        // Invalid meta + chunk .bin files: chunks/ is renamed aside.
+        let bad = root.join("badworld");
+        std::fs::create_dir_all(bad.join("chunks")).expect("create bad chunks");
+        std::fs::write(bad.join("chunks").join("0_0.bin"), b"chunk").expect("write bin");
+        std::fs::write(bad.join("chunks").join("1_2.bin"), b"chunk").expect("write bin");
+        assert!(quarantine_chunks_if_meta_invalid(&bad, false));
+        assert!(
+            bad.join("chunks-corrupt-backup").join("0_0.bin").is_file(),
+            "quarantined chunk must be preserved in the backup"
+        );
+        assert!(
+            chunk_file_names(&bad).is_empty(),
+            "no .bin may remain loadable in chunks/ after quarantine"
+        );
+
+        // Valid meta: untouched even with chunk .bin files present.
+        let good = root.join("goodworld");
+        std::fs::create_dir_all(good.join("chunks")).expect("create good chunks");
+        std::fs::write(good.join("chunks").join("0_0.bin"), b"chunk").expect("write bin");
+        assert!(!quarantine_chunks_if_meta_invalid(&good, true));
+        assert!(good.join("chunks").join("0_0.bin").is_file());
+        assert!(!good.join("chunks-corrupt-backup").exists());
+
+        // Backup name already taken: falls back to the -2 suffix.
+        let again = root.join("againworld");
+        std::fs::create_dir_all(again.join("chunks")).expect("create again chunks");
+        std::fs::create_dir_all(again.join("chunks-corrupt-backup"))
+            .expect("create existing backup");
+        std::fs::write(again.join("chunks").join("0_0.bin"), b"chunk").expect("write bin");
+        assert!(quarantine_chunks_if_meta_invalid(&again, false));
+        assert!(again.join("chunks-corrupt-backup-2").join("0_0.bin").is_file());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn legacy_options_sensitivity_rad_per_pixel_migrates_to_multiplier() {
+        // Legacy file: sensitivity stored as rad/px (0.0025 = 1.0x), and
+        // every newer field missing (serde defaults fill them in).
+        let legacy = r#"{"fov":80,"render_distance":6,"sensitivity":0.0025}"#;
+        let options = parse_options_text(legacy).expect("legacy options must parse");
+        assert_eq!(options.fov, 80);
+        assert_eq!(options.render_distance, 6);
+        assert!(
+            (options.sensitivity - 1.0).abs() < 1e-6,
+            "0.0025 rad/px must migrate to multiplier 1.0, got {}",
+            options.sensitivity
+        );
+        assert!(options.vsync, "missing vsync defaults to true");
+        assert!(!options.fullscreen, "missing fullscreen defaults to false");
+        assert_eq!(options.lang, menu::Lang::Pt);
+
+        // A current-format multiplier passes through (clamped), untouched.
+        let current = parse_options_text(r#"{"sensitivity":1.5}"#).expect("current parses");
+        assert!((current.sensitivity - 1.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn unique_world_slug_suffixes_on_collision_and_slugifies_display_names() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "voxel-slug-test-{}-{n}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("create temp root");
+
+        // Spaces and punctuation slugify; accents become separators.
+        assert_eq!(unique_world_slug("Meu Mundo!", &root), "meu-mundo");
+        assert_eq!(slug_base("Ação e Aventura"), "a-o-e-aventura");
+
+        // Collisions get -2, -3, ... suffixes.
+        std::fs::create_dir_all(root.join("meu-mundo")).expect("create taken slug");
+        assert_eq!(unique_world_slug("Meu Mundo!", &root), "meu-mundo-2");
+        std::fs::create_dir_all(root.join("meu-mundo-2")).expect("create taken slug 2");
+        assert_eq!(unique_world_slug("Meu Mundo!", &root), "meu-mundo-3");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn difficulty_canonical_roundtrips_and_falls_back_to_normal() {
+        assert_eq!(difficulty_from_canonical("peaceful"), Difficulty::Peaceful);
+        assert_eq!(difficulty_from_canonical("easy"), Difficulty::Easy);
+        assert_eq!(difficulty_from_canonical("normal"), Difficulty::Normal);
+        assert_eq!(difficulty_from_canonical("hard"), Difficulty::Hard);
+        assert_eq!(difficulty_from_canonical("bogus"), Difficulty::Normal);
+        assert_eq!(canonical_difficulty("HARD"), "hard");
+        assert_eq!(canonical_difficulty(""), "normal");
+    }
+
+    #[test]
+    fn try_eat_consumes_one_apple_and_applies_food_and_saturation() {
+        let mut inv = Inventory::new();
+        assert_eq!(inv.add_item(Item::Apple, 3), 0);
+        let mut survival = Survival::new();
+        survival.food = 18;
+        survival.saturation = 10.0;
+        assert!(try_eat(&mut inv, &mut survival));
+        // Exactly one apple consumed from the selected slot.
+        assert_eq!(inv.selected_stack(), Some(ItemStack::new(Item::Apple, 2)));
+        // food = min(20, 18 + 4); saturation = min(food, 10 + 2.4).
+        assert_eq!(survival.food, 20);
+        assert!((survival.saturation - 12.4).abs() < 1e-6);
+
+        // Saturation caps at the new food level.
+        let mut inv = Inventory::new();
+        assert_eq!(inv.add_item(Item::Apple, 1), 0);
+        let mut survival = Survival::new();
+        survival.food = 19;
+        survival.saturation = 18.0;
+        assert!(try_eat(&mut inv, &mut survival));
+        assert_eq!(survival.food, 20);
+        assert_eq!(survival.saturation, 20.0);
+        assert_eq!(inv.selected_stack(), None);
+    }
+
+    #[test]
+    fn try_eat_refuses_full_hunger_or_non_apple_without_consuming() {
+        // Full hunger: no consume, no stat change.
+        let mut inv = Inventory::new();
+        assert_eq!(inv.add_item(Item::Apple, 3), 0);
+        let mut survival = Survival::new(); // food 20, saturation 5
+        assert!(!try_eat(&mut inv, &mut survival));
+        assert_eq!(inv.selected_stack(), Some(ItemStack::new(Item::Apple, 3)));
+        assert_eq!(survival.food, 20);
+        assert_eq!(survival.saturation, 5.0);
+
+        // Selected slot holds a block, not an apple: nothing consumed.
+        let mut inv = Inventory::new();
+        assert_eq!(inv.add_item(Item::Block(Block::Dirt), 2), 0);
+        let mut survival = Survival::new();
+        survival.food = 10;
+        survival.saturation = 1.0;
+        assert!(!try_eat(&mut inv, &mut survival));
+        assert_eq!(inv.count_of(Item::Block(Block::Dirt)), 2);
+        assert_eq!(survival.food, 10);
+        assert_eq!(survival.saturation, 1.0);
+
+        // Empty selected slot: nothing to eat.
+        let mut inv = Inventory::new();
+        assert_eq!(inv.add_item(Item::Apple, 1), 0);
+        inv.set_selected(4);
+        assert!(!try_eat(&mut inv, &mut survival));
+        assert_eq!(inv.count_of(Item::Apple), 1);
+    }
+
+    #[test]
+    fn roll_leaves_apple_is_deterministic_and_advances_state() {
+        let seed = 0x243f_6a88_85a3_08d3;
+        let mut a = seed;
+        let mut b = seed;
+        let seq_a: Vec<bool> = (0..64).map(|_| roll_leaves_apple(&mut a)).collect();
+        let seq_b: Vec<bool> = (0..64).map(|_| roll_leaves_apple(&mut b)).collect();
+        assert_eq!(seq_a, seq_b, "same seed must roll the same sequence");
+        assert_ne!(a, seed, "state must advance");
+        assert_eq!(a, b);
+
+        // Zero state is reseeded, not stuck: still deterministic per seed.
+        let mut z1 = 0u64;
+        let mut z2 = 0u64;
+        assert_eq!(roll_leaves_apple(&mut z1), roll_leaves_apple(&mut z2));
+        assert_ne!(z1, 0);
+
+        // ~0.5% over a long deterministic run (expected ~100 per 20k):
+        // catches an always/never roll while staying seed-stable.
+        let mut state = 1u64;
+        let hits = (0..20_000).filter(|_| roll_leaves_apple(&mut state)).count();
+        assert!(
+            (1..=400).contains(&hits),
+            "20k rolls from seed 1 should hit a few apples, got {hits}"
+        );
+    }
+
+    #[test]
+    fn effective_break_seconds_tool_divisors_and_speeds() {
+        let hand = None;
+        // Blocks needing no specific tool: divisor 30 even by hand.
+        assert_eq!(effective_break_seconds(Block::Dirt, hand), Some(0.75));
+        assert_eq!(effective_break_seconds(Block::Log, hand), Some(3.0));
+        assert_eq!(
+            effective_break_seconds(Block::CraftingTable, hand),
+            Some(3.75)
+        );
+        // Stone/Cobblestone by hand: divisor 100, speed 1.
+        assert_eq!(effective_break_seconds(Block::Stone, hand), Some(7.5));
+        assert_eq!(effective_break_seconds(Block::Cobblestone, hand), Some(10.0));
+        // Correct pickaxes: divisor 30 with tool speed.
+        assert_eq!(
+            effective_break_seconds(Block::Stone, Some(Item::WoodenPickaxe)),
+            Some(1.15) // ceil(1.5*30/2)=23 ticks
+        );
+        assert_eq!(
+            effective_break_seconds(Block::Cobblestone, Some(Item::StonePickaxe)),
+            Some(0.75) // ceil(2*30/4)=15 ticks
+        );
+        // Correct axes on wood: divisor 30 with tool speed.
+        assert_eq!(
+            effective_break_seconds(Block::Log, Some(Item::StoneAxe)),
+            Some(0.75)
+        );
+        assert_eq!(
+            effective_break_seconds(Block::Planks, Some(Item::WoodenAxe)),
+            Some(1.5)
+        );
+        // Wrong tool on stone: divisor 100, speed 1 (axe speed does not
+        // apply to stone).
+        assert_eq!(
+            effective_break_seconds(Block::Stone, Some(Item::StoneAxe)),
+            Some(7.5)
+        );
+        // Wrong tool on a no-tool-needed block: divisor 30, speed 1.
+        assert_eq!(
+            effective_break_seconds(Block::Log, Some(Item::WoodenPickaxe)),
+            Some(3.0)
+        );
+        // Unbreakable / non-breakable blocks have no time.
+        for block in [Block::Air, Block::Water, Block::Bedrock] {
+            assert_eq!(effective_break_seconds(block, hand), None, "{block:?}");
+        }
+    }
+
+    // Re-pinned to vanilla `AbstractContainerMenu` semantics (was: RMB
+    // picked exactly 1, RMB topped a same-item stack up to 64, LMB always
+    // swapped): RMB picks CEIL(n/2) and places exactly 1, LMB merges a
+    // same-item stack instead of swapping.
+    #[test]
+    fn cursor_clicks_match_vanilla_pickup_semantics() {
+        let dirt = |count: u8| Some(ItemStack::new(Item::Block(Block::Dirt), count));
+        let stone = |count: u8| Some(ItemStack::new(Item::Block(Block::Stone), count));
+
+        // Left: empty cursor picks up the whole stack.
+        let mut cursor = None;
+        let mut target = dirt(5);
+        cursor_left_click(&mut cursor, &mut target);
+        assert_eq!(cursor, dirt(5));
+        assert_eq!(target, None);
+        // Left: same item merges up to 64 instead of swapping.
+        let mut cursor = dirt(10);
+        let mut target = dirt(60);
+        cursor_left_click(&mut cursor, &mut target);
+        assert_eq!(target, dirt(64));
+        assert_eq!(cursor, dirt(6));
+        // Left: different item swaps with the occupied target.
+        let mut cursor = dirt(5);
+        let mut target = stone(2);
+        cursor_left_click(&mut cursor, &mut target);
+        assert_eq!(cursor, stone(2));
+        assert_eq!(target, dirt(5));
+        // Left: a durability-carrying stack never merges, it swaps.
+        let worn = Some(ItemStack {
+            item: Item::StonePickaxe,
+            count: 1,
+            durability: Some(17),
+        });
+        let fresh = Some(ItemStack::new(Item::StonePickaxe, 1));
+        let mut cursor = worn;
+        let mut target = fresh;
+        cursor_left_click(&mut cursor, &mut target);
+        assert_eq!(cursor, fresh);
+        assert_eq!(target, worn);
+
+        // Right: empty cursor picks up CEIL(n/2): 5 -> 3 held / 2 left.
+        let mut cursor = None;
+        let mut target = dirt(5);
+        cursor_right_click(&mut cursor, &mut target);
+        assert_eq!(cursor, dirt(3));
+        assert_eq!(target, dirt(2));
+        // Right: even counts split evenly, 4 -> 2 / 2.
+        let mut cursor = None;
+        let mut target = dirt(4);
+        cursor_right_click(&mut cursor, &mut target);
+        assert_eq!(cursor, dirt(2));
+        assert_eq!(target, dirt(2));
+        // Right: a single unit moves whole.
+        let mut cursor = None;
+        let mut target = dirt(1);
+        cursor_right_click(&mut cursor, &mut target);
+        assert_eq!(cursor, dirt(1));
+        assert_eq!(target, None);
+        // Right: full cursor places exactly 1 into an empty target.
+        let mut cursor = dirt(10);
+        let mut empty = None;
+        cursor_right_click(&mut cursor, &mut empty);
+        assert_eq!(empty, dirt(1));
+        assert_eq!(cursor, dirt(9));
+        // Right: same item places exactly 1 (no top-up to 64).
+        let mut cursor = dirt(10);
+        let mut target = dirt(60);
+        cursor_right_click(&mut cursor, &mut target);
+        assert_eq!(target, dirt(61));
+        assert_eq!(cursor, dirt(9));
+        // Right: a full same-item target stays a no-op.
+        let mut cursor = dirt(10);
+        let mut target = dirt(64);
+        cursor_right_click(&mut cursor, &mut target);
+        assert_eq!(target, dirt(64));
+        assert_eq!(cursor, dirt(10));
+        // Right: a tool never merges into a same-tool stack.
+        let mut cursor = Some(ItemStack::new(Item::WoodenPickaxe, 1));
+        let mut target = Some(ItemStack::new(Item::WoodenPickaxe, 1));
+        cursor_right_click(&mut cursor, &mut target);
+        assert!(target.unwrap().count == 1 && cursor.unwrap().count == 1);
+        // Right: different items do not merge or swap.
+        let mut cursor = dirt(3);
+        let mut target = stone(3);
+        cursor_right_click(&mut cursor, &mut target);
+        assert_eq!(cursor, dirt(3));
+        assert_eq!(target, stone(3));
+    }
+
+    #[test]
+    fn inventory_slot_click_selects_hotbar_only_with_empty_cursor() {
+        let dirt = |count: u8| Some(ItemStack::new(Item::Block(Block::Dirt), count));
+        let stone = |count: u8| Some(ItemStack::new(Item::Block(Block::Stone), count));
+        // Empty cursor + LMB on a hotbar slot: selects, edits nothing.
+        let mut cursor = None;
+        let mut target = dirt(5);
+        assert_eq!(
+            inventory_slot_click(3, SlotButton::Left, &mut cursor, &mut target),
+            Some(3)
+        );
+        assert_eq!(cursor, None);
+        assert_eq!(target, dirt(5));
+        // Empty cursor + LMB outside the hotbar: picks the stack up.
+        assert_eq!(
+            inventory_slot_click(20, SlotButton::Left, &mut cursor, &mut target),
+            None
+        );
+        assert_eq!(cursor, dirt(5));
+        assert_eq!(target, None);
+        // Empty cursor + RMB on a hotbar slot: half-pick, no selection.
+        let mut cursor = None;
+        let mut target = dirt(5);
+        assert_eq!(
+            inventory_slot_click(3, SlotButton::Right, &mut cursor, &mut target),
+            None
+        );
+        assert_eq!(cursor, dirt(3));
+        assert_eq!(target, dirt(2));
+        // Held cursor + LMB on a hotbar slot: swaps, never selects.
+        let mut cursor = dirt(1);
+        let mut target = stone(2);
+        assert_eq!(
+            inventory_slot_click(3, SlotButton::Left, &mut cursor, &mut target),
+            None
+        );
+        assert_eq!(cursor, stone(2));
+        assert_eq!(target, dirt(1));
+    }
+
+    #[test]
+    fn hotbar_key_with_held_cursor_swaps_with_hotbar_slot() {
+        let dirt = |count: u8| Some(ItemStack::new(Item::Block(Block::Dirt), count));
+        let stone = |count: u8| Some(ItemStack::new(Item::Block(Block::Stone), count));
+        let mut inv = Inventory::new();
+        inv.slots[2] = stone(3);
+        // Held stack swaps with the occupied hotbar slot.
+        let mut cursor = dirt(5);
+        swap_cursor_with_hotbar(&mut cursor, &mut inv, 2);
+        assert_eq!(cursor, stone(3));
+        assert_eq!(inv.slots[2], dirt(5));
+        // Held stack moves into an empty hotbar slot.
+        let mut cursor = dirt(5);
+        swap_cursor_with_hotbar(&mut cursor, &mut inv, 4);
+        assert_eq!(cursor, None);
+        assert_eq!(inv.slots[4], dirt(5));
+        // Out-of-range hotkey: no-op.
+        let before = (cursor, inv.clone());
+        swap_cursor_with_hotbar(&mut cursor, &mut inv, 9);
+        assert_eq!((cursor, inv), before);
+        // Digit mapping 1-9 -> 0-8, and non-digits map to nothing.
+        assert_eq!(digit_hotkey(KeyCode::Digit1), Some(0));
+        assert_eq!(digit_hotkey(KeyCode::Digit9), Some(8));
+        assert_eq!(digit_hotkey(KeyCode::KeyQ), None);
+        assert_eq!(digit_hotkey(KeyCode::Escape), None);
+    }
+
+    #[test]
+    fn q_on_cursor_drops_one_unit_and_a_tool_whole() {
+        let player = Player::new([8.5, 11.0, 8.5]); // yaw 0 = +Z, pitch 0
+        // One unit leaves a multi-unit cursor stack per press.
+        let mut cursor = Some(ItemStack::new(Item::Block(Block::Dirt), 5));
+        let mut items: Vec<ItemEntity> = Vec::new();
+        assert!(drop_cursor_item(&mut cursor, &player, &mut items));
+        assert_eq!(cursor, Some(ItemStack::new(Item::Block(Block::Dirt), 4)));
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].stack, ItemStack::new(Item::Block(Block::Dirt), 1));
+        assert!(items[0].pos[2] > player.pos[2], "spawned ahead: {:?}", items[0]);
+        assert!(items[0].vel[2] > 0.0 && items[0].vel[1] > 0.0);
+        // A tool leaves whole with its durability and empties the cursor.
+        let worn = ItemStack {
+            item: Item::StonePickaxe,
+            count: 1,
+            durability: Some(17),
+        };
+        let mut cursor = Some(worn);
+        assert!(drop_cursor_item(&mut cursor, &player, &mut items));
+        assert_eq!(cursor, None);
+        assert_eq!(items[1].stack, worn);
+        // Empty cursor: nothing drops.
+        let mut cursor = None;
+        assert!(!drop_cursor_item(&mut cursor, &player, &mut items));
+        assert_eq!(items.len(), 2);
+    }
+
+    #[test]
+    fn return_stack_to_inventory_keeps_leftover_when_full() {
+        let mut inv = Inventory::new();
+        assert_eq!(inv.add_item(Item::Block(Block::Stone), 36 * 64), 0);
+        // Stackable leftover comes back as a partial stack.
+        assert_eq!(
+            return_stack_to_inventory(&mut inv, ItemStack::new(Item::Apple, 2)),
+            Some(ItemStack::new(Item::Apple, 2))
+        );
+        // A worn tool keeps its exact durability in the leftover.
+        let worn = ItemStack {
+            item: Item::StonePickaxe,
+            count: 1,
+            durability: Some(17),
+        };
+        assert_eq!(return_stack_to_inventory(&mut inv, worn), Some(worn));
+        // With a free slot the worn tool lands intact.
+        inv.slots[35] = None;
+        assert_eq!(return_stack_to_inventory(&mut inv, worn), None);
+        assert_eq!(inv.slots[35], Some(worn));
+    }
+
+    #[test]
+    fn outside_press_throws_only_with_a_cursor_outside_the_panel() {
+        use egui::{Id, LayerId, Order};
+        // The panel is the egui menu window (non-background layer); the
+        // dimmed backdrop is the background layer.
+        let panel = LayerId::new(Order::Middle, Id::new("menu-window"));
+        assert!(press_over_panel(Some(panel)));
+        assert!(!press_over_panel(Some(LayerId::background())));
+        assert!(!press_over_panel(None));
+        // Only a press outside the panel with a carried stack drops.
+        assert!(outside_press_throws(false, true));
+        assert!(!outside_press_throws(true, true)); // inside: slot routing
+        assert!(!outside_press_throws(false, false)); // nothing carried
+        assert!(!outside_press_throws(true, false));
+    }
+
+    #[test]
+    fn outside_click_throws_the_whole_carried_stack() {
+        let player = Player::new([8.5, 11.0, 8.5]); // yaw 0 = +Z, pitch 0
+        let mut items: Vec<ItemEntity> = Vec::new();
+        let mut cursor = Some(ItemStack::new(Item::Block(Block::Dirt), 5));
+        assert!(throw_cursor_stack(&mut cursor, &player, &mut items));
+        assert_eq!(cursor, None, "the whole stack leaves the cursor");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].stack, ItemStack::new(Item::Block(Block::Dirt), 5));
+        assert!(items[0].pos[2] > player.pos[2], "spawned ahead: {:?}", items[0]);
+        // A worn tool leaves whole with its durability.
+        let worn = ItemStack {
+            item: Item::StonePickaxe,
+            count: 1,
+            durability: Some(17),
+        };
+        let mut cursor = Some(worn);
+        assert!(throw_cursor_stack(&mut cursor, &player, &mut items));
+        assert_eq!(cursor, None);
+        assert_eq!(items[1].stack, worn);
+        // Empty cursor: nothing to throw.
+        let mut cursor = None;
+        assert!(!throw_cursor_stack(&mut cursor, &player, &mut items));
+        assert_eq!(items.len(), 2);
+    }
+
+    #[test]
+    fn closing_returns_the_cursor_stack_or_throws_the_overflow() {
+        let player = Player::new([8.5, 11.0, 8.5]);
+        let mut items: Vec<ItemEntity> = Vec::new();
+        // Room in the inventory: the stack lands there, nothing is thrown.
+        let mut inv = Inventory::new();
+        let mut cursor = Some(ItemStack::new(Item::Block(Block::Dirt), 5));
+        assert!(!return_cursor_or_throw(&mut inv, &mut cursor, &player, &mut items));
+        assert_eq!(cursor, None);
+        assert!(items.is_empty());
+        assert_eq!(inv.slots[0], Some(ItemStack::new(Item::Block(Block::Dirt), 5)));
+        // Full inventory: the overflow is thrown instead of staying hidden.
+        let mut inv = Inventory::new();
+        assert_eq!(inv.add_item(Item::Block(Block::Stone), 36 * 64), 0);
+        let mut cursor = Some(ItemStack::new(Item::Apple, 2));
+        assert!(return_cursor_or_throw(&mut inv, &mut cursor, &player, &mut items));
+        assert_eq!(cursor, None);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].stack, ItemStack::new(Item::Apple, 2));
+        // A worn tool needs an exact slot; with none free durability survives.
+        let worn = ItemStack {
+            item: Item::StonePickaxe,
+            count: 1,
+            durability: Some(17),
+        };
+        let mut cursor = Some(worn);
+        assert!(return_cursor_or_throw(&mut inv, &mut cursor, &player, &mut items));
+        assert_eq!(cursor, None);
+        assert_eq!(items[1].stack, worn);
+        // Empty cursor: no-op.
+        let mut cursor = None;
+        assert!(!return_cursor_or_throw(&mut inv, &mut cursor, &player, &mut items));
+        assert_eq!(items.len(), 2);
+    }
+
+    fn item_floor_world() -> World {
+        let mut w = World::new(DEFAULT_SEED);
+        w.ensure_chunk(0, 0);
+        for x in 0..16 {
+            for y in 0..64 {
+                for z in 0..16 {
+                    assert!(w.set_block(x, y, z, Block::Air));
+                }
+            }
+        }
+        for x in 0..16 {
+            for z in 0..16 {
+                assert!(w.set_block(x, 10, z, Block::Stone));
+            }
+        }
+        w
+    }
+
+    fn item_entity(item: Item, count: u8, pos: [f32; 3]) -> ItemEntity {
+        ItemEntity {
+            stack: ItemStack::new(item, count),
+            pos,
+            vel: [0.0, 0.0, 0.0],
+            age: 0.0,
+            on_ground: false,
+        }
+    }
+
+    #[test]
+    fn item_entity_lands_on_top_solid_block_and_stays() {
+        let w = item_floor_world();
+        let mut e = item_entity(Item::Block(Block::Dirt), 1, [8.5, 15.0, 8.5]);
+        for _ in 0..180 {
+            step_item_entity(&w, &mut e, 1.0 / 60.0);
+        }
+        assert!(e.on_ground, "entity = {e:?}");
+        assert!(
+            (e.pos[1] - (11.0 + ITEM_REST_OFFSET)).abs() < 1e-4,
+            "rest y = {}",
+            e.pos[1]
+        );
+        assert_eq!(e.vel[1], 0.0);
+        assert!(e.age > 0.0);
+        for _ in 0..60 {
+            step_item_entity(&w, &mut e, 1.0 / 60.0);
+        }
+        assert!(e.on_ground);
+        assert!((e.pos[1] - (11.0 + ITEM_REST_OFFSET)).abs() < 1e-4);
+    }
+
+    #[test]
+    fn item_entity_at_terminal_velocity_lands_on_one_thick_platform() {
+        // Cleared world with a single 1-thick stone platform at y=20
+        // (top face 21) over air/void — no floor beneath to catch a
+        // tunneled entity.
+        let mut w = World::new(DEFAULT_SEED);
+        w.ensure_chunk(0, 0);
+        for x in 0..16 {
+            for y in 0..64 {
+                for z in 0..16 {
+                    assert!(w.set_block(x, y, z, Block::Air));
+                }
+            }
+        }
+        assert!(w.set_block(8, 20, 8, Block::Stone));
+        // Terminal velocity at MAX_DT travels 2.0 blocks/step; from
+        // y=29.2 the centre cells go 29,27,25,23,21,19 — skipping the
+        // platform cell (20) entirely unless the landing scan sweeps
+        // the cells between the previous and new centre.
+        let mut e = item_entity(Item::Apple, 1, [8.5, 29.2, 8.5]);
+        e.vel = [0.0, ITEM_TERMINAL_VELOCITY, 0.0];
+        for _ in 0..20 {
+            step_item_entity(&w, &mut e, MAX_DT);
+        }
+        assert!(e.on_ground, "entity must land on the platform: {e:?}");
+        assert!(
+            (e.pos[1] - (21.0 + ITEM_REST_OFFSET)).abs() < 1e-4,
+            "rest y on platform top = {}",
+            e.pos[1]
+        );
+        // And it is not void-despawned by the update pass.
+        let mut items = vec![e];
+        let mut inv = Inventory::new();
+        update_item_entities(&w, &mut items, &mut inv, [0.5, 11.0, 0.5], MAX_DT);
+        assert_eq!(items.len(), 1, "landed entity must survive update");
+        assert!(items[0].on_ground);
+    }
+
+    #[test]
+    fn item_entity_falls_when_support_block_removed() {
+        let mut w = item_floor_world();
+        let mut e = item_entity(Item::Apple, 1, [8.5, 11.0 + ITEM_REST_OFFSET, 8.5]);
+        e.on_ground = true;
+        assert!(w.set_block(8, 10, 8, Block::Air));
+        for _ in 0..30 {
+            step_item_entity(&w, &mut e, 1.0 / 60.0);
+        }
+        assert!(e.pos[1] < 11.0, "entity should fall through removed support: {e:?}");
+        assert!(!e.on_ground);
+    }
+
+    #[test]
+    fn q_drop_reduces_selected_stack_and_spawns_with_look_impulse() {
+        let mut inv = Inventory::new();
+        assert_eq!(inv.add_item(Item::Block(Block::Dirt), 5), 0);
+        let player = Player::new([8.5, 11.0, 8.5]); // yaw 0 = +Z, pitch 0
+        let mut items: Vec<ItemEntity> = Vec::new();
+        assert!(drop_selected_item(&mut inv, &player, &mut items));
+        assert_eq!(
+            inv.selected_stack(),
+            Some(ItemStack::new(Item::Block(Block::Dirt), 4))
+        );
+        assert_eq!(items.len(), 1);
+        let e = &items[0];
+        assert_eq!(e.stack, ItemStack::new(Item::Block(Block::Dirt), 1));
+        assert_eq!(e.age, 0.0);
+        assert!(e.pos[2] > player.pos[2], "spawned ahead of player: {e:?}");
+        assert!(e.vel[2] > 0.0, "impulse along +Z look: {e:?}");
+        assert!(e.vel[1] > 0.0, "small upward toss: {e:?}");
+
+        // Empty selected slot drops nothing.
+        let mut empty = Inventory::new();
+        let mut items2: Vec<ItemEntity> = Vec::new();
+        assert!(!drop_selected_item(&mut empty, &player, &mut items2));
+        assert!(items2.is_empty());
+    }
+
+    #[test]
+    fn q_drop_tool_preserves_durability_and_empties_slot() {
+        let mut inv = Inventory::new();
+        inv.slots[0] = Some(ItemStack {
+            item: Item::StonePickaxe,
+            count: 1,
+            durability: Some(17),
+        });
+        let player = Player::new([8.5, 11.0, 8.5]);
+        let mut items: Vec<ItemEntity> = Vec::new();
+        assert!(drop_selected_item(&mut inv, &player, &mut items));
+        assert_eq!(inv.slots[0], None);
+        assert_eq!(
+            items[0].stack,
+            ItemStack {
+                item: Item::StonePickaxe,
+                count: 1,
+                durability: Some(17),
+            }
+        );
+    }
+
+    #[test]
+    fn pickup_requires_min_age_and_radius() {
+        let w = item_floor_world();
+        let player_pos = [8.5, 11.0, 8.5];
+        // Too young: age gate blocks pickup even at the player's feet.
+        let mut inv = Inventory::new();
+        let mut young = item_entity(Item::Apple, 1, [8.5, 11.0 + ITEM_REST_OFFSET, 8.5]);
+        young.age = 0.49;
+        young.on_ground = true;
+        let mut items = vec![young];
+        update_item_entities(&w, &mut items, &mut inv, player_pos, 0.0);
+        assert_eq!(inv.count_of(Item::Apple), 0);
+        assert_eq!(items.len(), 1);
+        // Old enough: picked up.
+        items[0].age = ITEM_PICKUP_MIN_AGE;
+        update_item_entities(&w, &mut items, &mut inv, player_pos, 0.0);
+        assert_eq!(inv.count_of(Item::Apple), 1);
+        assert!(items.is_empty());
+
+        // Out of radius: stays on the ground.
+        let mut inv2 = Inventory::new();
+        let mut far = item_entity(Item::Apple, 1, [13.5, 11.0 + ITEM_REST_OFFSET, 8.5]);
+        far.age = 5.0;
+        far.on_ground = true;
+        let mut items2 = vec![far];
+        update_item_entities(&w, &mut items2, &mut inv2, player_pos, 0.0);
+        assert_eq!(inv2.count_of(Item::Apple), 0);
+        assert_eq!(items2.len(), 1);
+    }
+
+    #[test]
+    fn pickup_tops_existing_stack_to_64_and_leaves_remainder_when_full() {
+        let w = item_floor_world();
+        let player_pos = [8.5, 11.0, 8.5];
+        // Full inventory except one partial dirt stack: pickup tops it up
+        // to 64 and the remaining 6 stay on the ground (no duplication).
+        let mut inv = Inventory::new();
+        for slot in inv.slots.iter_mut() {
+            *slot = Some(ItemStack::new(Item::Block(Block::Stone), 64));
+        }
+        inv.slots[0] = Some(ItemStack::new(Item::Block(Block::Dirt), 60));
+        let mut e = item_entity(Item::Block(Block::Dirt), 10, [8.5, 11.0 + ITEM_REST_OFFSET, 8.5]);
+        e.age = 1.0;
+        e.on_ground = true;
+        let mut items = vec![e];
+        update_item_entities(&w, &mut items, &mut inv, player_pos, 0.0);
+        assert_eq!(
+            inv.slots[0],
+            Some(ItemStack::new(Item::Block(Block::Dirt), 64))
+        );
+        assert_eq!(inv.count_of(Item::Block(Block::Dirt)), 64);
+        assert_eq!(items.len(), 1);
+        assert_eq!(
+            items[0].stack,
+            ItemStack::new(Item::Block(Block::Dirt), 6),
+            "remainder stays on the ground"
+        );
+    }
+
+    #[test]
+    fn pickup_uses_empty_slot_after_topping_existing() {
+        let w = item_floor_world();
+        let mut inv = Inventory::new();
+        inv.slots[0] = Some(ItemStack::new(Item::Block(Block::Dirt), 60));
+        let mut e = item_entity(Item::Block(Block::Dirt), 10, [8.5, 11.0 + ITEM_REST_OFFSET, 8.5]);
+        e.age = 1.0;
+        e.on_ground = true;
+        let mut items = vec![e];
+        update_item_entities(&w, &mut items, &mut inv, [8.5, 11.0, 8.5], 0.0);
+        assert_eq!(inv.slots[0], Some(ItemStack::new(Item::Block(Block::Dirt), 64)));
+        assert_eq!(inv.slots[1], Some(ItemStack::new(Item::Block(Block::Dirt), 6)));
+        assert!(items.is_empty());
+    }
+
+    #[test]
+    fn item_entity_in_unloaded_chunk_holds_position() {
+        let w = item_floor_world(); // only chunk (0, 0) loaded
+        let mut e = item_entity(Item::Apple, 1, [80.5, 30.0, 80.5]);
+        for _ in 0..60 {
+            step_item_entity(&w, &mut e, 1.0 / 60.0);
+        }
+        assert_eq!(e.pos, [80.5, 30.0, 80.5], "unloaded column must not void-fall");
+        assert!(e.age > 0.0, "age still advances toward despawn");
+    }
+
+    #[test]
+    fn item_entity_below_void_despawns() {
+        let w = item_floor_world();
+        let mut e = item_entity(Item::Apple, 1, [8.5, -20.0, 8.5]);
+        e.age = 1.0;
+        let mut items = vec![e];
+        let mut inv = Inventory::new();
+        update_item_entities(&w, &mut items, &mut inv, [8.5, 11.0, 8.5], 1.0 / 60.0);
+        assert!(items.is_empty(), "void entity must despawn: {items:?}");
+    }
+
+    #[test]
+    fn spawn_push_clamps_counts_rejects_air_and_despawns_at_300s() {
+        let mut items: Vec<ItemEntity> = Vec::new();
+        assert!(push_item_entity(
+            &mut items,
+            ItemStack {
+                item: Item::Block(Block::Dirt),
+                count: 200,
+                durability: None,
+            },
+            [8.5, 12.0, 8.5],
+            [0.0, 0.0, 0.0],
+        ));
+        assert_eq!(items[0].stack.count, 64);
+        // Tools always count 1.
+        assert!(push_item_entity(
+            &mut items,
+            ItemStack::new(Item::WoodenPickaxe, 5),
+            [8.5, 12.0, 8.5],
+            [0.0, 0.0, 0.0],
+        ));
+        assert_eq!(items[1].stack.count, 1);
+        // Air never spawns.
+        assert!(!push_item_entity(
+            &mut items,
+            ItemStack::new(Item::Block(Block::Air), 1),
+            [8.5, 12.0, 8.5],
+            [0.0, 0.0, 0.0],
+        ));
+        assert_eq!(items.len(), 2);
+
+        let w = item_floor_world();
+        items[0].age = ITEM_DESPAWN_AGE - 0.01;
+        items[0].pos = [8.5, 11.0 + ITEM_REST_OFFSET, 8.5];
+        items[0].on_ground = true;
+        items[1].pos = [13.5, 11.0 + ITEM_REST_OFFSET, 8.5];
+        items[1].age = 1.0;
+        items[1].on_ground = true;
+        let mut inv = Inventory::new();
+        update_item_entities(&w, &mut items, &mut inv, [0.5, 11.0, 0.5], 0.05);
+        assert_eq!(items.len(), 1, "300s entity despawned, other kept: {items:?}");
+        assert_eq!(items[0].stack.item, Item::WoodenPickaxe);
+    }
+
+    // ---- v0.11 T8: particles ----
+
+    #[test]
+    fn particles_age_expire_and_scatter() {
+        let mut particles = Vec::new();
+        spawn_particle(&mut particles, ParticleKind::Heart, [1.0, 2.0, 3.0], 7);
+        assert_eq!(particles.len(), 1);
+        let p = particles[0];
+        assert!(p.vel[1] > 0.0, "hearts pop upward: {:?}", p.vel);
+        assert!(p.vel[0].abs() <= 0.6 && p.vel[2].abs() <= 0.6, "scatter bounds");
+        update_particles(&mut particles, 0.3);
+        assert_eq!(particles.len(), 1, "still alive at 0.3s");
+        assert!(particles[0].age > 0.29);
+        update_particles(&mut particles, 0.5);
+        assert!(particles.is_empty(), "expired past its 0.7s life");
+        // Placeholder art mapping stays stable per kind.
+        assert_ne!(particle_tile(ParticleKind::Heart), particle_tile(ParticleKind::Poof));
+    }
+
+    // ---- v0.11 T5 / v0.12.1 P2: first-person hands ----
+
+    /// Camera-space point through the real look-at + perspective matrix
+    /// (eye at origin, forward -Z, vertical fov) → NDC xy. Mirrors the
+    /// renderer's convention: right-handed view, wgpu clip depth, vertical
+    /// fov and aspect = width/height.
+    fn project_ndc(p: [f32; 3], aspect: f32, fov_y_deg: f32) -> [f32; 2] {
+        let vp = look_at_view_proj([0.0; 3], [0.0, 0.0, -1.0], aspect, fov_y_deg);
+        let v = [p[0], p[1], p[2], 1.0];
+        let mut clip = [0.0f32; 4];
+        for (r, row) in vp.iter().enumerate() {
+            clip[r] = (0..4).map(|c| row[c] * v[c]).sum();
+        }
+        assert!(clip[3] > 0.0, "corner behind the eye: {clip:?}");
+        [clip[0] / clip[3], clip[1] / clip[3]]
+    }
+
+    /// Eight part-space corners of one player-model box.
+    fn part_box_corners(slim: bool, part: usize, box_index: usize) -> Vec<[f32; 3]> {
+        let b = &voxel_skeleton::entity::model_for_player(slim).parts[part].boxes[box_index];
+        let off = b.effective_offset();
+        let size = b.effective_size();
+        let mut out = Vec::with_capacity(8);
+        for ux in [0.0, 1.0] {
+            for uy in [0.0, 1.0] {
+                for uz in [0.0, 1.0] {
+                    out.push([
+                        off[0] + ux * size[0],
+                        off[1] + uy * size[1],
+                        off[2] + uz * size[2],
+                    ]);
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn hand_arm_projects_into_the_bottom_right_at_rest() {
+        // Literal jar chain (§8.1): the arm enters from the bottom-right and
+        // is partly off-screen below (like Java), never floating mid-screen.
+        let m = hand_arm_matrix(1.0, 0.0);
+        let ndc: Vec<[f32; 2]> = part_box_corners(false, 4, 0)
+            .iter()
+            .map(|&c| project_ndc(mat_apply(&m, c), 16.0 / 9.0, 70.0))
+            .collect();
+        for (i, p) in ndc.iter().enumerate() {
+            // Java lets the arm touch/pass the right edge (x slightly > 1).
+            assert!(
+                p[0] >= -0.1 && p[0] <= 1.3,
+                "arm corner {i} must stay on the right half: {p:?}"
+            );
+            assert!(
+                p[1] <= 0.1 && p[1] >= -2.0,
+                "arm corner {i} must stay in the lower part: {p:?}"
+            );
+        }
+        assert!(
+            ndc.iter().any(|p| (0.0..1.0).contains(&p[0]) && (-1.0..0.0).contains(&p[1])),
+            "no arm corner visible in the lower-right: {ndc:?}"
+        );
+        // The topmost corner is the near-visible end; it must be inside.
+        let top = ndc
+            .iter()
+            .copied()
+            .fold([0.0f32, f32::NEG_INFINITY], |acc, p| {
+                if p[1] > acc[1] {
+                    p
+                } else {
+                    acc
+                }
+            });
+        assert!(
+            top[0] >= -1.0 && top[0] <= 1.0 && top[1] >= -1.0 && top[1] <= 1.0,
+            "topmost arm corner outside the viewport: {top:?}"
+        );
+    }
+
+    #[test]
+    fn hand_block_item_stays_small_in_the_lower_right() {
+        // A held block at rest: inside the viewport, lower-right quadrant,
+        // and nowhere near covering the screen (the old bug was a quarter of
+        // the screen).
+        let m = mat_mul(hand_item_matrix(1.0, 0.0), hand_block_display(1.0));
+        let (mut min_x, mut max_x) = (f32::INFINITY, f32::NEG_INFINITY);
+        let (mut min_y, mut max_y) = (f32::INFINITY, f32::NEG_INFINITY);
+        for cs in ITEM_CUBE_FACES.iter().flat_map(|f| f.2) {
+            let p = project_ndc(
+                mat_apply(&m, [cs[0] - 0.5, cs[1] - 0.5, cs[2] - 0.5]),
+                16.0 / 9.0,
+                70.0,
+            );
+            min_x = min_x.min(p[0]);
+            max_x = max_x.max(p[0]);
+            min_y = min_y.min(p[1]);
+            max_y = max_y.max(p[1]);
+        }
+        // Java's held item touches the bottom edge; allow the small
+        // overhang but never a screen-covering projection.
+        assert!(
+            min_x >= 0.0 && max_x <= 1.0 && min_y >= -1.25 && max_y <= 0.0,
+            "block item outside the corner: x {min_x}..{max_x} y {min_y}..{max_y}"
+        );
+        assert!(
+            min_x > 0.0 && max_y < 0.0,
+            "block item must sit in the lower-right quadrant: x {min_x}..{max_x} y {min_y}..{max_y}"
+        );
+        assert!(
+            (max_x - min_x) < 0.5,
+            "block item covers {:.0}% of the screen width",
+            (max_x - min_x) * 50.0
+        );
+    }
+
+    #[test]
+    fn offhand_swaps_to_the_left_side() {
+        // The jar chain is NOT a pure mirror (rotateX(200°) has the same sign
+        // for both hands); the left hand must simply land on the left side of
+        // the view while the right stays on the right.
+        let corners = part_box_corners(false, 4, 0);
+        let x_span = |side: f32| {
+            let xs: Vec<f32> = corners
+                .iter()
+                .map(|&c| project_ndc(mat_apply(&hand_arm_matrix(side, 0.0), c), 16.0 / 9.0, 70.0)[0])
+                .collect();
+            (
+                xs.iter().copied().fold(f32::INFINITY, f32::min),
+                xs.iter().copied().fold(f32::NEG_INFINITY, f32::max),
+            )
+        };
+        let (rmin, rmax) = x_span(1.0);
+        let (lmin, lmax) = x_span(-1.0);
+        assert!(rmin > 0.0, "right hand must stay right: {rmin}..{rmax}");
+        assert!(lmax < 0.0, "left hand must stay left: {lmin}..{lmax}");
+    }
+
+    #[test]
+    fn hand_swing_starts_and_ends_at_rest_and_moves_between() {
+        // Rest pose is anchor + §8.1 base rotateY(45°), not identity:
+        // the swing deltas vanish at t=0/1, the base yaw does not.
+        let base = mat_rot_y(f32::to_radians(45.0));
+        let rotation_dev = |m: &Mat4| {
+            let mut sum = 0.0;
+            for r in 0..3 {
+                for c in 0..3 {
+                    let expect = base[r][c];
+                    sum += (m[r][c] - expect).abs();
+                }
+            }
+            sum
+        };
+        assert!(rotation_dev(&hand_item_matrix(1.0, 0.0)) < 1e-5, "rest");
+        assert!(rotation_dev(&hand_item_matrix(1.0, 1.0)) < 1e-5, "end");
+        assert!(
+            rotation_dev(&hand_item_matrix(1.0, 0.25)) > 0.5,
+            "mid-swing must rotate"
+        );
+    }
+
+    #[test]
+    fn crouch_pose_matches_research_table() {
+        let stand = pose_at(EntityKind::PlayerWide, &AnimState::default());
+        let crouched = pose_at(
+            EntityKind::PlayerWide,
+            &AnimState {
+                crouch: 1.0,
+                ..AnimState::default()
+            },
+        );
+        // §2.3: body.xRot = 0.5; both arms xRot += 0.4; head rotation
+        // untouched (its crouch part is the 4.2 px lowering).
+        assert!((crouched[2][0] - 0.5).abs() < 1e-6, "body {}", crouched[2][0]);
+        assert!((crouched[4][0] - 0.4).abs() < 1e-6, "right arm");
+        assert!((crouched[6][0] - 0.4).abs() < 1e-6, "left arm");
+        assert_eq!(crouched[0], stand[0], "head rotation unchanged");
+        assert_eq!(crouched[5], crouched[4], "sleeve follows arm");
+        assert_eq!(crouched[9], crouched[8], "pants follow leg");
+
+        let offsets = voxel_skeleton::entity::player_crouch_offsets(1.0);
+        assert_eq!(offsets[0], [0.0, 4.2, 0.0], "head lowered 4.2");
+        assert_eq!(offsets[2], [0.0, 3.2, 0.0], "body lowered 3.2");
+        assert_eq!(offsets[4], [0.0, 3.2, 0.0], "arm lowered 3.2");
+        assert_eq!(offsets[8], [0.0, 0.0, 4.0], "leg shifted 4 back");
+        let half = voxel_skeleton::entity::player_crouch_offsets(0.5);
+        assert!((half[0][1] - 2.1).abs() < 1e-6);
+
+        // The crouched head really sits lower in world space.
+        let mesh_at = |c: f32| {
+            let state = AnimState {
+                crouch: c,
+                ..AnimState::default()
+            };
+            let pose = pose_at(EntityKind::PlayerWide, &state);
+            let off = voxel_skeleton::entity::player_crouch_offsets(c);
+            voxel_skeleton::entity::build_player_mesh_posed_offsets(
+                false,
+                &pose,
+                &off,
+                [0.0; 3],
+                0.0,
+                [1.0, 1.0],
+                (64, 64),
+            )
+        };
+        let head_top = |m: &[voxel_skeleton::mesher::Vertex]| {
+            m.iter().take(36).map(|v| v.pos[1]).fold(f32::NEG_INFINITY, f32::max)
+        };
+        let rest = mesh_at(0.0);
+        let low = mesh_at(1.0);
+        assert!(
+            head_top(&low) < head_top(&rest),
+            "crouched head top {} vs {}",
+            head_top(&low),
+            head_top(&rest)
+        );
+        // crouch 0 is byte-identical to the plain posed builder
+        let plain = voxel_skeleton::entity::build_player_mesh_posed(
+            false,
+            &pose_at(EntityKind::PlayerWide, &AnimState::default()),
+            [0.0; 3],
+            0.0,
+            [1.0, 1.0],
+            (64, 64),
+        );
+        assert_eq!(rest, plain);
+    }
+
+    #[test]
+    fn relative_head_yaw_is_zero_when_body_follows_look() {
+        assert_eq!(relative_head_yaw(0.3, 0.3), 0.0);
+        let clamped = relative_head_yaw(0.0, 90f32.to_radians());
+        assert!(
+            (clamped - voxel_skeleton::entity::HEAD_YAW_LIMIT).abs() < 1e-5,
+            "clamped {clamped}"
+        );
+        // Wraps the short way: body 350°, look 10° → +20°.
+        let d = relative_head_yaw(350f32.to_radians(), 10f32.to_radians());
+        assert!((d - 20f32.to_radians()).abs() < 1e-4, "wrapped {d}");
+    }
+
+    #[test]
+    fn third_person_hand_item_sits_at_the_hand() {
+        let pivot = voxel_skeleton::entity::model_for_player(false).parts[4].pivot;
+        let m = player_part_matrix([0.0; 3], 0.0, pivot, [0.0; 3], [0.0; 3]);
+        // Hand centre: pivot (-5,2,0) + box centre (-1,6,0) = (-6,12,0) px
+        // → engine (-0.375, 0.75, 0).
+        let p = mat_apply(&m, [-1.0, 10.0, 0.0]);
+        assert!(
+            (p[0] + 0.375).abs() < 1e-5 && (p[1] - 0.75).abs() < 1e-5 && p[2].abs() < 1e-5,
+            "{p:?}"
+        );
+        // Yaw 90°: the hand swings to +Z.
+        let m = player_part_matrix([0.0; 3], 90.0, pivot, [0.0; 3], [0.0; 3]);
+        let p = mat_apply(&m, [-1.0, 10.0, 0.0]);
+        assert!(
+            p[0].abs() < 1e-5 && (p[2] - 0.375).abs() < 1e-5,
+            "{p:?}"
+        );
+    }
+
+    #[test]
+    fn walk_anim_blend_matches_the_mob_formula() {
+        let dt = 1.0 / 60.0;
+        let (mut pos, mut speed) = (0.0f32, 0.0f32);
+        // Walking ~4.3 blocks/s: target = min(4.3/20*4, 1) = 0.86.
+        for _ in 0..120 {
+            step_walk_anim(&mut pos, &mut speed, 4.3 * dt, dt);
+        }
+        assert!((speed - 0.86).abs() < 0.02, "walk speed {speed}");
+        // 2 s at 20 ticks/s with speed ~0.86.
+        assert!(pos > 30.0, "position advanced {pos}");
+        // Sprinting clamps the target at 1.
+        let mut sprint_speed = speed;
+        for _ in 0..240 {
+            step_walk_anim(&mut pos, &mut sprint_speed, 7.0 * dt, dt);
+        }
+        assert!((sprint_speed - 1.0).abs() < 0.01, "sprint {sprint_speed}");
+        // Standing still decays the speed; only the momentum tail moves.
+        let before = pos;
+        for _ in 0..60 {
+            step_walk_anim(&mut pos, &mut speed, 0.0, dt);
+        }
+        assert!(speed < 0.1, "decayed {speed}");
+        assert!(pos - before < 3.0, "momentum tail {}", pos - before);
+        // Zero dt is a no-op.
+        let (mut p0, mut s0) = (5.0f32, 0.5f32);
+        step_walk_anim(&mut p0, &mut s0, 1.0, 0.0);
+        assert_eq!((p0, s0), (5.0, 0.5));
+    }
+
+    // ---- v0.11 T3: mobs ----
+
+    /// Air-filled chunk with no floor: free-fall tests (nothing to land on).
+    fn mob_air_world() -> World {
+        let mut w = World::new(DEFAULT_SEED);
+        w.ensure_chunk(0, 0);
+        for x in 0..16 {
+            for y in 0..64 {
+                for z in 0..16 {
+                    assert!(w.set_block(x, y, z, Block::Air));
+                }
+            }
+        }
+        w
+    }
+
+    fn mob_of(kind: EntityKind, pos: [f32; 3]) -> Mob {
+        Mob {
+            kind,
+            pos,
+            vel: [0.0; 3],
+            yaw: 0.0,
+            target_yaw: 0.0,
+            state: MobState::Idle,
+            state_timer: 5.0,
+            health: mob_max_health(kind),
+            hurt_timer: 0.0,
+            death_timer: 0.0,
+            age: 0.0,
+            anim_pos: 0.0,
+            anim_speed: 0.0,
+            flap: 0.0,
+            flap_speed: 0.0,
+            graze_tick: 0.0,
+            on_ground: false,
+            tick_accumulator: 0.0,
+        }
+    }
+
+    #[test]
+    fn ray_aabb_hits_box_ahead_and_misses_parallel_outside() {
+        let origin = [0.5, 0.5, 0.5];
+        let dir = [0.0, 0.0, 1.0];
+        let min = [-0.5, 0.0, 2.0];
+        let max = [1.5, 2.0, 4.0];
+        let t = ray_aabb(origin, dir, min, max).expect("ray crosses the box front at z=2");
+        assert!((t - 1.5).abs() < 1e-4, "entry at z=2 from z=0.5 is 1.5, got {t}");
+        // Parallel and outside: no hit.
+        assert_eq!(
+            ray_aabb([3.0, 0.5, 0.5], dir, min, max),
+            None,
+            "x=3 misses the box x range"
+        );
+        // Origin inside: distance 0.
+        assert_eq!(ray_aabb([0.5, 1.0, 3.0], dir, min, max), Some(0.0));
+        // Nearest of two boxes: the caller compares t; smaller t wins.
+        let near = ray_aabb(origin, dir, [0.0, 0.0, 1.0], [1.0, 1.0, 2.0]).unwrap();
+        assert!(near < t);
+    }
+
+    #[test]
+    fn yaw_delta_takes_the_shortest_wrap() {
+        assert!((yaw_delta(350.0, 10.0) - 20.0).abs() < 1e-4);
+        assert!((yaw_delta(10.0, 350.0) + 20.0).abs() < 1e-4);
+        assert!((yaw_delta(0.0, 180.0) - 180.0).abs() < 1e-4);
+        assert_eq!(wrap_yaw(-90.0), 270.0);
+        assert_eq!(wrap_yaw(720.0), 0.0);
+    }
+
+    #[test]
+    fn mob_spawn_table_by_biome() {
+        assert_eq!(mob_spawn_kinds(Biome::Desert), &[] as &[EntityKind]);
+        assert_eq!(mob_spawn_kinds(Biome::SnowyPlains), &[] as &[EntityKind]);
+        assert!(mob_spawn_kinds(Biome::Plains).contains(&EntityKind::Pig));
+        assert!(mob_spawn_kinds(Biome::Plains).contains(&EntityKind::Chicken));
+        assert_eq!(mob_spawn_kinds(Biome::Jungle), &[EntityKind::Chicken]);
+    }
+
+    #[test]
+    fn mob_falls_and_lands_on_the_floor() {
+        let w = item_floor_world(); // floor top at y=11
+        let mut m = mob_of(EntityKind::Pig, [8.5, 20.0, 8.5]);
+        for _ in 0..240 {
+            step_mob(&w, &mut m, 1.0 / 60.0);
+        }
+        assert!((m.pos[1] - 11.0).abs() < 0.01, "landed at {}", m.pos[1]);
+        assert!(m.on_ground);
+        // Grounded ticks keep the gravity residual in vel (the downward
+        // move was clamped, then gravity re-applied) - same as the player.
+        assert!(
+            (m.vel[1] - (-MOB_GRAVITY_PER_TICK * MOB_VERTICAL_DRAG)).abs() < 1e-3,
+            "vel.y = {}",
+            m.vel[1]
+        );
+        for _ in 0..120 {
+            step_mob(&w, &mut m, 1.0 / 60.0);
+        }
+        assert!((m.pos[1] - 11.0).abs() < 0.01, "stayed on the floor: {}", m.pos[1]);
+        assert!(m.on_ground);
+    }
+
+    #[test]
+    fn mob_physics_runs_on_the_fixed_tick_accumulator() {
+        let w = item_floor_world();
+        // Three 60 Hz frames add up to exactly one 20 Hz tick.
+        let mut a = mob_of(EntityKind::Pig, [8.5, 20.0, 8.5]);
+        for _ in 0..3 {
+            step_mob(&w, &mut a, 1.0 / 60.0);
+        }
+        let mut b = mob_of(EntityKind::Pig, [8.5, 20.0, 8.5]);
+        step_mob(&w, &mut b, MOB_TICK);
+        assert!((a.pos[1] - b.pos[1]).abs() < 1e-3, "a = {} b = {}", a.pos[1], b.pos[1]);
+        assert!((a.vel[1] - b.vel[1]).abs() < 1e-3);
+        // A huge frame is capped at five ticks (spiral-of-death guard).
+        let mut capped = mob_of(EntityKind::Pig, [8.5, 20.0, 8.5]);
+        step_mob(&w, &mut capped, 10.0);
+        let mut five = mob_of(EntityKind::Pig, [8.5, 20.0, 8.5]);
+        for _ in 0..5 {
+            step_mob(&w, &mut five, MOB_TICK);
+        }
+        assert!(
+            (capped.pos[1] - five.pos[1]).abs() < 1e-3,
+            "capped = {} five = {}",
+            capped.pos[1],
+            five.pos[1]
+        );
+    }
+
+    #[test]
+    fn mob_fall_speed_approaches_drag_terminal_without_a_hard_clamp() {
+        let w = mob_air_world(); // no floor: free fall
+        let mut m = mob_of(EntityKind::Pig, [8.5, 60.0, 8.5]);
+        for _ in 0..300 {
+            step_mob(&w, &mut m, MOB_TICK);
+        }
+        assert!(!m.on_ground);
+        // Drag caps the fall at gravity * drag / (1 - drag) = 3.92 b/tick
+        // (78.4 blocks/s), approached asymptotically.
+        let terminal = -(MOB_GRAVITY_PER_TICK * MOB_VERTICAL_DRAG / (1.0 - MOB_VERTICAL_DRAG));
+        assert!(
+            (m.vel[1] - terminal).abs() < 0.01,
+            "vel.y = {} terminal = {terminal}",
+            m.vel[1]
+        );
+    }
+
+    #[test]
+    fn mob_walks_and_does_not_enter_the_floor() {
+        let w = item_floor_world();
+        let mut m = mob_of(EntityKind::Cow, [8.5, 11.0, 8.5]);
+        m.state = MobState::Wander;
+        m.yaw = 90.0; // east (step_mob moves along the current yaw)
+        let start_x = m.pos[0];
+        for _ in 0..60 {
+            step_mob(&w, &mut m, 1.0 / 60.0);
+        }
+        assert!(m.pos[0] > start_x + 0.5, "wandered east: {}", m.pos[0]);
+        assert!(m.pos[1] >= 11.0 - 0.001, "never sinks into the floor");
+    }
+
+    #[test]
+    fn fleeing_mob_moves_away_from_the_player() {
+        let w = item_floor_world();
+        let mut m = mob_of(EntityKind::Pig, [8.5, 11.0, 8.5]);
+        m.state = MobState::Flee;
+        m.state_timer = 3.0;
+        m.target_yaw = 90.0; // player is west, so flee east
+        let mut mobs = vec![m];
+        let mut rng = 1u64;
+        let start_x = mobs[0].pos[0];
+        for _ in 0..30 {
+            update_mobs(&w, &mut mobs, [0.5, 11.0, 8.5], false, 1.0 / 60.0, &mut rng);
+        }
+        assert!(mobs[0].pos[0] > start_x, "fled east: {}", mobs[0].pos[0]);
+    }
+
+    #[test]
+    fn mob_blocked_by_one_block_wall_jumps_over_it() {
+        let mut w = item_floor_world(); // floor top at y=11
+        // One-block wall at x = 10 (top at y = 12), full depth.
+        for z in 0..16 {
+            assert!(w.set_block(10, 11, z, Block::Stone));
+        }
+        let mut m = mob_of(EntityKind::Pig, [8.5, 11.0, 8.5]);
+        m.state = MobState::Wander;
+        m.yaw = 90.0; // east, into the wall
+        let mut max_y = m.pos[1];
+        let mut landed_east = false;
+        for tick in 0..300 {
+            step_mob(&w, &mut m, 1.0 / 60.0);
+            max_y = max_y.max(m.pos[1]);
+            assert!(
+                !mob_cell_blocked(&w, m.kind, m.pos),
+                "tick {tick}: mob inside a solid block at {:?}",
+                m.pos
+            );
+            if m.pos[0] > 11.5 && m.on_ground && (m.pos[1] - 11.0).abs() < 0.01 {
+                landed_east = true;
+                break;
+            }
+        }
+        // The jump arc (0.42 impulse, apex 1.2522) rises above the wall top
+        // instead of teleporting onto it...
+        assert!(max_y > 12.0, "jump rose above the wall top: {max_y}");
+        // ...and the mob ends on the far side, back on the floor.
+        assert!(landed_east, "mob did not cross the wall: {:?}", m.pos);
+    }
+
+    #[test]
+    fn mob_walking_off_a_ledge_does_not_jitter_or_step_back_up() {
+        let mut w = item_floor_world(); // floor top at y=11
+        // One-block platform for x < 8: standing top at y = 12.
+        for x in 0..8 {
+            for z in 0..16 {
+                assert!(w.set_block(x, 11, z, Block::Stone));
+            }
+        }
+        let mut m = mob_of(EntityKind::Pig, [7.0, 12.0, 8.5]);
+        m.state = MobState::Wander;
+        m.yaw = 90.0; // east, toward the drop
+        let (mut prev_x, mut prev_y) = (m.pos[0], m.pos[1]);
+        let mut fell = false;
+        for tick in 0..90 {
+            step_mob(&w, &mut m, 1.0 / 60.0);
+            // No teleport: the mob never gains height and never snaps back.
+            assert!(
+                m.pos[1] <= prev_y + 1e-4,
+                "tick {tick}: y stepped back up {} -> {}",
+                prev_y,
+                m.pos[1]
+            );
+            assert!(
+                m.pos[0] >= prev_x - 1e-4,
+                "tick {tick}: x jittered back {} -> {}",
+                prev_x,
+                m.pos[0]
+            );
+            if m.pos[1] < prev_y - 1e-4 {
+                fell = true;
+            }
+            prev_x = m.pos[0];
+            prev_y = m.pos[1];
+        }
+        assert!(fell, "mob never fell off the ledge");
+        assert!(m.on_ground, "mob should settle on the lower floor");
+        assert!((m.pos[1] - 11.0).abs() < 0.01, "settled at {}", m.pos[1]);
+    }
+
+    #[test]
+    fn mobs_despawn_far_away_and_after_the_death_timer() {
+        let w = item_floor_world();
+        let mut mobs = vec![
+            mob_of(EntityKind::Pig, [8.5, 11.0, 8.5]),
+            mob_of(EntityKind::Cow, [200.0, 11.0, 8.5]),
+        ];
+        let mut rng = 1u64;
+        update_mobs(&w, &mut mobs, [8.5, 11.0, 8.5], false, 0.0, &mut rng);
+        assert_eq!(mobs.len(), 1, "far mob despawned");
+        // A killed mob: health 0 + death timer; it is removed when the
+        // tip-over timer expires (kept while dying).
+        mobs[0].health = 0.0;
+        mobs[0].death_timer = 0.05;
+        update_mobs(&w, &mut mobs, [8.5, 11.0, 8.5], false, 0.02, &mut rng);
+        assert_eq!(mobs.len(), 1, "still kept while the death timer runs");
+        update_mobs(&w, &mut mobs, [8.5, 11.0, 8.5], false, 0.1, &mut rng);
+        assert!(mobs.is_empty(), "death timer expired");
+    }
+
+    #[test]
+    fn spawn_cell_requires_light_air_and_headroom() {
+        let mut w = item_floor_world(); // open sky above the y=11 floor
+        w.apply_light_dirty(); // the air fill + floor above mark light dirty
+        assert!(mob_spawn_cell_ok(&w, EntityKind::Pig, 8.5, 11.0, 8.5));
+        // Tall species needs the head cell free.
+        let mut roofed = item_floor_world();
+        assert!(roofed.set_block(8, 11, 8, Block::Stone));
+        assert!(!mob_spawn_cell_ok(&roofed, EntityKind::Cow, 8.5, 11.0, 8.5));
+        // A covered column has no open-sky light at the feet.
+        let mut dark = item_floor_world();
+        for x in 0..16 {
+            for z in 0..16 {
+                assert!(dark.set_block(x, 20, z, Block::Stone));
+            }
+        }
+        dark.apply_light_dirty();
+        assert_eq!(dark.light_at(8, 11, 8), 0);
+        assert!(!mob_spawn_cell_ok(&dark, EntityKind::Pig, 8.5, 11.0, 8.5));
+    }
+}

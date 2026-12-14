@@ -1,0 +1,70 @@
+{
+  "name": "voxel-skeleton",
+  "version": "0.3.0-menus",
+  "previous_version": "0.2.0-survival",
+  "snapshot_date": "2026-12-12",
+  "binary": {
+    "file": "voxel-skeleton.exe",
+    "sha256": "59ABE1EB16F3564575903FC5F563289E22428B566C43BC54C3CEF7C2223DCFA9",
+    "bytes": 27987668,
+    "built_from": "../../ (project root voxel-skeleton/)",
+    "build_profile": "release",
+    "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+  },
+  "default_seed": 1337,
+  "mechanics": [
+    "mundo infinito de chunks 16x64x16 com geracao procedural deterministica (ruido, camadas, agua/areia, arvores)",
+    "janela wgpu/winit, camera FPS com mouse capturado",
+    "andar/pular/colisao AABB, voo (F), natacao simples",
+    "salvar/carregar mundo em disco (meta.json + chunks/*.bin), autosave a cada 5 s em jogo com indicador 'Salvando…' (toast, opcional nas Opcoes) e save ao fechar",
+    "sobrevivencia: vida/fome/saturacao/exhaustao, dano de queda, regen, fome minima por dificuldade e morte com respawn",
+    "sprint (Ctrl esquerdo ou double-tap no W) com aumento de FOV (base + 10 graus, teto de 110; efeito desligavel nas Opcoes)",
+    "quebrar segurando o botao esquerdo com tempo por dureza do bloco e rachaduras progressivas; colocar com clique direito (no Criativo sem consumir o stack)",
+    "hotbar 1-9/rodinha sincronizada com os slots do inventario (icones vazios quando o slot esta vazio) e inventario 36 slots (E): troca por clique ou tecla de atalho, contagem de stacks",
+    "titulo classico estilo Java: logo 'VOXEL SKELETON' com splash amarelo inclinado e pulsante, botoes Um Jogador / Multijogador (desabilitado, 'Chega na etapa de protocolo') / Idioma (alternancia rapida) / Opcoes… / Sair do jogo, rodape 'MineRust 0.3.0-menus' e credito de fa; fundo e o mundo em modo efemero (nada e gravado em disco na tela de titulo)",
+    "selecionar mundo: busca por nome (substring, sem distinguir caixa), lista rolavel com nome/pasta, data, modo, dificuldade, seed e cheats; selecionar por clique, jogar com duplo clique ou 'Jogar Mundo Selecionado', Criar Novo Mundo, Renomear… (inline, so o display name no meta) e Excluir… (confirmacao interna) devolvendo acoes ao main tipado",
+    "criar novo mundo: nome livre (pasta slug unica gerada no main, ex. 'Meu Mundo!' -> meu-mundo, -2/-3 em colisao), seed opcional em branco = aleatoria, modo Sobrevivencia/Criativo, dificuldade Pacifica/Facil/Normal/Dificil (desabilitada no Criativo, que forca normal), cheats liga/desliga, tipo de mundo Default fixo desabilitado",
+    "carregamento progressivo (tela de terra com barra e %): malha de ate 8 chunks por frame a contar do chunk do spawn, chegando a 100% entra em jogo; streaming em jogo tambem em lote de 8/frame",
+    "menus egui classicos: pausa estilo Java (Voltar ao jogo, Salvar e sair pro titulo, Opcoes…; Conquistas/Estatisticas apenas visuais desabilitados), inventario (E), morte/respawn",
+    "opcoes completas em multipagina (Principal/Video/Controles/Idioma/Acessibilidade) persistidas em options.json: FOV 30-110, dificuldade (fora de jogo desabilitada), inverter mouse X/Y, sensibilidade 0.5-2.5x (com migracao do formato legado rad/px), tela cheia, brilho 0-100% (multiplicador 0.5-2.0), renderizacao 3-8 chunks, FPS maximo 30/60/120/ilimitado, VSync, indicador de autosalvamento, balanco da camera, efeitos de FOV e idioma PT/EN; aplica na hora (FOV/raio/brilho/FPS limitador/VSync/tela cheia) e persiste ao concluir",
+    "modo criativo (do meta do mundo): quebra instantanea (bedrock continua inquebravel), colocar sem consumir, sem tick de sobrevivencia/dano de queda/exaustao nem fome, sprint independente da fome, HUD sem coracoes/fome; kit inicial de tabuas so na Sobrevivencia",
+    "dificuldades do meta (pacifica/facil/normal/dificil): pacifica trava fome/saturacao cheias e regenera vida; facil/normal/dificil mudam o piso de fome (10/1/0 de vida); trocavel nas Opcoes em jogo e persistida no meta",
+    "balanco da camera (view bobbing) ao andar no chao com fase por deslocamento, ciclo dia/noite persistido (time_of_day no meta), iluminacao do ceu por daylight",
+    "texturas originais procedurais 16x16 em atlas",
+    "resource packs locais no esquema do Minecraft (pasta/zip em resourcepacks/, assets/<namespace>/textures/, pack.mcmeta com log de startup, fallback procedural por tile, fallback water.png)",
+    "override direto opcional via atlas.png (VOXEL_TEXTURE_DIR ou ao lado do exe)"
+  ],
+  "tests": {
+    "lib": 146,
+    "bin": 14,
+    "total": 160
+  },
+  "entry_points": {
+    "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+    "from_snapshot": "execute voxel-skeleton.exe nesta pasta; resourcepacks/ aqui ao lado ou no cwd do projeto; mundos em saves/ sob VOXEL_WORLDS_DIR ou cwd; sem VOXEL_WORLD abre no titulo classico (fundo efemero, nada gravado ate escolher/criar um mundo)"
+  },
+  "scope_notes": [
+    "Clean-room: nenhum asset ou codigo da Mojang incluido; packs sao arquivos locais do usuario, lidos em runtime.",
+    "Novidade da v0.3: menus classicos completos (titulo/selecionar/criar/carregando/pausa/opcoes multipagina) + modo criativo + dificuldades + opcoes reais aplicadas/persistidas; boot sem VOXEL_WORLD e efemero (zero escrita em disco na tela de titulo).",
+    "Persistencia: edicoes passam a sobreviver ao sair (chunks sujos escritos; chunks gerados e limpos regeneram identicos pela seed); meta v1 antigo sem game_mode/difficulty/allow_cheats carrega com defaults survival/normal/false.",
+    "Launcher (raiz, launcher.exe) sem mudanca de codigo nesta fatia: descobre este snapshot pelo manifesto ao lado de versions/ e lanca o exe com cwd = pasta do perfil (o jogo abre sempre no titulo, pois VOXEL_WORLD e removido do ambiente pelo launcher); suite do launcher nesta verificacao: 45 testes lib + 0 bin, todos verdes.",
+    "Packs nesta versao: somente texturas PNG (sem models/blockstates/tint/animacao)."
+  ],
+  "known_limitations": [
+    "sem rebind de teclas (pagina de Controles e somente leitura, com nota 'rebind vem depois') e sem sons/musica",
+    "cheats ainda sem comandos (campo allow_cheats gravado/exibido, nenhum comando implementado)",
+    "sem crafting, ferramentas, comida comestivel, mobs ou entidades de item; morte mantem o inventario (respawn no spawn com itens)",
+    "tempo de quebra a mao simplificado por dureza (sem ferramenta/encantamento); bedrock continua inquebravel (tambem no Criativo)",
+    "RAM do launcher (VOXEL_MEMORY_MB) ainda sem enforcement no jogo nativo: valor apenas repassado",
+    "pacing observado ~25-38 fps em smokes anteriores nesta maquina (present mode/buffers por frame a investigar)",
+    "agua como cubo cheio; folhas opacas",
+    "mods (OptiFine/Forge/Fabric) e protocolo Java<->Rust explicitamente por ultimo (fora de escopo)"
+  ],
+  "roadmap": [
+    "crafting, ferramentas e comida",
+    "mobs e entidades de item",
+    "models/blockstates e tint/overlay de resource packs",
+    "rebind de teclas e sons",
+    "slice de protocolo: cliente para servidor Minecraft Java (versao pinada a escolher), mods por ultimo"
+  ]
+}

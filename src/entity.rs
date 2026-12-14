@@ -1,0 +1,2124 @@
+//! Vanilla entity models (temperate pig / cow / sheep / chicken, plus the
+//! §5 wide and slim player) built from the literal geometry tables in
+//! `.superpowers/sdd/2026-12-13-v0.10-engine-models/entity-models-report.md`
+//! (§2 inventory/paths, §3 pig, §4 cow, §5 player, §6 sheep+wool, §7 chicken,
+//! §10 gaps).
+//! No Mojang asset is embedded: the geometry lives here as numbers and the
+//! textures are loaded from the user's resource pack at runtime (see
+//! `render.rs` / `main.rs`); without a pack a solid procedural tint per
+//! species is uploaded instead ([`EntityKind::fallback_tint`]).
+//!
+//! Conventions (research §1, all numbers in vanilla model pixels, 16px =
+//! 1 block):
+//! - A part's pivot is its `PartPose` offset in root model space. Part-space
+//!   Y points **down** and the model front is **-Z** (bigger model y = lower;
+//!   quadruped/chicken feet end at model y=24). Only the `body` parts carry a
+//!   base rotation (`xRot = +PI/2`), which lays their long box along the
+//!   body axis. The chicken `beak`/`red_thing` children of `head` have ZERO
+//!   pose relative to the head, so they are flattened into root parts whose
+//!   pivot is the head pivot plus the (zero) child offset.
+//! - A box is `offset`/`size` (= `addBox(x,y,z,dx,dy,dz)` after
+//!   `texOffs(u,v)`). [`EntityBox::uv`] stores the **resolved footprint
+//!   rectangle** `(u0, v0, u1, v1)` = `(u, v) - (u+2dz+2dx, v+dz+dy)` from the
+//!   research tables (the per-face rects listed there are exactly what the
+//!   §1 face formula produces from this footprint plus the undeformed
+//!   size), so one rectangle serves every face. Mirror is a per-box flag: it
+//!   does not move the box, it flips U inside each face rect (research §1).
+//! - **Deform** (sheep wool, §6): `offset`/`size` stay the literal jar
+//!   numbers and `deform` is the `CubeDeformation` grow `g`; the rendered
+//!   box is `offset-g` / `size+2g` ([`EntityBox::effective_offset`] /
+//!   [`EntityBox::effective_size`]). UV slicing always uses the
+//!   **undeformed** size (deform does not change UVs, §6). A dedicated field
+//!   is kept (instead of baking inflation into offset/size) precisely so the
+//!   builder can slice face rects with the undeformed dims while expanding
+//!   the geometry.
+//! - Only the temperate variants are modelled in this slice (§8
+//!   cold/warm variants are out of scope).
+//!
+//! Feet-origin normalization (per species): every species' legs bottom out
+//! at root model y=24 (pig legs 18+6, cow/sheep legs 12+12, chicken legs
+//! 19+5), so world Y is `(24 - y_root_model)/16` above `pos` — i.e.
+//! `pos` is the feet point under the entity centre and the model top is
+//! pig 1.0 block (model y=8), cow 1.5625 (horns at y=-1), sheep base
+//! 1.375 / wool head 1.4125 (sheep min root y comes from the deformed wool
+//! head at 6-4.6=1.4), chicken 0.9375 (head top y=9).
+//!
+//! Model -> engine transform: root model point `(x, y, z)` (Y down, front
+//! -Z) becomes engine-local `(x, 24-y, -z)/16` (the rotation 180deg about X
+//! plus the feet shift; front now +Z, matching the player convention
+//! yaw 0 = looking +Z/south). Body yaw then rotates about Y so that
+//! `yaw_deg = 0` faces +Z and `+90` faces +X — the same convention as
+//! `Player::yaw` degrees, so `main` can pass the player's yaw directly.
+
+use crate::mesher::Vertex;
+
+/// Temperate passive animals modelled in this slice, plus the wide
+/// player model (research §5) rendered in third person (game v0.10 T11).
+/// `ALL` lists only the passives: the player texture does not come from
+/// the pack-key loop (its resolution reuses the menu skin priority —
+/// pack keys then a loose `skin.png` file, see `main.rs`), so it is
+/// uploaded separately under [`EntityKind::PlayerWide`].
+///
+/// The slim player (v0.11) is deliberately **not** a separate kind: it is
+/// a geometry parameter ([`model_for_player`] / [`build_player_mesh`]).
+/// The entity texture cache is keyed by kind and `render.rs` (out of
+/// scope for this task) draws the third-person player through the
+/// `(PlayerWide, false)` bind group, so the skin image keeps that one
+/// cache key in both variants and only the CPU-built mesh (arm boxes and
+/// their UV slicing) changes with `slim`. A dedicated `PlayerSlim` kind
+/// would need a new exhaustive match arm plus a second bind-group lookup
+/// in `render.rs` for zero rendering benefit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum EntityKind {
+    Pig,
+    Cow,
+    Sheep,
+    Chicken,
+    PlayerWide,
+}
+
+impl EntityKind {
+    pub const ALL: [EntityKind; 4] = [
+        EntityKind::Pig,
+        EntityKind::Cow,
+        EntityKind::Sheep,
+        EntityKind::Chicken,
+    ];
+
+    /// Jar `LayerDefinition.create(mesh, W, H)` texture size (research §2.1):
+    /// pig/cow 64x64, sheep/chicken 64x32.
+    pub fn texture_size(self) -> (u16, u16) {
+        match self {
+            EntityKind::Pig | EntityKind::Cow | EntityKind::PlayerWide => (64, 64),
+            EntityKind::Sheep | EntityKind::Chicken => (64, 32),
+        }
+    }
+
+    /// Resource-pack texture keys (path after `textures/`, the loader's key
+    /// form) from the 26.4 pack inventory (research §2.2): the temperate
+    /// adult textures. Sheep lists its base skin first and the wool layer
+    /// second; every other species has exactly one texture.
+    ///
+    /// **Positional contract:** `main.rs` (`upload_entity_textures`) reads
+    /// index 1 as the sheep wool layer, so only [`EntityKind::Sheep`] may
+    /// return two keys. A pack that renames a texture gets the name
+    /// REPLACED here, never appended: an appended key would upload as a
+    /// wool layer, and a key absent from the pack would overwrite the
+    /// loaded base texture with the flat fallback tint.
+    pub fn pack_texture_keys(self) -> &'static [&'static str] {
+        match self {
+            EntityKind::Pig => &["entity/pig/pig_temperate.png"],
+            EntityKind::Cow => &["entity/cow/cow_temperate.png"],
+            EntityKind::Sheep => &["entity/sheep/sheep.png", "entity/sheep/sheep_wool.png"],
+            EntityKind::Chicken => &["entity/chicken/chicken_temperate.png"],
+            // Canonical vanilla-default descriptor (research §2.1). The
+            // world upload in `main.rs` actually tries the full menu skin
+            // priority (`SKIN_TEXTURE_KEYS`: wide/flat steve+alex, slim
+            // variants, then a loose `skin.png`) before its procedural
+            // fallback, so this list is documentation, not the resolver.
+            EntityKind::PlayerWide => &["entity/player/wide/steve.png"],
+        }
+    }
+
+    /// Solid procedural fallback tint uploaded when the pack has no texture
+    /// for this species (`wool_layer` selects the sheep wool tint). The
+    /// whole texture is filled with this colour, so every UV lands on a
+    /// solid species colour.
+    pub fn fallback_tint(self, wool_layer: bool) -> [u8; 4] {
+        match (self, wool_layer) {
+            (EntityKind::Pig, _) => [238, 168, 178, 255],
+            (EntityKind::Cow, _) => [140, 97, 71, 255],
+            (EntityKind::Sheep, true) => [235, 235, 231, 255],
+            (EntityKind::Sheep, false) => [115, 108, 101, 255],
+            (EntityKind::Chicken, _) => [242, 242, 237, 255],
+            // Steve shirt teal; the world fallback in `main.rs` builds a
+            // coarse region-tinted 64x64 skin instead of this solid.
+            (EntityKind::PlayerWide, _) => [0, 170, 170, 255],
+        }
+    }
+}
+
+/// One box of an entity part. `offset`/`size` are the literal jar
+/// `addBox` numbers (model px, part space); `uv` is the resolved footprint
+/// rect `(u0, v0, u1, v1)` in texture px; `mirror` flips U per face;
+/// `deform` is the `CubeDeformation` grow (0 except the sheep wool layer).
+#[derive(Clone, Debug, PartialEq)]
+pub struct EntityBox {
+    pub offset: [f32; 3],
+    pub size: [f32; 3],
+    pub uv: [u16; 4],
+    pub mirror: bool,
+    pub deform: f32,
+}
+
+impl EntityBox {
+    /// Box min corner after deformation: `offset - deform` per axis.
+    pub fn effective_offset(&self) -> [f32; 3] {
+        [
+            self.offset[0] - self.deform,
+            self.offset[1] - self.deform,
+            self.offset[2] - self.deform,
+        ]
+    }
+
+    /// Box size after deformation: `size + 2*deform` per axis.
+    pub fn effective_size(&self) -> [f32; 3] {
+        [
+            self.size[0] + 2.0 * self.deform,
+            self.size[1] + 2.0 * self.deform,
+            self.size[2] + 2.0 * self.deform,
+        ]
+    }
+}
+
+/// One part: root-model-space pivot, base pose rotation (radians, XYZ),
+/// its boxes, and whether it belongs to the sheep wool layer (research §6;
+/// `false` for every non-sheep part).
+#[derive(Clone, Debug, PartialEq)]
+pub struct EntityPart {
+    pub pivot: [f32; 3],
+    pub rotation: [f32; 3],
+    pub wool: bool,
+    pub boxes: Vec<EntityBox>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct EntityModel {
+    pub parts: Vec<EntityPart>,
+}
+
+fn bx(offset: [f32; 3], size: [f32; 3], uv: [u16; 4], mirror: bool) -> EntityBox {
+    EntityBox {
+        offset,
+        size,
+        uv,
+        mirror,
+        deform: 0.0,
+    }
+}
+
+fn bx_deformed(offset: [f32; 3], size: [f32; 3], uv: [u16; 4], deform: f32) -> EntityBox {
+    EntityBox {
+        offset,
+        size,
+        uv,
+        mirror: false,
+        deform,
+    }
+}
+
+fn part(pivot: [f32; 3], rotation: [f32; 3], boxes: Vec<EntityBox>) -> EntityPart {
+    EntityPart {
+        pivot,
+        rotation,
+        wool: false,
+        boxes,
+    }
+}
+
+fn wool_part(pivot: [f32; 3], rotation: [f32; 3], boxes: Vec<EntityBox>) -> EntityPart {
+    EntityPart {
+        pivot,
+        rotation,
+        wool: true,
+        boxes,
+    }
+}
+
+const NO_ROT: [f32; 3] = [0.0, 0.0, 0.0];
+const X_ROT_90: [f32; 3] = [std::f32::consts::FRAC_PI_2, 0.0, 0.0];
+
+/// One face of a box: outward normal (part space, Y down), the four unit
+/// corners, the per-corner UV selector (corner takes rect u1/v1 instead of
+/// u0/v0) and the index into [`face_rects_px`].
+struct FaceDef {
+    normal: [f32; 3],
+    corners: [[f32; 3]; 4],
+    uv_sel: [(bool, bool); 4],
+    rect: usize,
+}
+
+/// Face table, index order: north front (-Z), south back (+Z), west (-X),
+/// east (+X), physical TOP (minY), physical BOTTOM (maxY).
+///
+/// Orientation convention (verified against Blockbench's box-UV
+/// `UVToLocal` and Steve's skin pixels): side faces keep the texture
+/// upright (v0 on the min-Y edge); the physical top maps u0 to x min and
+/// v0 to z min; the physical bottom maps u0 to x min and v0 to z MAX.
+/// [`tests::entity_face_uv_oracle`] re-derives this independently for
+/// every box of every model.
+const FACES: [FaceDef; 6] = [
+    FaceDef {
+        normal: [0.0, 0.0, -1.0],
+        corners: [[1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]],
+        uv_sel: [(false, false), (true, false), (true, true), (false, true)],
+        rect: 0,
+    },
+    FaceDef {
+        normal: [0.0, 0.0, 1.0],
+        corners: [[0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, 1.0, 1.0], [0.0, 1.0, 1.0]],
+        uv_sel: [(false, false), (true, false), (true, true), (false, true)],
+        rect: 1,
+    },
+    FaceDef {
+        normal: [-1.0, 0.0, 0.0],
+        corners: [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 1.0], [0.0, 1.0, 0.0]],
+        uv_sel: [(false, false), (true, false), (true, true), (false, true)],
+        rect: 2,
+    },
+    FaceDef {
+        normal: [1.0, 0.0, 0.0],
+        corners: [[1.0, 0.0, 1.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]],
+        uv_sel: [(false, false), (true, false), (true, true), (false, true)],
+        rect: 3,
+    },
+    FaceDef {
+        normal: [0.0, -1.0, 0.0],
+        corners: [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 1.0], [0.0, 0.0, 1.0]],
+        uv_sel: [(false, false), (true, false), (true, true), (false, true)],
+        rect: 4,
+    },
+    FaceDef {
+        normal: [0.0, 1.0, 0.0],
+        corners: [[0.0, 1.0, 0.0], [0.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, 0.0]],
+        uv_sel: [(false, true), (false, false), (true, false), (true, true)],
+        rect: 5,
+    },
+];
+
+/// The six face rects `(u0, v0, u1, v1)` of `b` in texture px, indexed
+/// like [`FACES`]. The jar's `Direction.DOWN` rect is the physical TOP
+/// because part-space Y points down (see [`FACES`]).
+fn face_rects_px(b: &EntityBox) -> [[f32; 4]; 6] {
+    let (u, v) = (b.uv[0] as f32, b.uv[1] as f32);
+    let (dx, dy, dz) = (b.size[0], b.size[1], b.size[2]);
+    [
+        [u + dz, v + dz, u + dz + dx, v + dz + dy], // north front (-Z)
+        [u + 2.0 * dz + dx, v + dz, u + 2.0 * dz + 2.0 * dx, v + dz + dy], // south back
+        [u, v + dz, u + dz, v + dz + dy],           // west (-X)
+        [u + dz + dx, v + dz, u + 2.0 * dz + dx, v + dz + dy], // east (+X)
+        [u + dz, v, u + dz + dx, v + dz],           // physical TOP (minY)
+        [u + dz + dx, v, u + dz + 2.0 * dx, v + dz], // physical BOTTOM (maxY)
+    ]
+}
+
+/// The literal temperate model tables for `kind` (research §3/§4/§6/§7).
+/// Cold/warm variants (§8) are intentionally not included in this slice.
+pub fn model_for(kind: EntityKind) -> EntityModel {
+    match kind {
+        EntityKind::Pig => pig_model(),
+        EntityKind::Cow => cow_model(),
+        EntityKind::Sheep => sheep_model(),
+        EntityKind::Chicken => chicken_model(),
+        EntityKind::PlayerWide => player_model(false),
+    }
+}
+
+/// The player model for the resolved skin variant (research §5):
+/// `slim = false` is the wide model, byte-identical to
+/// `model_for(EntityKind::PlayerWide)`; `slim = true` differs only in the
+/// two arm boxes and their sleeves (3px wide, §5 slim table — see
+/// [`player_model`]). Head/hat/body/jacket/legs/pants are identical.
+pub fn model_for_player(slim: bool) -> EntityModel {
+    player_model(slim)
+}
+
+/// Per-frame animation input for [`pose_at`], blended by the caller from
+/// the walk-animation state (`walk_pos`/`walk_speed`, research §1),
+/// attack swing progress (§6.1), head look (§2.2), age, plus the
+/// species-specific drives: sheep graze countdown (§4, 40 ticks) and the
+/// chicken wing flap integrator (§5). All angles in radians.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct AnimState {
+    /// `WalkAnimationState.position` (already baby-scaled).
+    pub walk_pos: f32,
+    /// `WalkAnimationState.speed`, 0..=1.
+    pub walk_speed: f32,
+    /// Attack-swing progress `getAttackAnim`, 0..=1 (WHACK type only).
+    pub swing: f32,
+    /// Head yaw relative to the body (radians, pre-clamp).
+    pub head_yaw: f32,
+    /// Head pitch (radians, positive = looking up in engine terms).
+    pub head_pitch: f32,
+    /// Continuous age in ticks (`ageInTicks`).
+    pub age_ticks: f32,
+    /// Sheep graze countdown, 0..=40 (0 = not grazing).
+    pub graze_tick: f32,
+    /// Chicken flap phase integrator (§5 `flap`).
+    pub flap: f32,
+    /// Chicken flap speed 0..=1 (§5 `flapSpeed`).
+    pub flap_speed: f32,
+    /// Crouch (sneak) blend, 0..=1 (§2.3): 0 standing, 1 fully crouched.
+    /// Rotations live in [`pose_at`]; the model-px translations the
+    /// vanilla pose also carries live in [`player_crouch_offsets`].
+    pub crouch: f32,
+}
+
+/// Relative-head clamp: quadruped/sheep/pig/cow ±50°, player ±50°
+/// (blocking ±15° is a UI nuance not modelled in this slice) [jar §2.2].
+pub const HEAD_YAW_LIMIT: f32 = 50.0 * std::f32::consts::PI / 180.0;
+/// Head pitch clamp [public: entity pitch ≤ 90°].
+const HEAD_PITCH_LIMIT: f32 = 90.0 * std::f32::consts::PI / 180.0;
+
+fn clamp(v: f32, lo: f32, hi: f32) -> f32 {
+    v.max(lo).min(hi)
+}
+
+/// Sheep graze position scale (§4, corrected ramp): 0 outside the window,
+/// 1 on the plateau 4..=36, linear ramps at both ends counting down from 40.
+fn sheep_graze_position_scale(t: f32) -> f32 {
+    if t <= 0.0 {
+        0.0
+    } else if t < 4.0 {
+        t / 4.0
+    } else if t <= 36.0 {
+        1.0
+    } else {
+        (40.0 - t) / 4.0
+    }
+}
+
+/// Sheep graze head pitch (§4): the wobble on the plateau, the constant
+/// 0.6283 rad on the ramps, and `idle_pitch` when not grazing.
+fn sheep_graze_angle_scale(t: f32, idle_pitch: f32) -> f32 {
+    if t <= 0.0 {
+        idle_pitch
+    } else if t <= 4.0 {
+        0.6283185
+    } else if t <= 36.0 {
+        0.6283185 + 0.21991148 * (((t - 4.0) / 32.0) * 28.7).sin()
+    } else {
+        0.6283185
+    }
+}
+
+/// Per-part rotation pose (radians, XYZ, additive on the part's base
+/// rotation) for `kind`, aligned with `model_for(kind).parts` order (the
+/// same order `model_for_player` keeps). Formulas are the v0.11 animation
+/// research (`anim-research-report.md`):
+/// - shared walk engine §1: `ph = walk_pos * 0.6662`, `S = walk_speed`;
+/// - player §2.1/§6.2: legs ±1.4·S antiphase, arms ±1.0·S counter-swing,
+///   WHACK swing on the right arm (body twist, `Ease.outQuart` arc);
+/// - quadrupeds §3: trot, right-hind + left-front in phase, ±1.4·S;
+/// - sheep §4: graze overwrites the head pitch and lowers the head pose;
+/// - chicken §5: alternating legs, wing `zRot = ±(sin(flap)+1)·flapSpeed`.
+/// Not modelled in this slice (documented): the graze 9px head drop
+/// (rotation-only contract), the attack ±5px arm pivot offsets, elytra
+/// `speedValue` divisor (always 1 here), left-arm attacks (the game swings
+/// the right arm only for now).
+pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
+    let model = model_for(kind);
+    let mut pose = vec![[0.0f32; 3]; model.parts.len()];
+    let ph = state.walk_pos * 0.6662;
+    let s = clamp(state.walk_speed, 0.0, 1.0);
+    // Head look is shared by every species (parts 0/1/2 depending on the
+    // model: the head and its flattened children).
+    let head_rot = [
+        clamp(state.head_pitch, -HEAD_PITCH_LIMIT, HEAD_PITCH_LIMIT),
+        clamp(state.head_yaw, -HEAD_YAW_LIMIT, HEAD_YAW_LIMIT),
+        0.0,
+    ];
+    match kind {
+        EntityKind::PlayerWide => {
+            // Order: head, hat, body, jacket, right_arm, right_sleeve,
+            // left_arm, left_sleeve, right_leg, right_pants, left_leg,
+            // left_pants.
+            pose[0] = head_rot;
+            pose[4][0] = (ph + std::f32::consts::PI).cos() * s;
+            pose[6][0] = ph.cos() * s;
+            pose[8][0] = ph.cos() * 1.4 * s;
+            pose[10][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s;
+            pose[8][1] = 0.005;
+            pose[8][2] = 0.005;
+            pose[10][1] = -0.005;
+            pose[10][2] = -0.005;
+            // WHACK attack swing (§6.2) on the right arm.
+            let t = clamp(state.swing, 0.0, 1.0);
+            if t > 0.0 {
+                let body_yaw = (t.sqrt() * std::f32::consts::TAU).sin() * 0.2;
+                let e4 = 1.0 - (1.0 - t).powi(4);
+                let arc = (e4 * std::f32::consts::PI).sin();
+                let u = (t * std::f32::consts::PI).sin() * (0.7 - pose[0][0]) * 0.75;
+                pose[2][1] = body_yaw;
+                pose[4][0] -= arc * 1.2 + u;
+                pose[4][1] += body_yaw * 2.0;
+                pose[4][2] += (t * std::f32::consts::PI).sin() * -0.4;
+            }
+            // Crouch (§2.3): body pitched forward 0.5, both arms +0.4.
+            // The matching model-px translations (head/body/arms lowered,
+            // legs shifted back) are in `player_crouch_offsets`.
+            let crouch = clamp(state.crouch, 0.0, 1.0);
+            if crouch > 0.0 {
+                pose[2][0] += 0.5 * crouch;
+                pose[4][0] += 0.4 * crouch;
+                pose[6][0] += 0.4 * crouch;
+            }
+            // Overlay children follow their parents (same pivots).
+            for (child, parent) in [(1, 0), (3, 2), (5, 4), (7, 6), (9, 8), (11, 10)] {
+                pose[child] = pose[parent];
+            }
+        }
+        EntityKind::Pig | EntityKind::Cow | EntityKind::Sheep => {
+            // Base order: head, body, right_hind, left_hind, right_front,
+            // left_front. Sheep appends the wool layer at 6..12 with the
+            // same pivots (mirrored from the base pose below).
+            pose[0] = head_rot;
+            pose[2][0] = ph.cos() * 1.4 * s; // right hind
+            pose[3][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s; // left hind
+            pose[4][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s; // right front
+            pose[5][0] = ph.cos() * 1.4 * s; // left front
+            if kind == EntityKind::Sheep && state.graze_tick > 0.0 {
+                let t = state.graze_tick;
+                let position = sheep_graze_position_scale(t);
+                let angle = sheep_graze_angle_scale(t, head_rot[0]);
+                // The vanilla 9px head drop is a translation; the
+                // rotation-only contract keeps the pitch and adds the drop
+                // as extra pitch (documented approximation).
+                pose[0] = [angle + position * 0.35, head_rot[1], 0.0];
+            }
+            if kind == EntityKind::Sheep {
+                for i in 0..6 {
+                    pose[i + 6] = pose[i];
+                }
+            }
+        }
+        EntityKind::Chicken => {
+            // Order: head, beak, wattle, body, right_leg, left_leg,
+            // right_wing, left_wing. Beak/wattle are flattened children of
+            // the head (same pivot) and follow it.
+            pose[0] = head_rot;
+            pose[1] = head_rot;
+            pose[2] = head_rot;
+            pose[4][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s;
+            pose[5][0] = ph.cos() * 1.4 * s;
+            let wing = (state.flap.sin() + 1.0) * state.flap_speed;
+            pose[6][2] = wing;
+            pose[7][2] = -wing;
+        }
+    }
+    pose
+}
+
+/// Crouch pose translations from research §2.3 [jar-constants], in part
+/// space (model px, Y down) and indexed like the player model parts:
+/// head and hat lowered 4.2 px, body/jacket 3.2, both arms/sleeves 3.2,
+/// both legs/pants shifted 4.0 px backward (+Z). `crouch` 0..=1 blends the
+/// whole set; the matching rotations (body 0.5, arms +0.4) are applied by
+/// [`pose_at`] from [`AnimState::crouch`].
+pub fn player_crouch_offsets(crouch: f32) -> Vec<[f32; 3]> {
+    let c = clamp(crouch, 0.0, 1.0);
+    let head = [0.0, 4.2 * c, 0.0];
+    let body = [0.0, 3.2 * c, 0.0];
+    let arm = [0.0, 3.2 * c, 0.0];
+    let leg = [0.0, 0.0, 4.0 * c];
+    vec![
+        head, head, body, body, arm, arm, arm, arm, leg, leg, leg, leg,
+    ]
+}
+
+/// Research §3: quadruped helper (legSize 6), head replaced. 6 parts, 7 boxes.
+fn pig_model() -> EntityModel {
+    // Shared leg box; right legs unmirrored, left legs mirrored.
+    let leg = |mirror: bool| bx([-2.0, 0.0, -2.0], [4.0, 6.0, 4.0], [0, 16, 16, 26], mirror);
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, 12.0, -6.0],
+                NO_ROT,
+                vec![
+                    bx([-4.0, -4.0, -8.0], [8.0, 8.0, 8.0], [0, 0, 32, 16], false),
+                    bx([-2.0, 0.0, -9.0], [4.0, 3.0, 1.0], [16, 16, 26, 20], false),
+                ],
+            ),
+            part(
+                [0.0, 11.0, 2.0],
+                X_ROT_90,
+                vec![bx(
+                    [-5.0, -10.0, -7.0],
+                    [10.0, 16.0, 8.0],
+                    [28, 8, 64, 32],
+                    false,
+                )],
+            ),
+            part([-3.0, 18.0, 7.0], NO_ROT, vec![leg(false)]),
+            part([3.0, 18.0, 7.0], NO_ROT, vec![leg(true)]),
+            part([-3.0, 18.0, -5.0], NO_ROT, vec![leg(false)]),
+            part([3.0, 18.0, -5.0], NO_ROT, vec![leg(true)]),
+        ],
+    }
+}
+
+/// Research §4: fully custom cow (leg height 12). 6 parts, 10 boxes.
+/// Horns are separate 1x3x1 boxes inside the head part on both sides;
+/// there are no ear boxes on the temperate cow.
+fn cow_model() -> EntityModel {
+    // Shared leg box; right legs unmirrored, left legs mirrored.
+    let leg = |mirror: bool| bx([-2.0, 0.0, -2.0], [4.0, 12.0, 4.0], [0, 16, 16, 32], mirror);
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, 4.0, -8.0],
+                NO_ROT,
+                vec![
+                    bx([-4.0, -4.0, -6.0], [8.0, 8.0, 6.0], [0, 0, 28, 14], false),
+                    bx([-3.0, 1.0, -7.0], [6.0, 3.0, 1.0], [1, 33, 15, 37], false),
+                    // right_horn
+                    bx([-5.0, -5.0, -5.0], [1.0, 3.0, 1.0], [22, 0, 26, 4], false),
+                    // left_horn
+                    bx([4.0, -5.0, -5.0], [1.0, 3.0, 1.0], [22, 0, 26, 4], false),
+                ],
+            ),
+            part(
+                [0.0, 5.0, 2.0],
+                X_ROT_90,
+                vec![
+                    bx([-6.0, -10.0, -7.0], [12.0, 18.0, 10.0], [18, 4, 62, 32], false),
+                    // tail
+                    bx([-2.0, 2.0, -8.0], [4.0, 6.0, 1.0], [52, 0, 62, 7], false),
+                ],
+            ),
+            part([-4.0, 12.0, 7.0], NO_ROT, vec![leg(false)]),
+            part([4.0, 12.0, 7.0], NO_ROT, vec![leg(true)]),
+            part([-4.0, 12.0, -5.0], NO_ROT, vec![leg(false)]),
+            part([4.0, 12.0, -5.0], NO_ROT, vec![leg(true)]),
+        ],
+    }
+}
+
+/// Research §6: base sheep (quadruped helper legSize 12, head/body replaced;
+/// right-leg builder mirrored, left-leg builder not) plus the separate
+/// inflated wool layer (head deform 0.6, body deform 1.75, legs deform 0.5
+/// with the shorter 4x6x4 box). 12 parts, 12 boxes.
+fn sheep_model() -> EntityModel {
+    let base_leg = |mirror: bool| {
+        bx([-2.0, 0.0, -2.0], [4.0, 12.0, 4.0], [0, 16, 16, 32], mirror)
+    };
+    let wool_leg = || bx_deformed([-2.0, 0.0, -2.0], [4.0, 6.0, 4.0], [0, 16, 16, 26], 0.5);
+    EntityModel {
+        parts: vec![
+            // Base layer (`sheep.png`).
+            part(
+                [0.0, 6.0, -8.0],
+                NO_ROT,
+                vec![bx([-3.0, -4.0, -6.0], [6.0, 6.0, 8.0], [0, 0, 28, 14], false)],
+            ),
+            part(
+                [0.0, 5.0, 2.0],
+                X_ROT_90,
+                vec![bx([-4.0, -10.0, -7.0], [8.0, 16.0, 6.0], [28, 8, 56, 30], false)],
+            ),
+            part([-3.0, 12.0, 7.0], NO_ROT, vec![base_leg(true)]),
+            part([3.0, 12.0, 7.0], NO_ROT, vec![base_leg(false)]),
+            part([-3.0, 12.0, -5.0], NO_ROT, vec![base_leg(true)]),
+            part([3.0, 12.0, -5.0], NO_ROT, vec![base_leg(false)]),
+            // Wool layer (`sheep_wool.png`): same pivots, inflated boxes.
+            wool_part(
+                [0.0, 6.0, -8.0],
+                NO_ROT,
+                vec![bx_deformed([-3.0, -4.0, -4.0], [6.0, 6.0, 6.0], [0, 0, 24, 12], 0.6)],
+            ),
+            wool_part(
+                [0.0, 5.0, 2.0],
+                X_ROT_90,
+                vec![bx_deformed(
+                    [-4.0, -10.0, -7.0],
+                    [8.0, 16.0, 6.0],
+                    [28, 8, 56, 30],
+                    1.75,
+                )],
+            ),
+            wool_part([-3.0, 12.0, 7.0], NO_ROT, vec![wool_leg()]),
+            wool_part([3.0, 12.0, 7.0], NO_ROT, vec![wool_leg()]),
+            wool_part([-3.0, 12.0, -5.0], NO_ROT, vec![wool_leg()]),
+            wool_part([3.0, 12.0, -5.0], NO_ROT, vec![wool_leg()]),
+        ],
+    }
+}
+
+/// Research §7: chicken (not a quadruped). 8 parts, 8 boxes. The `beak` and
+/// `red_thing` (wattle) children of `head` carry a ZERO pose, so as flat
+/// root parts they share the head pivot (0,15,-4) with their literal box
+/// offsets. All builders unmirrored.
+///
+/// Leg texture note (F4, checked pixel-wise against the 1.21.11 jar
+/// `temperate_chicken.png` and the identical 26.4 pack copy): the leg
+/// footprint (26,0)-(38,8) is mostly transparent in the vanilla art (12 of
+/// 96 texels opaque), so the foot reads as a thin sliver - vanilla
+/// behaviour, not a mesher bug. Do not "fix" it by moving the leg UVs:
+/// they are the literal jar `texOffs(26,0)`.
+fn chicken_model() -> EntityModel {
+    let leg = || bx([-1.0, 0.0, -3.0], [3.0, 5.0, 3.0], [26, 0, 38, 8], false);
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, 15.0, -4.0],
+                NO_ROT,
+                vec![bx([-2.0, -6.0, -2.0], [4.0, 6.0, 3.0], [0, 0, 14, 9], false)],
+            ),
+            // beak (child of head, ZERO pose)
+            part(
+                [0.0, 15.0, -4.0],
+                NO_ROT,
+                vec![bx([-2.0, -4.0, -4.0], [4.0, 2.0, 2.0], [14, 0, 26, 4], false)],
+            ),
+            // red_thing / wattle (child of head, ZERO pose)
+            part(
+                [0.0, 15.0, -4.0],
+                NO_ROT,
+                vec![bx([-1.0, -2.0, -3.0], [2.0, 2.0, 2.0], [14, 4, 22, 8], false)],
+            ),
+            part(
+                [0.0, 16.0, 0.0],
+                X_ROT_90,
+                vec![bx([-3.0, -4.0, -3.0], [6.0, 8.0, 6.0], [0, 9, 24, 23], false)],
+            ),
+            part([-2.0, 19.0, 1.0], NO_ROT, vec![leg()]),
+            part([1.0, 19.0, 1.0], NO_ROT, vec![leg()]),
+            part(
+                [-4.0, 13.0, 0.0],
+                NO_ROT,
+                vec![bx([0.0, 0.0, -3.0], [1.0, 4.0, 6.0], [24, 13, 38, 23], false)],
+            ),
+            part(
+                [4.0, 13.0, 0.0],
+                NO_ROT,
+                vec![bx([-1.0, 0.0, -3.0], [1.0, 4.0, 6.0], [24, 13, 38, 23], false)],
+            ),
+        ],
+    }
+}
+
+/// Research §5: player (wide classic Steve / slim). 12 parts, 12 boxes.
+/// The overlay children (`hat`, `jacket`, sleeves, pants) carry ZERO poses
+/// relative to their parents, so as flat root parts they share the parent
+/// pivot with their literal box offsets (the chicken flattening rule).
+/// Overlay deforms: hat +0.5, jacket/sleeves/pants +0.25. All builders
+/// unmirrored (§5: PlayerModel replaces the mirrored Humanoid left
+/// arm/leg with fresh unmirrored ones).
+///
+/// Slim differs from wide only in the arms (§5 slim-vs-wide summary):
+/// arm width 4->3 with the box anchored at the shoulder — right arm box
+/// x -3->-2 at pivot (-5,2,0), left arm box x stays -1 at pivot (5,2,0)
+/// (slim left arm spans pivot-relative -1..2 vs wide -1..3). TexOffs are
+/// unchanged; the footprint rects shrink to (40,16)-(54,32) /
+/// (40,32)-(54,48) / (32,48)-(46,64) / (48,48)-(62,64), and the §1 face
+/// formula then yields the slim face rects of the §5 slim table (the 4th
+/// texture column of each arm region is simply unused by slim boxes).
+/// Head/hat/body/jacket/legs/pants are identical in both variants.
+fn player_model(slim: bool) -> EntityModel {
+    let right_arm_offset = if slim {
+        [-2.0, -2.0, -2.0]
+    } else {
+        [-3.0, -2.0, -2.0]
+    };
+    let arm_size = if slim {
+        [3.0, 12.0, 4.0]
+    } else {
+        [4.0, 12.0, 4.0]
+    };
+    let right_arm_uv: [u16; 4] = if slim { [40, 16, 54, 32] } else { [40, 16, 56, 32] };
+    let right_sleeve_uv: [u16; 4] = if slim { [40, 32, 54, 48] } else { [40, 32, 56, 48] };
+    let left_arm_uv: [u16; 4] = if slim { [32, 48, 46, 64] } else { [32, 48, 48, 64] };
+    let left_sleeve_uv: [u16; 4] = if slim { [48, 48, 62, 64] } else { [48, 48, 64, 64] };
+    EntityModel {
+        parts: vec![
+            // head (+ hat overlay sharing the head pivot).
+            part(
+                [0.0, 0.0, 0.0],
+                NO_ROT,
+                vec![bx([-4.0, -8.0, -4.0], [8.0, 8.0, 8.0], [0, 0, 32, 16], false)],
+            ),
+            part(
+                [0.0, 0.0, 0.0],
+                NO_ROT,
+                vec![bx_deformed(
+                    [-4.0, -8.0, -4.0],
+                    [8.0, 8.0, 8.0],
+                    [32, 0, 64, 16],
+                    0.5,
+                )],
+            ),
+            // body (+ jacket overlay sharing the body pivot).
+            part(
+                [0.0, 0.0, 0.0],
+                NO_ROT,
+                vec![bx([-4.0, 0.0, -2.0], [8.0, 12.0, 4.0], [16, 16, 40, 32], false)],
+            ),
+            part(
+                [0.0, 0.0, 0.0],
+                NO_ROT,
+                vec![bx_deformed(
+                    [-4.0, 0.0, -2.0],
+                    [8.0, 12.0, 4.0],
+                    [16, 32, 40, 48],
+                    0.25,
+                )],
+            ),
+            // right_arm (wide 4px / slim 3px) + right_sleeve, pivot (-5,2,0).
+            part(
+                [-5.0, 2.0, 0.0],
+                NO_ROT,
+                vec![bx(right_arm_offset, arm_size, right_arm_uv, false)],
+            ),
+            part(
+                [-5.0, 2.0, 0.0],
+                NO_ROT,
+                vec![bx_deformed(right_arm_offset, arm_size, right_sleeve_uv, 0.25)],
+            ),
+            // left_arm (wide 4px / slim 3px, unmirrored) + left_sleeve, pivot (5,2,0).
+            // The left box x (-1) is the same in both variants (§5).
+            part(
+                [5.0, 2.0, 0.0],
+                NO_ROT,
+                vec![bx([-1.0, -2.0, -2.0], arm_size, left_arm_uv, false)],
+            ),
+            part(
+                [5.0, 2.0, 0.0],
+                NO_ROT,
+                vec![bx_deformed([-1.0, -2.0, -2.0], arm_size, left_sleeve_uv, 0.25)],
+            ),
+            // right_leg + right_pants, pivot (-1.9,12,0).
+            part(
+                [-1.9, 12.0, 0.0],
+                NO_ROT,
+                vec![bx([-2.0, 0.0, -2.0], [4.0, 12.0, 4.0], [0, 16, 16, 32], false)],
+            ),
+            part(
+                [-1.9, 12.0, 0.0],
+                NO_ROT,
+                vec![bx_deformed(
+                    [-2.0, 0.0, -2.0],
+                    [4.0, 12.0, 4.0],
+                    [0, 32, 16, 48],
+                    0.25,
+                )],
+            ),
+            // left_leg (unmirrored) + left_pants, pivot (1.9,12,0).
+            part(
+                [1.9, 12.0, 0.0],
+                NO_ROT,
+                vec![bx([-2.0, 0.0, -2.0], [4.0, 12.0, 4.0], [16, 48, 32, 64], false)],
+            ),
+            part(
+                [1.9, 12.0, 0.0],
+                NO_ROT,
+                vec![bx_deformed(
+                    [-2.0, 0.0, -2.0],
+                    [4.0, 12.0, 4.0],
+                    [0, 48, 16, 64],
+                    0.25,
+                )],
+            ),
+        ],
+    }
+}
+
+/// Root model y of the feet bottom for every species in this slice (legs
+/// bottom out at 24; see the module docs for the per-species heights).
+const FEET_Y_MODEL: f32 = 24.0;
+/// Model px in one block.
+const MODEL_PX_PER_BLOCK: f32 = 16.0;
+
+/// Builds the full static mesh for `kind` at feet position `pos` (world
+/// blocks), body yaw `yaw_deg` (player-yaw degrees: 0 faces +Z/south, +90
+/// faces +X/east), with `light` ([sky, block], each level/15) copied to
+/// every vertex — the caller samples the world light. UVs are the box
+/// footprint rects normalized by the jar `texture_size`.
+/// Warning (sheep callers): this builds **all** layers, including the wool
+/// parts that sample `sheep_wool.png` — sheep callers must use
+/// [`build_entity_layer_mesh`] per layer instead.
+pub fn build_entity_mesh(
+    kind: EntityKind,
+    pos: [f32; 3],
+    yaw_deg: f32,
+    light: [f32; 2],
+) -> Vec<Vertex> {
+    build_internal(
+        kind,
+        pos,
+        yaw_deg,
+        light,
+        None,
+        kind.texture_size(),
+        &[],
+    )
+}
+
+/// [`build_entity_mesh`] with a per-part animation pose from
+/// [`pose_at`] (one XYZ rotation per part, same order; a shorter slice
+/// leaves the remaining parts at the base pose). Empty pose is
+/// byte-identical to [`build_entity_mesh`].
+pub fn build_entity_mesh_posed(
+    kind: EntityKind,
+    pos: [f32; 3],
+    yaw_deg: f32,
+    light: [f32; 2],
+    pose: &[[f32; 3]],
+) -> Vec<Vertex> {
+    build_internal(kind, pos, yaw_deg, light, None, kind.texture_size(), pose)
+}
+
+/// Like [`build_entity_mesh`] but the source image is `real_size` px.
+///
+/// Real-image-size handling: a pack image that uniformly scales the whole
+/// jar layout (an HD pack at 2x, or a scaled-down file) keeps the jar
+/// layout in *relative* coordinates, so the supported mapping scales the
+/// pixel rect by `real/jar` and renormalizes by `real` — which cancels to
+/// `rect/jar` (research §2's "scale by filePx/textureSize, or use
+/// normalized uv/textureSize"). UVs are therefore computed in that scaled
+/// form explicitly (never `rect/real`, which would run off the image for a
+/// half-size file). A non-uniform canvas (layout padded/cropped instead of
+/// scaled) is not supported by this mapping.
+pub fn build_entity_mesh_with_size(
+    kind: EntityKind,
+    pos: [f32; 3],
+    yaw_deg: f32,
+    light: [f32; 2],
+    real_size: (u16, u16),
+) -> Vec<Vertex> {
+    build_internal(kind, pos, yaw_deg, light, None, real_size, &[])
+}
+
+/// Builds one texture layer of `kind` (`wool_layer = true` selects the
+/// sheep wool parts — the ones that sample `sheep_wool.png`; for the other
+/// species every part is in the base layer). `real_size` is handled exactly
+/// as in [`build_entity_mesh_with_size`].
+pub fn build_entity_layer_mesh(
+    kind: EntityKind,
+    pos: [f32; 3],
+    yaw_deg: f32,
+    light: [f32; 2],
+    wool_layer: bool,
+    real_size: (u16, u16),
+) -> Vec<Vertex> {
+    build_internal(
+        kind,
+        pos,
+        yaw_deg,
+        light,
+        Some(wool_layer),
+        real_size,
+        &[],
+    )
+}
+
+/// [`build_entity_layer_mesh`] with a per-part animation pose
+/// ([`pose_at`]; empty = byte-identical to the unposed builder).
+pub fn build_entity_layer_mesh_posed(
+    kind: EntityKind,
+    pos: [f32; 3],
+    yaw_deg: f32,
+    light: [f32; 2],
+    wool_layer: bool,
+    real_size: (u16, u16),
+    pose: &[[f32; 3]],
+) -> Vec<Vertex> {
+    build_internal(kind, pos, yaw_deg, light, Some(wool_layer), real_size, pose)
+}
+
+/// Builds the static third-person player mesh for the resolved skin
+/// variant (`slim` selects the §5 slim arm geometry, see
+/// [`model_for_player`]); `real_size` is handled exactly as in
+/// [`build_entity_mesh_with_size`]. Design note: slim is a geometry
+/// parameter, not an `EntityKind` — the skin texture stays uploaded
+/// under `(EntityKind::PlayerWide, false)` (the key `render.rs` draws
+/// the player model through), and only this CPU-built mesh changes.
+pub fn build_player_mesh(
+    slim: bool,
+    pos: [f32; 3],
+    yaw_deg: f32,
+    light: [f32; 2],
+    real_size: (u16, u16),
+) -> Vec<Vertex> {
+    build_player_mesh_posed(slim, &[], pos, yaw_deg, light, real_size)
+}
+
+/// [`build_player_mesh`] with a per-part animation pose ([`pose_at`] over
+/// the player model order; empty = byte-identical to the unposed builder).
+pub fn build_player_mesh_posed(
+    slim: bool,
+    pose: &[[f32; 3]],
+    pos: [f32; 3],
+    yaw_deg: f32,
+    light: [f32; 2],
+    real_size: (u16, u16),
+) -> Vec<Vertex> {
+    build_player_mesh_posed_offsets(slim, pose, &[], pos, yaw_deg, light, real_size)
+}
+
+/// [`build_player_mesh_posed`] with per-part model-px translations
+/// ([`player_crouch_offsets`]; empty = byte-identical to the plain posed
+/// builder). Offsets are applied in part space after the pose rotation,
+/// before the model→engine mapping.
+#[allow(clippy::too_many_arguments)]
+pub fn build_player_mesh_posed_offsets(
+    slim: bool,
+    pose: &[[f32; 3]],
+    offsets: &[[f32; 3]],
+    pos: [f32; 3],
+    yaw_deg: f32,
+    light: [f32; 2],
+    real_size: (u16, u16),
+) -> Vec<Vertex> {
+    let model = model_for_player(slim);
+    build_with_model_offsets(
+        EntityKind::PlayerWide.texture_size(),
+        &model,
+        pos,
+        yaw_deg,
+        light,
+        None,
+        real_size,
+        pose,
+        offsets,
+    )
+}
+
+/// One box of the player model as local triangles in part space (model px,
+/// Y down, the part pivot at the origin): `(position, uv)` pairs, six
+/// vertices per face with the same outward winding and skin UV convention
+/// as the world mesh. The first-person hand re-poses these boxes in camera
+/// space against the shared player-skin texture, so the hand is the real
+/// arm/sleeve geometry instead of a flat quad.
+pub fn player_box_faces(
+    slim: bool,
+    part: usize,
+    box_index: usize,
+) -> Vec<([f32; 3], [f32; 2])> {
+    let model = model_for_player(slim);
+    let Some(p) = model.parts.get(part) else {
+        return Vec::new();
+    };
+    let Some(b) = p.boxes.get(box_index) else {
+        return Vec::new();
+    };
+    let eff_off = b.effective_offset();
+    let eff_size = b.effective_size();
+    let rects = face_rects_px(b);
+    let jar = EntityKind::PlayerWide.texture_size();
+    let mut out = Vec::with_capacity(36);
+    for face in &FACES {
+        let rect = rects[face.rect];
+        let mut verts = [[0.0f32; 3]; 4];
+        let mut uvs = [[0.0f32; 2]; 4];
+        for i in 0..4 {
+            let unit = face.corners[i];
+            verts[i] = [
+                eff_off[0] + unit[0] * eff_size[0],
+                eff_off[1] + unit[1] * eff_size[1],
+                eff_off[2] + unit[2] * eff_size[2],
+            ];
+            let (sel_u, sel_v) = face.uv_sel[i];
+            let take_u1 = sel_u ^ b.mirror;
+            let px_u = if take_u1 { rect[2] } else { rect[0] };
+            let px_v = if sel_v { rect[3] } else { rect[1] };
+            uvs[i] = [px_u / jar.0 as f32, px_v / jar.1 as f32];
+        }
+        for &i in &[0usize, 1, 2, 0, 2, 3] {
+            out.push((verts[i], uvs[i]));
+        }
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_internal(
+    kind: EntityKind,
+    pos: [f32; 3],
+    yaw_deg: f32,
+    light: [f32; 2],
+    layer: Option<bool>,
+    real_size: (u16, u16),
+    pose: &[[f32; 3]],
+) -> Vec<Vertex> {
+    let model = model_for(kind);
+    build_with_model(
+        kind.texture_size(),
+        &model,
+        pos,
+        yaw_deg,
+        light,
+        layer,
+        real_size,
+        pose,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_with_model(
+    jar: (u16, u16),
+    model: &EntityModel,
+    pos: [f32; 3],
+    yaw_deg: f32,
+    light: [f32; 2],
+    layer: Option<bool>,
+    real_size: (u16, u16),
+    pose: &[[f32; 3]],
+) -> Vec<Vertex> {
+    build_with_model_offsets(
+        jar, model, pos, yaw_deg, light, layer, real_size, pose, &[],
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_with_model_offsets(
+    jar: (u16, u16),
+    model: &EntityModel,
+    pos: [f32; 3],
+    yaw_deg: f32,
+    light: [f32; 2],
+    layer: Option<bool>,
+    real_size: (u16, u16),
+    pose: &[[f32; 3]],
+    offsets: &[[f32; 3]],
+) -> Vec<Vertex> {
+    let real = if real_size.0 == 0 || real_size.1 == 0 {
+        jar
+    } else {
+        real_size
+    };
+    let (sin_yaw, cos_yaw) = yaw_deg.to_radians().sin_cos();
+    // 6 vertices per face, 6 faces per box.
+    let mut out = Vec::with_capacity(model.parts.len() * 36);
+    for (index, part) in model.parts.iter().enumerate() {
+        if let Some(want_wool) = layer {
+            if part.wool != want_wool {
+                continue;
+            }
+        }
+        // Animation pose is additive on the part's base rotation; parts
+        // past the pose slice keep the base pose.
+        let part_pose = pose.get(index).copied().unwrap_or([0.0; 3]);
+        let part_offset = offsets.get(index).copied().unwrap_or([0.0; 3]);
+        for b in &part.boxes {
+            emit_box(
+                b,
+                part,
+                part_pose,
+                part_offset,
+                pos,
+                sin_yaw,
+                cos_yaw,
+                light,
+                jar,
+                real,
+                &mut out,
+            );
+        }
+    }
+    out
+}
+
+fn rot_x(p: [f32; 3], a: f32) -> [f32; 3] {
+    let (s, c) = a.sin_cos();
+    [p[0], p[1] * c - p[2] * s, p[1] * s + p[2] * c]
+}
+
+fn rot_y(p: [f32; 3], a: f32) -> [f32; 3] {
+    let (s, c) = a.sin_cos();
+    [p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c]
+}
+
+fn rot_z(p: [f32; 3], a: f32) -> [f32; 3] {
+    let (s, c) = a.sin_cos();
+    [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]]
+}
+
+/// Base-pose rotation applied X, then Y, then Z (the tables only ever use a
+/// single X rotation, so the order is unobservable for this slice).
+fn rotate_part(p: [f32; 3], rotation: [f32; 3]) -> [f32; 3] {
+    rot_z(rot_y(rot_x(p, rotation[0]), rotation[1]), rotation[2])
+}
+
+/// Face shade by dominant world-normal axis, using the mesher's table
+/// (`mesher.rs` FACES: top 1.0, bottom 0.55, north/south 0.65,
+/// east/west 0.8). Note: the task brief's parenthetical transposes the
+/// last two pairs; the mesher code is the source of truth for "the same
+/// table as the mesher", so world parity wins.
+fn shade_for_normal(n: [f32; 3]) -> f32 {
+    let (ax, ay, az) = (n[0].abs(), n[1].abs(), n[2].abs());
+    if ay >= ax && ay >= az {
+        if n[1] > 0.0 {
+            1.0
+        } else {
+            0.55
+        }
+    } else if az >= ax {
+        0.65 // north / south
+    } else {
+        0.8 // east / west
+    }
+}
+
+/// XZ rotation matrix part shared by positions and normals: yaw about Y
+/// mapping +Z toward +X as yaw increases (player convention).
+fn yaw_rotate(p: [f32; 3], sin_yaw: f32, cos_yaw: f32) -> [f32; 3] {
+    [
+        p[0] * cos_yaw + p[2] * sin_yaw,
+        p[1],
+        -p[0] * sin_yaw + p[2] * cos_yaw,
+    ]
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_box(
+    b: &EntityBox,
+    part: &EntityPart,
+    part_pose: [f32; 3],
+    part_offset: [f32; 3],
+    pos: [f32; 3],
+    sin_yaw: f32,
+    cos_yaw: f32,
+    light: [f32; 2],
+    jar: (u16, u16),
+    real: (u16, u16),
+    out: &mut Vec<Vertex>,
+) {
+    let eff_off = b.effective_offset();
+    let eff_size = b.effective_size();
+
+    // Transform one part-space corner: base part rotation plus the
+    // animation pose about the pivot, then model->engine (x, 24-y, -z)/16,
+    // then body yaw, then +pos (feet).
+    let rotation = [
+        part.rotation[0] + part_pose[0],
+        part.rotation[1] + part_pose[1],
+        part.rotation[2] + part_pose[2],
+    ];
+    let corner_world = |unit: [f32; 3]| -> [f32; 3] {
+        let local = [
+            eff_off[0] + unit[0] * eff_size[0],
+            eff_off[1] + unit[1] * eff_size[1],
+            eff_off[2] + unit[2] * eff_size[2],
+        ];
+        let rotated = rotate_part(local, rotation);
+        let root_model = [
+            part.pivot[0] + rotated[0] + part_offset[0],
+            part.pivot[1] + rotated[1] + part_offset[1],
+            part.pivot[2] + rotated[2] + part_offset[2],
+        ];
+        let engine_local = [
+            root_model[0] / MODEL_PX_PER_BLOCK,
+            (FEET_Y_MODEL - root_model[1]) / MODEL_PX_PER_BLOCK,
+            -root_model[2] / MODEL_PX_PER_BLOCK,
+        ];
+        let yawed = yaw_rotate(engine_local, sin_yaw, cos_yaw);
+        [pos[0] + yawed[0], pos[1] + yawed[1], pos[2] + yawed[2]]
+    };
+
+    let rects = face_rects_px(b);
+
+    // Pixel -> normalized: scale the jar pixel rect by real/jar, then
+    // divide by the real pixel size (see build_entity_mesh_with_size docs).
+    let norm_u = |px: f32| -> f32 { (px * real.0 as f32 / jar.0 as f32) / real.0 as f32 };
+    let norm_v = |px: f32| -> f32 { (px * real.1 as f32 / jar.1 as f32) / real.1 as f32 };
+
+    for face in &FACES {
+        // World normal: base rotation, then model->engine, then body yaw.
+        let n1 = rotate_part(face.normal, part.rotation);
+        let n2 = [n1[0], -n1[1], -n1[2]];
+        let n_world = yaw_rotate(n2, sin_yaw, cos_yaw);
+        let shade = shade_for_normal(n_world);
+        let rect = rects[face.rect];
+
+        let mut verts = [[0.0f32; 3]; 4];
+        let mut uvs = [[0.0f32; 2]; 4];
+        for i in 0..4 {
+            verts[i] = corner_world(face.corners[i]);
+            let (sel_u, sel_v) = face.uv_sel[i];
+            // Mirror flips U inside the face rect.
+            let take_u1 = sel_u ^ b.mirror;
+            let px_u = if take_u1 { rect[2] } else { rect[0] };
+            let px_v = if sel_v { rect[3] } else { rect[1] };
+            uvs[i] = [norm_u(px_u), norm_v(px_v)];
+        }
+        let order = [0usize, 1, 2, 0, 2, 3];
+        for &i in &order {
+            out.push(Vertex {
+                pos: verts[i],
+                uv: uvs[i],
+                shade,
+                light,
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn total_boxes(kind: EntityKind) -> usize {
+        model_for(kind).parts.iter().map(|p| p.boxes.len()).sum()
+    }
+
+    fn approx(a: f32, b: f32) -> bool {
+        (a - b).abs() < 1e-4
+    }
+
+    fn find_part<'a>(model: &'a EntityModel, pivot: [f32; 3]) -> &'a EntityPart {
+        model
+            .parts
+            .iter()
+            .find(|p| p.pivot == pivot)
+            .expect("part with pivot must exist")
+    }
+
+    #[test]
+    fn pig_has_six_parts_head_box_and_seven_boxes() {
+        let model = model_for(EntityKind::Pig);
+        assert_eq!(model.parts.len(), 6);
+        assert_eq!(total_boxes(EntityKind::Pig), 7);
+        let head = find_part(&model, [0.0, 12.0, -6.0]);
+        assert_eq!(head.boxes[0].offset, [-4.0, -4.0, -8.0]);
+        assert_eq!(head.boxes[0].size, [8.0, 8.0, 8.0]);
+        assert_eq!(head.boxes[0].uv, [0, 0, 32, 16]);
+        // Snout.
+        assert_eq!(head.boxes[1].size, [4.0, 3.0, 1.0]);
+        assert_eq!(head.boxes[1].offset, [-2.0, 0.0, -9.0]);
+    }
+
+    #[test]
+    fn cow_horns_exist_on_both_sides() {
+        let model = model_for(EntityKind::Cow);
+        let head = find_part(&model, [0.0, 4.0, -8.0]);
+        let horns: Vec<&EntityBox> = head
+            .boxes
+            .iter()
+            .filter(|b| b.size == [1.0, 3.0, 1.0])
+            .collect();
+        assert_eq!(horns.len(), 2);
+        assert!(horns.iter().any(|b| approx(b.offset[0], -5.0)));
+        assert!(horns.iter().any(|b| approx(b.offset[0], 4.0)));
+        assert!(horns.iter().all(|b| b.uv == [22, 0, 26, 4]));
+    }
+
+    #[test]
+    fn sheep_wool_layer_has_inflated_boxes_separate_from_base() {
+        let model = model_for(EntityKind::Sheep);
+        let wool_parts: Vec<&EntityPart> =
+            model.parts.iter().filter(|p| p.wool).collect();
+        let base_parts: Vec<&EntityPart> =
+            model.parts.iter().filter(|p| !p.wool).collect();
+        assert_eq!(base_parts.len(), 6);
+        assert_eq!(wool_parts.len(), 6);
+
+        // Wool body: jar box (8,16,6) deform 1.75 -> effective (11.5,19.5,9.5).
+        let wool_body = wool_parts
+            .iter()
+            .find(|p| p.rotation[0] > 1.0)
+            .expect("wool body part");
+        assert_eq!(wool_body.boxes.len(), 1);
+        assert!(approx(wool_body.boxes[0].deform, 1.75));
+        assert_eq!(wool_body.boxes[0].effective_size(), [11.5, 19.5, 9.5]);
+        assert_eq!(
+            wool_body.boxes[0].effective_offset(),
+            [-5.75, -11.75, -8.75]
+        );
+
+        // Wool head: deform 0.6 -> effective 7.2 cube.
+        let wool_head = wool_parts
+            .iter()
+            .find(|p| p.pivot == [0.0, 6.0, -8.0])
+            .expect("wool head part");
+        assert!(approx(wool_head.boxes[0].deform, 0.6));
+        assert_eq!(wool_head.boxes[0].effective_size(), [7.2, 7.2, 7.2]);
+
+        // Base body stays undeformed.
+        let base_body = base_parts
+            .iter()
+            .find(|p| p.rotation[0] > 1.0)
+            .expect("base body part");
+        assert!(approx(base_body.boxes[0].deform, 0.0));
+        assert_eq!(base_body.boxes[0].effective_size(), [8.0, 16.0, 6.0]);
+    }
+
+    #[test]
+    fn only_sheep_has_a_second_wool_texture_key() {
+        // `main.rs` (`upload_entity_textures`) reads key index 1 as the
+        // sheep wool layer and uploads the fallback tint for any key the
+        // pack lacks, so a second key on another species would either
+        // upload as wool or overwrite the base texture. Guard the contract.
+        for kind in EntityKind::ALL {
+            let expected = if kind == EntityKind::Sheep { 2 } else { 1 };
+            assert_eq!(
+                kind.pack_texture_keys().len(),
+                expected,
+                "{kind:?} key count"
+            );
+        }
+    }
+
+    #[test]
+    fn chicken_leg_box_matches_research_and_fits_the_texture() {
+        // Research §7: shared leg builder texOffs(26,0),
+        // addBox(-1,0,-3, 3,5,3); pivots (-2,19,1) / (1,19,1).
+        let model = model_for(EntityKind::Chicken);
+        let (tw, th) = EntityKind::Chicken.texture_size();
+        let mut legs: Vec<&EntityPart> = model.parts.iter().filter(|p| p.pivot[1] == 19.0).collect();
+        legs.sort_by(|a, b| a.pivot[0].partial_cmp(&b.pivot[0]).unwrap());
+        assert_eq!(legs.len(), 2, "right and left leg");
+        assert_eq!(legs[0].pivot, [-2.0, 19.0, 1.0]);
+        assert_eq!(legs[1].pivot, [1.0, 19.0, 1.0]);
+        for leg in legs {
+            assert_eq!(leg.boxes.len(), 1);
+            let b = &leg.boxes[0];
+            assert_eq!(b.offset, [-1.0, 0.0, -3.0]);
+            assert_eq!(b.size, [3.0, 5.0, 3.0]);
+            // §1 footprint formula: (u,v)-(u+2dz+2dx, v+dz+dy).
+            assert_eq!(b.uv, [26, 0, 38, 8]);
+            assert!(!b.mirror);
+            // Whole footprint inside the 64x32 chicken texture.
+            assert!(b.uv[2] <= tw && b.uv[3] <= th, "{b:?} outside {tw}x{th}");
+            // Bottom of the leg = pivot + offset + height = feet (root y 24).
+            assert!(approx(leg.pivot[1] + b.offset[1] + b.size[1], 24.0));
+        }
+    }
+
+    #[test]
+    fn chicken_foot_is_emitted_below_the_body() {
+        // The leg box runs from the body bottom (root y 19) down to the feet
+        // (root y 24): the mesher must emit vertices strictly below the body
+        // and they must be the leg's (leg footprint UVs), so a dropped leg
+        // or a leg hidden inside the body fails here even though the mesh
+        // still has other geometry.
+        let mesh = build_entity_mesh(EntityKind::Chicken, [0.0; 3], 0.0, [1.0, 1.0]);
+        let body_bottom = (24.0 - 19.0) / 16.0;
+        let leg_uv = [26.0 / 64.0, 0.0, 38.0 / 64.0, 8.0 / 32.0];
+        let min_y = mesh.iter().map(|v| v.pos[1]).fold(f32::INFINITY, f32::min);
+        assert!(approx(min_y, 0.0), "feet must touch the origin: {min_y}");
+        let below: Vec<&Vertex> = mesh
+            .iter()
+            .filter(|v| v.pos[1] < body_bottom - 1e-4)
+            .collect();
+        assert!(!below.is_empty(), "no vertices below the body: foot missing");
+        for v in below {
+            assert!(v.pos[1] <= body_bottom + 1e-4, "leg above body? {}", v.pos[1]);
+            assert!(
+                v.uv[0] >= leg_uv[0] - 1e-5 && v.uv[0] <= leg_uv[2] + 1e-5,
+                "below-body u {} outside leg rect",
+                v.uv[0]
+            );
+            assert!(
+                v.uv[1] >= leg_uv[1] - 1e-5 && v.uv[1] <= leg_uv[3] + 1e-5,
+                "below-body v {} outside leg rect",
+                v.uv[1]
+            );
+        }
+        // The leg's top face is exactly the body's bottom plane.
+        assert!(mesh.iter().any(|v| approx(v.pos[1], body_bottom)));
+    }
+
+    #[test]
+    fn chicken_beak_and_wattle_present() {
+        let model = model_for(EntityKind::Chicken);
+        assert_eq!(model.parts.len(), 8);
+        let all: Vec<&EntityBox> = model.parts.iter().flat_map(|p| p.boxes.iter()).collect();
+        // Beak.
+        assert!(all
+            .iter()
+            .any(|b| b.offset == [-2.0, -4.0, -4.0] && b.size == [4.0, 2.0, 2.0]));
+        // Wattle ("red_thing").
+        assert!(all
+            .iter()
+            .any(|b| b.offset == [-1.0, -2.0, -3.0] && b.size == [2.0, 2.0, 2.0]));
+    }
+
+    #[test]
+    fn mirror_flags_match_research_per_species() {
+        // Pig: right legs unmirrored, left legs mirrored.
+        let pig = model_for(EntityKind::Pig);
+        let leg = |p: &EntityPart| p.boxes[0].mirror;
+        assert!(!leg(find_part(&pig, [-3.0, 18.0, 7.0]))); // right hind
+        assert!(leg(find_part(&pig, [3.0, 18.0, 7.0]))); // left hind
+        assert!(!leg(find_part(&pig, [-3.0, 18.0, -5.0]))); // right front
+        assert!(leg(find_part(&pig, [3.0, 18.0, -5.0]))); // left front
+
+        // Cow: same pattern (left mirrored).
+        let cow = model_for(EntityKind::Cow);
+        assert!(!leg(find_part(&cow, [-4.0, 12.0, 7.0])));
+        assert!(leg(find_part(&cow, [4.0, 12.0, 7.0])));
+        assert!(!leg(find_part(&cow, [-4.0, 12.0, -5.0])));
+        assert!(leg(find_part(&cow, [4.0, 12.0, -5.0])));
+
+        // Sheep base: opposite — right legs mirrored, left legs not.
+        let sheep = model_for(EntityKind::Sheep);
+        let base_leg = |pivot: [f32; 3]| {
+            sheep
+                .parts
+                .iter()
+                .find(|p| !p.wool && p.pivot == pivot)
+                .expect("base leg")
+                .boxes[0]
+                .mirror
+        };
+        assert!(base_leg([-3.0, 12.0, 7.0]));
+        assert!(!base_leg([3.0, 12.0, 7.0]));
+        assert!(base_leg([-3.0, 12.0, -5.0]));
+        assert!(!base_leg([3.0, 12.0, -5.0]));
+    }
+
+    #[test]
+    fn part_and_box_counts_match_research() {
+        assert_eq!(model_for(EntityKind::Pig).parts.len(), 6);
+        assert_eq!(total_boxes(EntityKind::Pig), 7);
+        assert_eq!(model_for(EntityKind::Cow).parts.len(), 6);
+        assert_eq!(total_boxes(EntityKind::Cow), 10);
+        assert_eq!(model_for(EntityKind::Sheep).parts.len(), 12);
+        assert_eq!(total_boxes(EntityKind::Sheep), 12);
+        assert_eq!(model_for(EntityKind::Chicken).parts.len(), 8);
+        assert_eq!(total_boxes(EntityKind::Chicken), 8);
+    }
+
+    #[test]
+    fn texture_sizes_and_pack_keys_match_research() {
+        assert_eq!(EntityKind::Pig.texture_size(), (64, 64));
+        assert_eq!(EntityKind::Cow.texture_size(), (64, 64));
+        assert_eq!(EntityKind::Sheep.texture_size(), (64, 32));
+        assert_eq!(EntityKind::Chicken.texture_size(), (64, 32));
+        assert_eq!(
+            EntityKind::Pig.pack_texture_keys(),
+            &["entity/pig/pig_temperate.png"]
+        );
+        assert_eq!(
+            EntityKind::Cow.pack_texture_keys(),
+            &["entity/cow/cow_temperate.png"]
+        );
+        assert_eq!(
+            EntityKind::Sheep.pack_texture_keys(),
+            &["entity/sheep/sheep.png", "entity/sheep/sheep_wool.png"]
+        );
+        assert_eq!(
+            EntityKind::Chicken.pack_texture_keys(),
+            &["entity/chicken/chicken_temperate.png"]
+        );
+    }
+
+    #[test]
+    fn footprint_uvs_are_consistent_with_undeformed_sizes() {
+        // footprint w = 2dz+2dx, h = dz+dy for every box (research §1).
+        for kind in EntityKind::ALL {
+            for part in model_for(kind).parts {
+                for b in &part.boxes {
+                    let w = (b.uv[2] - b.uv[0]) as f32;
+                    let h = (b.uv[3] - b.uv[1]) as f32;
+                    assert!(
+                        approx(w, 2.0 * b.size[2] + 2.0 * b.size[0]),
+                        "{kind:?} footprint width {w} vs size {:?}",
+                        b.size
+                    );
+                    assert!(
+                        approx(h, b.size[2] + b.size[1]),
+                        "{kind:?} footprint height {h} vs size {:?}",
+                        b.size
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn mesh_counts_uv_range_and_feet_origin() {
+        for kind in EntityKind::ALL {
+            let mesh = build_entity_mesh(kind, [10.0, 20.0, -4.0], 0.0, [1.0, 0.0]);
+            assert_eq!(
+                mesh.len(),
+                total_boxes(kind) * 36,
+                "{kind:?} vertex count"
+            );
+            let (tw, th) = kind.texture_size();
+            for v in &mesh {
+                assert!(v.uv[0] >= -1e-6 && v.uv[0] <= 1.0 + 1e-6, "{kind:?} u {}", v.uv[0]);
+                assert!(v.uv[1] >= -1e-6 && v.uv[1] <= 1.0 + 1e-6, "{kind:?} v {}", v.uv[1]);
+                assert!(v.uv[0] * tw as f32 <= tw as f32 + 1e-3);
+                assert!(v.uv[1] * th as f32 <= th as f32 + 1e-3);
+                assert_eq!(v.light, [1.0, 0.0]);
+                // Feet origin: nothing below pos.y.
+                assert!(v.pos[1] >= 20.0 - 1e-4, "{kind:?} below feet {}", v.pos[1]);
+            }
+            // Feet touch pos.y exactly (legs bottom at model y=24).
+            let min_y = mesh.iter().map(|v| v.pos[1]).fold(f32::INFINITY, f32::min);
+            assert!(approx(min_y, 20.0), "{kind:?} min_y {min_y}");
+        }
+    }
+
+    #[test]
+    fn pig_mesh_height_is_one_block_and_cow_taller() {
+        let pig = build_entity_mesh(EntityKind::Pig, [0.0, 0.0, 0.0], 0.0, [1.0, 1.0]);
+        let pig_top = pig.iter().map(|v| v.pos[1]).fold(f32::NEG_INFINITY, f32::max);
+        assert!(approx(pig_top, 1.0), "pig top {pig_top}");
+
+        let cow = build_entity_mesh(EntityKind::Cow, [0.0, 0.0, 0.0], 0.0, [1.0, 1.0]);
+        let cow_top = cow.iter().map(|v| v.pos[1]).fold(f32::NEG_INFINITY, f32::max);
+        // Horns top: model y=-1 -> (24-(-1))/16 = 1.5625.
+        assert!(approx(cow_top, 1.5625), "cow top {cow_top}");
+    }
+
+    #[test]
+    fn sized_builder_keeps_normalized_uvs_inside_unit_square() {
+        // A uniformly scaled pack image (here half size) must not push
+        // normalized UVs out of [0,1]: pixel rects scale by real/jar and
+        // renormalize by real, cancelling out.
+        let jar = build_entity_mesh(EntityKind::Pig, [0.0, 0.0, 0.0], 0.0, [1.0, 1.0]);
+        let half = build_entity_mesh_with_size(
+            EntityKind::Pig,
+            [0.0, 0.0, 0.0],
+            0.0,
+            [1.0, 1.0],
+            (32, 32),
+        );
+        assert_eq!(jar.len(), half.len());
+        for (a, b) in jar.iter().zip(half.iter()) {
+            assert!(approx(a.uv[0], b.uv[0]) && approx(a.uv[1], b.uv[1]));
+            assert!(b.uv[0] >= 0.0 && b.uv[0] <= 1.0 && b.uv[1] >= 0.0 && b.uv[1] <= 1.0);
+        }
+    }
+
+    #[test]
+    fn layer_builder_sheep_splits_base_and_wool() {
+        let base = build_entity_layer_mesh(
+            EntityKind::Sheep,
+            [0.0, 0.0, 0.0],
+            0.0,
+            [1.0, 1.0],
+            false,
+            (64, 32),
+        );
+        let wool = build_entity_layer_mesh(
+            EntityKind::Sheep,
+            [0.0, 0.0, 0.0],
+            0.0,
+            [1.0, 1.0],
+            true,
+            (64, 32),
+        );
+        let all = build_entity_mesh(EntityKind::Sheep, [0.0, 0.0, 0.0], 0.0, [1.0, 1.0]);
+        assert_eq!(base.len(), 6 * 36);
+        assert_eq!(wool.len(), 6 * 36);
+        assert_eq!(base.len() + wool.len(), all.len());
+    }
+
+    #[test]
+    fn yaw_ninety_rotates_front_to_east() {
+        // Player-yaw convention: yaw 0 faces +Z (south), +90 faces +X (east).
+        // Build at yaw=90 and check the snout/front extent now reaches +X:
+        // engine-local front (+Z, snout tip at 15/16 = 0.9375) rotates onto
+        // +X, while the hind rear (-9/16 = -0.5625) lands on -X.
+        let mesh = build_entity_mesh(EntityKind::Pig, [0.0, 0.0, 0.0], 90.0, [1.0, 1.0]);
+        let max_x = mesh.iter().map(|v| v.pos[0]).fold(f32::NEG_INFINITY, f32::max);
+        let min_x = mesh.iter().map(|v| v.pos[0]).fold(f32::INFINITY, f32::min);
+        assert!(approx(max_x, 0.9375), "front extent on +X: max_x {max_x}");
+        assert!(approx(min_x, -0.5625), "rear extent on -X: min_x {min_x}");
+        // And the yaw-0 baseline this rotates from: front extent on +Z.
+        let flat = build_entity_mesh(EntityKind::Pig, [0.0, 0.0, 0.0], 0.0, [1.0, 1.0]);
+        let max_z = flat.iter().map(|v| v.pos[2]).fold(f32::NEG_INFINITY, f32::max);
+        assert!(approx(max_z, 0.9375), "yaw0 front on +Z: max_z {max_z}");
+    }
+
+    #[test]
+    fn player_wide_geometry_matches_section5() {
+        let model = model_for(EntityKind::PlayerWide);
+        assert_eq!(model.parts.len(), 12);
+        assert_eq!(total_boxes(EntityKind::PlayerWide), 12);
+        assert_eq!(EntityKind::PlayerWide.texture_size(), (64, 64));
+        // Head + hat (deform 0.5), body + jacket (deform 0.25).
+        assert_eq!(model.parts[0].boxes[0].uv, [0, 0, 32, 16]);
+        assert_eq!(model.parts[0].boxes[0].size, [8.0, 8.0, 8.0]);
+        assert_eq!(model.parts[1].boxes[0].uv, [32, 0, 64, 16]);
+        assert!(approx(model.parts[1].boxes[0].deform, 0.5));
+        assert_eq!(model.parts[2].boxes[0].uv, [16, 16, 40, 32]);
+        assert_eq!(model.parts[3].boxes[0].uv, [16, 32, 40, 48]);
+        assert!(approx(model.parts[3].boxes[0].deform, 0.25)); // jacket
+        // Index-based asserts for the remaining parts (pivot lookup is
+        // ambiguous: overlays share their parent's pivot). Order:
+        // 0 head, 1 hat, 2 body, 3 jacket, 4 right_arm, 5 right_sleeve,
+        // 6 left_arm, 7 left_sleeve, 8 right_leg, 9 right_pants,
+        // 10 left_leg, 11 left_pants (research §5).
+        assert_eq!(model.parts[0].pivot, [0.0, 0.0, 0.0]);
+        assert_eq!(model.parts[1].pivot, [0.0, 0.0, 0.0]); // hat child of head
+        assert_eq!(model.parts[2].pivot, [0.0, 0.0, 0.0]);
+        assert_eq!(model.parts[3].pivot, [0.0, 0.0, 0.0]); // jacket child of body
+        assert_eq!(model.parts[3].boxes[0].offset, [-4.0, 0.0, -2.0]);
+        assert_eq!(model.parts[3].boxes[0].size, [8.0, 12.0, 4.0]);
+        // right_sleeve shares the right_arm pivot/box, own UV + deform.
+        assert_eq!(model.parts[5].pivot, [-5.0, 2.0, 0.0]);
+        assert_eq!(model.parts[5].boxes[0].offset, [-3.0, -2.0, -2.0]);
+        assert_eq!(model.parts[5].boxes[0].size, [4.0, 12.0, 4.0]);
+        assert_eq!(model.parts[5].boxes[0].uv, [40, 32, 56, 48]);
+        assert!(approx(model.parts[5].boxes[0].deform, 0.25));
+        // left_arm / left_sleeve both unmirrored (PlayerModel replacement).
+        assert_eq!(model.parts[6].pivot, [5.0, 2.0, 0.0]);
+        assert_eq!(model.parts[7].pivot, [5.0, 2.0, 0.0]);
+        assert_eq!(model.parts[7].boxes[0].offset, [-1.0, -2.0, -2.0]);
+        assert_eq!(model.parts[7].boxes[0].size, [4.0, 12.0, 4.0]);
+        assert_eq!(model.parts[7].boxes[0].uv, [48, 48, 64, 64]);
+        assert!(approx(model.parts[7].boxes[0].deform, 0.25));
+        assert!(!model.parts[6].boxes[0].mirror);
+        assert!(!model.parts[7].boxes[0].mirror);
+        // Legs at +/-1.9 pivots + pants overlays (deform +0.25).
+        assert_eq!(model.parts[8].pivot, [-1.9, 12.0, 0.0]);
+        assert_eq!(model.parts[8].boxes[0].offset, [-2.0, 0.0, -2.0]);
+        assert_eq!(model.parts[8].boxes[0].size, [4.0, 12.0, 4.0]);
+        assert_eq!(model.parts[8].boxes[0].uv, [0, 16, 16, 32]);
+        assert!(approx(model.parts[8].boxes[0].deform, 0.0));
+        assert_eq!(model.parts[9].pivot, [-1.9, 12.0, 0.0]);
+        assert_eq!(model.parts[9].boxes[0].uv, [0, 32, 16, 48]);
+        assert!(approx(model.parts[9].boxes[0].deform, 0.25));
+        assert_eq!(model.parts[10].pivot, [1.9, 12.0, 0.0]);
+        assert_eq!(model.parts[10].boxes[0].uv, [16, 48, 32, 64]);
+        assert!(!model.parts[10].boxes[0].mirror);
+        assert_eq!(model.parts[11].pivot, [1.9, 12.0, 0.0]);
+        assert_eq!(model.parts[11].boxes[0].uv, [0, 48, 16, 64]);
+        assert!(approx(model.parts[11].boxes[0].deform, 0.25));
+        // No player box is mirrored (§5 unmirrored replacements).
+        assert!(model.parts.iter().all(|p| p.boxes.iter().all(|b| !b.mirror)));
+        // Wide arms are 4px (slim would be 3px); left arm unmirrored.
+        let right_arm = find_part(&model, [-5.0, 2.0, 0.0]);
+        assert_eq!(right_arm.boxes[0].size, [4.0, 12.0, 4.0]);
+        assert_eq!(right_arm.boxes[0].uv, [40, 16, 56, 32]);
+        let left_arm = find_part(&model, [5.0, 2.0, 0.0]);
+        assert_eq!(left_arm.boxes[0].size, [4.0, 12.0, 4.0]);
+        assert_eq!(left_arm.boxes[0].uv, [32, 48, 48, 64]);
+        assert!(!left_arm.boxes[0].mirror);
+        // Legs at +/-1.9 pivots; base legs bottom at model y=24, but the
+        // pants deform (+0.25) extends them to 24.25 -> mesh min y =
+        // -(0.25)/16 = -0.015625 (vanilla pants overshoot the feet).
+        // Hat top (0.5 deform) at model y=-8.5 -> (24+8.5)/16 = 2.03125.
+        let mesh = build_entity_mesh(EntityKind::PlayerWide, [0.0, 0.0, 0.0], 0.0, [1.0, 1.0]);
+        assert_eq!(mesh.len(), 12 * 36);
+        let min_y = mesh.iter().map(|v| v.pos[1]).fold(f32::INFINITY, f32::min);
+        let max_y = mesh.iter().map(|v| v.pos[1]).fold(f32::NEG_INFINITY, f32::max);
+        assert!(approx(min_y, -0.015625), "player feet (pants deform) {min_y}");
+        assert!(approx(max_y, 2.03125), "player hat top {max_y}");
+    }
+
+    #[test]
+    fn player_slim_geometry_matches_section5_slim_table() {
+        // Research §5 slim table (base-parts table + slim-vs-wide summary +
+        // slim face-rect rows): only the arms/sleeves change vs wide —
+        // width 4->3, right arm box x -3->-2 at pivot (-5,2,0), left arm
+        // box x stays -1 at pivot (5,2,0); footprints end at u=54/46/62.
+        let slim = model_for_player(true);
+        let wide = model_for_player(false);
+        // Wide stays byte-identical to the pre-existing wide model.
+        assert_eq!(wide, model_for(EntityKind::PlayerWide));
+        assert_eq!(slim.parts.len(), 12);
+        assert_eq!(
+            slim.parts.iter().map(|p| p.boxes.len()).sum::<usize>(),
+            12
+        );
+        // right_arm (index 4) slim: (-2,-2,-2)/(3,12,4)/(40,16)->(40,16)-(54,32).
+        let right_arm = &slim.parts[4];
+        assert_eq!(right_arm.pivot, [-5.0, 2.0, 0.0]);
+        assert_eq!(right_arm.boxes[0].offset, [-2.0, -2.0, -2.0]);
+        assert_eq!(right_arm.boxes[0].size, [3.0, 12.0, 4.0]); // 3px, not wide 4px
+        assert_eq!(right_arm.boxes[0].uv, [40, 16, 54, 32]);
+        // right_sleeve (5): same slim box, own UV, deform +0.25.
+        let right_sleeve = &slim.parts[5];
+        assert_eq!(right_sleeve.boxes[0].offset, [-2.0, -2.0, -2.0]);
+        assert_eq!(right_sleeve.boxes[0].size, [3.0, 12.0, 4.0]);
+        assert_eq!(right_sleeve.boxes[0].uv, [40, 32, 54, 48]);
+        assert!(approx(right_sleeve.boxes[0].deform, 0.25));
+        // left_arm (6): (-1,-2,-2)/(3,12,4)/(32,48)->(32,48)-(46,64), unmirrored.
+        let left_arm = &slim.parts[6];
+        assert_eq!(left_arm.pivot, [5.0, 2.0, 0.0]);
+        assert_eq!(left_arm.boxes[0].offset, [-1.0, -2.0, -2.0]);
+        assert_eq!(left_arm.boxes[0].size, [3.0, 12.0, 4.0]);
+        assert_eq!(left_arm.boxes[0].uv, [32, 48, 46, 64]);
+        assert!(!left_arm.boxes[0].mirror);
+        // left_sleeve (7): (-1,-2,-2)/(3,12,4)/(48,48)->(48,48)-(62,64), +0.25.
+        let left_sleeve = &slim.parts[7];
+        assert_eq!(left_sleeve.boxes[0].size, [3.0, 12.0, 4.0]);
+        assert_eq!(left_sleeve.boxes[0].uv, [48, 48, 62, 64]);
+        assert!(approx(left_sleeve.boxes[0].deform, 0.25));
+        // Everything else identical to wide (§5: head/hat/body/jacket/
+        // legs/pants unchanged — indices 0,1,2,3,8,9,10,11).
+        for idx in [0usize, 1, 2, 3, 8, 9, 10, 11] {
+            assert_eq!(slim.parts[idx], wide.parts[idx], "part {idx} must match wide");
+        }
+        // Footprint consistency for every slim box (w = 2dz+2dx, h = dz+dy).
+        for part in &slim.parts {
+            for b in &part.boxes {
+                assert!(
+                    approx((b.uv[2] - b.uv[0]) as f32, 2.0 * b.size[2] + 2.0 * b.size[0]),
+                    "slim footprint width vs size {:?}",
+                    b.size
+                );
+                assert!(
+                    approx((b.uv[3] - b.uv[1]) as f32, b.size[2] + b.size[1]),
+                    "slim footprint height vs size {:?}",
+                    b.size
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn player_slim_mesh_arms_span_three_px_not_four() {
+        // World-space arm extent (sleeves included, deform +0.25 both):
+        // wide arms reach ±8.25 model px, slim arms ±7.25 model px — the
+        // 1 model-px (1/16 block) difference is exactly the 4px->3px width.
+        let slim_mesh = build_player_mesh(true, [0.0, 0.0, 0.0], 0.0, [1.0, 1.0], (64, 64));
+        assert_eq!(slim_mesh.len(), 12 * 36);
+        let max_x = slim_mesh.iter().map(|v| v.pos[0]).fold(f32::NEG_INFINITY, f32::max);
+        let min_x = slim_mesh.iter().map(|v| v.pos[0]).fold(f32::INFINITY, f32::min);
+        assert!(approx(max_x, 7.25 / 16.0), "slim arm extent +x {max_x}");
+        assert!(approx(min_x, -7.25 / 16.0), "slim arm extent -x {min_x}");
+        // Feet/hat extents unchanged from wide (identical leg/hat parts).
+        let min_y = slim_mesh.iter().map(|v| v.pos[1]).fold(f32::INFINITY, f32::min);
+        let max_y = slim_mesh.iter().map(|v| v.pos[1]).fold(f32::NEG_INFINITY, f32::max);
+        assert!(approx(min_y, -0.015625), "slim feet (pants deform) {min_y}");
+        assert!(approx(max_y, 2.03125), "slim hat top {max_y}");
+        for v in &slim_mesh {
+            assert!(v.uv[0] >= -1e-6 && v.uv[0] <= 1.0 + 1e-6, "slim u {}", v.uv[0]);
+            assert!(v.uv[1] >= -1e-6 && v.uv[1] <= 1.0 + 1e-6, "slim v {}", v.uv[1]);
+        }
+        let wide_mesh = build_player_mesh(false, [0.0, 0.0, 0.0], 0.0, [1.0, 1.0], (64, 64));
+        assert_eq!(wide_mesh.len(), slim_mesh.len());
+        let w_max_x = wide_mesh.iter().map(|v| v.pos[0]).fold(f32::NEG_INFINITY, f32::max);
+        assert!(approx(w_max_x, 8.25 / 16.0), "wide arm extent +x {w_max_x}");
+        assert!(approx(w_max_x - max_x, 1.0 / 16.0), "arm width delta must be 1px");
+    }
+
+    #[test]
+    fn shade_follows_mesher_table_by_world_normal() {
+        // Top faces 1.0, bottom 0.55, north/south 0.65, east/west 0.8
+        // (mesher.rs FACES). At yaw 0 the pig's east (+X world) faces carry
+        // 0.8 and its front/back faces 0.65.
+        let mesh = build_entity_mesh(EntityKind::Pig, [0.0, 0.0, 0.0], 0.0, [1.0, 1.0]);
+        let shades: Vec<f32> = mesh.iter().map(|v| v.shade).collect();
+        assert!(shades.iter().any(|s| approx(*s, 1.0)));
+        assert!(shades.iter().any(|s| approx(*s, 0.55)));
+        assert!(shades.iter().any(|s| approx(*s, 0.65)));
+        assert!(shades.iter().any(|s| approx(*s, 0.8)));
+    }
+
+    // ---- v0.11 T2: pose engine ----
+
+    fn anim(walk_pos: f32, speed: f32) -> AnimState {
+        AnimState {
+            walk_pos,
+            walk_speed: speed,
+            ..AnimState::default()
+        }
+    }
+
+    #[test]
+    fn zero_speed_gives_zero_walk_pose() {
+        let pose = pose_at(EntityKind::Pig, &anim(3.7, 0.0));
+        assert!(pose.iter().all(|r| *r == [0.0; 3]), "pose {pose:?}");
+        let chicken = pose_at(EntityKind::Chicken, &anim(3.7, 0.0));
+        assert!(chicken.iter().all(|r| *r == [0.0; 3]), "pose {chicken:?}");
+        // Player: everything zero except the vanilla constant ±0.005 rad
+        // leg tilt (§2.1 rightLeg.yRot/zRot +, left −), present at rest.
+        let player = pose_at(EntityKind::PlayerWide, &anim(3.7, 0.0));
+        for (i, rot) in player.iter().enumerate() {
+            match i {
+                8 | 9 => assert_eq!(*rot, [0.0, 0.005, 0.005], "right leg {i}"),
+                10 | 11 => assert_eq!(*rot, [0.0, -0.005, -0.005], "left leg {i}"),
+                _ => assert_eq!(*rot, [0.0; 3], "part {i}"),
+            }
+        }
+    }
+
+    #[test]
+    fn quadruped_trot_matches_research_table() {
+        // ph = 0: cos(0)=1, cos(π)=-1. Trot: right-hind + left-front in
+        // phase (1.4), left-hind + right-front antiphase (-1.4).
+        let pose = pose_at(EntityKind::Pig, &anim(0.0, 1.0));
+        assert!(approx(pose[2][0], 1.4), "right hind {}", pose[2][0]);
+        assert!(approx(pose[3][0], -1.4), "left hind {}", pose[3][0]);
+        assert!(approx(pose[4][0], -1.4), "right front {}", pose[4][0]);
+        assert!(approx(pose[5][0], 1.4), "left front {}", pose[5][0]);
+        // Half a gait cycle later the diagonal pairs swap.
+        let half = std::f32::consts::PI / 0.6662;
+        let pose = pose_at(EntityKind::Pig, &anim(half, 1.0));
+        assert!(approx(pose[2][0], -1.4), "right hind {}", pose[2][0]);
+        assert!(approx(pose[5][0], -1.4), "left front {}", pose[5][0]);
+    }
+
+    #[test]
+    fn player_limbs_swing_antiphase() {
+        let pose = pose_at(EntityKind::PlayerWide, &anim(0.0, 1.0));
+        // At ph=0: right arm cos(π)=-1, left arm cos(0)=+1,
+        // right leg cos(0)·1.4, left leg cos(π)·1.4.
+        assert!(approx(pose[4][0], -1.0), "right arm {}", pose[4][0]);
+        assert!(approx(pose[6][0], 1.0), "left arm {}", pose[6][0]);
+        assert!(approx(pose[8][0], 1.4), "right leg {}", pose[8][0]);
+        assert!(approx(pose[10][0], -1.4), "left leg {}", pose[10][0]);
+        // Overlay children follow their parents exactly.
+        for (child, parent) in [(1, 0), (3, 2), (5, 4), (7, 6), (9, 8), (11, 10)] {
+            assert_eq!(pose[child], pose[parent], "overlay {child} != {parent}");
+        }
+    }
+
+    #[test]
+    fn head_look_is_clamped() {
+        let state = AnimState {
+            head_yaw: 2.0,
+            head_pitch: 2.0,
+            ..AnimState::default()
+        };
+        let pose = pose_at(EntityKind::Pig, &state);
+        assert!(approx(pose[0][0], HEAD_PITCH_LIMIT), "pitch {}", pose[0][0]);
+        assert!(approx(pose[0][1], HEAD_YAW_LIMIT), "yaw {}", pose[0][1]);
+        // Inside the limits the value passes through.
+        let state = AnimState {
+            head_yaw: -0.3,
+            head_pitch: 0.2,
+            ..AnimState::default()
+        };
+        let pose = pose_at(EntityKind::Cow, &state);
+        assert!(approx(pose[0][0], 0.2) && approx(pose[0][1], -0.3));
+    }
+
+    #[test]
+    fn whack_swing_at_half_progress_matches_the_curve() {
+        let state = AnimState {
+            swing: 0.5,
+            ..AnimState::default()
+        };
+        let pose = pose_at(EntityKind::PlayerWide, &state);
+        // t=0.5: bodyYaw = sin(sqrt(.5)·2π)·0.2; e4 = 1-(1-t)^4;
+        // arc = sin(e4·π); u = sin(t·π)·(0.7-head.x)·0.75; arm.x -= arc·1.2+u,
+        // arm.y += bodyYaw·2, arm.z += sin(t·π)·-0.4.
+        let body_yaw = ((0.5f32).sqrt() * std::f32::consts::TAU).sin() * 0.2;
+        let e4 = 1.0 - (0.5f32).powi(4);
+        let arc = (e4 * std::f32::consts::PI).sin();
+        let u = (0.5 * std::f32::consts::PI).sin() * 0.7 * 0.75;
+        assert!(approx(pose[2][1], body_yaw), "body yaw {}", pose[2][1]);
+        assert!(approx(pose[4][0], -(arc * 1.2 + u)), "arm x {}", pose[4][0]);
+        assert!(approx(pose[4][1], body_yaw * 2.0), "arm y {}", pose[4][1]);
+        assert!(approx(pose[4][2], -0.4), "arm z {}", pose[4][2]);
+    }
+
+    #[test]
+    fn sheep_graze_pose_and_wool_follow() {
+        let state = AnimState {
+            graze_tick: 20.0,
+            ..AnimState::default()
+        };
+        let pose = pose_at(EntityKind::Sheep, &state);
+        let expected = 0.6283185f32
+            + 0.21991148 * (((20.0f32 - 4.0) / 32.0) * 28.7).sin()
+            + 0.35;
+        assert!(approx(pose[0][0], expected), "head {}", pose[0][0]);
+        // Wool layer mirrors the base pose (same pivots).
+        for i in 0..6 {
+            assert_eq!(pose[i + 6], pose[i], "wool part {}", i + 6);
+        }
+        // Ramps: t>36 uses the corrected (40-t+pt)/4 ramp → here plain
+        // (40-t)/4 rotation-only approximation, angle still on the ramp.
+        let ramp = pose_at(
+            EntityKind::Sheep,
+            &AnimState {
+                graze_tick: 38.0,
+                ..AnimState::default()
+            },
+        );
+        assert!(ramp[0][0] < pose[0][0]);
+    }
+
+    #[test]
+    fn chicken_wings_flap_symmetrically() {
+        let state = AnimState {
+            flap: std::f32::consts::FRAC_PI_2,
+            flap_speed: 1.0,
+            ..AnimState::default()
+        };
+        let pose = pose_at(EntityKind::Chicken, &state);
+        // wing = (sin(π/2)+1)·1 = 2; right +2, left −2.
+        assert!(approx(pose[6][2], 2.0), "right wing {}", pose[6][2]);
+        assert!(approx(pose[7][2], -2.0), "left wing {}", pose[7][2]);
+        // Beak and wattle follow the head.
+        let look = pose_at(
+            EntityKind::Chicken,
+            &AnimState {
+                head_yaw: 0.4,
+                ..AnimState::default()
+            },
+        );
+        assert_eq!(look[1], look[0]);
+        assert_eq!(look[2], look[0]);
+    }
+
+    /// Bounds `(u0, v0, u1, v1)` of a vertex run's UVs.
+    fn uv_bounds(verts: &[Vertex]) -> [f32; 4] {
+        let mut b = [
+            f32::INFINITY,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::NEG_INFINITY,
+        ];
+        for v in verts {
+            b[0] = b[0].min(v.uv[0]);
+            b[1] = b[1].min(v.uv[1]);
+            b[2] = b[2].max(v.uv[0]);
+            b[3] = b[3].max(v.uv[1]);
+        }
+        b
+    }
+
+    #[test]
+    fn player_emitted_face_uvs_match_section5_and_hd_normalization() {
+        // §5 wide table: head front (8,8)-(16,16), right-arm front
+        // (44,20)-(48,32), as emitted (not just the stored footprint).
+        let mesh = build_entity_mesh(EntityKind::PlayerWide, [0.0; 3], 0.0, [1.0, 1.0]);
+        let head_front = uv_bounds(&mesh[0..6]);
+        assert!(approx(head_front[0], 8.0 / 64.0) && approx(head_front[1], 8.0 / 64.0));
+        assert!(approx(head_front[2], 16.0 / 64.0) && approx(head_front[3], 16.0 / 64.0));
+        // Part order head, hat, body, jacket, right_arm → box at 4*36.
+        let arm_front = uv_bounds(&mesh[4 * 36..4 * 36 + 6]);
+        assert!(approx(arm_front[0], 44.0 / 64.0) && approx(arm_front[1], 20.0 / 64.0));
+        assert!(approx(arm_front[2], 48.0 / 64.0) && approx(arm_front[3], 32.0 / 64.0));
+        // Front-face V is upright: the top vertices carry the smaller v.
+        let top_v = mesh[0..6]
+            .iter()
+            .filter(|v| v.pos[1] > 2.0 - 1e-4)
+            .map(|v| v.uv[1])
+            .fold(f32::NEG_INFINITY, f32::max);
+        let bottom_v = mesh[0..6]
+            .iter()
+            .filter(|v| v.pos[1] < 2.0 - 1e-4)
+            .map(|v| v.uv[1])
+            .fold(f32::INFINITY, f32::min);
+        assert!(
+            top_v < bottom_v,
+            "head front V flipped: top {top_v} bottom {bottom_v}"
+        );
+        // A 2x HD skin keeps the same normalized UVs: normalization is
+        // rect/jar (rect*real/jar / real cancels), never rect/real.
+        let hd =
+            build_entity_mesh_with_size(EntityKind::PlayerWide, [0.0; 3], 0.0, [1.0, 1.0], (128, 128));
+        assert_eq!(mesh.len(), hd.len());
+        for (a, b) in mesh.iter().zip(hd.iter()) {
+            assert!(approx(a.uv[0], b.uv[0]) && approx(a.uv[1], b.uv[1]));
+        }
+    }
+
+    #[test]
+    fn player_positive_head_pitch_tips_the_face_down() {
+        // `pose_at` head X is a part-space rotation: positive tips the face
+        // DOWN (part Y points down), so main.rs negates Player::pitch
+        // (positive = looking up) before building the state.
+        let build = |head_pitch: f32| {
+            let pose = pose_at(
+                EntityKind::PlayerWide,
+                &AnimState {
+                    head_pitch,
+                    ..AnimState::default()
+                },
+            );
+            build_player_mesh_posed(false, &pose, [0.0; 3], 0.0, [1.0, 1.0], (64, 64))
+        };
+        let avg_y = |m: &[Vertex]| m[0..6].iter().map(|v| v.pos[1]).sum::<f32>() / 6.0;
+        let rest = build(0.0);
+        let down = build(0.5);
+        assert!(
+            avg_y(&down) < avg_y(&rest),
+            "positive pitch must lower the face: {} vs {}",
+            avg_y(&down),
+            avg_y(&rest)
+        );
+    }
+
+    #[test]
+    fn entity_face_uv_oracle() {
+        // Independent re-derivation of the face UV convention (Blockbench
+        // box-UV `UVToLocal`, y-up converted to our y-down part space):
+        //  - side faces keep the texture upright (v0 on the min-Y edge); u
+        //    follows the horizontal axis seen from outside (north: u0 at
+        //    x max; south: u0 at x min; west: u0 at z min; east: u0 at
+        //    z max);
+        //  - physical top (minY): u0 at x min, v0 at z min;
+        //  - physical bottom (maxY): u0 at x min, v0 at z max.
+        // Mirror flips U inside the rect. Every box of every model must
+        // satisfy it, and the six rects must equal the footprint formula.
+        for kind in EntityKind::ALL {
+            let model = model_for(kind);
+            for (pi, part) in model.parts.iter().enumerate() {
+                for (bi, b) in part.boxes.iter().enumerate() {
+                    let rects = face_rects_px(b);
+                    for (fi, face) in FACES.iter().enumerate() {
+                        let rect = rects[face.rect];
+                        for (ci, corner) in face.corners.iter().enumerate() {
+                            let (su, sv) = face.uv_sel[ci];
+                            let got_u = if su ^ b.mirror { rect[2] } else { rect[0] };
+                            let got_v = if sv { rect[3] } else { rect[1] };
+                            let (mut eu, ev) = match fi {
+                                0 => (if corner[0] > 0.5 { 0.0 } else { 1.0 }, corner[1]),
+                                1 => (corner[0], corner[1]),
+                                2 => (corner[2], corner[1]),
+                                3 => (1.0 - corner[2], corner[1]),
+                                4 => (corner[0], corner[2]),
+                                _ => (corner[0], 1.0 - corner[2]),
+                            };
+                            if b.mirror {
+                                eu = 1.0 - eu;
+                            }
+                            let exp_u = rect[0] + eu * (rect[2] - rect[0]);
+                            let exp_v = rect[1] + ev * (rect[3] - rect[1]);
+                            assert!(
+                                (got_u - exp_u).abs() < 1e-4 && (got_v - exp_v).abs() < 1e-4,
+                                "{kind:?} part {pi} box {bi} face {fi} corner {ci}: \
+                                 got ({got_u},{got_v}) expected ({exp_u},{exp_v})"
+                            );
+                        }
+                    }
+                    // The six rects are exactly the footprint formula set.
+                    let (u, v) = (b.uv[0] as f32, b.uv[1] as f32);
+                    let (dx, dy, dz) = (b.size[0], b.size[1], b.size[2]);
+                    let expected = [
+                        [u + dz, v + dz, u + dz + dx, v + dz + dy],
+                        [u + 2.0 * dz + dx, v + dz, u + 2.0 * dz + 2.0 * dx, v + dz + dy],
+                        [u, v + dz, u + dz, v + dz + dy],
+                        [u + dz + dx, v + dz, u + 2.0 * dz + dx, v + dz + dy],
+                        [u + dz, v, u + dz + dx, v + dz],
+                        [u + dz + dx, v, u + dz + 2.0 * dx, v + dz],
+                    ];
+                    for fi in 0..6 {
+                        assert_eq!(
+                            rects[FACES[fi].rect],
+                            expected[fi],
+                            "{kind:?} part {pi} box {bi} face {fi} rect"
+                        );
+                    }
+                    // All six rects are pairwise distinct (no face shares
+                    // another face's rect).
+                    for a in 0..6 {
+                        for c in (a + 1)..6 {
+                            assert_ne!(
+                                rects[FACES[a].rect],
+                                rects[FACES[c].rect],
+                                "{kind:?} part {pi} box {bi}: faces {a} and {c} share a rect"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn posed_builder_with_empty_pose_is_byte_identical() {
+        let plain = build_entity_mesh(EntityKind::Pig, [1.0, 2.0, 3.0], 45.0, [0.5, 1.0]);
+        let posed = build_entity_mesh_posed(
+            EntityKind::Pig,
+            [1.0, 2.0, 3.0],
+            45.0,
+            [0.5, 1.0],
+            &[],
+        );
+        assert_eq!(plain, posed);
+        let plain_player = build_player_mesh(false, [0.0; 3], 0.0, [1.0, 1.0], (64, 64));
+        let posed_player = build_player_mesh_posed(
+            false,
+            &[],
+            [0.0; 3],
+            0.0,
+            [1.0, 1.0],
+            (64, 64),
+        );
+        assert_eq!(plain_player, posed_player);
+    }
+}

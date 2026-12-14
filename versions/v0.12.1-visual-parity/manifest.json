@@ -1,0 +1,62 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.12.1-visual-parity",
+    "previous_version": "0.12.0-fidelity",
+    "snapshot_date": "2026-12-13",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "7CF446BF9398E1831CC4FC35DFC4F4298B28F0364814D0ABBB780B4BEDF4AC3C",
+        "bytes": 29498371,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "mao em 1a pessoa com a cadeia EXATA do jar (v0.12.1): mao vazia = braco na pose §8.1 (ancora + rotateY(45) + translate(-1,3.6,3.5) + rotateZ(120) + rotateX(200) + rotateY(-135) + translate(5.6,0,0), escala 1/16); segurando item = SO o item, sem braco atras; o item herda a base rotateY(45) da pose do braco antes do display transform (plano [0,-90,25] nao fica mais de perfil)",
+        "item na mao do modelo em 3a pessoa (v0.12.1): mao direita e esquerda (offhand) desenham o item segurado; pose de agachar (crouch) na animacao do jogador",
+        "offhand completa (v0.12.1): slot no inventario, tecla F troca com a hotbar, item aparece na mao esquerda em 3a pessoa; mao vazia esquerda nao desenha braco em 1a pessoa (regra do Java)",
+        "drops de bloco nascem no chao (v0.12.1): quebrar bloco spawna item entity na posicao do bloco (nunca direto no inventario; inventario cheio apenas deixa no chao), com toss aleatorio, delay/merging de pickup do sistema de itens; itens iguais merge no chao ate 64; ferramenta desgasta ao acertar mob (nunca no criativo)",
+        "mob apanhando (v0.12.1): flash vermelho no golpe, knockback com pulinho na direcao do olhar, estado de fuga correndo com velocidade propria",
+        "voo criativo por DUPLO ESPACO (v0.12.1, igual ao Java); F ficou livre pra troca com offhand",
+        "F1 esconde o HUD (v0.12.1): coracoes/fome/barra de XP somem, F3 continua visivel; geometria dos coracoes/fome vanilla (icones 9x9, fome espelhada direita->esquerda) e sprites da barra de XP vindos do pack quando presentes (experience_bar_background/progress)",
+        "inputs de inventario completos (v0.12.1): LMB na hotbar com stack no cursor coloca/troca, teclas 1-9 com stack no cursor trocam, Q com stack no cursor joga 1 unidade, clique fora do painel descarta o stack no mundo",
+        "base v0.12 (faces de entidade do Java, fisica em ticks fixos, telas de mundo, barra de XP/curva vanilla, ceu com sol/lua/nuvens do pack, rachaduras do pack, luz de entidade na celula do corpo): manifesto completo em versions/v0.12.0-fidelity/manifest.json",
+        "base v0.11 (mobs passivos, animacoes, item entities, particulas, skin no launcher, slim): versions/v0.11.0-mobs/manifest.json"
+    ],
+    "tests": {
+        "lib": 312,
+        "bin": 131,
+        "total": 443
+    },
+    "launcher_tests": {
+        "lib": 59,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; resourcepacks/ aqui ao lado ou no cwd (ou no cwd/perfil lancado pelo launcher); mundos em saves/ sob VOXEL_WORLDS_DIR ou cwd; packs e ordem em options.json; skin via pack (entity/player/*) ou skin.png (+ skin-model.txt wide/slim opcional) ao lado do exe/depois no cwd; gerenciada pela pagina Skin do launcher"
+    },
+    "scope_notes": [
+        "Esta snapshot fecha o patch de paridade visual v0.12.1 sobre a arvore cumulativa da v0.12.0-fidelity: mao/offhand/crouch fiéis ao jar, drops no chao, mob apanhando, F1/HUD, inputs de inventario restantes.",
+        "A 1.0 continua ADIADA por decisao explicita do operador ate a base estar visual/funcionalmente identica e ele permitir comecar (worldgen identico a seeds do Java, cavernas, mobs hostis e otimizacao medidos vem depois).",
+        "Clean-room mantido: nenhum asset/codigo da Mojang embutido; packs sao arquivos locais do usuario lidos em runtime.",
+        "Saves antigos abrem intactos (nenhuma mudanca de formato de save neste patch).",
+        "Evidencia deste patch: relatorios em .superpowers/sdd/2026-12-13-v0.12.1-visual-parity/ (p1/p2/p3/p5/p6 + progress.md); conferencia visual final fica com o operador."
+    ],
+    "known_limitations": [
+        "drops de mob ainda vazios (itens de carne/pena/la exigem a 4a linha do atlas)",
+        "nuvens nao derivam com o tempo e a lua e sempre cheia (sem moon_phases)",
+        "hotbar sem sprite de pack segue com icones planos no renderer 3D (icones 3D completos no painter egui)",
+        "distancia de renderizacao 16 e pesada (~9-10 fps parado na maquina de desenvolvimento, opt-in; default 5)",
+        "mobs e itens jogados sao runtime (nao persistem no save) nesta arvore",
+        "stack no cursor ao sair da tela pelo titulo mantem o comportamento antigo (sem devolver/derrubar automatico)",
+        "sem cavernas/estruturas, fornalha, espadas/armaduras, sons, rebind de teclas, comandos de cheat",
+        "protocolo Java<->Rust e mods continuam por ultimo"
+    ],
+    "roadmap": [
+        "1.0 (apos liberacao do operador): worldgen identico a seeds do Java (versao-alvo recomendada 1.21.11), cavernas/ravinas, altura do Java (-64..319), mobs hostis + combate, presets de otimizacao medidos, protocolo Java",
+        "drops de mob e mais itens (4a linha do atlas), fornalha, mais receitas",
+        "sons/musica (motor de audio) e rebind de teclas"
+    ]
+}

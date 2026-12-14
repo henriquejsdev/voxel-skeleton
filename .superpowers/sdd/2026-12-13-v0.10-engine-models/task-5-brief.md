@@ -1,0 +1,16 @@
+### Task 5: F3 debug overlay (main.rs dados/tecla, menu.rs pintura)
+
+**Files:** Modify `src/main.rs`, `src/menu.rs`. **Despacho depois** da fiação da skin pousar (main.rs) e do review dela.
+**Contexto:** pedido do usuário — F3 mostra coords e informações úteis (fps, direção, bioma...). Plano: `docs/superpowers/plans/2026-12-13-v0.10-engine-models.md` Task 5.
+
+**Produces:**
+- `menu.rs`: `pub struct DebugInfo { fps: f32, frame_ms: f32, pos: [f32;3], chunk: (i32,i32), yaw_deg: f32, pitch_deg: f32, cardinal: &'static str (pt) computed in main or helper here, biome_label: String, target: Option<String>, seed: u64, time_label: String, mode_label: String, difficulty_label: String, light_sky: u8, light_block: u8, chunks_loaded: usize, chunks_meshed: usize }` — adapte aos campos que o main consegue preencher barato (documente omissões); `GameMenu::set_debug(&mut self, info: DebugInfo)` + flag interna `debug_overlay: bool` alternada por método `toggle_debug` chamado pelo main; pintura quando aberta e em mundo: coluna esquerda, texto branco com sombra nos moldes das linhas do F3 do Java, rótulos via `t(lang, pt, en)`: FPS, XYZ, Chunk, Direção em frente ("Facing"), Bioma, Bloco alvo, Seed, Hora, Modo, Luz (céu/bloco), Chunks carregados/malhados. Minigráfico de frametime: ring-buffer (últimos ~120 samples) mantido em main ou menu — pinte polyline simples com o painter; se o custo/complexidade explodir, pinte só FPS/ms e documente.
+- Helpers puros testáveis: `cardinal_from_yaw(yaw_deg) -> &'static str` (pt: norte/sul/leste/oeste — convenção do nosso mundo: -z norte, +z sul, +x leste, -x oeste; yaw do jogador no padrão atual do código — confira como yaw=0 se orienta no main/player e fixe a convenção no teste) e, se a média de FPS for extraída, `fps_average(samples)`.
+- `main.rs`: F3 (KeyCode::F3) alterna quando há mundo aberto (mesma guarda de telas das outras teclas de gameplay); por frame com overlay aberta, monta DebugInfo: fps da média rolante (conte frames/janela de 0.5 s do relógio existente — não invente timer novo se já houver), pos do jogador, chunk = floor(pos/16), yaw/pitch do player, bioma via `world.biome_at(x,z)` → label pt ("Planície", "Deserto", "Planície Nevada", "Taiga", "Selva", "Floresta", "Oceano" — confira os nomes que o jogo já usa pra biomas; se não houver tabela, crie uma pequena em menu.rs), bloco mirado via raycast existente (nome canônico sem namespace; None → "—"), seed do mundo atual, hora formatada do clock do jogo, modo (Sobrevivência/Criativo), dificuldade (só quando aplicável), luz via `world.light_at/block_light_at` na célula do jogador, contadores `loaded_chunk_positions().len()` e meshes em memória (`render.has_mesh` sobre os carregados ou contador existente — use o que já existe).
+
+- [ ] **Step 1: Testes que falham** — helper de cardeal nos 4 pontos + diagonais; (fps médio se extraído).
+- [ ] **Step 2:** Confirmar FAIL. **Step 3:** Implementar. **Step 4:** `cargo test` jogo verde + build.
+
+Build: `$env:PATH = "$env:USERPROFILE\\.cargo\\bin;$env:USERPROFILE\\mingw64\\bin;$env:PATH"; $env:CARGO_TARGET_DIR = "C:\\Users\\atale\\voxel-target"`.
+
+Paralelismo: despachar sozinho sobre menu.rs/main.rs liberados. Não toque em player.rs/render.rs/world.rs/mesher.rs/texture.rs/block.rs/model.rs/resourcepack.rs/inventory.rs.

@@ -1,0 +1,471 @@
+//! Crafting recipes and grid matcher (pure, no I/O, no state).
+
+use crate::block::Block;
+use crate::inventory::{Item, ItemStack};
+
+/// Shaped recipes: (pattern rows, result item, result count).
+/// Legend: `P` planks, `C` cobblestone, `S` stick, `_` empty.
+const SHAPED: &[(&[&str], Item, u8)] = &[
+    (&["P", "P"], Item::Stick, 4),
+    (&["PP", "PP"], Item::Block(Block::CraftingTable), 1),
+    (&["PPP", "_S_", "_S_"], Item::WoodenPickaxe, 1),
+    (&["CCC", "_S_", "_S_"], Item::StonePickaxe, 1),
+    (&["PP", "PS", "_S"], Item::WoodenAxe, 1),
+    (&["CC", "CS", "_S"], Item::StoneAxe, 1),
+];
+
+/// A matched recipe: the result stack plus the original grid indices of
+/// the cells the pattern consumes (one unit each).
+struct Matched {
+    result: ItemStack,
+    consumed: Vec<usize>,
+}
+
+/// The item occupying a cell, if any. A `Some` stack with `count == 0`
+/// is empty for matching purposes.
+fn cell_item(stack: &Option<ItemStack>) -> Option<Item> {
+    stack.as_ref().filter(|s| s.count >= 1).map(|s| s.item)
+}
+
+fn legend(ch: char) -> Option<Item> {
+    match ch {
+        'P' => Some(Item::Block(Block::Planks)),
+        'C' => Some(Item::Block(Block::Cobblestone)),
+        'S' => Some(Item::Stick),
+        _ => None,
+    }
+}
+
+fn find(grid: &[Option<ItemStack>], width: usize) -> Option<Matched> {
+    if width == 0 || grid.len() < width * width {
+        return None;
+    }
+
+    // Bounding box of the occupied cells: empty borders get trimmed.
+    let mut bounds: Option<(usize, usize, usize, usize)> = None; // (min_r, max_r, min_c, max_c)
+    for row in 0..width {
+        for col in 0..width {
+            if cell_item(&grid[row * width + col]).is_some() {
+                bounds = Some(match bounds {
+                    None => (row, row, col, col),
+                    Some((min_r, max_r, min_c, max_c)) => {
+                        (min_r.min(row), max_r.max(row), min_c.min(col), max_c.max(col))
+                    }
+                });
+            }
+        }
+    }
+    let (min_r, max_r, min_c, max_c) = bounds?;
+    let height = max_r - min_r + 1;
+    let trimmed_width = max_c - min_c + 1;
+
+    let trimmed: Vec<Vec<Option<Item>>> = (min_r..=max_r)
+        .map(|row| {
+            (min_c..=max_c)
+                .map(|col| cell_item(&grid[row * width + col]))
+                .collect()
+        })
+        .collect();
+
+    // Shapeless first: exactly one occupied cell holding a log.
+    if height == 1 && trimmed_width == 1 && trimmed[0][0] == Some(Item::Block(Block::Log)) {
+        return Some(Matched {
+            result: ItemStack::new(Item::Block(Block::Planks), 4),
+            consumed: vec![min_r * width + min_c],
+        });
+    }
+
+    // Shaped: exact trimmed-pattern comparison, plus horizontal mirror.
+    for &(pattern, item, count) in SHAPED {
+        let pattern_height = pattern.len();
+        let pattern_width = pattern.first().map_or(0, |row| row.chars().count());
+        if pattern_height != height || pattern_width != trimmed_width {
+            continue;
+        }
+        for mirrored in [false, true] {
+            let matches = pattern.iter().enumerate().all(|(pr, row)| {
+                let mut chars: Vec<char> = row.chars().collect();
+                if mirrored {
+                    chars.reverse();
+                }
+                chars
+                    .iter()
+                    .enumerate()
+                    .all(|(pc, ch)| legend(*ch) == trimmed[pr][pc])
+            });
+            if !matches {
+                continue;
+            }
+            let mut consumed = Vec::new();
+            for (pr, row) in pattern.iter().enumerate() {
+                for (pc, ch) in row.chars().enumerate() {
+                    if legend(ch).is_some() {
+                        let col = if mirrored {
+                            min_c + (pattern_width - 1 - pc)
+                        } else {
+                            min_c + pc
+                        };
+                        consumed.push((min_r + pr) * width + col);
+                    }
+                }
+            }
+            return Some(Matched {
+                // ItemStack::new gives tools count 1 at full durability.
+                result: ItemStack::new(item, count),
+                consumed,
+            });
+        }
+    }
+
+    None
+}
+
+/// Matches `grid` (row-major `width`×`width`, width 2 or 3) against the
+/// shapeless and shaped recipes. Occupied cell = `Some(stack)` with
+/// `count >= 1`. Empty borders are trimmed before comparing; shaped
+/// patterns also match mirrored horizontally.
+pub fn match_recipe(grid: &[Option<ItemStack>], width: usize) -> Option<ItemStack> {
+    find(grid, width).map(|matched| matched.result)
+}
+
+/// Like [`match_recipe`], but on a match decrements 1 from each cell the
+/// pattern consumes (clearing cells that reach zero) and returns the
+/// result stack. On no match returns `None` without mutating anything.
+pub fn consume_recipe(grid: &mut [Option<ItemStack>], width: usize) -> Option<ItemStack> {
+    let matched = find(grid, width)?;
+    for index in &matched.consumed {
+        if let Some(slot) = grid.get_mut(*index) {
+            if let Some(stack) = slot {
+                if stack.count > 1 {
+                    stack.count -= 1;
+                } else if stack.count == 1 {
+                    *slot = None;
+                }
+            }
+        }
+    }
+    Some(matched.result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::block::Block;
+    use crate::inventory::Item;
+
+    fn s(item: Item, count: u8) -> Option<ItemStack> {
+        Some(ItemStack::new(item, count))
+    }
+
+    fn planks(count: u8) -> Option<ItemStack> {
+        s(Item::Block(Block::Planks), count)
+    }
+
+    fn cobble(count: u8) -> Option<ItemStack> {
+        s(Item::Block(Block::Cobblestone), count)
+    }
+
+    fn stick_item(count: u8) -> Option<ItemStack> {
+        s(Item::Stick, count)
+    }
+
+    fn log(count: u8) -> Option<ItemStack> {
+        s(Item::Block(Block::Log), count)
+    }
+
+    /// Stack built by hand through the public fields, count 0 — the
+    /// matcher must treat it as an empty cell.
+    fn zero(item: Item) -> Option<ItemStack> {
+        Some(ItemStack {
+            item,
+            count: 0,
+            durability: None,
+        })
+    }
+
+    // --- shapeless -------------------------------------------------
+
+    #[test]
+    fn shapeless_single_log_in_2x2_gives_4_planks() {
+        let grid = [None, None, None, log(1)];
+        assert_eq!(
+            match_recipe(&grid, 2),
+            Some(ItemStack::new(Item::Block(Block::Planks), 4))
+        );
+    }
+
+    #[test]
+    fn shapeless_two_logs_is_none() {
+        let grid = [log(1), log(2), None, None];
+        assert_eq!(match_recipe(&grid, 2), None);
+    }
+
+    // --- stick -----------------------------------------------------
+
+    #[test]
+    fn stick_vertical_in_either_column_of_2x2() {
+        let col0 = [planks(1), None, planks(1), None];
+        let col1 = [None, planks(1), None, planks(1)];
+        let expected = Some(ItemStack::new(Item::Stick, 4));
+        assert_eq!(match_recipe(&col0, 2), expected);
+        assert_eq!(match_recipe(&col1, 2), expected);
+    }
+
+    #[test]
+    fn stick_offset_in_3x3_is_trimmed() {
+        // Planks at (row1,col2) and (row2,col2): empty borders trimmed away.
+        let grid = [
+            None, None, None,
+            None, None, planks(1),
+            None, None, planks(1),
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Stick, 4))
+        );
+    }
+
+    #[test]
+    fn stick_horizontal_is_none() {
+        let grid = [planks(1), planks(1), None, None];
+        assert_eq!(match_recipe(&grid, 2), None);
+    }
+
+    // --- crafting table ---------------------------------------------
+
+    #[test]
+    fn crafting_table_2x2_all_planks() {
+        let grid = [planks(1), planks(1), planks(1), planks(1)];
+        assert_eq!(
+            match_recipe(&grid, 2),
+            Some(ItemStack::new(Item::Block(Block::CraftingTable), 1))
+        );
+    }
+
+    // --- pickaxes ----------------------------------------------------
+
+    #[test]
+    fn wooden_pickaxe_3x3_full_durability() {
+        let grid = [
+            planks(1), planks(1), planks(1),
+            None, stick_item(1), None,
+            None, stick_item(1), None,
+        ];
+        let result = match_recipe(&grid, 3).expect("wooden pickaxe matches");
+        assert_eq!(result, ItemStack::new(Item::WoodenPickaxe, 1));
+        assert_eq!(result.item, Item::WoodenPickaxe);
+        assert_eq!(result.count, 1);
+        assert_eq!(result.durability, Some(59));
+    }
+
+    #[test]
+    fn wooden_pickaxe_pattern_does_not_fit_2x2() {
+        // Top row of planks plus a stick beneath: a 2x2 excerpt of the
+        // 3x3 pattern, which must not match anything.
+        let grid = [planks(1), planks(1), stick_item(1), None];
+        assert_eq!(match_recipe(&grid, 2), None);
+    }
+
+    #[test]
+    fn stone_pickaxe_3x3_full_durability() {
+        let grid = [
+            cobble(1), cobble(1), cobble(1),
+            None, stick_item(1), None,
+            None, stick_item(1), None,
+        ];
+        let result = match_recipe(&grid, 3).expect("stone pickaxe matches");
+        assert_eq!(result, ItemStack::new(Item::StonePickaxe, 1));
+        assert_eq!(result.item, Item::StonePickaxe);
+        assert_eq!(result.count, 1);
+        assert_eq!(result.durability, Some(131));
+    }
+
+    #[test]
+    fn pickaxe_with_cobble_instead_of_stick_is_none() {
+        let grid = [
+            planks(1), planks(1), planks(1),
+            None, cobble(1), None,
+            None, cobble(1), None,
+        ];
+        assert_eq!(match_recipe(&grid, 3), None);
+    }
+
+    // --- axes ---------------------------------------------------------
+
+    #[test]
+    fn wooden_axe_3x3() {
+        let grid = [
+            planks(1), planks(1), None,
+            planks(1), stick_item(1), None,
+            None, stick_item(1), None,
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::WoodenAxe, 1))
+        );
+    }
+
+    #[test]
+    fn stone_axe_3x3() {
+        let grid = [
+            cobble(1), cobble(1), None,
+            cobble(1), stick_item(1), None,
+            None, stick_item(1), None,
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::StoneAxe, 1))
+        );
+    }
+
+    #[test]
+    fn mirrored_axe_is_accepted() {
+        // Horizontal mirror of ["PP","PS","_S"] is ["PP","SP","S_"].
+        let wood = [
+            None, planks(1), planks(1),
+            None, stick_item(1), planks(1),
+            None, stick_item(1), None,
+        ];
+        assert_eq!(
+            match_recipe(&wood, 3),
+            Some(ItemStack::new(Item::WoodenAxe, 1))
+        );
+
+        let stone = [
+            None, cobble(1), cobble(1),
+            None, stick_item(1), cobble(1),
+            None, stick_item(1), None,
+        ];
+        assert_eq!(
+            match_recipe(&stone, 3),
+            Some(ItemStack::new(Item::StoneAxe, 1))
+        );
+    }
+
+    #[test]
+    fn consume_mirrored_axe_decrements_only_mirrored_pattern_cells() {
+        // Mirrored ["PP","SP","S_"] in cols 1-2; the count-0 cobble sits
+        // on the "_" cell (row2,col2): outside the pattern, so consume
+        // must leave it (and every other cell) untouched.
+        let ghost = zero(Item::Block(Block::Cobblestone));
+        let mut grid = vec![
+            None, planks(3), planks(3),
+            None, stick_item(2), planks(4),
+            None, stick_item(2), ghost,
+        ];
+        let result = consume_recipe(&mut grid, 3).expect("mirrored wooden axe consumes");
+        assert_eq!(result, ItemStack::new(Item::WoodenAxe, 1));
+        assert_eq!(result.durability, Some(59));
+        assert_eq!(
+            grid,
+            vec![
+                None, planks(2), planks(2),
+                None, stick_item(1), planks(3),
+                None, stick_item(1), ghost,
+            ]
+        );
+    }
+
+    #[test]
+    fn axe_vertical_flip_is_none() {
+        // Upside-down axe ["_S","PS","PP"]: trimming cannot rescue it.
+        let grid = [
+            None, stick_item(1), None,
+            planks(1), stick_item(1), None,
+            planks(1), planks(1), None,
+        ];
+        assert_eq!(match_recipe(&grid, 3), None);
+    }
+
+    // --- negatives / occupied definition ------------------------------
+
+    #[test]
+    fn empty_grids_are_none() {
+        assert_eq!(match_recipe(&[None, None, None, None], 2), None);
+        assert_eq!(match_recipe(&[None; 9], 3), None);
+    }
+
+    #[test]
+    fn count_zero_slot_is_treated_as_empty() {
+        // A lone count-0 log does not shapeless-craft.
+        let lone = [None, None, None, zero(Item::Block(Block::Log))];
+        assert_eq!(match_recipe(&lone, 2), None);
+
+        // Plank over a count-0 plank: only one occupied cell, so the
+        // vertical stick pattern must not match.
+        let half = [planks(1), None, zero(Item::Block(Block::Planks)), None];
+        assert_eq!(match_recipe(&half, 2), None);
+    }
+
+    // --- consume_recipe -----------------------------------------------
+
+    #[test]
+    fn consume_shapeless_decrements_log_by_one_only() {
+        let mut grid = vec![None, None, log(3), None];
+        assert_eq!(
+            consume_recipe(&mut grid, 2),
+            Some(ItemStack::new(Item::Block(Block::Planks), 4))
+        );
+        assert_eq!(grid, vec![None, None, log(2), None]);
+    }
+
+    #[test]
+    fn consume_stick_decrements_only_pattern_cells() {
+        // Stick pattern in column 1; the count-0 plank in column 0 is
+        // outside the pattern and must stay untouched.
+        let ghost = zero(Item::Block(Block::Planks));
+        let mut grid = vec![ghost, planks(3), None, planks(2)];
+        assert_eq!(
+            consume_recipe(&mut grid, 2),
+            Some(ItemStack::new(Item::Stick, 4))
+        );
+        assert_eq!(grid, vec![ghost, planks(2), None, planks(1)]);
+    }
+
+    #[test]
+    fn consume_wooden_pickaxe_full_durability_and_pattern_cells_only() {
+        // Count-0 cobble sits on a "_" pattern cell (row1,col0): the
+        // pattern does not consume it, so it must survive untouched.
+        let ghost = zero(Item::Block(Block::Cobblestone));
+        let mut grid = vec![
+            planks(1), planks(3), planks(1),
+            ghost, stick_item(2), None,
+            None, stick_item(1), None,
+        ];
+        let result = consume_recipe(&mut grid, 3).expect("wooden pickaxe consumes");
+        assert_eq!(result.item, Item::WoodenPickaxe);
+        assert_eq!(result.count, 1);
+        assert_eq!(result.durability, Some(59));
+        assert_eq!(
+            grid,
+            vec![
+                None, planks(2), None,
+                ghost, stick_item(1), None,
+                None, None, None,
+            ]
+        );
+    }
+
+    #[test]
+    fn consume_stone_pickaxe_full_durability_131() {
+        let mut grid = vec![
+            cobble(1), cobble(1), cobble(1),
+            None, stick_item(1), None,
+            None, stick_item(1), None,
+        ];
+        let result = consume_recipe(&mut grid, 3).expect("stone pickaxe consumes");
+        assert_eq!(result, ItemStack::new(Item::StonePickaxe, 1));
+        assert_eq!(result.durability, Some(131));
+        // Every pattern cell was count 1, so all are cleared.
+        assert!(grid.iter().all(|cell| cell.is_none()));
+    }
+
+    #[test]
+    fn consume_no_match_mutates_nothing() {
+        // Horizontal planks: no recipe, grid must come back identical.
+        let mut grid = vec![planks(2), planks(2), None, None];
+        let before = grid.clone();
+        assert_eq!(consume_recipe(&mut grid, 2), None);
+        assert_eq!(grid, before);
+    }
+}

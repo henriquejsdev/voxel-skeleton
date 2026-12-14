@@ -1,0 +1,58 @@
+{
+  "name": "voxel-skeleton",
+  "version": "0.2.0-survival",
+  "previous_version": "0.1.0-skeleton",
+  "snapshot_date": "2026-12-12",
+  "binary": {
+    "file": "voxel-skeleton.exe",
+    "sha256": "67E6AB46EAA5A488DAC164EB5F9B9D37991CE19C6CD220EDE462D23979E78339",
+    "bytes": 27822271,
+    "built_from": "../../ (project root voxel-skeleton/)",
+    "build_profile": "release",
+    "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+  },
+  "default_seed": 1337,
+  "mechanics": [
+    "mundo infinito de chunks 16x64x16 com geracao procedural deterministica (ruido, camadas, agua/areia, arvores)",
+    "janela wgpu/winit, camera FPS com mouse capturado",
+    "andar/pular/colisao AABB, voo (F), natacao simples",
+    "salvar/carregar mundo em disco (meta.json + chunks/*.bin), autosave a cada 5 s em jogo e save ao fechar",
+    "sobrevivencia: vida/fome/saturacao/exhaustao, dano de queda, regen, fome minima e morte com respawn",
+    "sprint (Ctrl esquerdo ou double-tap no W) com aumento de FOV (base + 10 graus, teto de 110)",
+    "quebrar segurando o botao esquerdo com tempo por dureza do bloco e rachaduras progressivas; colocar com clique direito",
+    "hotbar 1-9/rodinha sincronizada com os slots do inventario (icones vazios quando o slot esta vazio) e inventario 36 slots (E): troca por clique ou tecla de atalho, contagem de stacks",
+    "menus egui: titulo (continuar/novo mundo/opcoes/sair), pausa (Esc), inventario (E), opcoes (FOV/distancia/sensibilidade) e morte/respawn",
+    "ciclo dia/noite persistido (time_of_day no meta), iluminação do ceu por daylight",
+    "texturas originais procedurais 16x16 em atlas",
+    "resource packs locais no esquema do Minecraft (pasta/zip em resourcepacks/, assets/<namespace>/textures/, pack.mcmeta com log de startup, fallback procedural por tile, fallback water.png)",
+    "override direto opcional via atlas.png (VOXEL_TEXTURE_DIR ou ao lado do exe)"
+  ],
+  "tests": {
+    "lib": 130,
+    "bin": 8,
+    "total": 138
+  },
+  "entry_points": {
+    "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+    "from_snapshot": "execute voxel-skeleton.exe nesta pasta; resourcepacks/ aqui ao lado ou no cwd do projeto; mundos em saves/ sob VOXEL_WORLDS_DIR ou cwd"
+  },
+  "scope_notes": [
+    "Clean-room: nenhum asset ou codigo da Mojang incluido; packs sao arquivos locais do usuario, lidos em runtime.",
+    "Persistencia v0.2: edicoes passam a sobreviver ao sair (chunks sujos escritos; chunks gerados e limpos regeneram identicos pela seed).",
+    "Launcher (raiz, launcher.exe) com configuracoes proprias em launcher-settings.json ao lado de versions/ (idioma/RAM apenas repassada via VOXEL_MEMORY_MB/comportamento ao jogar); suite do launcher nesta verificacao: 45 testes lib + 0 bin, todos verdes.",
+    "Packs nesta versao: somente texturas PNG (sem models/blockstates/tint/animacao)."
+  ],
+  "known_limitations": [
+    "sem crafting, ferramentas, comida comestivel, mobs ou entidades de item; morte mantem o inventario (respawn no spawn com itens)",
+    "tempo de quebra a mao simplificado por dureza (sem ferramenta/encantamento); bedrock continua inquebravel",
+    "RAM do launcher (VOXEL_MEMORY_MB) ainda sem enforcement no jogo nativo: valor apenas repassado",
+    "pacing observado ~25-38 fps em smokes anteriores nesta maquina (present mode/buffers por frame a investigar)",
+    "agua como cubo cheio; folhas opacas"
+  ],
+  "roadmap": [
+    "crafting, ferramentas e comida",
+    "mobs e entidades de item",
+    "models/blockstates e tint/overlay de resource packs",
+    "slice de protocolo: cliente para servidor Minecraft Java (versao pinada a escolher)"
+  ]
+}

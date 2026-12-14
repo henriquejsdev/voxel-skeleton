@@ -1,0 +1,2128 @@
+use std::path::PathBuf;
+
+use image::imageops::FilterType;
+use image::DynamicImage;
+
+pub const ATLAS_TILES: u32 = 48;
+pub const TILE_PX: u32 = 16;
+pub const ATLAS_W: u32 = 256;
+pub const ATLAS_H: u32 = 48;
+
+/// Plains biome tints applied to pack-sourced grayscale grass/leaves tiles
+/// at compose time (real packs ship those textures grayscale).
+pub const GRASS_TINT: [u8; 3] = [0x91, 0xBD, 0x59];
+pub const FOLIAGE_TINT: [u8; 3] = [0x48, 0xB5, 0x18];
+
+/// Resource-pack key of the grass-side overlay composited over tile 1.
+const GRASS_SIDE_OVERLAY_PATH: &str = "block/grass_block_side_overlay.png";
+
+/// Rounded per-channel multiply: `(c * t + 127) / 255`.
+fn tint_channel(c: u8, t: u8) -> u8 {
+    ((c as u32 * t as u32 + 127) / 255) as u8
+}
+
+fn tint_px(px: &mut [u8; 4], tint: [u8; 3]) {
+    px[0] = tint_channel(px[0], tint[0]);
+    px[1] = tint_channel(px[1], tint[1]);
+    px[2] = tint_channel(px[2], tint[2]);
+}
+
+/// RGBA8 atlas image, top row first. Width/height are in pixels.
+pub struct AtlasImage {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+    /// Companion art that rides with the atlas to the renderer: the mining
+    /// crack strip and the sun/moon/cloud billboards (pack-sourced when the
+    /// pack ships them, procedural otherwise). Delivered inside this struct
+    /// so no extra wiring in `main` is needed.
+    pub aux: AuxTextures,
+}
+
+/// One RGBA8 image, top row first.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct TexImage {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+impl TexImage {
+    fn new(width: u32, height: u32, rgba: Vec<u8>) -> Self {
+        Self { width, height, rgba }
+    }
+}
+
+/// Stages in the mining-crack strip (vanilla `destroy_stage_0..9`).
+pub const DESTROY_STAGES: u32 = 10;
+/// Edge of one crack stage tile in pixels.
+pub const DESTROY_TILE_PX: u32 = 16;
+
+/// Vanilla destroy-stage textures, in stage order.
+const DESTROY_STAGE_PATHS: [&str; 10] = [
+    "block/destroy_stage_0.png",
+    "block/destroy_stage_1.png",
+    "block/destroy_stage_2.png",
+    "block/destroy_stage_3.png",
+    "block/destroy_stage_4.png",
+    "block/destroy_stage_5.png",
+    "block/destroy_stage_6.png",
+    "block/destroy_stage_7.png",
+    "block/destroy_stage_8.png",
+    "block/destroy_stage_9.png",
+];
+
+/// Pack key of the sun billboard (26.4 path, verified in the zip).
+pub const SUN_TEXTURE_PATH: &str = "environment/celestial/sun.png";
+/// Pack key of the moon billboard (26.4 path, verified in the zip).
+pub const MOON_TEXTURE_PATH: &str = "environment/celestial/moon/full_moon.png";
+/// Pack key of the cloud layer texture (26.4 path, verified in the zip).
+pub const CLOUDS_TEXTURE_PATH: &str = "environment/clouds.png";
+
+/// Pack keys beyond [`TILE_PATHS`] consumed by [`compose_atlas`]; the
+/// resource-pack loader includes them in its needed-keys set.
+pub const AUX_TEXTURE_KEYS: [&str; 13] = [
+    DESTROY_STAGE_PATHS[0],
+    DESTROY_STAGE_PATHS[1],
+    DESTROY_STAGE_PATHS[2],
+    DESTROY_STAGE_PATHS[3],
+    DESTROY_STAGE_PATHS[4],
+    DESTROY_STAGE_PATHS[5],
+    DESTROY_STAGE_PATHS[6],
+    DESTROY_STAGE_PATHS[7],
+    DESTROY_STAGE_PATHS[8],
+    DESTROY_STAGE_PATHS[9],
+    SUN_TEXTURE_PATH,
+    MOON_TEXTURE_PATH,
+    CLOUDS_TEXTURE_PATH,
+];
+
+/// Companion textures built alongside the block atlas: the crack strip
+/// (`DESTROY_STAGES * DESTROY_TILE_PX` x `DESTROY_TILE_PX`, stage N at
+/// columns `N * DESTROY_TILE_PX`) and the sky billboards.
+#[derive(Clone)]
+pub struct AuxTextures {
+    pub crack: TexImage,
+    pub sun: TexImage,
+    pub moon: TexImage,
+    pub clouds: TexImage,
+}
+
+
+/// Relative path under `textures/` for each tile index (indices match the
+/// block registry in `block.rs`: grass top/side, dirt, stone, planks, log
+/// side/top, leaves, sand, glass, water, bedrock, cobblestone; then item
+/// icons and the crafting-table faces in row 1 of the atlas; then the
+/// v0.6 block tiles 22..=35 in row 1/2 of the 16x3 atlas; then the ore item
+/// icons 36..=43 on row 2; then the v0.8 face tiles 44..=47 on row 2).
+pub const TILE_PATHS: [Option<&'static str>; 48] = [
+    Some("block/grass_block_top.png"),
+    Some("block/grass_block_side.png"),
+    Some("block/dirt.png"),
+    Some("block/stone.png"),
+    Some("block/oak_planks.png"),
+    Some("block/oak_log.png"),
+    Some("block/oak_log_top.png"),
+    Some("block/oak_leaves.png"),
+    Some("block/sand.png"),
+    Some("block/glass.png"),
+    Some("block/water_still.png"),
+    Some("block/bedrock.png"),
+    Some("block/cobblestone.png"),
+    Some("item/stick.png"),
+    Some("item/wooden_pickaxe.png"),
+    Some("item/stone_pickaxe.png"),
+    Some("block/crafting_table_top.png"),
+    Some("block/crafting_table_side.png"),
+    Some("block/crafting_table_front.png"),
+    Some("item/wooden_axe.png"),
+    Some("item/stone_axe.png"),
+    Some("item/apple.png"),
+    Some("block/sandstone.png"),
+    Some("block/snow.png"),
+    Some("block/grass_block_snow.png"),
+    Some("block/cactus_side.png"),
+    Some("block/cactus_top.png"),
+    Some("block/deepslate.png"),
+    Some("block/coal_ore.png"),
+    Some("block/iron_ore.png"),
+    Some("block/copper_ore.png"),
+    Some("block/gold_ore.png"),
+    Some("block/redstone_ore.png"),
+    Some("block/lapis_ore.png"),
+    Some("block/diamond_ore.png"),
+    Some("block/emerald_ore.png"),
+    Some("item/coal.png"),
+    Some("item/raw_iron.png"),
+    Some("item/raw_copper.png"),
+    Some("item/raw_gold.png"),
+    Some("item/redstone.png"),
+    Some("item/lapis_lazuli.png"),
+    Some("item/diamond.png"),
+    Some("item/emerald.png"),
+    Some("block/deepslate_top.png"),
+    Some("block/sandstone_top.png"),
+    Some("block/sandstone_bottom.png"),
+    Some("block/cactus_bottom.png"),
+];
+
+/// Deterministic per-pixel hash (xorshift/multiply avalanche, no external RNG).
+fn hash_pixel(seed: u64, tile: u32, x: u32, y: u32) -> u32 {
+    let mut h = seed
+        .wrapping_add(0x9E37_79B9_7F4A_7C15)
+        ^ (tile as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9)
+        ^ (x as u64).wrapping_mul(0x94D0_49BB_1331_11EB)
+        ^ (y as u64).wrapping_mul(0x2545_F491_4F6C_DD1D);
+    h ^= h >> 12;
+    h ^= h << 25;
+    h ^= h >> 27;
+    let v = h.wrapping_mul(0x2545_F491_4F6C_DD1D);
+    ((v >> 32) as u32) ^ (v as u32)
+}
+
+fn clamp_u8(v: i32) -> u8 {
+    v.clamp(0, 255) as u8
+}
+
+fn jitter(n: u32, amount: u32) -> i32 {
+    let span = 2 * amount + 1;
+    (n % span) as i32 - amount as i32
+}
+
+fn rgb(r: i32, g: i32, b: i32, a: u8) -> [u8; 4] {
+    [clamp_u8(r), clamp_u8(g), clamp_u8(b), a]
+}
+
+fn dirt_pixel(n: u32) -> [u8; 4] {
+    let mut d = jitter(n, 14);
+    if n % 9 == 0 {
+        d -= 22;
+    } else if n % 23 == 0 {
+        d += 18;
+    }
+    rgb(134 + d, 96 + d, 67 + d, 255)
+}
+
+fn grass_pixel(n: u32) -> [u8; 4] {
+    let mut d = jitter(n, 18);
+    if n % 17 == 0 {
+        d -= 25;
+    }
+    rgb(84 + d, 170 + d, 62 + d, 255)
+}
+
+fn snow_pixel(n: u32) -> [u8; 4] {
+    let d = jitter(n, 8);
+    rgb(245 + d, 250 + d, 252 + d, 255)
+}
+
+/// Stone background shared by the ore tiles (same 4x4-cell gray as tile 3).
+fn stone_bg_pixel(seed: u64, tile: u32, x: u32, y: u32, n: u32) -> [u8; 4] {
+    let cell = hash_pixel(seed, tile + 100, x / 4, y / 4);
+    let gray = 125 + jitter(cell, 16) + jitter(n, 8);
+    rgb(gray, gray, gray + 2, 255)
+}
+
+/// Ore tile: stone background with 2x2-cell speckles of the ore color
+/// (roughly one cell in four), jittered by a single shared delta so the
+/// speckle hue separation survives intact.
+fn ore_pixel(seed: u64, tile: u32, x: u32, y: u32, n: u32, ore: [i32; 3]) -> [u8; 4] {
+    let speckle = hash_pixel(seed, tile + 300, x / 2, y / 2);
+    if speckle % 4 == 0 {
+        let d = jitter(n, 10);
+        rgb(ore[0] + d, ore[1] + d, ore[2] + d, 255)
+    } else {
+        stone_bg_pixel(seed, tile, x, y, n)
+    }
+}
+
+/// Diagonal handle shared by the stick/tool icons: the anti-diagonal band
+/// `x + y in 14..=16` clipped to `2..=13` on both axes, so no corner of the
+/// tile is ever touched (item backgrounds stay transparent at the corners).
+fn on_handle(x: u32, y: u32) -> bool {
+    (14..=16).contains(&(x + y)) && (2..=13).contains(&x) && (2..=13).contains(&y)
+}
+
+fn handle_pixel(n: u32, x: u32, y: u32) -> [u8; 4] {
+    let d = jitter(n, 10);
+    if x + y == 14 {
+        rgb(170 + d, 135 + d, 90 + d, 255)
+    } else {
+        rgb(138 + d, 100 + d, 60 + d, 255)
+    }
+}
+
+fn stick_pixel(n: u32, x: u32, y: u32) -> [u8; 4] {
+    if on_handle(x, y) {
+        handle_pixel(n, x, y)
+    } else {
+        [0, 0, 0, 0]
+    }
+}
+
+/// Pickaxe head: a shallow arc across the top, two texels thick, dipping
+/// at both ends (center y=2..3, ends y=4..6 for x=13).
+fn on_pickaxe_head(x: u32, y: u32) -> bool {
+    if !(1..=13).contains(&x) {
+        return false;
+    }
+    let dx = x as i32 - 7;
+    let arc_y = 2 + (dx * dx) / 10;
+    let y = y as i32;
+    y == arc_y || y == arc_y + 1
+}
+
+fn pickaxe_pixel(n: u32, x: u32, y: u32, head: [i32; 3]) -> [u8; 4] {
+    if on_pickaxe_head(x, y) {
+        let d = jitter(n, 10);
+        rgb(head[0] + d, head[1] + d, head[2] + d, 255)
+    } else if on_handle(x, y) {
+        handle_pixel(n, x, y)
+    } else {
+        [0, 0, 0, 0]
+    }
+}
+
+/// Axe head: a wedge tapering from the top row down to the handle end at
+/// the upper right (`x >= y + 7` inside `x in 9..=13, y in 1..=5`).
+fn on_axe_head(x: u32, y: u32) -> bool {
+    (9..=13).contains(&x) && (1..=5).contains(&y) && x as i32 >= y as i32 + 7
+}
+
+fn axe_pixel(n: u32, x: u32, y: u32, head: [i32; 3]) -> [u8; 4] {
+    if on_axe_head(x, y) {
+        let d = jitter(n, 10);
+        if x == 13 {
+            // Cutting edge runs lighter than the wedge body.
+            rgb(head[0] + 30 + d, head[1] + 30 + d, head[2] + 30 + d, 255)
+        } else {
+            rgb(head[0] + d, head[1] + d, head[2] + d, 255)
+        }
+    } else if on_handle(x, y) {
+        handle_pixel(n, x, y)
+    } else {
+        [0, 0, 0, 0]
+    }
+}
+
+fn apple_pixel(n: u32, x: u32, y: u32) -> [u8; 4] {
+    // Leaf: a few green texels upper right of the stem.
+    if matches!((x, y), (10, 3) | (11, 2) | (12, 2) | (13, 3) | (11, 3) | (12, 3)) {
+        let d = jitter(n, 10);
+        return rgb(72 + d, 160 + d, 48 + d, 255);
+    }
+    // Stem: brown, rising from the top of the fruit.
+    if (x == 8 && (3..=5).contains(&y)) || (x == 7 && y == 5) {
+        let d = jitter(n, 8);
+        return rgb(110 + d, 78 + d, 42 + d, 255);
+    }
+    // Fruit: a circle of radius ~5 centered at (8, 10).
+    let dx = x as i32 - 8;
+    let dy = y as i32 - 10;
+    if dx * dx + dy * dy <= 28 {
+        let d = jitter(n, 12);
+        if (x, y) == (6, 8) {
+            rgb(232 + d, 96 + d, 80 + d, 255)
+        } else {
+            rgb(198 + d, 38 + d, 36 + d, 255)
+        }
+    } else {
+        [0, 0, 0, 0]
+    }
+}
+
+/// Ore-item icons (tiles 36..=43): simple centered pixel-art shapes on a
+/// transparent background, in the same seeded-hash jitter style as the
+/// tool/apple icons (13..=21). No shape touches a tile corner.
+fn in_lump_cluster(x: u32, y: u32) -> bool {
+    // A few overlapping lumps clustered mid-tile (coal / raw nuggets).
+    let lumps = [(6i32, 7i32, 5i32), (10, 9, 5), (7, 11, 4), (11, 6, 2), (5, 10, 2)];
+    lumps.iter().any(|&(cx, cy, r2)| {
+        let dx = x as i32 - cx;
+        let dy = y as i32 - cy;
+        dx * dx + dy * dy <= r2
+    })
+}
+
+fn in_gem_cluster(x: u32, y: u32) -> bool {
+    // Overlapping chunky blocks (lapis cluster).
+    ((4..=7).contains(&x) && (5..=8).contains(&y))
+        || ((8..=11).contains(&x) && (7..=10).contains(&y))
+        || ((6..=9).contains(&x) && (9..=12).contains(&y))
+}
+
+fn cluster_pixel(
+    n: u32,
+    inside: bool,
+    base: [i32; 3],
+    light: [i32; 3],
+    dark: [i32; 3],
+) -> [u8; 4] {
+    if !inside {
+        return [0, 0, 0, 0];
+    }
+    let d = jitter(n, 10);
+    if n % 9 == 0 {
+        rgb(light[0] + d, light[1] + d, light[2] + d, 255)
+    } else if n % 13 == 0 {
+        rgb(dark[0] + d, dark[1] + d, dark[2] + d, 255)
+    } else {
+        rgb(base[0] + d, base[1] + d, base[2] + d, 255)
+    }
+}
+
+fn redstone_pixel(n: u32, x: u32, y: u32) -> [u8; 4] {
+    // Small mound widening toward the base, plus specks along the base row.
+    let in_mound = (y == 7 && (7..=8).contains(&x))
+        || ((8..=9).contains(&y) && (6..=9).contains(&x))
+        || ((10..=11).contains(&y) && (5..=10).contains(&x))
+        || (y == 12 && (4..=11).contains(&x));
+    let base_speck = y == 13 && (3..=12).contains(&x) && n % 3 == 0;
+    if !in_mound && !base_speck {
+        return [0, 0, 0, 0];
+    }
+    let d = jitter(n, 12);
+    if base_speck || n % 8 == 0 {
+        rgb(255 + d, 92 + d, 72 + d, 255)
+    } else if y >= 11 {
+        rgb(185 + d, 22 + d, 20 + d, 255)
+    } else {
+        rgb(230 + d, 34 + d, 28 + d, 255)
+    }
+}
+
+fn diamond_pixel(n: u32, x: u32, y: u32) -> [u8; 4] {
+    // Faceted gem: wide crown, tapering point at the bottom.
+    let (lo, hi) = match y {
+        3 => (6, 9),
+        4 => (5, 10),
+        5..=9 => (4, 11),
+        10 => (5, 10),
+        11 => (6, 9),
+        12 => (7, 8),
+        _ => return [0, 0, 0, 0],
+    };
+    if !(lo..=hi).contains(&x) {
+        return [0, 0, 0, 0];
+    }
+    let d = jitter(n, 8);
+    if y <= 4 {
+        // Bright top facet.
+        rgb(150 + d, 240 + d, 250 + d, 255)
+    } else if y >= 11 {
+        // Darker bottom point.
+        rgb(42 + d, 182 + d, 212 + d, 255)
+    } else if x == 7 || x == 8 {
+        // Central facet ridge.
+        rgb(120 + d, 232 + d, 245 + d, 255)
+    } else {
+        rgb(90 + d, 225 + d, 240 + d, 255)
+    }
+}
+
+fn emerald_pixel(n: u32, x: u32, y: u32) -> [u8; 4] {
+    // Green rectangle gem with the four corners cut off.
+    if !(4..=11).contains(&x) || !(4..=11).contains(&y) {
+        return [0, 0, 0, 0];
+    }
+    let cut = (x - 4) + (y - 4) < 2
+        || (11 - x) + (y - 4) < 2
+        || (x - 4) + (11 - y) < 2
+        || (11 - x) + (11 - y) < 2;
+    if cut {
+        return [0, 0, 0, 0];
+    }
+    let d = jitter(n, 10);
+    if n % 17 == 0 || x == 4 || y == 4 {
+        // Light facet / sparkle along the top-left edges.
+        rgb(95 + d, 235 + d, 150 + d, 255)
+    } else if x == 11 || y == 11 {
+        // Darker bottom-right facet.
+        rgb(28 + d, 152 + d, 78 + d, 255)
+    } else {
+        rgb(45 + d, 200 + d, 105 + d, 255)
+    }
+}
+
+fn crafting_base_pixel(n: u32, seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
+    // Planks like tile 4: horizontal boards with a dark seam and a
+    // staggered vertical joint per board.
+    let board = y / 4;
+    let bd = jitter(hash_pixel(seed, tile + 100, board, 0), 12);
+    let d = jitter(n, 8);
+    let mut r = 172 + bd + d;
+    let mut g = 139 + bd + d;
+    let mut b = 92 + bd / 2 + d;
+    if y % 4 == 3 {
+        r = r * 62 / 100;
+        g = g * 62 / 100;
+        b = b * 62 / 100;
+    } else if (x + board * 5) % 8 == 7 {
+        r = r * 75 / 100;
+        g = g * 75 / 100;
+        b = b * 75 / 100;
+    }
+    rgb(r, g, b, 255)
+}
+
+fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
+    let n = hash_pixel(seed, tile, x, y);
+    match tile {
+        0 => grass_pixel(n),
+        1 => {
+            if y < 4 {
+                grass_pixel(n)
+            } else {
+                dirt_pixel(n)
+            }
+        }
+        2 => dirt_pixel(n),
+        3 => {
+            let cell = hash_pixel(seed, tile + 100, x / 4, y / 4);
+            let gray = 125 + jitter(cell, 16) + jitter(n, 8);
+            rgb(gray, gray, gray + 2, 255)
+        }
+        4 => {
+            // Planks: horizontal boards of 4 rows, dark seam at each board
+            // bottom and a staggered vertical joint per board.
+            let board = y / 4;
+            let bd = jitter(hash_pixel(seed, tile + 100, board, 0), 12);
+            let d = jitter(n, 8);
+            let mut r = 172 + bd + d;
+            let mut g = 139 + bd + d;
+            let mut b = 92 + bd / 2 + d;
+            if y % 4 == 3 {
+                r = r * 62 / 100;
+                g = g * 62 / 100;
+                b = b * 62 / 100;
+            } else if (x + board * 5) % 8 == 7 {
+                r = r * 75 / 100;
+                g = g * 75 / 100;
+                b = b * 75 / 100;
+            }
+            rgb(r, g, b, 255)
+        }
+        5 => {
+            // Log side: vertical bark veins.
+            let col = jitter(hash_pixel(seed, tile + 100, x, 0), 8);
+            let mut d = jitter(n, 9) + col;
+            if x % 4 == 0 {
+                d -= 28;
+            } else if x % 4 == 2 {
+                d += 10;
+            }
+            rgb(107 + d, 88 + d, 52 + d, 255)
+        }
+        6 => {
+            // Log top: growth rings, bark on the outer ring.
+            let dx = x as f32 - 7.5;
+            let dy = y as f32 - 7.5;
+            let dist = (dx * dx + dy * dy).sqrt();
+            let d = jitter(n, 7);
+            if dist > 7.0 {
+                rgb(107 + d, 88 + d, 52 + d, 255)
+            } else if (dist * 1.4) as u32 % 2 == 0 {
+                rgb(177 + d, 148 + d, 96 + d, 255)
+            } else {
+                rgb(146 + d, 118 + d, 74 + d, 255)
+            }
+        }
+        7 => {
+            // Leaves: dark green with darker "holes", but fully opaque alpha.
+            if n % 6 == 0 {
+                rgb(22, 48, 20, 255)
+            } else {
+                let d = jitter(n, 16);
+                rgb(52 + d, 112 + d, 40 + d, 255)
+            }
+        }
+        8 => {
+            let mut d = jitter(n, 10);
+            if n % 13 == 0 {
+                d -= 18;
+            }
+            rgb(219 + d, 204 + d, 158 + d, 255)
+        }
+        9 => {
+            // Glass: near-transparent interior, bright border frame.
+            if x == 0 || y == 0 || x == TILE_PX - 1 || y == TILE_PX - 1 {
+                rgb(225, 242, 246, 255)
+            } else {
+                rgb(190, 225, 232, 18)
+            }
+        }
+        10 => {
+            let mut d = jitter(n, 12);
+            if (x + y) % 8 == 0 {
+                d += 15;
+            }
+            rgb(48 + d, 96 + d, 205 + d, 180)
+        }
+        11 => {
+            let cell = hash_pixel(seed, tile + 100, x / 3, y / 3);
+            let base = if cell % 2 == 0 { 78 } else { 135 };
+            let gray = base + jitter(n, 14);
+            rgb(gray, gray, gray, 255)
+        }
+        12 => {
+            // Cobblestone: 4x4 cells with dark mortar between them.
+            if x % 4 == 0 || y % 4 == 0 {
+                rgb(70 + jitter(n, 6), 70, 70, 255)
+            } else {
+                let cell = jitter(hash_pixel(seed, tile + 100, x / 4, y / 4), 20);
+                let mut d = cell + jitter(n, 7);
+                if x % 4 == 1 && y % 4 == 1 {
+                    d += 18;
+                }
+                rgb(125 + d, 125 + d, 125 + d, 255)
+            }
+        }
+        13 => stick_pixel(n, x, y),
+        14 => pickaxe_pixel(n, x, y, [176, 142, 92]),
+        15 => pickaxe_pixel(n, x, y, [128, 128, 128]),
+        16 => {
+            // Crafting table top: planks with a dark 3x3-style grid.
+            let [r, g, b, a] = crafting_base_pixel(n, seed, tile, x, y);
+            if x % 4 == 3 || y % 4 == 3 {
+                rgb(r as i32 * 58 / 100, g as i32 * 58 / 100, b as i32 * 58 / 100, a)
+            } else {
+                [r, g, b, a]
+            }
+        }
+        17 => {
+            // Crafting table side: planks over a dark strip along the bottom.
+            if y >= 13 {
+                let d = jitter(n, 10);
+                rgb(95 + d, 72 + d, 45 + d, 255)
+            } else {
+                crafting_base_pixel(n, seed, tile, x, y)
+            }
+        }
+        18 => {
+            // Crafting table front: planks + grid + dark tool silhouettes
+            // (two hammer-like shapes in the upper cells).
+            let on_silhouette = ((2..=5).contains(&x) && (2..=4).contains(&y))
+                || ((3..=4).contains(&x) && (5..=8).contains(&y))
+                || ((10..=13).contains(&x) && (2..=4).contains(&y))
+                || ((11..=12).contains(&x) && (5..=8).contains(&y));
+            if on_silhouette {
+                let d = jitter(n, 8);
+                rgb(60 + d, 45 + d, 30 + d, 255)
+            } else {
+                let [r, g, b, a] = crafting_base_pixel(n, seed, tile, x, y);
+                if x % 4 == 3 || y % 4 == 3 {
+                    rgb(r as i32 * 62 / 100, g as i32 * 62 / 100, b as i32 * 62 / 100, a)
+                } else {
+                    [r, g, b, a]
+                }
+            }
+        }
+        19 => axe_pixel(n, x, y, [165, 130, 85]),
+        20 => axe_pixel(n, x, y, [130, 130, 130]),
+        21 => apple_pixel(n, x, y),
+        22 => {
+            // Sandstone: pale warm tan with horizontal banding every 4 rows.
+            let mut d = jitter(n, 9);
+            if y % 4 == 3 {
+                d -= 26;
+            } else if y % 4 == 1 {
+                d += 6;
+            }
+            rgb(222 + d, 208 + d, 164 + d, 255)
+        }
+        23 => snow_pixel(n),
+        24 => {
+            // Snowy grass side: snow cap (with a drip every 4th column)
+            // over dirt.
+            if y < 4 || (y == 4 && x % 4 == 0) {
+                snow_pixel(n)
+            } else {
+                dirt_pixel(n)
+            }
+        }
+        25 => {
+            // Cactus side: ribbed green with pale spine specks.
+            if (x % 4 == 2 && y % 5 == 2) || n % 23 == 0 {
+                let d = jitter(n, 8);
+                rgb(220 + d, 215 + d, 170 + d, 255)
+            } else {
+                let mut d = jitter(n, 10);
+                if x % 4 == 0 {
+                    d -= 22;
+                } else if x % 4 == 2 {
+                    d += 14;
+                }
+                rgb(52 + d, 125 + d, 52 + d, 255)
+            }
+        }
+        26 => {
+            // Cactus top: darker rim, lighter center.
+            let d = jitter(n, 9);
+            if x == 0 || y == 0 || x == TILE_PX - 1 || y == TILE_PX - 1 {
+                rgb(35 + d, 92 + d, 35 + d, 255)
+            } else if (4..=11).contains(&x) && (4..=11).contains(&y) {
+                rgb(80 + d, 160 + d, 80 + d, 255)
+            } else {
+                rgb(55 + d, 130 + d, 55 + d, 255)
+            }
+        }
+        27 => {
+            // Deepslate: dark blue-gray with horizontal streaking.
+            let row_d = jitter(hash_pixel(seed, tile + 100, y, 0), 14);
+            let mut d = jitter(n, 8) + row_d;
+            if y % 3 == 2 {
+                d -= 20;
+            }
+            rgb(88 + d, 90 + d, 98 + d, 255)
+        }
+        28 => ore_pixel(seed, tile, x, y, n, [35, 35, 35]),
+        29 => ore_pixel(seed, tile, x, y, n, [216, 175, 147]),
+        30 => ore_pixel(seed, tile, x, y, n, [185, 105, 70]),
+        31 => ore_pixel(seed, tile, x, y, n, [250, 220, 70]),
+        32 => ore_pixel(seed, tile, x, y, n, [230, 30, 25]),
+        33 => ore_pixel(seed, tile, x, y, n, [45, 70, 195]),
+        34 => ore_pixel(seed, tile, x, y, n, [90, 225, 240]),
+        35 => ore_pixel(seed, tile, x, y, n, [45, 200, 105]),
+        // Ore item icons on a transparent background (tiles 36..=43).
+        36 => cluster_pixel(
+            n,
+            in_lump_cluster(x, y),
+            [38, 38, 38],
+            [115, 115, 115],
+            [18, 18, 18],
+        ),
+        37 => cluster_pixel(
+            n,
+            in_lump_cluster(x, y),
+            [216, 175, 147],
+            [238, 210, 185],
+            [165, 130, 105],
+        ),
+        38 => cluster_pixel(
+            n,
+            in_lump_cluster(x, y),
+            [185, 105, 70],
+            [222, 148, 98],
+            [145, 76, 50],
+        ),
+        39 => cluster_pixel(
+            n,
+            in_lump_cluster(x, y),
+            [250, 220, 70],
+            [255, 242, 145],
+            [212, 178, 42],
+        ),
+        40 => redstone_pixel(n, x, y),
+        41 => cluster_pixel(
+            n,
+            in_gem_cluster(x, y),
+            [35, 60, 180],
+            [102, 142, 238],
+            [22, 38, 132],
+        ),
+        42 => diamond_pixel(n, x, y),
+        43 => emerald_pixel(n, x, y),
+        44 => {
+            // Deepslate top: dark blue-gray, darker than the side (27),
+            // with diagonal/horizontal streaks.
+            let row_d = jitter(hash_pixel(seed, tile + 100, y, 0), 10);
+            let mut d = jitter(n, 8) + row_d;
+            if (x + y) % 5 == 0 {
+                d -= 14;
+            } else if y % 3 == 2 {
+                d -= 16;
+            }
+            rgb(64 + d, 66 + d, 74 + d, 255)
+        }
+        45 => {
+            // Sandstone top: smooth light tan with a darker horizontal band.
+            let mut d = jitter(n, 7);
+            if y == 7 || y == 8 {
+                d -= 26;
+            } else if n % 19 == 0 {
+                d -= 10;
+            }
+            rgb(233 + d, 219 + d, 176 + d, 255)
+        }
+        46 => {
+            // Sandstone bottom: mid tan with a darker horizontal band.
+            let mut d = jitter(n, 9);
+            if y == 7 || y == 8 {
+                d -= 30;
+            } else if y % 4 == 3 {
+                d -= 18;
+            }
+            rgb(196 + d, 182 + d, 140 + d, 255)
+        }
+        47 => {
+            // Cactus bottom: dark ribbed green (vertical ribs every 4 columns).
+            let mut d = jitter(n, 9);
+            if x % 4 == 0 {
+                d -= 20;
+            } else if x % 4 == 2 {
+                d += 10;
+            }
+            rgb(38 + d, 98 + d, 38 + d, 255)
+        }
+        _ => [255, 0, 255, 255],
+    }
+}
+
+/// Procedural 48-tile atlas (256x48, tiles laid out row-major in a 16x3
+/// grid), deterministic for a given seed.
+pub fn generate_atlas(seed: u64) -> AtlasImage {
+    let mut rgba = vec![0u8; (ATLAS_W * ATLAS_H * 4) as usize];
+    for tile in 0..ATLAS_TILES {
+        let col = tile % 16;
+        let row = tile / 16;
+        for y in 0..TILE_PX {
+            for x in 0..TILE_PX {
+                let px = tile_pixel(seed, tile, x, y);
+                let i = (((row * TILE_PX + y) * ATLAS_W + col * TILE_PX + x) * 4) as usize;
+                rgba[i..i + 4].copy_from_slice(&px);
+            }
+        }
+    }
+    AtlasImage {
+        width: ATLAS_W,
+        height: ATLAS_H,
+        rgba,
+        aux: AuxTextures::procedural(),
+    }
+}
+
+/// UVs `(u0, v0, u1, v1)` for a tile, inset by half a texel on both axes to
+/// avoid bleeding. Tiles are laid out row-major in a 16x3 grid
+/// (`col = tile % 16`, `row = tile / 16`); tiles 0..=21 keep UVs equivalent
+/// in texel space to the old 256x32 atlas (only the v denominator grows
+/// from 32 to 48). Convention: v = 0 is the top of the image.
+/// Out-of-range tiles clamp to the last tile.
+pub fn atlas_uv(tile: u16) -> (f32, f32, f32, f32) {
+    let t = (tile as u32).min(ATLAS_TILES - 1);
+    let col = (t % 16) as f32;
+    let row = (t / 16) as f32;
+    let tile_px = TILE_PX as f32;
+    let u0 = (col * tile_px + 0.5) / ATLAS_W as f32;
+    let u1 = ((col + 1.0) * tile_px - 0.5) / ATLAS_W as f32;
+    let v0 = (row * tile_px + 0.5) / ATLAS_H as f32;
+    let v1 = ((row + 1.0) * tile_px - 0.5) / ATLAS_H as f32;
+    (u0, v0, u1, v1)
+}
+
+/// Next value of a tiny deterministic xorshift64* RNG (crack walks only).
+fn crack_rng_next(state: &mut u64) -> u64 {
+    let mut x = *state;
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    *state = x;
+    x.wrapping_mul(0x2545_F491_4F6C_DD1D)
+}
+
+/// Deterministic per-pixel hash for the crack art (same avalanche shape as
+/// [`hash_pixel`]).
+fn crack_hash(x: u32, y: u32, salt: u32) -> u32 {
+    let mut h = 0x9E37_79B9_7F4A_7C15u64
+        ^ (salt as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9)
+        ^ (x as u64).wrapping_mul(0x94D0_49BB_1331_11EB)
+        ^ (y as u64).wrapping_mul(0x2545_F491_4F6C_DD1D);
+    h ^= h >> 12;
+    h ^= h << 25;
+    let v = h.wrapping_mul(0x2545_F491_4F6C_DD1D);
+    ((v >> 32) as u32) ^ (v as u32)
+}
+
+/// Procedural crack strip: `DESTROY_STAGES` tiles of `DESTROY_TILE_PX` px.
+///
+/// Eight radial random-walk branches grow out of the tile centre. Every
+/// stage reveals a longer prefix of the same walks, so cracks visibly
+/// extend as the stage rises; a one-pixel halo and sparse chips (both
+/// gated by stage-independent hashes) widen the coverage with it, and the
+/// alpha of every drawn pixel rises with the stage. Non-crack pixels are
+/// fully transparent.
+fn procedural_crack_strip() -> TexImage {
+    const STEPS: usize = 28;
+    const DIRS: [[i32; 2]; 8] = [
+        [1, 0],
+        [1, 1],
+        [0, 1],
+        [-1, 1],
+        [-1, 0],
+        [-1, -1],
+        [0, -1],
+        [1, -1],
+    ];
+    let tile = DESTROY_TILE_PX;
+    let strip_w = DESTROY_STAGES * tile;
+    let mut rng = 0xA0761D6478BD642Fu64;
+    let mut walks: Vec<Vec<[i32; 2]>> = Vec::new();
+    for branch in 0..8 {
+        let mut pos = [
+            8 + ((crack_rng_next(&mut rng) % 3) as i32 - 1),
+            8 + ((crack_rng_next(&mut rng) % 3) as i32 - 1),
+        ];
+        let mut dir = DIRS[branch];
+        let mut walk = Vec::with_capacity(STEPS);
+        for _ in 0..STEPS {
+            walk.push(pos);
+            if crack_rng_next(&mut rng) % 3 == 0 {
+                if crack_rng_next(&mut rng) % 2 == 0 {
+                    dir[0] = (dir[0] + ((crack_rng_next(&mut rng) % 3) as i32 - 1)).clamp(-1, 1);
+                } else {
+                    dir[1] = (dir[1] + ((crack_rng_next(&mut rng) % 3) as i32 - 1)).clamp(-1, 1);
+                }
+                if dir == [0, 0] {
+                    dir = DIRS[branch];
+                }
+            }
+            pos[0] += dir[0];
+            pos[1] += dir[1];
+            if pos[0] < 0 {
+                pos[0] = 0;
+                dir[0] = 1;
+            } else if pos[0] > 15 {
+                pos[0] = 15;
+                dir[0] = -1;
+            }
+            if pos[1] < 0 {
+                pos[1] = 0;
+                dir[1] = 1;
+            } else if pos[1] > 15 {
+                pos[1] = 15;
+                dir[1] = -1;
+            }
+        }
+        walks.push(walk);
+    }
+
+    let mut rgba = vec![0u8; (strip_w * tile * 4) as usize];
+    for stage in 0..DESTROY_STAGES as usize {
+        // Steps revealed per branch: 3, 6, ..., 27, then capped at STEPS.
+        let revealed = ((stage + 1) * 3).min(STEPS);
+        let alpha_core = (130 + stage * 14).min(255) as u8;
+        let alpha_halo = (55 + stage * 12) as u8;
+        let alpha_chip = (35 + stage * 6) as u8;
+        for y in 0..tile as i32 {
+            for x in 0..tile as i32 {
+                let mut core_step: Option<usize> = None;
+                let mut neighbour_step: Option<usize> = None;
+                for (i, p) in walks.iter().flat_map(|walk| walk.iter().enumerate()) {
+                    if *p == [x, y] {
+                        core_step = Some(core_step.map_or(i, |c: usize| c.min(i)));
+                    }
+                    if (p[0] - x).abs() <= 1 && (p[1] - y).abs() <= 1 {
+                        neighbour_step = Some(neighbour_step.map_or(i, |c: usize| c.min(i)));
+                    }
+                }
+                let h = crack_hash(x as u32, y as u32, 0xCACE);
+                let px: [u8; 4] = if core_step.map_or(false, |s| s < revealed) {
+                    [
+                        (16 + (h % 20)) as u8,
+                        (12 + (h % 16)) as u8,
+                        (10 + (h % 12)) as u8,
+                        alpha_core,
+                    ]
+                } else if neighbour_step.map_or(false, |s| s < revealed) && h % 3 != 0 {
+                    [
+                        (34 + (h % 16)) as u8,
+                        (30 + (h % 14)) as u8,
+                        (26 + (h % 12)) as u8,
+                        alpha_halo,
+                    ]
+                } else if h % 100 < (stage as u32) * 2 {
+                    [
+                        (44 + (h % 14)) as u8,
+                        (40 + (h % 12)) as u8,
+                        (34 + (h % 10)) as u8,
+                        alpha_chip,
+                    ]
+                } else {
+                    [0, 0, 0, 0]
+                };
+                let idx = ((y as u32 * strip_w + stage as u32 * tile + x as u32) * 4) as usize;
+                rgba[idx..idx + 4].copy_from_slice(&px);
+            }
+        }
+    }
+    TexImage::new(strip_w, tile, rgba)
+}
+
+/// Procedural disc billboard (sun/moon fallback): soft-edged circle with
+/// optional darker crater cells.
+fn celestial_disc(size: u32, core: [u8; 3], crater: [u8; 3], craters: &[(u32, u32, u32)]) -> TexImage {
+    let mut rgba = vec![0u8; (size * size * 4) as usize];
+    let centre = (size as f32 - 1.0) / 2.0;
+    let radius = size as f32 * 0.42;
+    for y in 0..size {
+        for x in 0..size {
+            let dx = x as f32 - centre;
+            let dy = y as f32 - centre;
+            let dist = (dx * dx + dy * dy).sqrt();
+            let alpha = ((radius - dist) * 48.0).clamp(0.0, 255.0) as u8;
+            if alpha == 0 {
+                continue;
+            }
+            let mut color = core;
+            for &(cx, cy, cr) in craters {
+                let ddx = x as i32 - cx as i32;
+                let ddy = y as i32 - cy as i32;
+                if ddx * ddx + ddy * ddy <= (cr * cr) as i32 {
+                    color = crater;
+                }
+            }
+            let i = ((y * size + x) * 4) as usize;
+            rgba[i..i + 4].copy_from_slice(&[color[0], color[1], color[2], alpha]);
+        }
+    }
+    TexImage::new(size, size, rgba)
+}
+
+/// Procedural cloud layer (fallback): chunky 4x4 hashed cells, white with
+/// alpha, tiling cleanly under a Repeat sampler.
+fn procedural_clouds() -> TexImage {
+    const SIZE: u32 = 64;
+    let mut rgba = vec![0u8; (SIZE * SIZE * 4) as usize];
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let coarse = hash_pixel(0xC10D, 0, x / 8, y / 8) % 100;
+            let fine = hash_pixel(0xC10D, 1, x / 4, y / 4) % 100;
+            if coarse < 58 && fine < 78 {
+                let i = ((y * SIZE + x) * 4) as usize;
+                rgba[i..i + 4].copy_from_slice(&[255, 255, 255, 225]);
+            }
+        }
+    }
+    TexImage::new(SIZE, SIZE, rgba)
+}
+
+impl AuxTextures {
+    /// Fully procedural companion set (no pack): the same crack art the
+    /// renderer used to generate, plus simple sun/moon discs and a chunky
+    /// cloud layer.
+    fn procedural() -> Self {
+        Self {
+            crack: procedural_crack_strip(),
+            sun: celestial_disc(16, [255, 244, 196], [255, 244, 196], &[]),
+            moon: celestial_disc(
+                16,
+                [226, 226, 214],
+                [176, 176, 168],
+                &[(5, 6, 2), (10, 5, 1), (8, 10, 2), (4, 11, 1)],
+            ),
+            clouds: procedural_clouds(),
+        }
+    }
+}
+
+/// Top-left square crop of a pack image, resized (nearest) to
+/// `target` x `target` RGBA.
+fn pack_square(
+    pack_textures: &std::collections::HashMap<String, DynamicImage>,
+    key: &str,
+    target: u32,
+) -> Option<TexImage> {
+    let image = pack_textures.get(key)?;
+    let side = image.width().min(image.height());
+    if side == 0 {
+        return None;
+    }
+    let rgba = image
+        .crop_imm(0, 0, side, side)
+        .resize_exact(target, target, FilterType::Nearest)
+        .to_rgba8();
+    Some(TexImage::new(target, target, rgba.into_raw()))
+}
+
+/// Pack image kept at its native size as RGBA.
+fn pack_native(
+    pack_textures: &std::collections::HashMap<String, DynamicImage>,
+    key: &str,
+) -> Option<TexImage> {
+    let image = pack_textures.get(key)?;
+    let rgba = image.to_rgba8();
+    if rgba.width() == 0 || rgba.height() == 0 {
+        return None;
+    }
+    Some(TexImage::new(rgba.width(), rgba.height(), rgba.into_raw()))
+}
+
+/// Sun/moon pack art is a fully opaque black-background image (verified
+/// 26.4: 32x32, black corners): ramp alpha in with luminance so the black
+/// surround becomes transparent for alpha blending while the disc and its
+/// shading stay.
+fn luminance_to_alpha(mut image: TexImage) -> TexImage {
+    for px in image.rgba.chunks_exact_mut(4) {
+        let max = px[0].max(px[1]).max(px[2]) as u32;
+        let ramp = (max * 255 / 64).min(255) as u32;
+        px[3] = (px[3] as u32 * ramp / 255) as u8;
+    }
+    image
+}
+
+/// Pack overrides for [`AuxTextures`]: each destroy stage replaces its crack
+/// column, sun/moon/clouds replace the procedural billboards. Anything the
+/// pack lacks keeps the procedural fallback.
+fn compose_aux(pack_textures: &std::collections::HashMap<String, DynamicImage>) -> AuxTextures {
+    let mut aux = AuxTextures::procedural();
+    let tile = DESTROY_TILE_PX;
+    for (stage, path) in DESTROY_STAGE_PATHS.iter().enumerate() {
+        let Some(image) = pack_square(pack_textures, path, tile) else {
+            continue;
+        };
+        for y in 0..tile {
+            for x in 0..tile {
+                let src = ((y * tile + x) * 4) as usize;
+                let dst =
+                    ((y * DESTROY_STAGES * tile + stage as u32 * tile + x) * 4) as usize;
+                aux.crack.rgba[dst..dst + 4].copy_from_slice(&image.rgba[src..src + 4]);
+            }
+        }
+    }
+    if let Some(sun) = pack_native(pack_textures, SUN_TEXTURE_PATH) {
+        aux.sun = luminance_to_alpha(sun);
+    }
+    if let Some(moon) = pack_native(pack_textures, MOON_TEXTURE_PATH) {
+        aux.moon = luminance_to_alpha(moon);
+    }
+    if let Some(clouds) = pack_native(pack_textures, CLOUDS_TEXTURE_PATH) {
+        aux.clouds = clouds;
+    }
+    aux
+}
+
+/// Loads a user-provided `atlas.png` override: `$VOXEL_TEXTURE_DIR/atlas.png`
+/// first, then `atlas.png` next to the executable. Any failure yields `None`.
+/// The image is resized (nearest) to `ATLAS_W x ATLAS_H` (256x48), so an
+/// old 256x32 override stretches vertically to the new 3-row atlas.
+pub fn load_atlas_override() -> Option<AtlasImage> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(dir) = std::env::var("VOXEL_TEXTURE_DIR") {
+        if !dir.is_empty() {
+            candidates.push(PathBuf::from(dir).join("atlas.png"));
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            candidates.push(parent.join("atlas.png"));
+        }
+    }
+    for path in candidates {
+        if let Ok(img) = image::open(&path) {
+            let resized = img.resize_exact(ATLAS_W, ATLAS_H, FilterType::Nearest);
+            let rgba = resized.to_rgba8().into_raw();
+            return Some(AtlasImage {
+                width: ATLAS_W,
+                height: ATLAS_H,
+                rgba,
+                // An override atlas only covers the block tiles: the
+                // crack/sky companions stay procedural.
+                aux: AuxTextures::procedural(),
+            });
+        }
+    }
+    None
+}
+
+/// Starts from the procedural atlas and, for every tile whose `TILE_PATHS`
+/// entry is present in `pack_textures`, pastes the top-left square crop of
+/// the pack image resized (nearest) to 16x16 over that tile. Tile 10 (water)
+/// additionally falls back to `block/water.png` when `block/water_still.png`
+/// is absent, matching packs that only ship the unsuffixed name.
+///
+/// Pack-sourced grass/leaves tiles are biome-tinted (plains): tile 0 by
+/// [`GRASS_TINT`] and tile 7 by [`FOLIAGE_TINT`], each RGB channel
+/// multiplied with rounding and alpha unchanged. Tile 1 (grass side) is
+/// never tinted itself: modern packs already bake the green fringe into
+/// `block/grass_block_side.png` (verified 26.4: rows 0..3 are green) and
+/// the grayscale `block/grass_block_side_overlay.png` is the tintable
+/// layer. When both are present the overlay is grass-tinted and
+/// alpha-blended over the side (vanilla's second layer), not multiplied
+/// in. Pack tile 10 (water) is multiplied by
+/// `crate::world::Biome::Plains.water_color()` (the biome water colormap,
+/// `#3f76e4` for all current biomes), alpha unchanged. Procedural tiles
+/// are never tinted.
+pub fn compose_atlas(
+    seed: u64,
+    pack_textures: &std::collections::HashMap<String, DynamicImage>,
+) -> AtlasImage {
+    let mut atlas = generate_atlas(seed);
+    // Grass-side overlay, prepared once (top-left square crop, resized to
+    // 16x16) and only consumed for a pack-sourced tile 1 below.
+    let grass_overlay = pack_textures.get(GRASS_SIDE_OVERLAY_PATH).and_then(|image| {
+        let side = image.width().min(image.height());
+        if side == 0 {
+            return None;
+        }
+        Some(
+            image
+                .crop_imm(0, 0, side, side)
+                .resize_exact(TILE_PX, TILE_PX, FilterType::Nearest)
+                .to_rgba8(),
+        )
+    });
+    for (tile, path) in TILE_PATHS.iter().enumerate() {
+        let Some(key) = path else {
+            continue;
+        };
+        let image = pack_textures.get(*key).or_else(|| {
+            if tile == 10 {
+                pack_textures.get("block/water.png")
+            } else {
+                None
+            }
+        });
+        let Some(image) = image else {
+            continue;
+        };
+        let side = image.width().min(image.height());
+        if side == 0 {
+            continue;
+        }
+        let cropped = image.crop_imm(0, 0, side, side);
+        let resized = cropped.resize_exact(TILE_PX, TILE_PX, FilterType::Nearest);
+        let rgba = resized.to_rgba8();
+        let col = tile as u32 % 16;
+        let row = tile as u32 / 16;
+        for y in 0..TILE_PX {
+            for x in 0..TILE_PX {
+                let mut px = rgba.get_pixel(x, y).0;
+                // Biome tint: only tiles actually replaced from the pack
+                // (this branch), never procedural tiles.
+                match tile {
+                    0 => tint_px(&mut px, GRASS_TINT),
+                    7 => tint_px(&mut px, FOLIAGE_TINT),
+                    // Water colormap: pack `water_still` is multiplied by
+                    // the biome water color (constant #3f76e4 today, see
+                    // `Biome::water_color`); alpha kept exactly as the
+                    // pack pixel's. Procedural tile 10 never reaches this
+                    // branch and stays the finished blue.
+                    10 => tint_px(&mut px, crate::world::Biome::Plains.water_color()),
+                    _ => {}
+                }
+                let i = (((row * TILE_PX + y) * ATLAS_W + col * TILE_PX + x) * 4) as usize;
+                atlas.rgba[i..i + 4].copy_from_slice(&px);
+            }
+        }
+        // Grass-side overlay over the (already pasted, untinted) tile 1:
+        // tinted_overlay = overlay * GRASS_TINT/255 (rounded), then the
+        // standard alpha blend result = mix(side, tinted_overlay,
+        // overlay_alpha/255) per channel with rounding; side alpha kept.
+        // Alpha-blending (not multiplying) is what vanilla's second layer
+        // does; multiplying darkened the already-green side into seams.
+        if tile == 1 {
+            if let Some(overlay) = &grass_overlay {
+                for y in 0..TILE_PX {
+                    for x in 0..TILE_PX {
+                        let ov = overlay.get_pixel(x, y).0;
+                        let mut tinted_ov = ov;
+                        tint_px(&mut tinted_ov, GRASS_TINT);
+                        let a = ov[3] as u32;
+                        let i = ((y * ATLAS_W + TILE_PX + x) * 4) as usize;
+                        for c in 0..3 {
+                            let side_c = atlas.rgba[i + c] as u32;
+                            let mixed = (side_c * (255 - a)
+                                + tinted_ov[c] as u32 * a
+                                + 127)
+                                / 255;
+                            atlas.rgba[i + c] = mixed as u8;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Companion art (crack strip, sun/moon/clouds) from the same pack map.
+    atlas.aux = compose_aux(pack_textures);
+    atlas
+}
+
+/// Startup entry point consumed by the renderer: the `atlas.png` override if
+/// present, otherwise the procedural atlas composed with discovered packs,
+/// filtered/ordered by `disabled`/`order` (pack `file_name`s; see
+/// [`crate::resourcepack::order_and_filter_packs`]). The `atlas.png`
+/// override still short-circuits with an empty map. The second element is
+/// the pack-texture map the atlas was composed from (empty when the
+/// `atlas.png` override short-circuits).
+pub fn load_startup_atlas_and_packs_filtered(
+    disabled: &[String],
+    order: &[String],
+) -> (AtlasImage, std::collections::HashMap<String, DynamicImage>) {
+    if let Some(atlas) = load_atlas_override() {
+        return (atlas, std::collections::HashMap::new());
+    }
+    let packs = crate::resourcepack::order_and_filter_packs(
+        crate::resourcepack::discover_resourcepacks(),
+        disabled,
+        order,
+    );
+    for pack in &packs {
+        if let Some(description) = crate::resourcepack::read_pack_description(pack) {
+            eprintln!("resource pack {}: {description}", pack.display());
+        }
+    }
+    let pack_textures = crate::resourcepack::load_pack_textures(&packs);
+    let atlas = compose_atlas(crate::world::DEFAULT_SEED, &pack_textures);
+    (atlas, pack_textures)
+}
+
+/// Startup entry point consumed by the renderer: the `atlas.png` override if
+/// present, otherwise the procedural atlas composed with discovered packs.
+/// The second element is the discovered pack-texture map the atlas was
+/// composed from (empty when the `atlas.png` override short-circuits).
+/// Delegates to [`load_startup_atlas_and_packs_filtered`] with empty
+/// disabled/order lists (current behaviour preserved).
+pub fn load_startup_atlas_and_packs(
+) -> (AtlasImage, std::collections::HashMap<String, DynamicImage>) {
+    load_startup_atlas_and_packs_filtered(&[], &[])
+}
+
+/// Startup entry point consumed by the renderer: the `atlas.png` override if
+/// present, otherwise the procedural atlas composed with discovered packs.
+pub fn load_startup_atlas() -> AtlasImage {
+    load_startup_atlas_and_packs_filtered(&[], &[]).0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
+
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    fn env_lock() -> std::sync::MutexGuard<'static, ()> {
+        ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir()
+                .join(format!("voxel-texture-{}-{name}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).expect("create temp dir");
+            Self(path)
+        }
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn tile_pixel(atlas: &AtlasImage, tile: u32, x: u32, y: u32) -> [u8; 4] {
+        let col = tile % 16;
+        let row = tile / 16;
+        let px = col * TILE_PX + x;
+        let py = row * TILE_PX + y;
+        let i = ((py * atlas.width + px) * 4) as usize;
+        [
+            atlas.rgba[i],
+            atlas.rgba[i + 1],
+            atlas.rgba[i + 2],
+            atlas.rgba[i + 3],
+        ]
+    }
+
+    #[test]
+    fn generated_atlas_has_expected_dimensions() {
+        let atlas = generate_atlas(1337);
+        assert_eq!(atlas.width, 256);
+        assert_eq!(atlas.height, 48);
+        assert_eq!(atlas.width, ATLAS_W);
+        assert_eq!(atlas.height, ATLAS_H);
+        assert_eq!(ATLAS_TILES, 48);
+        assert_eq!(ATLAS_H, 48);
+        assert_eq!(ATLAS_W, 256);
+        assert_eq!(TILE_PX, 16);
+        assert_eq!(atlas.rgba.len(), 256 * 48 * 4);
+    }
+
+    #[test]
+    fn generated_atlas_is_deterministic() {
+        let a = generate_atlas(1337);
+        let b = generate_atlas(1337);
+        assert_eq!(a.rgba, b.rgba);
+        let c = generate_atlas(42);
+        assert_ne!(a.rgba, c.rgba, "different seeds should vary the grain");
+    }
+
+    #[test]
+    fn water_alpha_below_opaque_and_stone_fully_opaque() {
+        let atlas = generate_atlas(1337);
+        for y in 0..16 {
+            for x in 0..16 {
+                let water = tile_pixel(&atlas, 10, x, y);
+                assert!(water[3] < 255, "water pixel alpha {} must be < 255", water[3]);
+                assert_eq!(water[3], 180, "water alpha is 180 on every pixel");
+                let stone = tile_pixel(&atlas, 3, x, y);
+                assert_eq!(stone[3], 255, "stone pixel alpha must be 255");
+                let leaves = tile_pixel(&atlas, 7, x, y);
+                assert_eq!(leaves[3], 255, "leaves are opaque (full alpha)");
+            }
+        }
+    }
+
+    #[test]
+    fn atlas_uv_within_unit_range_with_half_texel_inset() {
+        let (u0, v0, u1, v1) = atlas_uv(1);
+        assert!((0.0..=1.0).contains(&u0));
+        assert!((0.0..=1.0).contains(&v0));
+        assert!((0.0..=1.0).contains(&u1));
+        assert!((0.0..=1.0).contains(&v1));
+        assert!(u1 > u0);
+        assert!(v1 > v0);
+        // Half-texel inset: tile 1 spans x in [16, 32) of a 256-wide atlas.
+        assert!((u0 - 16.5 / 256.0).abs() < 1e-6, "u0={u0}");
+        assert!((u1 - 31.5 / 256.0).abs() < 1e-6, "u1={u1}");
+        assert!((v0 - 0.5 / 48.0).abs() < 1e-6, "v0={v0}");
+        assert!((v1 - 15.5 / 48.0).abs() < 1e-6, "v1={v1}");
+        let (last_u0, _, last_u1, _) = atlas_uv(47);
+        assert!(last_u0 < 1.0 && last_u1 <= 1.0 && last_u1 > last_u0);
+    }
+
+    #[test]
+    fn atlas_uv_first_row_tiles_0_to_12_equivalent() {
+        // Tiles 0..=12 stay in row 0: same u spans as the old 256x16 atlas,
+        // v spans the top third of the 256x48 atlas (half-texel inset).
+        // Texel-space equivalence: v0*48 == 0.5, v1*48 == 15.5 as before.
+        for tile in 0..=12u16 {
+            let (u0, v0, u1, v1) = atlas_uv(tile);
+            let t = tile as f32;
+            assert!((u0 - (t * 16.0 + 0.5) / 256.0).abs() < 1e-6, "tile {tile} u0={u0}");
+            assert!((u1 - ((t + 1.0) * 16.0 - 0.5) / 256.0).abs() < 1e-6, "tile {tile} u1={u1}");
+            assert!((v0 - 0.5 / 48.0).abs() < 1e-6, "tile {tile} v0={v0}");
+            assert!((v1 - 15.5 / 48.0).abs() < 1e-6, "tile {tile} v1={v1}");
+            assert!(v1 < 1.0 / 3.0, "tile {tile} must be in row 0");
+        }
+    }
+
+    #[test]
+    fn atlas_uv_row_major_second_row() {
+        let (u0_16, v0_16, u1_16, v1_16) = atlas_uv(16);
+        assert!(v0_16 >= 1.0 / 3.0, "tile 16 must fall in row 1, v0={v0_16}");
+        assert!(v1_16 < 2.0 / 3.0, "tile 16 must stay in row 1, v1={v1_16}");
+        assert!((v0_16 - 16.5 / 48.0).abs() < 1e-6, "v0_16={v0_16}");
+        assert!((v1_16 - 31.5 / 48.0).abs() < 1e-6, "v1_16={v1_16}");
+        assert!((u0_16 - 0.5 / 256.0).abs() < 1e-6, "u0_16={u0_16}");
+        assert!((u1_16 - 15.5 / 256.0).abs() < 1e-6, "u1_16={u1_16}");
+        let (u0_17, v0_17, u1_17, v1_17) = atlas_uv(17);
+        assert!(u0_17 > u0_16 && u1_17 > u1_16, "tile 17 u must exceed tile 16 u");
+        assert_eq!(v0_17, v0_16);
+        assert_eq!(v1_17, v1_16);
+    }
+
+    #[test]
+    fn atlas_uv_third_row_and_tile0_texel_equivalence() {
+        // Tile 32 is the first tile of row 2 in the 16x3 grid.
+        let (u0, v0, u1, v1) = atlas_uv(32);
+        assert!(v0 >= 2.0 / 3.0, "tile 32 must fall in row 2, v0={v0}");
+        assert!((u0 - 0.5 / 256.0).abs() < 1e-6, "u0={u0}");
+        assert!((u1 - 15.5 / 256.0).abs() < 1e-6, "u1={u1}");
+        assert!((v0 - 32.5 / 48.0).abs() < 1e-6, "v0={v0}");
+        assert!((v1 - 47.5 / 48.0).abs() < 1e-6, "v1={v1}");
+        // Tile 0 keeps the same texel-space spans as the old 256x32 atlas:
+        // u in [0.5, 15.5] texels, v in [0.5, 15.5] texels (denominator now 48).
+        let (u0, v0, u1, v1) = atlas_uv(0);
+        assert!((u0 * 256.0 - 0.5).abs() < 1e-4, "tile0 u0 texel={}", u0 * 256.0);
+        assert!((u1 * 256.0 - 15.5).abs() < 1e-4, "tile0 u1 texel={}", u1 * 256.0);
+        assert!((v0 * 48.0 - 0.5).abs() < 1e-4, "tile0 v0 texel={}", v0 * 48.0);
+        assert!((v1 * 48.0 - 15.5).abs() < 1e-4, "tile0 v1 texel={}", v1 * 48.0);
+        // Out-of-range tiles clamp to the last tile (47).
+        assert_eq!(atlas_uv(48), atlas_uv(47));
+        assert_eq!(atlas_uv(u16::MAX), atlas_uv(47));
+    }
+
+    #[test]
+    fn generated_v06_tiles_22_to_35_fully_opaque_with_semantics() {
+        let atlas = generate_atlas(1337);
+        for tile in 22..=35u32 {
+            for y in 0..16 {
+                for x in 0..16 {
+                    assert_eq!(
+                        tile_pixel(&atlas, tile, x, y)[3],
+                        255,
+                        "v0.6 tile {tile} pixel ({x},{y}) must be opaque"
+                    );
+                }
+            }
+        }
+        // Snow (23) is bright white on every pixel.
+        for y in 0..16 {
+            for x in 0..16 {
+                let p = tile_pixel(&atlas, 23, x, y);
+                assert!(p[0] >= 200 && p[1] >= 200 && p[2] >= 200, "snow px {p:?}");
+            }
+        }
+        // Deepslate (27) is dark gray on every pixel.
+        for y in 0..16 {
+            for x in 0..16 {
+                let p = tile_pixel(&atlas, 27, x, y);
+                assert!(p[0] <= 150 && p[1] <= 150 && p[2] <= 150, "deepslate px {p:?}");
+            }
+        }
+        // Snowy-grass side (24): white snow cap over dirt (bottom rows warm/brown).
+        let cap = tile_pixel(&atlas, 24, 8, 0);
+        assert!(cap[0] >= 200 && cap[1] >= 200, "snowy side cap {cap:?}");
+        let base = tile_pixel(&atlas, 24, 8, 15);
+        assert!(base[0] > base[2], "snowy side base must be dirt-like: {base:?}");
+        // Cactus side (25) and top (26): green-dominant pixels exist.
+        for tile in [25u32, 26] {
+            let mut green = false;
+            for y in 0..16 {
+                for x in 0..16 {
+                    let p = tile_pixel(&atlas, tile, x, y);
+                    if p[1] > p[0] && p[1] > p[2] {
+                        green = true;
+                    }
+                }
+            }
+            assert!(green, "cactus tile {tile} must have green-dominant pixels");
+        }
+        // Sandstone (22): warm light tan (r >= g >= b on average).
+        let mut sum = [0u32; 3];
+        for y in 0..16 {
+            for x in 0..16 {
+                let p = tile_pixel(&atlas, 22, x, y);
+                for c in 0..3 {
+                    sum[c] += p[c] as u32;
+                }
+            }
+        }
+        assert!(sum[0] >= sum[1] && sum[1] >= sum[2], "sandstone warm order {sum:?}");
+        // Ores (28..=35) on stone: colorful speckles for most, dark for coal.
+        for tile in 29..=35u32 {
+            let mut colorful = false;
+            for y in 0..16 {
+                for x in 0..16 {
+                    let p = tile_pixel(&atlas, tile, x, y);
+                    let (r, g, b) = (p[0] as i32, p[1] as i32, p[2] as i32);
+                    if (r - g).abs() > 30 || (g - b).abs() > 30 || (r - b).abs() > 30 {
+                        colorful = true;
+                    }
+                }
+            }
+            assert!(colorful, "ore tile {tile} must have non-gray speckles");
+        }
+        let mut dark = false;
+        for y in 0..16 {
+            for x in 0..16 {
+                let p = tile_pixel(&atlas, 28, x, y);
+                if p[0] < 70 && p[1] < 70 && p[2] < 70 {
+                    dark = true;
+                }
+            }
+        }
+        assert!(dark, "coal ore tile 28 must have dark speckles");
+    }
+
+    #[test]
+    fn generated_new_tiles_have_opaque_pixels_and_item_corners_transparent() {
+        let atlas = generate_atlas(1337);
+        for tile in 13..=21u32 {
+            let mut any_opaque = false;
+            for y in 0..16 {
+                for x in 0..16 {
+                    if tile_pixel(&atlas, tile, x, y)[3] == 255 {
+                        any_opaque = true;
+                    }
+                }
+            }
+            assert!(any_opaque, "tile {tile} must have at least one opaque pixel");
+        }
+        // Item tiles: transparent background, corners included.
+        for tile in [13u32, 14, 15, 19, 20, 21] {
+            for (x, y) in [(0, 0), (15, 0), (0, 15), (15, 15)] {
+                assert_eq!(
+                    tile_pixel(&atlas, tile, x, y)[3],
+                    0,
+                    "item tile {tile} corner ({x},{y}) must be transparent"
+                );
+            }
+        }
+        // Crafting table tiles are solid blocks: fully opaque.
+        for tile in [16u32, 17, 18] {
+            for y in 0..16 {
+                for x in 0..16 {
+                    assert_eq!(
+                        tile_pixel(&atlas, tile, x, y)[3],
+                        255,
+                        "crafting tile {tile} pixel ({x},{y}) must be opaque"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn generated_ore_item_tiles_36_to_43_transparent_corners_not_magenta() {
+        let atlas = generate_atlas(1337);
+        for tile in 36..=43u32 {
+            let mut opaque = 0u32;
+            for y in 0..16 {
+                for x in 0..16 {
+                    let p = tile_pixel(&atlas, tile, x, y);
+                    if p[3] == 255 {
+                        opaque += 1;
+                    }
+                    assert!(
+                        !(p[0] == 255 && p[1] == 0 && p[2] == 255),
+                        "ore item tile {tile} pixel ({x},{y}) is magenta filler: {p:?}"
+                    );
+                    assert_ne!(p, [255, 0, 255, 255], "ore item tile {tile} magenta");
+                }
+            }
+            assert!(
+                opaque >= 10,
+                "ore item tile {tile} must have opaque pixels, got {opaque}"
+            );
+            for (x, y) in [(0, 0), (15, 0), (0, 15), (15, 15)] {
+                assert_eq!(
+                    tile_pixel(&atlas, tile, x, y)[3],
+                    0,
+                    "ore item tile {tile} corner ({x},{y}) must be transparent"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn compose_atlas_ore_item_pack_texture_lands_at_tile36() {
+        // Pack path wiring: item/coal.png must land on tile 36 (coal icon).
+        let mut map = std::collections::HashMap::new();
+        map.insert(
+            "item/coal.png".to_string(),
+            solid_image(16, 16, [12, 34, 56, 255]),
+        );
+        let atlas = compose_atlas(1337, &map);
+        for y in 0..16 {
+            for x in 0..16 {
+                assert_eq!(
+                    tile_pixel(&atlas, 36, x, y),
+                    [12, 34, 56, 255],
+                    "packed coal icon must land at tile 36 pixel ({x},{y})"
+                );
+            }
+        }
+        // Neighbour tile 37 (raw iron) stays procedural without a pack entry.
+        let procedural = generate_atlas(1337);
+        for y in 0..16 {
+            for x in 0..16 {
+                assert_eq!(
+                    tile_pixel(&atlas, 37, x, y),
+                    tile_pixel(&procedural, 37, x, y),
+                    "tile 37 must stay procedural"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn tile_paths_match_block_registry_tiles() {
+        assert_eq!(TILE_PATHS[0], Some("block/grass_block_top.png"));
+        let expected = [
+            Some("block/grass_block_top.png"),
+            Some("block/grass_block_side.png"),
+            Some("block/dirt.png"),
+            Some("block/stone.png"),
+            Some("block/oak_planks.png"),
+            Some("block/oak_log.png"),
+            Some("block/oak_log_top.png"),
+            Some("block/oak_leaves.png"),
+            Some("block/sand.png"),
+            Some("block/glass.png"),
+            Some("block/water_still.png"),
+            Some("block/bedrock.png"),
+            Some("block/cobblestone.png"),
+            Some("item/stick.png"),
+            Some("item/wooden_pickaxe.png"),
+            Some("item/stone_pickaxe.png"),
+            Some("block/crafting_table_top.png"),
+            Some("block/crafting_table_side.png"),
+            Some("block/crafting_table_front.png"),
+            Some("item/wooden_axe.png"),
+            Some("item/stone_axe.png"),
+            Some("item/apple.png"),
+            Some("block/sandstone.png"),
+            Some("block/snow.png"),
+            Some("block/grass_block_snow.png"),
+            Some("block/cactus_side.png"),
+            Some("block/cactus_top.png"),
+            Some("block/deepslate.png"),
+            Some("block/coal_ore.png"),
+            Some("block/iron_ore.png"),
+            Some("block/copper_ore.png"),
+            Some("block/gold_ore.png"),
+            Some("block/redstone_ore.png"),
+            Some("block/lapis_ore.png"),
+            Some("block/diamond_ore.png"),
+            Some("block/emerald_ore.png"),
+            Some("item/coal.png"),
+            Some("item/raw_iron.png"),
+            Some("item/raw_copper.png"),
+            Some("item/raw_gold.png"),
+            Some("item/redstone.png"),
+            Some("item/lapis_lazuli.png"),
+            Some("item/diamond.png"),
+            Some("item/emerald.png"),
+            Some("block/deepslate_top.png"),
+            Some("block/sandstone_top.png"),
+            Some("block/sandstone_bottom.png"),
+            Some("block/cactus_bottom.png"),
+        ];
+        assert_eq!(TILE_PATHS, expected);
+        // Ore item icons (tiles 36..=43) pinned individually too.
+        assert_eq!(TILE_PATHS[36], Some("item/coal.png"));
+        assert_eq!(TILE_PATHS[37], Some("item/raw_iron.png"));
+        assert_eq!(TILE_PATHS[38], Some("item/raw_copper.png"));
+        assert_eq!(TILE_PATHS[39], Some("item/raw_gold.png"));
+        assert_eq!(TILE_PATHS[40], Some("item/redstone.png"));
+        assert_eq!(TILE_PATHS[41], Some("item/lapis_lazuli.png"));
+        assert_eq!(TILE_PATHS[42], Some("item/diamond.png"));
+        assert_eq!(TILE_PATHS[43], Some("item/emerald.png"));
+        // v0.8 face tiles (tiles 44..=47).
+        assert_eq!(TILE_PATHS[44], Some("block/deepslate_top.png"));
+        assert_eq!(TILE_PATHS[45], Some("block/sandstone_top.png"));
+        assert_eq!(TILE_PATHS[46], Some("block/sandstone_bottom.png"));
+        assert_eq!(TILE_PATHS[47], Some("block/cactus_bottom.png"));
+    }
+
+    #[test]
+    fn generated_tiles_44_to_47_opaque_distinct_and_not_magenta() {
+        let atlas = generate_atlas(1337);
+        for tile in 44..=47u32 {
+            for y in 0..16 {
+                for x in 0..16 {
+                    let p = tile_pixel(&atlas, tile, x, y);
+                    assert_eq!(p[3], 255, "tile {tile} pixel ({x},{y}) must be opaque");
+                    assert_ne!(p, [255, 0, 255, 255], "tile {tile} must not be magenta filler");
+                }
+            }
+        }
+        // Each new tile differs from its neighbour(s) in at least one pixel.
+        for (tile, neighbour) in [(44u32, 27u32), (45, 22), (46, 22), (47, 25), (47, 26)] {
+            let mut differs = false;
+            for y in 0..16 {
+                for x in 0..16 {
+                    if tile_pixel(&atlas, tile, x, y) != tile_pixel(&atlas, neighbour, x, y) {
+                        differs = true;
+                    }
+                }
+            }
+            assert!(differs, "tile {tile} must differ from neighbour {neighbour} in >=1 pixel");
+        }
+    }
+
+    #[test]
+    fn load_atlas_override_roundtrip_resize_and_missing_dir() {
+        let _lock = env_lock();
+        let tmp = TempDir::new("override");
+
+        // Save the generated atlas (256x48) and load it back via the env override.
+        let atlas = generate_atlas(1337);
+        let img = image::RgbaImage::from_raw(atlas.width, atlas.height, atlas.rgba.clone())
+            .expect("valid rgba image");
+        img.save(tmp.path().join("atlas.png"))
+            .expect("save atlas.png");
+        std::env::set_var("VOXEL_TEXTURE_DIR", tmp.path());
+        let loaded = load_atlas_override();
+        std::env::remove_var("VOXEL_TEXTURE_DIR");
+        let loaded = loaded.expect("override atlas should load");
+        assert_eq!(loaded.width, 256);
+        assert_eq!(loaded.height, 48);
+        assert_eq!(loaded.rgba.len(), 256 * 48 * 4);
+        assert_eq!(loaded.rgba, atlas.rgba);
+
+        // A smaller atlas.png is resized (nearest) to 256x48. An old
+        // 256x32 (or 256x16) override likewise stretches to 256x48 on load:
+        // load_atlas_override resizes by ATLAS_W/ATLAS_H constants.
+        let small_dir = tmp.path().join("small");
+        std::fs::create_dir_all(&small_dir).unwrap();
+        let small = image::RgbaImage::from_pixel(32, 8, image::Rgba([10, 20, 30, 255]));
+        small.save(small_dir.join("atlas.png")).unwrap();
+        std::env::set_var("VOXEL_TEXTURE_DIR", &small_dir);
+        let resized = load_atlas_override();
+        std::env::remove_var("VOXEL_TEXTURE_DIR");
+        let resized = resized.expect("small override should load and resize");
+        assert_eq!((resized.width, resized.height), (256, 48));
+
+        // Nonexistent override dir => None, no panic (and no exe-side atlas in tests).
+        std::env::set_var(
+            "VOXEL_TEXTURE_DIR",
+            tmp.path().join("does-not-exist"),
+        );
+        let missing = load_atlas_override();
+        std::env::remove_var("VOXEL_TEXTURE_DIR");
+        assert!(missing.is_none(), "missing override dir must yield None");
+    }
+
+    fn solid_image(w: u32, h: u32, rgba: [u8; 4]) -> DynamicImage {
+        DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(w, h, image::Rgba(rgba)))
+    }
+
+    #[test]
+    fn compose_atlas_crops_square_and_resizes_to_tile() {
+        let mut map = std::collections::HashMap::new();
+        map.insert(
+            "block/dirt.png".to_string(),
+            solid_image(32, 32, [255, 0, 0, 255]),
+        );
+        map.insert(
+            "block/stone.png".to_string(),
+            solid_image(16, 64, [0, 0, 255, 255]),
+        );
+        let atlas = compose_atlas(1337, &map);
+        assert_eq!((atlas.width, atlas.height), (256, 48));
+        for y in 0..16 {
+            for x in 0..16 {
+                assert_eq!(tile_pixel(&atlas, 2, x, y), [255, 0, 0, 255], "dirt tile");
+                assert_eq!(tile_pixel(&atlas, 3, x, y), [0, 0, 255, 255], "stone tile");
+            }
+        }
+        // Tiles without a pack texture keep the procedural pattern.
+        let procedural = generate_atlas(1337);
+        for y in 0..16 {
+            for x in 0..16 {
+                assert_eq!(
+                    tile_pixel(&atlas, 4, x, y),
+                    tile_pixel(&procedural, 4, x, y),
+                    "planks tile must stay procedural"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn compose_atlas_water_falls_back_to_water_png() {
+        // Only block/water.png present (no water_still.png): tile 10 must
+        // take that image (tinted by the biome water color, alpha kept).
+        // (12*63+127)/255=3, (34*118+127)/255=16, (200*228+127)/255=179.
+        let mut map = std::collections::HashMap::new();
+        map.insert(
+            "block/water.png".to_string(),
+            solid_image(16, 16, [12, 34, 200, 180]),
+        );
+        let atlas = compose_atlas(1337, &map);
+        for y in 0..16 {
+            for x in 0..16 {
+                assert_eq!(
+                    tile_pixel(&atlas, 10, x, y),
+                    [3, 16, 179, 180],
+                    "water tile must fall back to block/water.png, biome-tinted"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn compose_atlas_tints_pack_water_tile10_preserving_alpha() {
+        // Synthetic gray pack water (200,200,200,180) multiplied per
+        // channel by Biome::water_color() [63,118,228] via tint_channel:
+        // (200*63+127)/255=49, (200*118+127)/255=93, (200*228+127)/255=179;
+        // alpha is exactly the pack pixel's alpha today (180).
+        let mut map = std::collections::HashMap::new();
+        map.insert(
+            "block/water_still.png".to_string(),
+            solid_image(16, 16, [200, 200, 200, 180]),
+        );
+        let atlas = compose_atlas(1337, &map);
+        for y in 0..16 {
+            for x in 0..16 {
+                assert_eq!(
+                    tile_pixel(&atlas, 10, x, y),
+                    [49, 93, 179, 180],
+                    "pack water tile 10 must be biome-tinted, alpha preserved"
+                );
+            }
+        }
+        // Procedural tile 10 is the final color already: untouched when
+        // no pack water is present (empty map == procedural atlas).
+        let procedural = generate_atlas(1337);
+        let plain = compose_atlas(1337, &std::collections::HashMap::new());
+        assert_eq!(plain.rgba, procedural.rgba);
+        for y in 0..16 {
+            for x in 0..16 {
+                assert_eq!(
+                    tile_pixel(&plain, 10, x, y),
+                    tile_pixel(&procedural, 10, x, y),
+                    "procedural water tile 10 must stay untinted"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn compose_atlas_tints_pack_grass_top_and_leaves() {
+        let mut map = std::collections::HashMap::new();
+        map.insert(
+            "block/grass_block_top.png".to_string(),
+            solid_image(16, 16, [200, 200, 200, 255]),
+        );
+        map.insert(
+            "block/oak_leaves.png".to_string(),
+            solid_image(16, 16, [160, 160, 160, 255]),
+        );
+        let atlas = compose_atlas(1337, &map);
+        // (200*tint+127)/255 per channel with GRASS_TINT / FOLIAGE_TINT.
+        for y in 0..16 {
+            for x in 0..16 {
+                assert_eq!(tile_pixel(&atlas, 0, x, y), [114, 148, 70, 255]);
+                assert_eq!(tile_pixel(&atlas, 7, x, y), [45, 114, 15, 255]);
+            }
+        }
+        // Procedural tiles are never tinted: empty map == procedural atlas.
+        let procedural = generate_atlas(1337);
+        let plain = compose_atlas(1337, &std::collections::HashMap::new());
+        assert_eq!(plain.rgba, procedural.rgba);
+    }
+
+    #[test]
+    fn compose_atlas_keeps_pack_grass_side_untinted() {
+        // The side texture is already coloured in modern packs: only the
+        // grayscale overlay layer is tinted, never the side itself (a
+        // double tint darkened the green fringe into seams).
+        let mut map = std::collections::HashMap::new();
+        map.insert(
+            "block/grass_block_side.png".to_string(),
+            solid_image(16, 16, [200, 200, 200, 255]),
+        );
+        let atlas = compose_atlas(1337, &map);
+        for y in 0..16 {
+            for x in 0..16 {
+                assert_eq!(tile_pixel(&atlas, 1, x, y), [200, 200, 200, 255]);
+            }
+        }
+    }
+
+    #[test]
+    fn compose_atlas_composites_grass_side_overlay() {
+        // Overlay: solid gray (128,128,128) fully opaque in the top half,
+        // fully transparent in the bottom half.
+        let mut overlay = image::RgbaImage::new(16, 16);
+        for y in 0..16 {
+            for x in 0..16 {
+                let a = if y < 8 { 255 } else { 0 };
+                overlay.put_pixel(x, y, image::Rgba([128, 128, 128, a]));
+            }
+        }
+        let mut map = std::collections::HashMap::new();
+        map.insert(
+            "block/grass_block_side.png".to_string(),
+            solid_image(16, 16, [200, 200, 200, 255]),
+        );
+        map.insert(
+            "block/grass_block_side_overlay.png".to_string(),
+            DynamicImage::ImageRgba8(overlay),
+        );
+        let atlas = compose_atlas(1337, &map);
+        for x in 0..16 {
+            // Top rows: the tinted overlay (128 * GRASS_TINT / 255 with
+            // rounding = (73, 95, 45)) alpha-blended over the side at
+            // alpha 255 => exactly the tinted overlay colour.
+            let top = tile_pixel(&atlas, 1, x, 0);
+            assert_eq!(top, [73, 95, 45, 255], "overlay-blended top row");
+            // Bottom rows: overlay alpha 0 there => side tile unchanged.
+            assert_eq!(tile_pixel(&atlas, 1, x, 8), [200, 200, 200, 255]);
+            assert_eq!(tile_pixel(&atlas, 1, x, 15), [200, 200, 200, 255]);
+        }
+    }
+
+    #[test]
+    fn compose_atlas_pack_crafting_table_top_lands_at_row1_tile16() {
+        // Tile 16 is the first tile of atlas row 1 (crafting_table_top):
+        // a pack texture for it must land entirely at tile 16's pixels.
+        let mut map = std::collections::HashMap::new();
+        map.insert(
+            "block/crafting_table_top.png".to_string(),
+            solid_image(16, 16, [10, 20, 30, 255]),
+        );
+        let atlas = compose_atlas(1337, &map);
+        for y in 0..16 {
+            for x in 0..16 {
+                assert_eq!(tile_pixel(&atlas, 16, x, y), [10, 20, 30, 255]);
+            }
+        }
+        // Neighbours (row-0 last tile 15, row-1 tile 17) stay procedural.
+        let procedural = generate_atlas(1337);
+        for y in 0..16 {
+            for x in 0..16 {
+                assert_eq!(
+                    tile_pixel(&atlas, 15, x, y),
+                    tile_pixel(&procedural, 15, x, y),
+                    "tile 15 must stay procedural"
+                );
+                assert_eq!(
+                    tile_pixel(&atlas, 17, x, y),
+                    tile_pixel(&procedural, 17, x, y),
+                    "tile 17 must stay procedural"
+                );
+            }
+        }
+    }
+
+    fn tex_pixel(img: &TexImage, x: u32, y: u32) -> [u8; 4] {
+        let i = ((y * img.width + x) * 4) as usize;
+        [img.rgba[i], img.rgba[i + 1], img.rgba[i + 2], img.rgba[i + 3]]
+    }
+
+    #[test]
+    fn aux_crack_strip_layout_is_ten_16px_stages_that_grow() {
+        let atlas = generate_atlas(1337);
+        assert_eq!(atlas.aux.crack.width, DESTROY_STAGES * DESTROY_TILE_PX);
+        assert_eq!(atlas.aux.crack.height, DESTROY_TILE_PX);
+        assert_eq!(atlas.aux.crack.rgba.len(), (160 * 16 * 4) as usize);
+        let drawn = |stage: u32| {
+            let mut count = 0;
+            for y in 0..DESTROY_TILE_PX {
+                for x in 0..DESTROY_TILE_PX {
+                    if tex_pixel(&atlas.aux.crack, stage * DESTROY_TILE_PX + x, y)[3] > 0 {
+                        count += 1;
+                    }
+                }
+            }
+            count
+        };
+        assert!(drawn(9) > drawn(0), "later stages cover more pixels");
+    }
+
+    #[test]
+    fn compose_atlas_uses_pack_destroy_stages() {
+        let mut map = std::collections::HashMap::new();
+        for stage in 0..10u8 {
+            map.insert(
+                format!("block/destroy_stage_{stage}.png"),
+                solid_image(16, 16, [stage, 0, 0, 255]),
+            );
+        }
+        let atlas = compose_atlas(1337, &map);
+        for stage in 0..10u32 {
+            for y in 0..16 {
+                for x in 0..16 {
+                    assert_eq!(
+                        tex_pixel(&atlas.aux.crack, stage * 16 + x, y),
+                        [stage as u8, 0, 0, 255],
+                        "stage {stage}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn compose_atlas_keeps_procedural_crack_stage_when_pack_lacks_it() {
+        let mut map = std::collections::HashMap::new();
+        map.insert(
+            "block/destroy_stage_3.png".to_string(),
+            solid_image(16, 16, [1, 2, 3, 255]),
+        );
+        let atlas = compose_atlas(1337, &map);
+        let procedural = generate_atlas(1337);
+        for y in 0..16 {
+            for x in 0..16 {
+                assert_eq!(
+                    tex_pixel(&atlas.aux.crack, x, y),
+                    tex_pixel(&procedural.aux.crack, x, y),
+                    "stage 0 must stay procedural"
+                );
+                assert_eq!(
+                    tex_pixel(&atlas.aux.crack, 3 * 16 + x, y),
+                    [1, 2, 3, 255],
+                    "stage 3 from the pack"
+                );
+                assert_eq!(
+                    tex_pixel(&atlas.aux.crack, 4 * 16 + x, y),
+                    tex_pixel(&procedural.aux.crack, 4 * 16 + x, y),
+                    "stage 4 must stay procedural"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn compose_atlas_takes_sun_moon_clouds_from_pack() {
+        let mut sun = image::RgbaImage::new(8, 8);
+        for y in 0..8 {
+            for x in 0..8 {
+                let px = if (2..6).contains(&x) && (2..6).contains(&y) {
+                    image::Rgba([255, 255, 255, 255])
+                } else {
+                    image::Rgba([0, 0, 0, 255])
+                };
+                sun.put_pixel(x, y, px);
+            }
+        }
+        let mut map = std::collections::HashMap::new();
+        map.insert(SUN_TEXTURE_PATH.to_string(), DynamicImage::ImageRgba8(sun));
+        map.insert(
+            MOON_TEXTURE_PATH.to_string(),
+            solid_image(8, 8, [120, 120, 120, 255]),
+        );
+        map.insert(
+            CLOUDS_TEXTURE_PATH.to_string(),
+            solid_image(32, 16, [255, 255, 255, 100]),
+        );
+        let atlas = compose_atlas(1337, &map);
+        assert_eq!((atlas.aux.sun.width, atlas.aux.sun.height), (8, 8));
+        assert_eq!(
+            tex_pixel(&atlas.aux.sun, 0, 0)[3],
+            0,
+            "opaque black surround must clear to transparent"
+        );
+        assert_eq!(tex_pixel(&atlas.aux.sun, 3, 3)[3], 255, "disc stays opaque");
+        assert_eq!((atlas.aux.moon.width, atlas.aux.moon.height), (8, 8));
+        assert_eq!(tex_pixel(&atlas.aux.moon, 0, 0), [120, 120, 120, 255]);
+        assert_eq!((atlas.aux.clouds.width, atlas.aux.clouds.height), (32, 16));
+        assert_eq!(tex_pixel(&atlas.aux.clouds, 5, 5), [255, 255, 255, 100]);
+    }
+
+    #[test]
+    fn compose_atlas_without_pack_keeps_procedural_aux() {
+        let plain = compose_atlas(1337, &std::collections::HashMap::new());
+        let procedural = generate_atlas(1337);
+        assert_eq!(plain.aux.crack, procedural.aux.crack);
+        assert_eq!(plain.aux.sun, procedural.aux.sun);
+        assert_eq!(plain.aux.moon, procedural.aux.moon);
+        assert_eq!(plain.aux.clouds, procedural.aux.clouds);
+    }
+
+    #[test]
+    fn aux_procedural_sky_art_is_deterministic_with_visible_pixels() {
+        let a = AuxTextures::procedural();
+        let b = AuxTextures::procedural();
+        assert_eq!(a.crack, b.crack);
+        assert_eq!(a.sun, b.sun);
+        assert_eq!(a.moon, b.moon);
+        assert_eq!(a.clouds, b.clouds);
+        for img in [&a.sun, &a.moon, &a.clouds] {
+            assert!(
+                img.rgba.chunks_exact(4).any(|px| px[3] > 0),
+                "procedural art must not be empty"
+            );
+        }
+    }
+
+    #[test]
+    fn aux_texture_keys_cover_destroy_stages_and_sky() {
+        assert_eq!(AUX_TEXTURE_KEYS.len(), 13);
+        assert!(AUX_TEXTURE_KEYS.contains(&SUN_TEXTURE_PATH));
+        assert!(AUX_TEXTURE_KEYS.contains(&MOON_TEXTURE_PATH));
+        assert!(AUX_TEXTURE_KEYS.contains(&CLOUDS_TEXTURE_PATH));
+        for path in DESTROY_STAGE_PATHS {
+            assert!(AUX_TEXTURE_KEYS.contains(&path));
+        }
+    }
+
+    #[test]
+    fn load_startup_atlas_returns_full_atlas() {
+        let _lock = env_lock();
+        std::env::remove_var("VOXEL_TEXTURE_DIR");
+        let atlas = load_startup_atlas();
+        assert_eq!((atlas.width, atlas.height), (256, 48));
+        assert_eq!(atlas.rgba.len(), 256 * 48 * 4);
+    }
+}

@@ -1,0 +1,7659 @@
+//! egui menus/HUD for the binary (declared as `mod menu;` in `main.rs`,
+//! not part of the library, so no public lib signature changes).
+//!
+//! Classic Java-inspired screens (v0.4): title with splash, select world
+//! (search/rename/delete), create world, dirt-tile loading, pause and the
+//! multi-page options screen (Main/Video/Controls/Language/Accessibility).
+//! Buttons are painted by the vanilla-style painter (`mc_button`): a
+//! procedural gray bevel by default, or the three pack-GUI button sprites
+//! when the user's local resource pack provides all of them at runtime
+//! (see [`gui_buttons_from_pack`]; nothing sprite-based is ever bundled).
+//! Fixed labels go through [`t`] with [`Lang`] (PT default, EN optional);
+//! world data (mode/difficulty/cheats) arrives as canonical strings in
+//! `WorldSummary` / [`MenuAction::NewWorldData`].
+//!
+//! `GameOptions::sensitivity` is the multiplier shown in the slider
+//! (0.5-2.5x of [`BASE_SENSITIVITY`]); the legacy rad/px form (< 0.1) is
+//! converted in [`GameOptions::clamped`].
+//!
+//! API drift vs. earlier references (resolved here only):
+//! `egui_winit::State::new` also takes a display target and
+//! `take_egui_input`/`on_window_event` take the `Window`, so `GameMenu`
+//! stores an `Arc<Window>`; `egui_wgpu::ScreenDescriptor` is
+//! `{ size_in_pixels, pixels_per_point }` (no `format`) and the upload
+//! call is `Renderer::update_buffers`. egui is 0.31 (wgpu-24 aligned).
+//!
+//! Splash approach: the splash *index* is drawn once at `GameMenu`
+//! construction (time/pid mix, no rand crate); the phrase is then picked
+//! from the parallel PT/EN lists by the *current* language, so the title
+//! quick language toggle also re-languages the splash. It is painted with
+//! `epaint::TextShape::with_angle(-0.35)` (pivot at the text's top-left,
+//! compensated so the rotated block stays centered) in yellow, with a
+//! small sinusoidal font-size pulse, like the Java splash.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use egui::{Align2, Color32, Context, Key, Pos2, Rect, Stroke, Vec2};
+use serde::{Deserialize, Serialize};
+use voxel_skeleton::block::{Block, Face};
+use voxel_skeleton::crafting::match_recipe;
+use voxel_skeleton::inventory::{Inventory, Item, ItemStack};
+use voxel_skeleton::model::{fallback_elements, ModelDir, ModelElement, ResolvedModel};
+use voxel_skeleton::save::WorldSummary;
+use voxel_skeleton::texture::{atlas_uv, AtlasImage, TILE_PATHS};
+use voxel_skeleton::world::Biome;
+use winit::window::Window;
+
+/// Base mouse sensitivity: factor 1.0 in the options slider.
+pub const BASE_SENSITIVITY: f32 = 0.0025;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Lang {
+    Pt,
+    En,
+}
+
+impl Default for Lang {
+    fn default() -> Self {
+        Lang::Pt
+    }
+}
+
+/// Picks the fixed label for `lang` (PT string, EN string).
+pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
+    match lang {
+        Lang::Pt => pt,
+        Lang::En => en,
+    }
+}
+
+/// Optional pack-GUI button sprites (all three or none; loaded at runtime
+/// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
+pub struct GuiButtons {
+    pub normal: egui::TextureHandle,
+    pub hover: egui::TextureHandle,
+    pub disabled: egui::TextureHandle,
+    /// Pack `gui/menu_background.png` (the vanilla dirt tile). Optional:
+    /// the loader only delivers it when `needed_texture_keys` in
+    /// `resourcepack.rs` asks for it, so today it is usually absent and
+    /// the world screens fall back to the atlas dirt tile.
+    pub background: Option<egui::TextureHandle>,
+    /// Pack `gui/menu_list_background.png` behind list widgets
+    /// (optional, same delivery caveat as `background`).
+    pub list_background: Option<egui::TextureHandle>,
+    /// Source size (px) of the normal sprite; hover/disabled are assumed
+    /// to share it. Drives the 9-slice button background.
+    pub size: Vec2,
+}
+
+/// Builds the button-sprite handles from a pack-texture map, looking up
+/// `gui/sprites/widget/button.png`, `.../button_highlighted.png` and
+/// `.../button_disabled.png`. Returns `Some` only when **all three**
+/// exist; each is uploaded nearest-filtered under its own name.
+pub fn gui_buttons_from_pack(
+    ctx: &egui::Context,
+    textures: &std::collections::HashMap<String, image::DynamicImage>,
+) -> Option<GuiButtons> {
+    let normal_img = textures.get("gui/sprites/widget/button.png")?;
+    let hover_img = textures.get("gui/sprites/widget/button_highlighted.png")?;
+    let disabled_img = textures.get("gui/sprites/widget/button_disabled.png")?;
+    // Captured before conversion; hover/disabled assumed same size.
+    let size = Vec2::new(normal_img.width() as f32, normal_img.height() as f32);
+    let load = |name: &str, img: &image::DynamicImage| -> Option<egui::TextureHandle> {
+        let rgba = img.to_rgba8();
+        let (w, h) = rgba.dimensions();
+        if w == 0 || h == 0 {
+            return None;
+        }
+        let image =
+            egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], rgba.as_raw());
+        Some(ctx.load_texture(name, image, egui::TextureOptions::NEAREST))
+    };
+    Some(GuiButtons {
+        normal: load("gui/sprites/widget/button.png", normal_img)?,
+        hover: load(
+            "gui/sprites/widget/button_highlighted.png",
+            hover_img,
+        )?,
+        disabled: load(
+            "gui/sprites/widget/button_disabled.png",
+            disabled_img,
+        )?,
+        background: textures
+            .get("gui/menu_background.png")
+            .and_then(|img| load("gui/menu_background.png", img)),
+        list_background: textures
+            .get("gui/menu_list_background.png")
+            .and_then(|img| load("gui/menu_list_background.png", img)),
+        size,
+    })
+}
+
+/// Draws a button sprite as a 3x3 nine-slice into `rect` so the corners
+/// are not stretched: the source corner margin is 4px in source space,
+/// clamped to <=25% of the source dims; the destination corner size is
+/// that margin scaled by `dest_h / src_h`, clamped to <=45% of the
+/// destination w/h. Falls back to a full-rect stretch when the source
+/// size is unknown/tiny (or the destination is degenerate).
+fn paint_button_sprite_9slice(
+    painter: &egui::Painter,
+    tex_id: egui::TextureId,
+    rect: Rect,
+    src_size: Vec2,
+) {
+    let full_uv = Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(1.0, 1.0));
+    let (src_w, src_h) = (src_size.x, src_size.y);
+    if !src_w.is_finite()
+        || !src_h.is_finite()
+        || src_w < 9.0
+        || src_h < 9.0
+        || rect.width() <= 0.0
+        || rect.height() <= 0.0
+    {
+        painter.image(tex_id, rect, full_uv, Color32::WHITE);
+        return;
+    }
+    let src_mx = 4.0_f32.min(0.25 * src_w);
+    let src_my = 4.0_f32.min(0.25 * src_h);
+    let scale = rect.height() / src_h;
+    let dst_cx = (src_mx * scale).min(0.45 * rect.width());
+    let dst_cy = (src_my * scale).min(0.45 * rect.height());
+    let dst_xs = [
+        rect.left(),
+        rect.left() + dst_cx,
+        rect.right() - dst_cx,
+        rect.right(),
+    ];
+    let dst_ys = [
+        rect.top(),
+        rect.top() + dst_cy,
+        rect.bottom() - dst_cy,
+        rect.bottom(),
+    ];
+    let us = [0.0, src_mx / src_w, 1.0 - src_mx / src_w, 1.0];
+    let vs = [0.0, src_my / src_h, 1.0 - src_my / src_h, 1.0];
+    for row in 0..3 {
+        for col in 0..3 {
+            let dst = Rect::from_min_max(
+                Pos2::new(dst_xs[col], dst_ys[row]),
+                Pos2::new(dst_xs[col + 1], dst_ys[row + 1]),
+            );
+            let uv = Rect::from_min_max(
+                Pos2::new(us[col], vs[row]),
+                Pos2::new(us[col + 1], vs[row + 1]),
+            );
+            painter.image(tex_id, dst, uv, Color32::WHITE);
+        }
+    }
+}
+
+/// Optional HUD sprite pair for the hotbar (background + selection frame;
+/// both or none, loaded at runtime from the user's local pack).
+pub struct HudHotbarSprites {
+    pub background: egui::TextureHandle,
+    pub selection: egui::TextureHandle,
+}
+
+/// Optional XP-bar sprite pair (track + progress fill; both or none,
+/// loaded at runtime from the user's local pack).
+pub struct HudXpBarSprites {
+    pub background: egui::TextureHandle,
+    pub progress: egui::TextureHandle,
+}
+
+/// Optional HUD sprite groups (each group all-or-none; see
+/// [`hud_sprites_from_pack`]). `Default` is every group `None`, which
+/// keeps the procedural/3D HUD paths exactly as before.
+#[derive(Default)]
+pub struct HudSprites {
+    pub crosshair: Option<egui::TextureHandle>,
+    pub hotbar: Option<HudHotbarSprites>,
+    /// `[container, full, half]`.
+    pub hearts: Option<[egui::TextureHandle; 3]>,
+    /// `[empty, half, full]`.
+    pub food: Option<[egui::TextureHandle; 3]>,
+    /// XP bar pair: `gui/sprites/hud/experience_bar_background.png` +
+    /// `gui/sprites/hud/experience_bar_progress.png`.
+    pub xp_bar: Option<HudXpBarSprites>,
+}
+
+/// Builds the HUD sprite handles from a pack-texture map. Each group is
+/// present only when **all** of its keys exist (crosshair alone; the
+/// hotbar pair; the heart trio; the food trio), and every sprite is
+/// uploaded nearest-filtered under its own key name.
+pub fn hud_sprites_from_pack(
+    ctx: &egui::Context,
+    textures: &std::collections::HashMap<String, image::DynamicImage>,
+) -> HudSprites {
+    fn load(
+        ctx: &egui::Context,
+        textures: &std::collections::HashMap<String, image::DynamicImage>,
+        key: &str,
+    ) -> Option<egui::TextureHandle> {
+        let img = textures.get(key)?;
+        let rgba = img.to_rgba8();
+        let (w, h) = rgba.dimensions();
+        if w == 0 || h == 0 {
+            return None;
+        }
+        let image =
+            egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], rgba.as_raw());
+        Some(ctx.load_texture(key, image, egui::TextureOptions::NEAREST))
+    }
+
+    let crosshair = load(ctx, textures, "gui/sprites/hud/crosshair.png");
+
+    let hotbar = if textures.contains_key("gui/sprites/hud/hotbar.png")
+        && textures.contains_key("gui/sprites/hud/hotbar_selection.png")
+    {
+        match (
+            load(ctx, textures, "gui/sprites/hud/hotbar.png"),
+            load(ctx, textures, "gui/sprites/hud/hotbar_selection.png"),
+        ) {
+            (Some(background), Some(selection)) => Some(HudHotbarSprites {
+                background,
+                selection,
+            }),
+            _ => None,
+        }
+    } else {
+        None
+    };
+
+    let hearts = if textures.contains_key("gui/sprites/hud/heart/container.png")
+        && textures.contains_key("gui/sprites/hud/heart/full.png")
+        && textures.contains_key("gui/sprites/hud/heart/half.png")
+    {
+        match (
+            load(ctx, textures, "gui/sprites/hud/heart/container.png"),
+            load(ctx, textures, "gui/sprites/hud/heart/full.png"),
+            load(ctx, textures, "gui/sprites/hud/heart/half.png"),
+        ) {
+            (Some(container), Some(full), Some(half)) => Some([container, full, half]),
+            _ => None,
+        }
+    } else {
+        None
+    };
+
+    let food = if textures.contains_key("gui/sprites/hud/food_empty.png")
+        && textures.contains_key("gui/sprites/hud/food_half.png")
+        && textures.contains_key("gui/sprites/hud/food_full.png")
+    {
+        match (
+            load(ctx, textures, "gui/sprites/hud/food_empty.png"),
+            load(ctx, textures, "gui/sprites/hud/food_half.png"),
+            load(ctx, textures, "gui/sprites/hud/food_full.png"),
+        ) {
+            (Some(empty), Some(half), Some(full)) => Some([empty, half, full]),
+            _ => None,
+        }
+    } else {
+        None
+    };
+
+    let xp_bar = if textures.contains_key("gui/sprites/hud/experience_bar_background.png")
+        && textures.contains_key("gui/sprites/hud/experience_bar_progress.png")
+    {
+        match (
+            load(ctx, textures, "gui/sprites/hud/experience_bar_background.png"),
+            load(ctx, textures, "gui/sprites/hud/experience_bar_progress.png"),
+        ) {
+            (Some(background), Some(progress)) => Some(HudXpBarSprites {
+                background,
+                progress,
+            }),
+            _ => None,
+        }
+    } else {
+        None
+    };
+
+    HudSprites {
+        crosshair,
+        hotbar,
+        hearts,
+        food,
+        xp_bar,
+    }
+}
+
+/// Optional container panel textures (each independent; loaded at runtime
+/// from the user's local pack by [`container_sprites_from_pack`], never
+/// bundled). `Default` is all `None`, which keeps the procedural
+/// light-gray container panels and the procedural recipe book.
+#[derive(Default)]
+pub struct ContainerSprites {
+    pub inventory: Option<egui::TextureHandle>,
+    pub crafting_table: Option<egui::TextureHandle>,
+    /// Recipe-book button texture (first present candidate of
+    /// `voxel_skeleton::resourcepack::RECIPE_BOOK_TEXTURE_KEYS`).
+    pub recipe_book: Option<egui::TextureHandle>,
+}
+
+/// Builds the container-sprite handles from a pack-texture map, looking up
+/// `gui/container/inventory.png`, `gui/container/crafting_table.png` and
+/// the recipe-book button candidates
+/// (`voxel_skeleton::resourcepack::RECIPE_BOOK_TEXTURE_KEYS`, first present
+/// wins). Each is independent: an absent (or empty) texture stays `None`
+/// without affecting the others; present ones are uploaded
+/// nearest-filtered under their own key name.
+pub fn container_sprites_from_pack(
+    ctx: &egui::Context,
+    textures: &std::collections::HashMap<String, image::DynamicImage>,
+) -> ContainerSprites {
+    fn load(
+        ctx: &egui::Context,
+        textures: &std::collections::HashMap<String, image::DynamicImage>,
+        key: &str,
+    ) -> Option<egui::TextureHandle> {
+        let img = textures.get(key)?;
+        let rgba = img.to_rgba8();
+        let (w, h) = rgba.dimensions();
+        if w == 0 || h == 0 {
+            return None;
+        }
+        let image =
+            egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], rgba.as_raw());
+        Some(ctx.load_texture(key, image, egui::TextureOptions::NEAREST))
+    }
+
+    ContainerSprites {
+        inventory: load(ctx, textures, "gui/container/inventory.png"),
+        crafting_table: load(ctx, textures, "gui/container/crafting_table.png"),
+        recipe_book: voxel_skeleton::resourcepack::RECIPE_BOOK_TEXTURE_KEYS
+            .iter()
+            .find_map(|key| load(ctx, textures, key)),
+    }
+}
+
+/// Player skin keys tried by [`skin_from_pack`], in priority order.
+/// Single source of truth is `voxel_skeleton::resourcepack::SKIN_TEXTURE_KEYS`
+/// (the loader must keep the same list to deliver the files at all);
+/// re-exported here so `skin_from_pack` and main.rs's
+/// `menu::SKIN_TEXTURE_KEYS` import share the one definition.
+pub use voxel_skeleton::resourcepack::SKIN_TEXTURE_KEYS;
+
+fn upload_skin_texture(
+    ctx: &egui::Context,
+    name: &str,
+    img: &image::DynamicImage,
+) -> Option<egui::TextureHandle> {
+    let rgba = img.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let image =
+        egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], rgba.as_raw());
+    Some(ctx.load_texture(name, image, egui::TextureOptions::NEAREST))
+}
+
+/// Uploads one decoded skin image as a nearest-filtered egui texture
+/// (the file-fallback counterpart of [`skin_from_pack`]; the caller
+/// decodes `skin.png` itself, e.g. via [`load_skin_file`]). Returns
+/// `None` for an empty image.
+pub fn skin_texture_from_image(
+    ctx: &egui::Context,
+    img: &image::DynamicImage,
+) -> Option<egui::TextureHandle> {
+    upload_skin_texture(ctx, "player/skin.png", img)
+}
+
+/// Builds the player-skin handle from a pack-texture map, trying
+/// [`SKIN_TEXTURE_KEYS`] in order (wide steve first, the vanilla
+/// default). Returns `None` when no listed key is present (or every
+/// candidate is empty), which keeps the painted fallback doll.
+pub fn skin_from_pack(
+    ctx: &egui::Context,
+    textures: &std::collections::HashMap<String, image::DynamicImage>,
+) -> Option<egui::TextureHandle> {
+    for key in SKIN_TEXTURE_KEYS {
+        if let Some(img) = textures.get(key) {
+            if let Some(handle) = upload_skin_texture(ctx, key, img) {
+                return Some(handle);
+            }
+        }
+    }
+    None
+}
+
+/// Decodes a skin file from disk (`skin.png`), `None` when missing or
+/// undecodable. Kept separate from the upload so the caller (main)
+/// owns the path search and the egui context wiring stays in menu.
+/// Classic 64x32 skins are not converted: they decode and upload as-is, so the 64x64-layout UVs sample misaligned rows (no fallback is triggered).
+pub fn load_skin_file(path: &Path) -> Option<image::DynamicImage> {
+    image::open(path).ok()
+}
+
+/// Ordered loose-`skin.png` candidates for the given discovery roots:
+/// exe-dir root first, then cwd (the same root order as pack discovery,
+/// `discover_resourcepacks`), and inside each root the historic bare
+/// `skin.png` before `resourcepacks/skin.png` — the location the launcher
+/// writes (`<profile>/resourcepacks/skin.png`, launched with cwd set to
+/// the profile dir), so a launcher-managed skin is found from the cwd
+/// root whenever no bare file shadows it. Pure (no IO) so the order is
+/// testable without touching the real exe dir or cwd.
+fn skin_file_candidates(exe_dir: Option<&Path>, cwd_dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::with_capacity(4);
+    if let Some(exe_dir) = exe_dir {
+        out.push(exe_dir.join("skin.png"));
+        out.push(exe_dir.join("resourcepacks").join("skin.png"));
+    }
+    out.push(cwd_dir.join("skin.png"));
+    out.push(cwd_dir.join("resourcepacks").join("skin.png"));
+    out
+}
+
+/// Finds a loose `skin.png` (see [`skin_file_candidates`] for the order:
+/// exe-dir bare, exe-dir `resourcepacks/`, cwd bare, cwd `resourcepacks/`).
+/// `None` when no candidate exists.
+pub fn find_skin_file() -> Option<PathBuf> {
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf));
+    let cwd_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    skin_file_candidates(exe_dir.as_deref(), &cwd_dir)
+        .into_iter()
+        .find(|candidate| candidate.is_file())
+}
+
+/// Whether the skin file at `skin_path` is flagged slim by the launcher
+/// convention: a `skin-model.txt` **next to** the found `skin.png` whose
+/// trimmed, case-insensitive content is `slim`. A missing or garbled flag
+/// (or `wide`) resolves wide.
+pub fn skin_file_is_slim(skin_path: &Path) -> bool {
+    let flag_path = skin_path.with_file_name("skin-model.txt");
+    matches!(
+        std::fs::read_to_string(flag_path),
+        Ok(text) if text.trim().eq_ignore_ascii_case("slim")
+    )
+}
+
+/// One box of the vanilla player model used by the inventory doll:
+/// `Head`, `Torso` (the `body` box), arms and legs. Overlay layers
+/// (hat/jacket/sleeves/pants) are not drawn — the doll shows the base
+/// skin only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkinPart {
+    Head,
+    Torso,
+    RightArm,
+    LeftArm,
+    RightLeg,
+    LeftLeg,
+}
+
+/// A box face by its skin-layout segment name (research report §5):
+/// `Front` = NORTH (the eyes segment), `Right` = EAST (3rd segment),
+/// `Left` = WEST (1st segment), `Top` = UP, `Bottom` = DOWN,
+/// `Back` = SOUTH.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkinFace {
+    Top,
+    Bottom,
+    Front,
+    Back,
+    Left,
+    Right,
+}
+
+/// Face rect of one part in the classic 64x64 skin, in texture px
+/// (`(u0, v0)-(u1, v1)`, origin top-left, y down), wide layout. This is
+/// the `slim = false` case of [`skin_face_rect_px_for`], kept as the
+/// historic entry point.
+pub fn skin_face_rect_px(part: SkinPart, face: SkinFace) -> Rect {
+    skin_face_rect_px_for(part, face, false)
+}
+
+/// Face rect of one part for the given player variant. Slim differs from
+/// wide only in the arm rows (research §5 slim table: right arm front
+/// (44,20)-(47,32) at 3px wide instead of wide (44,20)-(48,32); left arm
+/// front (36,52)-(39,64) instead of (36,52)-(40,64) — all twelve slim
+/// arm/sleeve rects are the §5 slim face-rect rows, the other 24 rects
+/// (head/torso/legs) are identical to wide). Slim-ness itself is model
+/// metadata (pack key / `skin-model.txt`, resolved in main), carried
+/// alongside the texture by `GameMenu::set_skin_slim`.
+pub fn skin_face_rect_px_for(part: SkinPart, face: SkinFace, slim: bool) -> Rect {
+    if slim {
+        let slim_rect: Option<(f32, f32, f32, f32)> = match (part, face) {
+            // Right arm slim rows (§5 slim table).
+            (SkinPart::RightArm, SkinFace::Top) => Some((47.0, 16.0, 50.0, 20.0)),
+            (SkinPart::RightArm, SkinFace::Bottom) => Some((44.0, 16.0, 47.0, 20.0)),
+            (SkinPart::RightArm, SkinFace::Front) => Some((44.0, 20.0, 47.0, 32.0)),
+            (SkinPart::RightArm, SkinFace::Back) => Some((51.0, 20.0, 54.0, 32.0)),
+            (SkinPart::RightArm, SkinFace::Left) => Some((40.0, 20.0, 44.0, 32.0)),
+            (SkinPart::RightArm, SkinFace::Right) => Some((47.0, 20.0, 51.0, 32.0)),
+            // Left arm slim rows (§5 slim table).
+            (SkinPart::LeftArm, SkinFace::Top) => Some((39.0, 48.0, 42.0, 52.0)),
+            (SkinPart::LeftArm, SkinFace::Bottom) => Some((36.0, 48.0, 39.0, 52.0)),
+            (SkinPart::LeftArm, SkinFace::Front) => Some((36.0, 52.0, 39.0, 64.0)),
+            (SkinPart::LeftArm, SkinFace::Back) => Some((43.0, 52.0, 46.0, 64.0)),
+            (SkinPart::LeftArm, SkinFace::Left) => Some((32.0, 52.0, 36.0, 64.0)),
+            (SkinPart::LeftArm, SkinFace::Right) => Some((39.0, 52.0, 43.0, 64.0)),
+            _ => None,
+        };
+        if let Some((u0, v0, u1, v1)) = slim_rect {
+            return Rect::from_min_max(Pos2::new(u0, v0), Pos2::new(u1, v1));
+        }
+    }
+    use SkinFace::*;
+    use SkinPart::*;
+    // (u0, v0, u1, v1) per entity-models-report.md §5 wide table.
+    let (u0, v0, u1, v1) = match (part, face) {
+        (Head, Top) => (16.0, 0.0, 24.0, 8.0),
+        (Head, Bottom) => (8.0, 0.0, 16.0, 8.0),
+        (Head, Front) => (8.0, 8.0, 16.0, 16.0),
+        (Head, Back) => (24.0, 8.0, 32.0, 16.0),
+        (Head, Left) => (0.0, 8.0, 8.0, 16.0),
+        (Head, Right) => (16.0, 8.0, 24.0, 16.0),
+        (Torso, Top) => (28.0, 16.0, 36.0, 20.0),
+        (Torso, Bottom) => (20.0, 16.0, 28.0, 20.0),
+        (Torso, Front) => (20.0, 20.0, 28.0, 32.0),
+        (Torso, Back) => (32.0, 20.0, 40.0, 32.0),
+        (Torso, Left) => (16.0, 20.0, 20.0, 32.0),
+        (Torso, Right) => (28.0, 20.0, 32.0, 32.0),
+        (RightArm, Top) => (48.0, 16.0, 52.0, 20.0),
+        (RightArm, Bottom) => (44.0, 16.0, 48.0, 20.0),
+        (RightArm, Front) => (44.0, 20.0, 48.0, 32.0),
+        (RightArm, Back) => (52.0, 20.0, 56.0, 32.0),
+        (RightArm, Left) => (40.0, 20.0, 44.0, 32.0),
+        (RightArm, Right) => (48.0, 20.0, 52.0, 32.0),
+        (LeftArm, Top) => (40.0, 48.0, 44.0, 52.0),
+        (LeftArm, Bottom) => (36.0, 48.0, 40.0, 52.0),
+        (LeftArm, Front) => (36.0, 52.0, 40.0, 64.0),
+        (LeftArm, Back) => (44.0, 52.0, 48.0, 64.0),
+        (LeftArm, Left) => (32.0, 52.0, 36.0, 64.0),
+        (LeftArm, Right) => (40.0, 52.0, 44.0, 64.0),
+        (RightLeg, Top) => (8.0, 16.0, 12.0, 20.0),
+        (RightLeg, Bottom) => (4.0, 16.0, 8.0, 20.0),
+        (RightLeg, Front) => (4.0, 20.0, 8.0, 32.0),
+        (RightLeg, Back) => (12.0, 20.0, 16.0, 32.0),
+        (RightLeg, Left) => (0.0, 20.0, 4.0, 32.0),
+        (RightLeg, Right) => (8.0, 20.0, 12.0, 32.0),
+        (LeftLeg, Top) => (24.0, 48.0, 28.0, 52.0),
+        (LeftLeg, Bottom) => (20.0, 48.0, 24.0, 52.0),
+        (LeftLeg, Front) => (20.0, 52.0, 24.0, 64.0),
+        (LeftLeg, Back) => (28.0, 52.0, 32.0, 64.0),
+        (LeftLeg, Left) => (16.0, 52.0, 20.0, 64.0),
+        (LeftLeg, Right) => (24.0, 52.0, 28.0, 64.0),
+    };
+    Rect::from_min_max(Pos2::new(u0, v0), Pos2::new(u1, v1))
+}
+
+/// Normalized UV rect of one skin face for a skin texture of
+/// `skin_size` px. Regions are defined in classic 64x64 space and HD
+/// skins are proportional scalings of that layout, so the rect is
+/// first scaled into the real texture's pixels (`rect * size/64`) and
+/// then divided by the real size — the two cancel to `rect/64`, which
+/// is exactly why a 128x128 skin yields the same normalized UVs as a
+/// 64x64 one. (Dividing the 64-space rect by the real size directly
+/// would halve every UV on an HD skin.) A non-positive size falls
+/// back to the classic 64x64.
+pub fn skin_face_uv(part: SkinPart, face: SkinFace, skin_size: Vec2) -> Rect {
+    skin_face_uv_for(part, face, skin_size, false)
+}
+
+/// [`skin_face_uv`] for the given player variant (slim arm rects from
+/// [`skin_face_rect_px_for`] when `slim`).
+pub fn skin_face_uv_for(part: SkinPart, face: SkinFace, skin_size: Vec2, slim: bool) -> Rect {
+    let size = if skin_size.x > 0.0 && skin_size.y > 0.0 {
+        skin_size
+    } else {
+        Vec2::splat(64.0)
+    };
+    let scale = Vec2::new(size.x / 64.0, size.y / 64.0);
+    let r = skin_face_rect_px_for(part, face, slim);
+    Rect::from_min_max(
+        Pos2::new(r.min.x * scale.x / size.x, r.min.y * scale.y / size.y),
+        Pos2::new(r.max.x * scale.x / size.x, r.max.y * scale.y / size.y),
+    )
+}
+
+/// Vanilla box of one doll part in model px (report §5 base parts:
+/// pivot + box offset/size, y down): model x range `x0..x1`, y range
+/// `y0..y1` (head top -8, feet 24).
+struct SkinPartBox {
+    part: SkinPart,
+    x0: f32,
+    x1: f32,
+    y0: f32,
+    y1: f32,
+}
+
+/// Doll parts in painter order (legs, torso, arms, head — later parts
+/// paint over earlier side slants). Wide arms (4px): right arm pivot
+/// (-5,2,0) box (-3,-2,-2)/(4,12,4); left arm pivot (5,2,0) box
+/// (-1,-2,-2)/(4,12,4), mirror=false in both variants (§5). The slim
+/// table ([`SKIN_DOLL_PARTS_SLIM`]) differs only in the arm x-ranges:
+/// right arm -7..-4 (box x -2, width 3), left arm 4..7 (box x -1, width
+/// 3) — §5 slim boxes, same pivots.
+const SKIN_DOLL_PARTS: [SkinPartBox; 6] = [
+    // right_leg: pivot (-1.9,12,0), box (-2,0,-2)/(4,12,4)
+    SkinPartBox { part: SkinPart::RightLeg, x0: -3.9, x1: 0.1, y0: 12.0, y1: 24.0 },
+    // left_leg: pivot (1.9,12,0), box (-2,0,-2)/(4,12,4), mirror=false
+    SkinPartBox { part: SkinPart::LeftLeg, x0: -0.1, x1: 3.9, y0: 12.0, y1: 24.0 },
+    // body: pivot (0,0,0), box (-4,0,-2)/(8,12,4)
+    SkinPartBox { part: SkinPart::Torso, x0: -4.0, x1: 4.0, y0: 0.0, y1: 12.0 },
+    // right_arm (wide): pivot (-5,2,0), box (-3,-2,-2)/(4,12,4)
+    SkinPartBox { part: SkinPart::RightArm, x0: -8.0, x1: -4.0, y0: 0.0, y1: 12.0 },
+    // left_arm (wide): pivot (5,2,0), box (-1,-2,-2)/(4,12,4), mirror=false
+    SkinPartBox { part: SkinPart::LeftArm, x0: 4.0, x1: 8.0, y0: 0.0, y1: 12.0 },
+    // head: pivot (0,0,0), box (-4,-8,-4)/(8,8,8)
+    SkinPartBox { part: SkinPart::Head, x0: -4.0, x1: 4.0, y0: -8.0, y1: 0.0 },
+];
+
+/// Slim doll parts: identical to [`SKIN_DOLL_PARTS`] except the arms are
+/// 3 units wide (research §5 slim boxes at the same pivots): right arm
+/// pivot (-5,2,0) box (-2,-2,-2)/(3,12,4) -> x -7..-4; left arm pivot
+/// (5,2,0) box (-1,-2,-2)/(3,12,4) -> x 4..7.
+const SKIN_DOLL_PARTS_SLIM: [SkinPartBox; 6] = [
+    SkinPartBox { part: SkinPart::RightLeg, x0: -3.9, x1: 0.1, y0: 12.0, y1: 24.0 },
+    SkinPartBox { part: SkinPart::LeftLeg, x0: -0.1, x1: 3.9, y0: 12.0, y1: 24.0 },
+    SkinPartBox { part: SkinPart::Torso, x0: -4.0, x1: 4.0, y0: 0.0, y1: 12.0 },
+    // right_arm (slim 3px): pivot (-5,2,0), box (-2,-2,-2)/(3,12,4)
+    SkinPartBox { part: SkinPart::RightArm, x0: -7.0, x1: -4.0, y0: 0.0, y1: 12.0 },
+    // left_arm (slim 3px): pivot (5,2,0), box (-1,-2,-2)/(3,12,4), mirror=false
+    SkinPartBox { part: SkinPart::LeftArm, x0: 4.0, x1: 7.0, y0: 0.0, y1: 12.0 },
+    SkinPartBox { part: SkinPart::Head, x0: -4.0, x1: 4.0, y0: -8.0, y1: 0.0 },
+];
+
+fn skin_doll_parts(slim: bool) -> &'static [SkinPartBox; 6] {
+    if slim {
+        &SKIN_DOLL_PARTS_SLIM
+    } else {
+        &SKIN_DOLL_PARTS
+    }
+}
+
+/// Rect of the player doll inside the preview box, in screen px: the
+/// vanilla anchor (Java `InventoryScreen`: the player is rendered at GUI
+/// x=51 with its feet on y=75, scale 30 times the living renderer's
+/// 0.9375, so the 16x32 model units become 28.125x56.25 texture px).
+/// The doll is centered on x=51 and fixed to the panel - nothing about
+/// it depends on the pointer.
+fn player_doll_rect(panel: Rect, scale: f32) -> Rect {
+    let size = Vec2::new(28.125 * scale, 56.25 * scale);
+    Rect::from_min_size(
+        Pos2::new(
+            panel.left() + 51.0 * scale - size.x * 0.5,
+            panel.top() + 75.0 * scale - size.y,
+        ),
+        size,
+    )
+}
+
+/// Front face rect of one part's second (overlay) skin layer in the 64x64
+/// layout, texture px: hat over the head, jacket over the torso, sleeves
+/// over the arms, pants over the legs. Overlay pixels are mostly
+/// transparent except where the skin has a second layer, so the mesh
+/// blends them over the base exactly like Java's overlay layer. Slim
+/// variants use the 3px-wide sleeve rows (right 44..47, left 52..55).
+fn skin_overlay_front_rect_px(part: SkinPart, slim: bool) -> Rect {
+    let (u0, v0, u1, v1) = match part {
+        SkinPart::Head => (40.0, 8.0, 48.0, 16.0),
+        SkinPart::Torso => (20.0, 36.0, 28.0, 48.0),
+        SkinPart::RightArm if slim => (44.0, 36.0, 47.0, 48.0),
+        SkinPart::RightArm => (44.0, 36.0, 48.0, 48.0),
+        SkinPart::LeftArm if slim => (52.0, 52.0, 55.0, 64.0),
+        SkinPart::LeftArm => (52.0, 52.0, 56.0, 64.0),
+        SkinPart::RightLeg => (4.0, 36.0, 8.0, 48.0),
+        SkinPart::LeftLeg => (4.0, 52.0, 8.0, 64.0),
+    };
+    Rect::from_min_max(Pos2::new(u0, v0), Pos2::new(u1, v1))
+}
+
+/// Normalized UV of an overlay front face for a `skin_size` texture (same
+/// proportional-layout rule as [`skin_face_uv_for`]).
+fn skin_overlay_front_uv(part: SkinPart, skin_size: Vec2, slim: bool) -> Rect {
+    let size = if skin_size.x > 0.0 && skin_size.y > 0.0 {
+        skin_size
+    } else {
+        Vec2::splat(64.0)
+    };
+    let scale = Vec2::new(size.x / 64.0, size.y / 64.0);
+    let r = skin_overlay_front_rect_px(part, slim);
+    Rect::from_min_max(
+        Pos2::new(r.min.x * scale.x / size.x, r.min.y * scale.y / size.y),
+        Pos2::new(r.max.x * scale.x / size.x, r.max.y * scale.y / size.y),
+    )
+}
+
+/// Whether a skin has the modern 64x64 layout, i.e. a second (overlay)
+/// layer. Legacy 64x32 skins do not: their rows stop at v=32, so sampling
+/// v=36..64 would read base pixels - the overlay quads are skipped there.
+fn skin_has_overlay_layer(skin_size: Vec2) -> bool {
+    skin_size.y >= skin_size.x * 0.9
+}
+
+/// Builds the textured doll mesh inside `doll` (the same rect the
+/// painted fallback doll uses): the front face of each vanilla part, in
+/// painter order (legs, torso, arms, head), so the figure reads as the
+/// front-facing paper doll of the Java inventory. Model proportions and
+/// pivots are the vanilla ones in [`SKIN_DOLL_PARTS`]; total height 32
+/// model units (-8..24) maps onto `doll`'s height, width 16 units centered.
+/// Face segments are blitted as laid out in the texture (the report's
+/// left arm/leg are mirror=false; no per-face U flip is applied).
+fn build_skin_doll_mesh(
+    tex_id: egui::TextureId,
+    doll: Rect,
+    skin_size: Vec2,
+) -> egui::epaint::Mesh {
+    build_skin_doll_mesh_for(tex_id, doll, skin_size, false)
+}
+
+/// [`build_skin_doll_mesh`] for the given player variant: slim arms are
+/// 3 units wide and sample the §5 slim arm rects.
+fn build_skin_doll_mesh_for(
+    tex_id: egui::TextureId,
+    doll: Rect,
+    skin_size: Vec2,
+    slim: bool,
+) -> egui::epaint::Mesh {
+    let mut mesh = egui::epaint::Mesh::with_texture(tex_id);
+    if doll.width() <= 0.0 || doll.height() <= 0.0 {
+        return mesh;
+    }
+    let ppu = doll.height() / 32.0;
+    let cx = doll.center().x;
+    let top = doll.top();
+    let point = |mx: f32, my: f32| Pos2::new(cx + mx * ppu, top + (my + 8.0) * ppu);
+    let mut quad = |corners: [Pos2; 4], uv: Rect, color: Color32| {
+        let base = mesh.vertices.len() as u32;
+        let uvs = [
+            Pos2::new(uv.min.x, uv.min.y),
+            Pos2::new(uv.max.x, uv.min.y),
+            Pos2::new(uv.max.x, uv.max.y),
+            Pos2::new(uv.min.x, uv.max.y),
+        ];
+        for i in 0..4 {
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos: corners[i],
+                uv: uvs[i],
+                color,
+            });
+        }
+        mesh.indices
+            .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    };
+    for part in skin_doll_parts(slim) {
+        let tl = point(part.x0, part.y0);
+        let tr = point(part.x1, part.y0);
+        let br = point(part.x1, part.y1);
+        let bl = point(part.x0, part.y1);
+        // Front face, unshaded, in vanilla painter order.
+        quad(
+            [tl, tr, br, bl],
+            skin_face_uv_for(part.part, SkinFace::Front, skin_size, slim),
+            Color32::WHITE,
+        );
+    }
+    // Second skin layer (hat/jacket/sleeves/pants) over the base fronts,
+    // like Java's overlay model: transparent pixels leave the base visible.
+    // Legacy 64x32 skins have no second layer (see skin_has_overlay_layer).
+    if skin_has_overlay_layer(skin_size) {
+        for part in skin_doll_parts(slim) {
+            let tl = point(part.x0, part.y0);
+            let tr = point(part.x1, part.y0);
+            let br = point(part.x1, part.y1);
+            let bl = point(part.x0, part.y1);
+            quad(
+                [tl, tr, br, bl],
+                skin_overlay_front_uv(part.part, skin_size, slim),
+                Color32::WHITE,
+            );
+        }
+    }
+    mesh
+}
+
+/// Rect of the held item at the doll's right hand (the front view mirrors
+/// the model: the right arm is the left arm on screen), in model units
+/// 6x5 anchored at the hand's bottom.
+fn doll_hand_rect(doll: Rect) -> Rect {
+    let ppu = doll.height() / 32.0;
+    Rect::from_min_size(
+        Pos2::new(doll.center().x - 8.0 * ppu, doll.top() + 15.0 * ppu),
+        Vec2::new(6.0 * ppu, 5.0 * ppu),
+    )
+}
+
+fn default_fov() -> u32 {
+    70
+}
+
+/// Render-distance option bounds (chunks, Chebyshev radius). The default
+/// (5, `default_render_distance`) is intentionally inside the range so
+/// existing `options.json` values keep loading unchanged; the wider
+/// ceiling (v0.10 T9) is governed end-to-end by the option: load radius
+/// is `render + 1`, mesh-scan/draw radius is `render` (see main.rs).
+pub const MIN_RENDER_DISTANCE: i32 = 2;
+pub const MAX_RENDER_DISTANCE: i32 = 16;
+
+fn default_render_distance() -> i32 {
+    5
+}
+
+fn default_sensitivity() -> f32 {
+    1.0
+}
+
+fn default_brightness() -> f32 {
+    1.0
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// Full options set (persisted by main as `options.json`). Every field has
+/// a serde default so partial/old files keep the rest; `sensitivity` is
+/// the 0.5-2.5 multiplier, `max_fps` 0 means unlimited.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GameOptions {
+    #[serde(default = "default_fov")]
+    pub fov: u32,
+    #[serde(default = "default_render_distance")]
+    pub render_distance: i32,
+    #[serde(default = "default_sensitivity")]
+    pub sensitivity: f32,
+    #[serde(default)]
+    pub invert_x: bool,
+    #[serde(default)]
+    pub invert_y: bool,
+    #[serde(default = "default_brightness")]
+    pub brightness: f32,
+    #[serde(default)]
+    pub max_fps: u32,
+    #[serde(default = "default_true")]
+    pub vsync: bool,
+    #[serde(default)]
+    pub fullscreen: bool,
+    #[serde(default = "default_true")]
+    pub view_bobbing: bool,
+    #[serde(default = "default_true")]
+    pub fov_effects: bool,
+    #[serde(default = "default_true")]
+    pub autosave_indicator: bool,
+    #[serde(default)]
+    pub lang: Lang,
+    #[serde(default)]
+    pub disabled_packs: Vec<String>,
+    #[serde(default)]
+    pub pack_order: Vec<String>,
+}
+
+impl Default for GameOptions {
+    fn default() -> Self {
+        Self {
+            fov: default_fov(),
+            render_distance: default_render_distance(),
+            sensitivity: default_sensitivity(),
+            invert_x: false,
+            invert_y: false,
+            brightness: default_brightness(),
+            max_fps: 0,
+            vsync: true,
+            fullscreen: false,
+            view_bobbing: true,
+            fov_effects: true,
+            autosave_indicator: true,
+            lang: Lang::Pt,
+            disabled_packs: Vec::new(),
+            pack_order: Vec::new(),
+        }
+    }
+}
+
+impl GameOptions {
+    /// Clamps every field into its UI range. A `sensitivity` below 0.1 is
+    /// the legacy rad/px format and is converted to a multiplier.
+    pub fn clamped(mut self) -> Self {
+        self.fov = self.fov.clamp(30, 110);
+        self.render_distance = self
+            .render_distance
+            .clamp(MIN_RENDER_DISTANCE, MAX_RENDER_DISTANCE);
+        self.sensitivity = if self.sensitivity.is_finite() && self.sensitivity > 0.0 && self.sensitivity < 0.1 {
+            (self.sensitivity / BASE_SENSITIVITY).clamp(0.5, 2.5)
+        } else if self.sensitivity.is_finite() && self.sensitivity > 0.0 {
+            self.sensitivity.clamp(0.5, 2.5)
+        } else {
+            1.0
+        };
+        self.brightness = if self.brightness.is_finite() {
+            self.brightness.clamp(0.5, 2.0)
+        } else {
+            1.0
+        };
+        self.max_fps = match self.max_fps {
+            0 | 30 | 60 | 120 => self.max_fps,
+            v if v < 45 => 30,
+            v if v < 90 => 60,
+            _ => 120,
+        };
+        self
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Screen {
+    Title,
+    SelectWorld,
+    CreateWorld,
+    Loading,
+    Paused,
+    Inventory,
+    Dead,
+}
+
+/// Tabs of the Create New World screen (vanilla Jogo/Mundo/Mais).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum CreateTab {
+    #[default]
+    Game,
+    World,
+    More,
+}
+
+/// Which mouse button a slot click used (cursor-stack editing).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlotButton {
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum MenuAction {
+    None,
+    ContinueSelected,
+    LoadWorld(PathBuf),
+    NewWorld { name: String, seed: Option<u64> },
+    NewWorldData {
+        name: String,
+        seed: Option<u64>,
+        game_mode: String,
+        difficulty: String,
+        allow_cheats: bool,
+    },
+    DeleteWorld(PathBuf),
+    RenameWorld { dir: PathBuf, new_name: String },
+    SetDifficulty(String),
+    SaveWorld,
+    ExitToTitle,
+    Respawn,
+    Quit,
+    OptionsChanged(GameOptions),
+    InventorySlotClick { slot: usize, button: SlotButton },
+    CraftSlotClick { cell: usize, button: SlotButton },
+    CraftResultClick,
+    InventoryHotkey { slot: usize, hotkey: usize },
+    OpenResourcePacksFolder,
+    ResourcePacksChanged {
+        disabled: Vec<String>,
+        order: Vec<String>,
+    },
+}
+
+/// One installed resource pack as shown on the Resource Packs page
+/// (filled by main; `enabled` mirrors the current pack state).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackInfo {
+    pub name: String,
+    pub description: Option<String>,
+    pub enabled: bool,
+}
+
+pub struct MenuUiState<'a> {
+    pub worlds: Vec<WorldSummary>,
+    pub inventory: &'a Inventory,
+    pub health: f32,
+    pub food: i32,
+    /// Total-XP level and progress into it (0..1), derived by
+    /// [`level_from_total_xp`]; drives the HUD XP bar.
+    pub xp_level: u32,
+    pub xp_progress: f32,
+    pub fov: u32,
+    pub render_distance: i32,
+    pub sensitivity: f32,
+    pub options: GameOptions,
+    pub loading: Option<(u8, String)>,
+    pub creative: bool,
+    pub show_autosave_toast: bool,
+    pub in_world: bool,
+    pub difficulty: String,
+    /// True when the inventory was opened from a crafting table (3x3
+    /// grid); false for the plain 2x2 player grid.
+    pub crafting_table: bool,
+    /// Crafting cells owned by the App (2x2 uses cells 0..4, 3x3 all 9).
+    pub craft_grid: &'a [Option<ItemStack>; 9],
+    /// Stack currently held on the mouse cursor, drawn at the pointer.
+    pub cursor: Option<&'a ItemStack>,
+    /// Installed resource packs, in display order (main fills this; the
+    /// Resource Packs page copies it into an editable draft).
+    pub packs: Vec<PackInfo>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OptionsPage {
+    Main,
+    Video,
+    Controls,
+    Language,
+    Accessibility,
+    ResourcePacks,
+}
+
+/// Parallel splash lists (same index = same joke in both languages).
+const SPLASHES_PT: [&str; 6] = [
+    "100% Rust!",
+    "Feito com wgpu!",
+    "Cuidado com creepers!",
+    "Agora com salvamento!",
+    "Blocos e mais blocos!",
+    "Feito em Rust puro!",
+];
+
+const SPLASHES_EN: [&str; 6] = [
+    "100% Rust!",
+    "Made with wgpu!",
+    "Watch out for creepers!",
+    "Now with saving!",
+    "Blocks and more blocks!",
+    "Made in pure Rust!",
+];
+
+fn splash_text(lang: Lang, index: usize) -> &'static str {
+    let i = index % SPLASHES_PT.len();
+    match lang {
+        Lang::Pt => SPLASHES_PT[i],
+        Lang::En => SPLASHES_EN[i],
+    }
+}
+
+fn pick_splash_index() -> usize {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0x9e37_79b9);
+    let mixed = nanos ^ (std::process::id() as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    (mixed % SPLASHES_PT.len() as u64) as usize
+}
+
+/// Gap between title bottom-row buttons, in units of the row scale `s`
+/// (s = (screen_w / 854).clamp(0.8, 1.6)).
+const TITLE_BOTTOM_GAP_S: f32 = 2.0;
+
+/// Total width of the title bottom row at scale `s`:
+/// lang(20s) + gap + options(98s) + gap + quit(98s) + gap + access(20s).
+fn title_bottom_row_width(s: f32) -> f32 {
+    (20.0 + 98.0 + 98.0 + 20.0) * s + 3.0 * TITLE_BOTTOM_GAP_S * s
+}
+
+/// Rect of the title bottom row, centered horizontally on the FULL
+/// screen rect (not inside any width-limited parent), with its bottom
+/// edge 34px above the screen bottom (above the footer captions).
+/// Pure geometry so the centering can be unit-tested.
+fn title_bottom_row_rect(screen: Rect, s: f32) -> Rect {
+    let h = 20.0 * s;
+    let w = title_bottom_row_width(s);
+    Rect::from_min_size(
+        Pos2::new(screen.center().x - w * 0.5, screen.bottom() - 34.0 - h),
+        Vec2::new(w, h),
+    )
+}
+
+/// GUI scale factor shared by the full-screen menu layouts (same
+/// width-based 854px reference as the title bottom row).
+fn menu_ui_scale(screen: Rect) -> f32 {
+    (screen.width() / 854.0).clamp(0.7, 1.6)
+}
+
+/// Width of the centered widget column on the world screens (Select
+/// World / Create World): 420 units at scale 1, never wider than the
+/// screen minus its side margins.
+fn menu_column_width(screen: Rect, s: f32) -> f32 {
+    (420.0 * s)
+        .min(screen.width() - 40.0 * s)
+        .max(200.0 * s)
+}
+
+/// Tiling count for a background tile: `(columns, rows)` such that
+/// `cols*tile >= rect.width()` and `rows*tile >= rect.height()` (at
+/// least one of each). `(0, 0)` for a degenerate tile size.
+fn dirt_tile_count(rect: Rect, tile: f32) -> (usize, usize) {
+    if !tile.is_finite() || tile <= 0.0 || !rect.width().is_finite() || !rect.height().is_finite()
+    {
+        return (0, 0);
+    }
+    let cols = ((rect.width() / tile).ceil() as usize).max(1);
+    let rows = ((rect.height() / tile).ceil() as usize).max(1);
+    (cols, rows)
+}
+
+/// Truncates `text` to at most `max_chars` characters, ending with an
+/// ellipsis when it was cut. Counts chars, so a multi-byte PT-accents
+/// name never splits mid-codepoint.
+fn ellipsize(text: &str, max_chars: usize) -> String {
+    if text.chars().count() <= max_chars {
+        return text.to_string();
+    }
+    if max_chars == 0 {
+        return String::new();
+    }
+    let mut out: String = text.chars().take(max_chars - 1).collect();
+    out.push('…');
+    out
+}
+
+/// Vanilla-ish Select World geometry at scale `s`: title line, search
+/// field, world list, then (bottom-up) Back; Delete + Re-Create;
+/// Create + Edit; Play Selected World. Pure so the ordering and the
+/// screen bounds are unit-tested.
+#[derive(Debug, Clone, Copy)]
+struct SelectWorldLayout {
+    title_center: Pos2,
+    search: Rect,
+    list: Rect,
+    play: Rect,
+    create: Rect,
+    edit: Rect,
+    delete: Rect,
+    recreate: Rect,
+    back: Rect,
+}
+
+fn select_world_layout(screen: Rect) -> SelectWorldLayout {
+    let s = menu_ui_scale(screen);
+    let col_w = menu_column_width(screen, s);
+    let x = screen.center().x - col_w * 0.5;
+    let h = 26.0 * s;
+    let gap = 6.0 * s;
+    let margin = 14.0 * s;
+    let half = ((col_w - gap) * 0.5).max(1.0);
+    let title_center = Pos2::new(screen.center().x, screen.top() + 18.0 * s);
+    let search = Rect::from_min_size(
+        Pos2::new(x, screen.top() + 34.0 * s),
+        Vec2::new(col_w, 24.0 * s),
+    );
+    let back = Rect::from_min_size(
+        Pos2::new(x, screen.bottom() - margin - h),
+        Vec2::new(col_w, h),
+    );
+    let row2_y = back.top() - gap - h;
+    let row1_y = row2_y - gap - h;
+    let play_y = row1_y - gap - h;
+    let list_bottom = (play_y - 8.0 * s).max(search.bottom() + 8.0 * s);
+    SelectWorldLayout {
+        title_center,
+        search,
+        list: Rect::from_min_max(
+            Pos2::new(x, search.bottom() + 8.0 * s),
+            Pos2::new(x + col_w, list_bottom),
+        ),
+        play: Rect::from_min_size(Pos2::new(x, play_y), Vec2::new(col_w, h)),
+        create: Rect::from_min_size(Pos2::new(x, row1_y), Vec2::new(half, h)),
+        edit: Rect::from_min_size(Pos2::new(x + half + gap, row1_y), Vec2::new(half, h)),
+        delete: Rect::from_min_size(Pos2::new(x, row2_y), Vec2::new(half, h)),
+        recreate: Rect::from_min_size(Pos2::new(x + half + gap, row2_y), Vec2::new(half, h)),
+        back,
+    }
+}
+
+/// Vanilla-ish Create World geometry at scale `s`: title line, three tab
+/// buttons (Jogo/Mundo/Mais), the tab content area, and the bottom
+/// Create + Cancel pair.
+#[derive(Debug, Clone, Copy)]
+struct CreateWorldLayout {
+    title_center: Pos2,
+    tabs: [Rect; 3],
+    content: Rect,
+    create: Rect,
+    cancel: Rect,
+}
+
+fn create_world_layout(screen: Rect) -> CreateWorldLayout {
+    let s = menu_ui_scale(screen);
+    let col_w = menu_column_width(screen, s);
+    let x = screen.center().x - col_w * 0.5;
+    let h = 26.0 * s;
+    let gap = 6.0 * s;
+    let margin = 14.0 * s;
+    let half = ((col_w - gap) * 0.5).max(1.0);
+    let title_center = Pos2::new(screen.center().x, screen.top() + 18.0 * s);
+    let tabs_y = screen.top() + 34.0 * s;
+    let tab_w = ((col_w - 2.0 * gap) / 3.0).max(1.0);
+    let tabs = [0, 1, 2].map(|i| {
+        Rect::from_min_size(
+            Pos2::new(x + i as f32 * (tab_w + gap), tabs_y),
+            Vec2::new(tab_w, h),
+        )
+    });
+    let cancel = Rect::from_min_size(
+        Pos2::new(x + half + gap, screen.bottom() - margin - h),
+        Vec2::new(half, h),
+    );
+    let create = Rect::from_min_size(
+        Pos2::new(x, screen.bottom() - margin - h),
+        Vec2::new(half, h),
+    );
+    let content_top = tabs_y + h + 8.0 * s;
+    let content_bottom = (create.top() - 8.0 * s).max(content_top);
+    CreateWorldLayout {
+        title_center,
+        tabs,
+        content: Rect::from_min_max(
+            Pos2::new(x, content_top),
+            Pos2::new(x + col_w, content_bottom),
+        ),
+        create,
+        cancel,
+    }
+}
+
+/// Cheap panorama vignette for the title screen: translucent black
+/// strips stacked at the top and bottom screen edges (8 strips of 6px
+/// each side, alpha up to ~90 at the very edge, fading inward), so the
+/// 3D panorama reads blurred/darkened at the edges like the reference.
+fn paint_title_vignette(painter: &egui::Painter, screen: Rect) {
+    const STRIPS: usize = 8;
+    const STRIP_H: f32 = 6.0;
+    const MAX_ALPHA: f32 = 90.0;
+    for i in 0..STRIPS {
+        // i = 0 is the outermost edge strip (strongest alpha).
+        let alpha = (MAX_ALPHA * (1.0 - i as f32 / STRIPS as f32)) as u8;
+        let color = Color32::from_black_alpha(alpha);
+        let top_rect = Rect::from_min_size(
+            Pos2::new(screen.left(), screen.top() + i as f32 * STRIP_H),
+            Vec2::new(screen.width(), STRIP_H),
+        );
+        painter.rect_filled(top_rect, egui::CornerRadius::ZERO, color);
+        let bottom_rect = Rect::from_min_size(
+            Pos2::new(
+                screen.left(),
+                screen.bottom() - (i as f32 + 1.0) * STRIP_H,
+            ),
+            Vec2::new(screen.width(), STRIP_H),
+        );
+        painter.rect_filled(bottom_rect, egui::CornerRadius::ZERO, color);
+    }
+}
+
+/// Snapshot for the F3 debug overlay, built per frame by `main` only
+/// while the overlay is open (see `GameMenu::set_debug`). Display-ready
+/// localized strings (`cardinal`, `biome_label`, `mode_label`,
+/// `difficulty_label`, `time_label`) are filled by the caller with the
+/// *current* language, so a language switch applies on the next frame;
+/// `target` is the aimed block's canonical name without the
+/// `minecraft:` namespace (`None` paints as `—`).
+/// `difficulty_label` is empty in Creative (not applicable).
+/// `frame_times_ms` is the frametime ring-buffer (oldest first, last
+/// ~120 frame durations in ms) behind the overlay minigraph.
+#[derive(Debug, Clone)]
+pub struct DebugInfo {
+    pub fps: f32,
+    pub frame_ms: f32,
+    pub frame_times_ms: Vec<f32>,
+    pub pos: [f32; 3],
+    pub chunk: (i32, i32),
+    pub yaw_deg: f32,
+    pub pitch_deg: f32,
+    pub cardinal: &'static str,
+    pub biome_label: String,
+    pub target: Option<String>,
+    pub seed: u64,
+    pub time_label: String,
+    pub mode_label: String,
+    pub difficulty_label: String,
+    pub light_sky: u8,
+    pub light_block: u8,
+    pub chunks_loaded: usize,
+    pub chunks_meshed: usize,
+}
+
+/// 8-wind facing label for a player yaw in degrees, localized.
+///
+/// Yaw convention (pinned by test): `Player::look_dir` uses yaw 0 =
+/// +Z (`[sin(yaw), _, cos(yaw)]`), and the world convention is
+/// +X east / +Z south / -Z north / -X west — so 0°=south, 90°=east,
+/// 180°=north, 270°=west. Each wind owns a 45° sector centered on its
+/// heading (south spans [337.5°, 360°) ∪ [0°, 22.5°)); any finite yaw
+/// (negative or multi-turn from accumulated mouse motion) wraps.
+pub fn cardinal_label(lang: Lang, yaw_deg: f32) -> &'static str {
+    const PT: [&str; 8] = [
+        "sul", "sudeste", "leste", "nordeste", "norte", "noroeste", "oeste", "sudoeste",
+    ];
+    const EN: [&str; 8] = [
+        "south", "southeast", "east", "northeast", "north", "northwest", "west", "southwest",
+    ];
+    if !yaw_deg.is_finite() {
+        return t(lang, PT[0], EN[0]);
+    }
+    let yaw = yaw_deg.rem_euclid(360.0);
+    let idx = (((yaw + 22.5) / 45.0).floor() as i32).rem_euclid(8) as usize;
+    t(lang, PT[idx], EN[idx])
+}
+
+/// Portuguese facing label for a player yaw in degrees (see
+/// [`cardinal_label`] for the pinned convention).
+pub fn cardinal_from_yaw(yaw_deg: f32) -> &'static str {
+    cardinal_label(Lang::Pt, yaw_deg)
+}
+
+/// PT/EN display name for a world biome (the `world::Biome` variants
+/// are the only biome naming the game code carries today).
+pub fn biome_label(lang: Lang, biome: Biome) -> String {
+    match biome {
+        Biome::Plains => t(lang, "Planície", "Plains"),
+        Biome::Desert => t(lang, "Deserto", "Desert"),
+        Biome::SnowyPlains => t(lang, "Planície Nevada", "Snowy Plains"),
+        Biome::Taiga => t(lang, "Taiga", "Taiga"),
+        Biome::Jungle => t(lang, "Selva", "Jungle"),
+        Biome::Forest => t(lang, "Floresta", "Forest"),
+        Biome::Ocean => t(lang, "Oceano", "Ocean"),
+    }
+    .to_string()
+}
+
+pub struct GameMenu {
+    winit_state: egui_winit::State,
+    renderer: egui_wgpu::Renderer,
+    atlas_texture: egui::TextureHandle,
+    gui_buttons: Option<GuiButtons>,
+    hud_sprites: HudSprites,
+    container_sprites: ContainerSprites,
+    /// Player skin texture for the inventory doll (pack or `skin.png`
+    /// file, see [`skin_from_pack`] / [`skin_texture_from_image`]);
+    /// `None` keeps the painted fallback doll.
+    skin: Option<egui::TextureHandle>,
+    /// Slim-model flag for the skin above (resolved in main from the
+    /// winning pack key or the sibling `skin-model.txt`; `false` = wide).
+    /// Selects the slim doll geometry (§5 slim arms); irrelevant when
+    /// `skin` is `None` (the painted doll is unchanged).
+    skin_slim: bool,
+    /// Pack-resolved block models cloned from the App at boot/reload
+    /// (see `set_block_models`); block items absent here (or with an
+    /// empty element list) paint from `model::fallback_elements`.
+    block_models: std::collections::HashMap<Block, ResolvedModel>,
+    window: Arc<Window>,
+    screen: Option<Screen>,
+    splash_index: usize,
+    // Select World sub-state (delete confirm is internal, not a Screen).
+    search_text: String,
+    selected_world: Option<PathBuf>,
+    rename_editing: bool,
+    rename_target: Option<PathBuf>,
+    rename_text: String,
+    delete_confirm: bool,
+    delete_target: Option<PathBuf>,
+    // Create World form.
+    new_world_name: String,
+    new_seed_text: String,
+    create_initialized: bool,
+    create_creative: bool,
+    create_difficulty: String,
+    create_allow_cheats: bool,
+    /// Active tab of the Create New World screen (vanilla Jogo/Mundo/Mais).
+    create_tab: CreateTab,
+    // Options overlay (draft copy edited until Done emits OptionsChanged).
+    show_options: bool,
+    options_page: OptionsPage,
+    options_return: Screen,
+    opt: GameOptions,
+    /// Last difficulty this menu emitted/entered with; the options screen
+    /// cycles from here (the state contract carries no difficulty field).
+    current_difficulty: String,
+    // Resource Packs subpage draft (copied from `MenuUiState.packs` on
+    // open; discarded on Cancel, emitted on Done).
+    packs_draft: Vec<PackInfo>,
+    packs_return_page: OptionsPage,
+    /// F3 debug overlay (see `DebugInfo`): toggled by main via
+    /// `toggle_debug`, refreshed per frame via `set_debug`, painted by
+    /// `paint_hud` only while no screen is open.
+    debug_overlay: bool,
+    debug_info: Option<DebugInfo>,
+    /// Recipe-book side panel open (toggled by the book button); the
+    /// selected row index is display-only (see `RECIPE_BOOK_ENTRIES`).
+    recipe_book_open: bool,
+    recipe_selected: Option<usize>,
+    /// Offhand stack drawn in the inventory's offhand slot; main owns the
+    /// real one (it holds the cursor) and pushes it with `set_offhand`.
+    offhand: Option<ItemStack>,
+    /// F1 (vanilla): hides the HUD body (crosshair, hearts/food, XP bar,
+    /// hotbar, autosave toast). The F3 debug overlay still paints. Set by
+    /// main each frame through `set_hud_hidden`.
+    hud_hidden: bool,
+}
+
+impl GameMenu {
+    pub fn new(
+        ctx: &Context,
+        atlas: &AtlasImage,
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        window: Arc<Window>,
+        gui_buttons: Option<GuiButtons>,
+        hud_sprites: HudSprites,
+        container_sprites: ContainerSprites,
+    ) -> Self {
+        let winit_state = egui_winit::State::new(
+            ctx.clone(),
+            egui::ViewportId::ROOT,
+            window.as_ref(),
+            Some(window.scale_factor() as f32),
+            None,
+            None,
+        );
+        let renderer = egui_wgpu::Renderer::new(device, format, None, 1, false);
+        let image = egui::ColorImage::from_rgba_unmultiplied(
+            [atlas.width as usize, atlas.height as usize],
+            &atlas.rgba,
+        );
+        let atlas_texture = ctx.load_texture("atlas", image, egui::TextureOptions::NEAREST);
+        Self {
+            winit_state,
+            renderer,
+            atlas_texture,
+            gui_buttons,
+            hud_sprites,
+            container_sprites,
+            skin: None,
+            skin_slim: false,
+            block_models: std::collections::HashMap::new(),
+            window,
+            screen: None,
+            splash_index: pick_splash_index(),
+            search_text: String::new(),
+            selected_world: None,
+            rename_editing: false,
+            rename_target: None,
+            rename_text: String::new(),
+            delete_confirm: false,
+            delete_target: None,
+            new_world_name: String::new(),
+            new_seed_text: String::new(),
+            create_initialized: false,
+            create_creative: false,
+            create_difficulty: "normal".to_string(),
+            create_allow_cheats: false,
+            create_tab: CreateTab::Game,
+            show_options: false,
+            options_page: OptionsPage::Main,
+            options_return: Screen::Title,
+            opt: GameOptions::default(),
+            current_difficulty: "normal".to_string(),
+            packs_draft: Vec::new(),
+            packs_return_page: OptionsPage::Main,
+            debug_overlay: false,
+            debug_info: None,
+            recipe_book_open: false,
+            recipe_selected: None,
+            offhand: None,
+            hud_hidden: false,
+        }
+    }
+
+    /// Replaces the pack-composed atlas texture (pack reload), using the
+    /// same conversion as `new`.
+    pub fn set_atlas(&mut self, ctx: &egui::Context, atlas: &AtlasImage) {
+        let image = egui::ColorImage::from_rgba_unmultiplied(
+            [atlas.width as usize, atlas.height as usize],
+            &atlas.rgba,
+        );
+        self.atlas_texture = ctx.load_texture("atlas", image, egui::TextureOptions::NEAREST);
+    }
+
+    /// Replaces the HUD sprite groups (pack reload; see `set_gui_buttons`).
+    pub fn set_hud_sprites(&mut self, hud_sprites: HudSprites) {
+        self.hud_sprites = hud_sprites;
+    }
+
+    pub fn hud_sprites(&self) -> &HudSprites {
+        &self.hud_sprites
+    }
+
+    /// Replaces the container panel sprites (pack reload).
+    pub fn set_container_sprites(&mut self, container_sprites: ContainerSprites) {
+        self.container_sprites = container_sprites;
+    }
+
+    /// Replaces the player skin texture used by the inventory doll
+    /// (boot and pack reload; `None` restores the painted doll).
+    pub fn set_skin(&mut self, skin: Option<egui::TextureHandle>) {
+        self.skin = skin;
+    }
+
+    pub fn skin(&self) -> Option<&egui::TextureHandle> {
+        self.skin.as_ref()
+    }
+
+    /// Sets the slim-model flag for the current skin texture (boot and
+    /// pack reload, alongside [`set_skin`]); `true` draws the doll with
+    /// the §5 slim 3px arms.
+    pub fn set_skin_slim(&mut self, slim: bool) {
+        self.skin_slim = slim;
+    }
+
+    pub fn skin_slim(&self) -> bool {
+        self.skin_slim
+    }
+
+    /// Replaces the pack-resolved block-model map used for the 3D
+    /// block-item icons (clone of the App's map at boot and on pack
+    /// reload, alongside the other setters; the App keeps its own copy
+    /// for meshing). An empty map — or a block absent from it — paints
+    /// from `model::fallback_elements`.
+    pub fn set_block_models(
+        &mut self,
+        models: std::collections::HashMap<Block, ResolvedModel>,
+    ) {
+        self.block_models = models;
+    }
+
+    /// Stores the latest F3 snapshot (called by main per frame only
+    /// while the overlay is open).
+    pub fn set_debug(&mut self, info: DebugInfo) {
+        self.debug_info = Some(info);
+    }
+
+    /// Whether the F3 overlay is currently toggled on.
+    pub fn debug_overlay(&self) -> bool {
+        self.debug_overlay
+    }
+
+    /// Flips the F3 overlay; returns the new state. No-op (returns the
+    /// current state) while any screen is open, so F3 keeps the same
+    /// guard as the other gameplay keys (main also only forwards F3
+    /// with no screen open). Turning off drops the snapshot so a stale
+    /// frame can never paint.
+    pub fn toggle_debug(&mut self) -> bool {
+        if self.screen.is_some() {
+            return self.debug_overlay;
+        }
+        self.debug_overlay = !self.debug_overlay;
+        if !self.debug_overlay {
+            self.debug_info = None;
+        }
+        self.debug_overlay
+    }
+
+    /// F1 (vanilla): hide the HUD body (crosshair, hearts/food, XP bar,
+    /// hotbar, autosave toast). The F3 debug overlay keeps painting, as in
+    /// vanilla. main owns the F1 key and calls this each frame next to
+    /// `set_offhand`.
+    pub fn set_hud_hidden(&mut self, hidden: bool) {
+        self.hud_hidden = hidden;
+    }
+
+    /// Whether the HUD body is currently hidden by F1.
+    pub fn hud_hidden(&self) -> bool {
+        self.hud_hidden
+    }
+
+    pub fn container_sprites(&self) -> &ContainerSprites {
+        &self.container_sprites
+    }
+
+    /// Replaces the pack-GUI button sprites (pack reload).
+    pub fn set_gui_buttons(&mut self, gui_buttons: Option<GuiButtons>) {
+        self.gui_buttons = gui_buttons;
+    }
+
+    pub fn screen(&self) -> Option<Screen> {
+        self.screen
+    }
+
+    pub fn set_screen(&mut self, screen: Option<Screen>) {
+        self.screen = screen;
+        self.show_options = false;
+        // The F3 overlay belongs to a loaded world only: entering a
+        // non-world screen (title/select/create/loading) turns it off.
+        if matches!(
+            screen,
+            Some(
+                Screen::Title | Screen::SelectWorld | Screen::CreateWorld | Screen::Loading
+            )
+        ) {
+            self.debug_overlay = false;
+            self.debug_info = None;
+        }
+        match screen {
+            Some(Screen::SelectWorld) => {
+                self.selected_world = None;
+                self.rename_editing = false;
+                self.rename_target = None;
+                self.delete_confirm = false;
+                self.delete_target = None;
+            }
+            Some(Screen::CreateWorld) => self.reset_create_form(),
+            _ => {
+                self.rename_editing = false;
+                self.rename_target = None;
+                self.delete_confirm = false;
+                self.delete_target = None;
+            }
+        }
+    }
+
+    fn goto(&mut self, screen: Screen) {
+        self.set_screen(Some(screen));
+    }
+
+    fn reset_create_form(&mut self) {
+        self.new_world_name.clear();
+        self.new_seed_text.clear();
+        self.create_initialized = false;
+        self.create_creative = false;
+        self.create_difficulty = "normal".to_string();
+        self.create_allow_cheats = false;
+        self.create_tab = CreateTab::Game;
+    }
+
+    /// Vanilla-style button spanning the available width (~26px tall).
+    /// Clicks register only when enabled; tooltips are the caller's job
+    /// (`response.on_hover_text(...)`), including on disabled buttons.
+    fn mc_button(&self, ui: &mut egui::Ui, label: &str, enabled: bool) -> egui::Response {
+        let width = ui.available_width();
+        let width = if width.is_finite() && width > 0.0 {
+            width
+        } else {
+            200.0
+        };
+        self.mc_button_sized(ui, label, enabled, Vec2::new(width, 26.0))
+    }
+
+    /// Vanilla-style button with an explicit allocated size: pack sprite
+    /// background per state (normal/hover/disabled) when `gui_buttons` is
+    /// present, otherwise a procedural gray bevel (vertical gradient,
+    /// black border, light top wire, dark bottom shadow; hover lightens,
+    /// disabled darkens). Text is white with a 1px shadow (gray when
+    /// disabled). Clicks register only when enabled.
+    fn mc_button_sized(
+        &self,
+        ui: &mut egui::Ui,
+        label: &str,
+        enabled: bool,
+        size: Vec2,
+    ) -> egui::Response {
+        let sense = if enabled {
+            egui::Sense::click()
+        } else {
+            egui::Sense::hover()
+        };
+        let (rect, response) = ui.allocate_exact_size(size, sense);
+        let hovered = enabled && response.hovered();
+        self.paint_mc_button(ui.painter(), rect, label, enabled, hovered);
+        response
+    }
+
+    /// Vanilla-style button at an explicit rect (manual allocation, used
+    /// by the title bottom row so the group can be centered on the full
+    /// screen width regardless of the surrounding container width).
+    /// Clicks register only when enabled; tooltips are the caller's job.
+    fn mc_button_at(
+        &self,
+        ui: &mut egui::Ui,
+        id: egui::Id,
+        rect: Rect,
+        label: &str,
+        enabled: bool,
+    ) -> egui::Response {
+        let sense = if enabled {
+            egui::Sense::click()
+        } else {
+            egui::Sense::hover()
+        };
+        let response = ui.interact(rect, id, sense);
+        let hovered = enabled && response.hovered();
+        self.paint_mc_button(ui.painter(), rect, label, enabled, hovered);
+        response
+    }
+
+    /// Paints one vanilla button into `rect` (pack sprite 9-slice per
+    /// state, else the procedural gray bevel) plus its shadowed label.
+    fn paint_mc_button(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        label: &str,
+        enabled: bool,
+        hovered: bool,
+    ) {
+        if let Some(sprites) = &self.gui_buttons {
+            let tex_id = if !enabled {
+                sprites.disabled.id()
+            } else if hovered {
+                sprites.hover.id()
+            } else {
+                sprites.normal.id()
+            };
+            paint_button_sprite_9slice(&painter, tex_id, rect, sprites.size);
+        } else {
+            let (top, bottom): (i32, i32) = if !enabled {
+                (96, 78)
+            } else if hovered {
+                (172, 140)
+            } else {
+                (152, 120)
+            };
+            let strips = 16;
+            for i in 0..strips {
+                let mid = (i as f32 + 0.5) / strips as f32;
+                let shade = (top as f32 + (bottom - top) as f32 * mid).round() as u8;
+                let y0 = rect.top() + rect.height() * (i as f32 / strips as f32);
+                let y1 = rect.top() + rect.height() * ((i + 1) as f32 / strips as f32);
+                painter.rect_filled(
+                    Rect::from_min_max(
+                        Pos2::new(rect.left(), y0),
+                        Pos2::new(rect.right(), y1),
+                    ),
+                    egui::CornerRadius::ZERO,
+                    Color32::from_gray(shade),
+                );
+            }
+            // Light wire on top, shadow underneath.
+            let wire = if enabled {
+                Color32::from_gray(215)
+            } else {
+                Color32::from_gray(150)
+            };
+            painter.rect_filled(
+                Rect::from_min_size(
+                    rect.min + Vec2::new(1.0, 1.0),
+                    Vec2::new((rect.width() - 2.0).max(0.0), 1.0),
+                ),
+                egui::CornerRadius::ZERO,
+                wire,
+            );
+            painter.rect_filled(
+                Rect::from_min_size(
+                    Pos2::new(rect.left() + 1.0, rect.bottom() - 2.0),
+                    Vec2::new((rect.width() - 2.0).max(0.0), 1.0),
+                ),
+                egui::CornerRadius::ZERO,
+                Color32::from_gray(48),
+            );
+            painter.rect_stroke(
+                rect,
+                egui::CornerRadius::ZERO,
+                Stroke::new(1.0_f32, Color32::BLACK),
+                egui::StrokeKind::Inside,
+            );
+        }
+        let font_size = (rect.height() * 0.55).clamp(11.0, 16.0);
+        let font = egui::FontId::proportional(font_size);
+        painter.text(
+            rect.center() + Vec2::new(1.0, 1.0),
+            Align2::CENTER_CENTER,
+            label,
+            font.clone(),
+            Color32::BLACK,
+        );
+        let text_color = if enabled {
+            Color32::WHITE
+        } else {
+            Color32::from_gray(160)
+        };
+        painter.text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            label,
+            font,
+            text_color,
+        );
+    }
+
+    /// Centered options-page title painted like the other in-game titles
+    /// (white proportional text with the displaced black shadow used by
+    /// the title logo and `paint_mc_button`), instead of the native
+    /// `ui.heading`. Size 20 matches the loading-screen title.
+    fn mc_options_title(&self, ui: &mut egui::Ui, text: &str) {
+        let width = ui.available_width();
+        let width = if width.is_finite() && width > 0.0 {
+            width
+        } else {
+            200.0
+        };
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 26.0), egui::Sense::hover());
+        let painter = ui.painter();
+        let font = egui::FontId::proportional(20.0);
+        painter.text(
+            rect.center() + Vec2::new(2.0, 2.0),
+            Align2::CENTER_CENTER,
+            text,
+            font.clone(),
+            Color32::BLACK,
+        );
+        painter.text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            text,
+            font,
+            Color32::WHITE,
+        );
+    }
+
+    /// Vanilla-style slider painted exactly like an `mc_button` (same
+    /// 26px rect and `paint_mc_button` painter, pack sprite when
+    /// present), with the full `"<label>: <value>"` text centered. The
+    /// caller formats `label` from the current value each frame, so
+    /// each slider keeps its existing format (Normal/Quake Pro, `×`,
+    /// `%`, `chunks`). Width follows `mc_button` (available width),
+    /// capped at the 340px options column so sliders align with the
+    /// toggle rows beside them. Only a horizontal drag changes the
+    /// value — pointer position over the rect, snapped by `step` and
+    /// clamped to `min..=max`; a click without dragging leaves it
+    /// untouched. Returns `true` if the value changed.
+    fn mc_slider(
+        &self,
+        ui: &mut egui::Ui,
+        label: &str,
+        value: &mut f32,
+        min: f32,
+        max: f32,
+        step: f32,
+    ) -> bool {
+        let width = ui.available_width();
+        let width = if width.is_finite() && width > 0.0 {
+            width.min(340.0)
+        } else {
+            200.0
+        };
+        let (rect, response) =
+            ui.allocate_exact_size(Vec2::new(width, 26.0), egui::Sense::click_and_drag());
+        let before = *value;
+        let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
+        if response.dragged() {
+            if let Some(pointer) = response.interact_pointer_pos() {
+                if rect.width() > 0.0 {
+                    let frac = ((pointer.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
+                    let raw = lo + frac * (hi - lo);
+                    let snapped = if step.is_finite() && step > 0.0 {
+                        lo + ((raw - lo) / step).round() * step
+                    } else {
+                        raw
+                    };
+                    *value = snapped.clamp(lo, hi);
+                }
+            }
+        }
+        let hovered = response.hovered() || response.dragged();
+        self.paint_mc_button(ui.painter(), rect, label, true, hovered);
+        *value != before
+    }
+
+    fn toggle_button(
+        &self,
+        ui: &mut egui::Ui,
+        lang: Lang,
+        label: &str,
+        on: bool,
+        width: f32,
+    ) -> bool {
+        let state_text = if on {
+            t(lang, "Sim", "ON")
+        } else {
+            t(lang, "Não", "OFF")
+        };
+        self.mc_button_sized(
+            ui,
+            &format!("{label}: {state_text}"),
+            true,
+            Vec2::new(width, 26.0),
+        )
+        .clicked()
+    }
+
+    /// Language for fixed labels: the options draft while options are open
+    /// (language radio applies immediately), else the state's options.
+    fn effective_lang(&self, state: &MenuUiState) -> Lang {
+        if self.show_options {
+            self.opt.lang
+        } else {
+            state.options.lang
+        }
+    }
+
+    /// Delegates to the egui-winit `State`; returns whether egui consumed
+    /// the event. The caller only forwards events while a screen is open
+    /// (plus every resize, so egui tracks the window size).
+    pub fn handle_event(
+        &mut self,
+        _ctx: &Context,
+        event: &winit::event::WindowEvent,
+    ) -> bool {
+        self.winit_state
+            .on_window_event(&self.window, event)
+            .consumed
+    }
+
+    pub fn show(
+        &mut self,
+        ctx: &Context,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        view: &wgpu::TextureView,
+        size: [u32; 2],
+        state: &MenuUiState,
+    ) -> MenuAction {
+        self.current_difficulty = state.difficulty.clone();
+        let raw_input = self.winit_state.take_egui_input(&self.window);
+        ctx.begin_pass(raw_input);
+
+        let action = match self.screen {
+            Some(screen) => self.show_screen(ctx, screen, state),
+            None => {
+                self.paint_hud(ctx, state);
+                MenuAction::None
+            }
+        };
+        if self.screen == Some(Screen::Inventory) {
+            self.draw_cursor_stack(ctx, state);
+        }
+
+        let full_output = ctx.end_pass();
+        let paint_jobs = ctx.tessellate(full_output.shapes, full_output.pixels_per_point);
+        for (id, image_delta) in &full_output.textures_delta.set {
+            self.renderer.update_texture(device, queue, *id, image_delta);
+        }
+        for id in &full_output.textures_delta.free {
+            self.renderer.free_texture(id);
+        }
+        let screen_descriptor = egui_wgpu::ScreenDescriptor {
+            size_in_pixels: size,
+            pixels_per_point: full_output.pixels_per_point,
+        };
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("egui-menu"),
+        });
+        let _callback_buffers = self.renderer.update_buffers(
+            device,
+            queue,
+            &mut encoder,
+            &paint_jobs,
+            &screen_descriptor,
+        );
+        {
+            let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("egui-menu-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            self.renderer
+                .render(&mut pass.forget_lifetime(), &paint_jobs, &screen_descriptor);
+        }
+        queue.submit(std::iter::once(encoder.finish()));
+        action
+    }
+
+    /// Draws the cursor-held stack (icon + count) centered on the pointer,
+    /// on the foreground layer so it sits above the inventory window. The
+    /// icon is one 16x16 GUI item at the panel scale, exactly like Java's
+    /// carried stack.
+    fn draw_cursor_stack(&self, ctx: &Context, state: &MenuUiState) {
+        let Some(cursor) = state.cursor else {
+            return;
+        };
+        let Some(pos) = ctx.input(|i| i.pointer.hover_pos().or(i.pointer.latest_pos())) else {
+            return;
+        };
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("cursor_stack"),
+        ));
+        let scale = container_panel_scale(ctx.screen_rect());
+        let rect = Rect::from_center_size(pos, Vec2::splat(SLOT_ITEM_SIZE * scale));
+        paint_item_icon(
+            &painter,
+            self.atlas_texture.id(),
+            rect,
+            *cursor,
+            &self.block_models,
+        );
+        if cursor.item.is_tool() {
+            paint_durability_bar(&painter, rect, *cursor);
+            return;
+        }
+        let corner = rect.right_bottom() - Vec2::new(1.0 * scale, 1.0 * scale);
+        let font = egui::FontId::proportional((rect.height() * 0.5).clamp(9.0, 24.0));
+        painter.text(
+            corner + Vec2::new(1.0, 1.0),
+            Align2::RIGHT_BOTTOM,
+            cursor.count.to_string(),
+            font.clone(),
+            Color32::BLACK,
+        );
+        painter.text(
+            corner,
+            Align2::RIGHT_BOTTOM,
+            cursor.count.to_string(),
+            font,
+            Color32::WHITE,
+        );
+    }
+
+    /// F3 debug overlay: left column of white shadowed text (Java F3
+    /// layout) over a translucent black panel, with the frametime
+    /// minigraph strip at the bottom of the column. Painted from the
+    /// HUD pass, so it only ever shows with no screen open.
+    fn paint_debug_overlay(&self, painter: &egui::Painter, screen: Rect, lang: Lang) {
+        if !self.debug_overlay {
+            return;
+        }
+        let Some(info) = &self.debug_info else {
+            return;
+        };
+        let block_xyz = [
+            info.pos[0].floor() as i32,
+            info.pos[1].floor() as i32,
+            info.pos[2].floor() as i32,
+        ];
+        let mut lines: Vec<String> = vec![
+            format!(
+                "{}: {:.0} fps ({:.1} ms)",
+                t(lang, "FPS", "FPS"),
+                info.fps,
+                info.frame_ms
+            ),
+            format!(
+                "XYZ: {:.2} / {:.2} / {:.2}",
+                info.pos[0], info.pos[1], info.pos[2]
+            ),
+            format!(
+                "{}: {} {}",
+                t(lang, "Chunk", "Chunk"),
+                info.chunk.0, info.chunk.1
+            ),
+            format!(
+                "{}: {} {} {}",
+                t(lang, "Bloco", "Block"),
+                block_xyz[0], block_xyz[1], block_xyz[2]
+            ),
+            format!(
+                "{}: {} ({:.1}°, {:.1}°)",
+                t(lang, "Direção", "Facing"),
+                info.cardinal,
+                info.yaw_deg,
+                info.pitch_deg
+            ),
+            format!(
+                "{}: {}",
+                t(lang, "Bioma", "Biome"),
+                info.biome_label
+            ),
+            format!(
+                "{}: {}",
+                t(lang, "Bloco alvo", "Targeted Block"),
+                info.target.as_deref().unwrap_or("—")
+            ),
+            format!("{}: {}", t(lang, "Seed", "Seed"), info.seed),
+            format!(
+                "{}: {}",
+                t(lang, "Hora", "Time"),
+                info.time_label
+            ),
+            format!(
+                "{}: {}",
+                t(lang, "Modo", "Mode"),
+                info.mode_label
+            ),
+        ];
+        if !info.difficulty_label.is_empty() {
+            lines.push(format!(
+                "{}: {}",
+                t(lang, "Dificuldade", "Difficulty"),
+                info.difficulty_label
+            ));
+        }
+        lines.push(format!(
+            "{}: {} / {}",
+            t(lang, "Luz (céu/bloco)", "Light (sky/block)"),
+            info.light_sky,
+            info.light_block
+        ));
+        lines.push(format!(
+            "{}: {} / {}",
+            t(lang, "Chunks (carregados/malhados)", "Chunks (loaded/meshed)"),
+            info.chunks_loaded,
+            info.chunks_meshed
+        ));
+
+        let font = egui::FontId::proportional(13.0);
+        let galleys: Vec<_> = lines
+            .iter()
+            .map(|line| painter.layout_no_wrap(line.clone(), font.clone(), Color32::WHITE))
+            .collect();
+        let pad = Vec2::new(8.0, 8.0);
+        let line_h = 16.0;
+        let graph_h = 40.0;
+        let graph_gap = 6.0;
+        let text_w = galleys
+            .iter()
+            .map(|g| g.size().x)
+            .fold(0.0f32, f32::max)
+            .max(170.0);
+        let col_w = text_w + pad.x * 2.0;
+        let col_h = pad.y * 2.0 + galleys.len() as f32 * line_h + graph_gap + graph_h;
+        let origin = Pos2::new(screen.left() + 10.0, screen.top() + 10.0);
+        let panel = Rect::from_min_size(origin, Vec2::new(col_w, col_h));
+        painter.rect_filled(
+            panel,
+            egui::CornerRadius::ZERO,
+            Color32::from_black_alpha(170),
+        );
+
+        let text_origin = origin + pad;
+        for (i, galley) in galleys.iter().enumerate() {
+            let pos = Pos2::new(text_origin.x, text_origin.y + i as f32 * line_h);
+            painter.galley(pos + Vec2::new(1.0, 1.0), (*galley).clone(), Color32::BLACK);
+            painter.galley(pos, (*galley).clone(), Color32::WHITE);
+        }
+
+        // Frametime minigraph: last ~120 samples, older left, baseline
+        // scaled to the worst sample (at least one 60 fps frame).
+        let graph = Rect::from_min_size(
+            Pos2::new(
+                text_origin.x,
+                text_origin.y + galleys.len() as f32 * line_h + graph_gap,
+            ),
+            Vec2::new(col_w - pad.x * 2.0, graph_h),
+        );
+        painter.rect_stroke(
+            graph,
+            egui::CornerRadius::ZERO,
+            Stroke::new(1.0, Color32::from_white_alpha(90)),
+            egui::StrokeKind::Inside,
+        );
+        let samples = &info.frame_times_ms;
+        if samples.len() >= 2 {
+            let max_ms = samples
+                .iter()
+                .copied()
+                .fold(16.7f32, f32::max)
+                .max(16.7);
+            let y_for = |ms: f32| {
+                let frac = (ms / max_ms).clamp(0.0, 1.0);
+                graph.bottom() - frac * graph.height()
+            };
+            // 16.7 ms (60 fps) reference line when the scale exceeds it.
+            if max_ms > 16.7 {
+                painter.line_segment(
+                    [
+                        Pos2::new(graph.left(), y_for(16.7)),
+                        Pos2::new(graph.right(), y_for(16.7)),
+                    ],
+                    Stroke::new(1.0, Color32::from_white_alpha(70)),
+                );
+            }
+            let stroke = Stroke::new(1.0, Color32::from_rgb(90, 230, 90));
+            let step_x = graph.width() / (samples.len() - 1) as f32;
+            for (i, pair) in samples.windows(2).enumerate() {
+                let x0 = graph.left() + i as f32 * step_x;
+                painter.line_segment(
+                    [
+                        Pos2::new(x0, y_for(pair[0])),
+                        Pos2::new(x0 + step_x, y_for(pair[1])),
+                    ],
+                    stroke,
+                );
+            }
+        }
+    }
+
+    /// XP bar + level number above the hotbar. The pack sprite pair wins
+    /// when present (progress fill clipped by UV fraction); otherwise the
+    /// procedural dark track with the bright green fill. The level number
+    /// is the classic centred-above layout in vanilla's yellow-green with
+    /// a 1 px dark shadow, drawn only from level 1 up (vanilla hides it at
+    /// 0).
+    fn paint_xp_bar(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        level: u32,
+        progress: f32,
+        full_uv: Rect,
+    ) {
+        let frac = progress.clamp(0.0, 1.0);
+        match &self.hud_sprites.xp_bar {
+            Some(xp) => {
+                painter.image(xp.background.id(), rect, full_uv, Color32::WHITE);
+                if frac > 0.0 {
+                    let uv = Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(frac, 1.0));
+                    painter.image(xp.progress.id(), rect, uv, Color32::WHITE);
+                }
+            }
+            None => draw_xp_bar(painter, rect, frac),
+        }
+        if level > 0 {
+            let font = egui::FontId::proportional((rect.height() * 1.6).clamp(9.0, 20.0));
+            let pos = Pos2::new(rect.center().x, rect.top() - 1.0);
+            let text = level.to_string();
+            painter.text(
+                pos + Vec2::new(1.0, 1.0),
+                Align2::CENTER_BOTTOM,
+                text.clone(),
+                font.clone(),
+                Color32::BLACK,
+            );
+            painter.text(
+                pos,
+                Align2::CENTER_BOTTOM,
+                text,
+                font,
+                Color32::from_rgb(128, 255, 32),
+            );
+        }
+    }
+
+    /// HUD overlay for the playing screen (no menu open): sprite groups
+    /// from the pack when present, with the previous procedural/3D paths
+    /// as per-group fallback. The 3D pass still draws the hotbar/crosshair
+    /// when no hotbar sprite is present (main suppresses it otherwise).
+    fn paint_hud(&self, ctx: &Context, state: &MenuUiState) {
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        let screen = ctx.screen_rect();
+        let full_uv = Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(1.0, 1.0));
+        let center = screen.center();
+
+        // F1 (vanilla): the HUD body disappears, the F3 debug overlay does
+        // not. The autosave toast is HUD chrome and hides with the body.
+        if self.hud_hidden {
+            self.paint_debug_overlay(&painter, screen, state.options.lang);
+            return;
+        }
+
+        // Hotbar frame geometry: the 3D hotbar occupies clip x -0.45..0.45
+        // (9 slots x 0.1), i.e. 45% of the screen width centered, with its
+        // bottom edge at the screen bottom. The 182x22 sprite keeps that
+        // target width and its own aspect.
+        let frame_w = screen.width() * 0.45;
+        let frame_scale = frame_w / 182.0;
+        let hotbar_rect = self.hud_sprites.hotbar.as_ref().map(|_| {
+            let h = frame_w * 22.0 / 182.0;
+            Rect::from_min_size(
+                Pos2::new(center.x - frame_w * 0.5, screen.bottom() - h),
+                Vec2::new(frame_w, h),
+            )
+        });
+        // Anchor for the heart/food rows in BOTH modes: the sprite frame
+        // when present, otherwise the procedural 3D hotbar rect (same 45%
+        // width centered at the base; its top edge is the bottom 9% of
+        // the screen, clip y -1..-0.82 in render.rs).
+        let anchor_rect = hud_anchor_rect(screen, hotbar_rect);
+
+        // Crosshair: pack sprite (15 logical px x frame scale) centered;
+        // otherwise, when the hotbar sprite suppresses the 3D HUD pass in
+        // main, two thin procedural rects (mirroring the 3D geometry:
+        // clip +-0.02 length, +-0.0025 thickness). With no hotbar sprite
+        // the 3D pass draws the crosshair itself.
+        if let Some(crosshair) = &self.hud_sprites.crosshair {
+            let size = (15.0 * frame_scale).max(1.0);
+            let rect = Rect::from_center_size(center, Vec2::splat(size));
+            painter.image(crosshair.id(), rect, full_uv, Color32::WHITE);
+        } else if hotbar_rect.is_some() {
+            let h_rect = Rect::from_center_size(
+                center,
+                Vec2::new(screen.width() * 0.02, screen.height() * 0.0025),
+            );
+            let v_rect = Rect::from_center_size(
+                center,
+                Vec2::new(screen.width() * 0.0025, screen.height() * 0.02),
+            );
+            painter.rect_filled(h_rect, egui::CornerRadius::ZERO, Color32::WHITE);
+            painter.rect_filled(v_rect, egui::CornerRadius::ZERO, Color32::WHITE);
+        }
+
+        if !state.creative {
+            let (icon, _) = hud_icon_metrics(anchor_rect);
+            // Vertical stack above the hotbar: XP bar directly on top of
+            // the hotbar anchor, then the hearts/food row one frame px
+            // above the bar. Vanilla geometry: 9x9 icons on an 8 px
+            // stride, hearts starting at the hotbar's left edge and food
+            // mirrored from its right edge.
+            let xp_rect = xp_bar_rect(anchor_rect);
+            self.paint_xp_bar(&painter, xp_rect, state.xp_level, state.xp_progress, full_uv);
+            let row_y = hud_row_center_y(anchor_rect);
+
+            let health_units = (state.health.ceil() as i32).clamp(0, 20);
+            for i in 0..10usize {
+                let icon_center = heart_icon_center(anchor_rect, row_y, i);
+                let level = half_level(health_units, i as i32);
+                match &self.hud_sprites.hearts {
+                    Some([container, full, half]) => {
+                        let rect = Rect::from_center_size(icon_center, Vec2::splat(icon));
+                        painter.image(container.id(), rect, full_uv, Color32::WHITE);
+                        match level {
+                            2 => {
+                                painter.image(full.id(), rect, full_uv, Color32::WHITE);
+                            }
+                            1 => {
+                                painter.image(half.id(), rect, full_uv, Color32::WHITE);
+                            }
+                            _ => {}
+                        }
+                    }
+                    None => draw_heart(&painter, icon_center, icon, level),
+                }
+            }
+
+            // Food fills right-to-left from the hotbar's right edge
+            // (vanilla): index 0 is the rightmost icon, so the first eaten
+            // half-drumstick disappears first.
+            let food_units = state.food.clamp(0, 20);
+            for i in 0..10usize {
+                let icon_center = food_icon_center(anchor_rect, row_y, i);
+                let level = half_level(food_units, i as i32);
+                match &self.hud_sprites.food {
+                    // `[empty, half, full]`: empty is the base layer.
+                    Some([empty, half, full]) => {
+                        let rect = Rect::from_center_size(icon_center, Vec2::splat(icon));
+                        painter.image(empty.id(), rect, full_uv, Color32::WHITE);
+                        match level {
+                            2 => {
+                                painter.image(full.id(), rect, full_uv, Color32::WHITE);
+                            }
+                            1 => {
+                                painter.image(half.id(), rect, full_uv, Color32::WHITE);
+                            }
+                            _ => {}
+                        }
+                    }
+                    None => draw_hunger(&painter, icon_center, icon, level),
+                }
+            }
+        }
+
+        // Hotbar sprite: frame, slot icons from the atlas on top, then the
+        // selection frame over the selected slot. The 182x22 vanilla sprite
+        // is 9 slots of 20x20 at (1, 1) with a 16x16 item at +2,+2 and a
+        // 24x24 selection frame around the slot.
+        if let (Some(hotbar), Some(frame)) = (&self.hud_sprites.hotbar, hotbar_rect) {
+            painter.image(hotbar.background.id(), frame, full_uv, Color32::WHITE);
+            let selected = state.inventory.selected.min(8);
+            for i in 0..9 {
+                let (slot_rect, icon_rect) = hotbar_slot_rects(frame, i);
+                if let Some(stack) = state.inventory.slots[i] {
+                    // Block items paint as the 3D model icon; everything
+                    // else keeps its flat atlas sprite (paint_item_icon).
+                    paint_item_icon(
+                        &painter,
+                        self.atlas_texture.id(),
+                        icon_rect,
+                        stack,
+                        &self.block_models,
+                    );
+                    if stack.item.is_tool() {
+                        paint_durability_bar(&painter, icon_rect, stack);
+                    } else if stack.count > 1 {
+                        let pos = icon_rect.right_bottom() - Vec2::new(2.0, 1.0);
+                        let font =
+                            egui::FontId::proportional((icon_rect.height() * 0.5).clamp(9.0, 14.0));
+                        painter.text(
+                            pos + Vec2::new(1.0, 1.0),
+                            Align2::RIGHT_BOTTOM,
+                            stack.count.to_string(),
+                            font.clone(),
+                            Color32::BLACK,
+                        );
+                        painter.text(
+                            pos,
+                            Align2::RIGHT_BOTTOM,
+                            stack.count.to_string(),
+                            font,
+                            Color32::WHITE,
+                        );
+                    }
+                }
+                if i == selected {
+                    painter.image(
+                        hotbar.selection.id(),
+                        slot_rect.expand(frame.width() / 182.0 * 2.0),
+                        full_uv,
+                        Color32::WHITE,
+                    );
+                }
+            }
+        }
+
+        self.paint_debug_overlay(&painter, screen, state.options.lang);
+
+        if state.show_autosave_toast && state.options.autosave_indicator {
+            let text = t(state.options.lang, "Salvando…", "Saving…");
+            let galley =
+                painter.layout_no_wrap(text.to_string(), egui::FontId::proportional(13.0), Color32::WHITE);
+            let pad = Vec2::new(10.0, 6.0);
+            let rect = Rect::from_min_size(
+                Pos2::new(
+                    screen.right() - galley.size().x - pad.x * 2.0 - 10.0,
+                    screen.top() + 10.0,
+                ),
+                galley.size() + pad * 2.0,
+            );
+            painter.rect_filled(rect, egui::CornerRadius::same(6), Color32::from_black_alpha(180));
+            painter.galley(rect.min + pad, galley, Color32::WHITE);
+        }
+    }
+
+    fn show_screen(&mut self, ctx: &Context, screen: Screen, state: &MenuUiState) -> MenuAction {
+        // Full-screen classic layouts painted straight over the screen
+        // (dirt background, no centered window): Loading, Title without
+        // options, Select World and Create World.
+        match screen {
+            Screen::Loading => return self.show_loading_screen(ctx, state),
+            Screen::Title if !self.show_options => return self.show_title_screen(ctx, state),
+            Screen::SelectWorld => return self.show_select_world_screen(ctx, state),
+            Screen::CreateWorld => return self.show_create_world_screen(ctx, state),
+            _ => {}
+        }
+
+        // Dim the 3D view behind the translucent central window.
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(Color32::from_black_alpha(110)))
+            .show(ctx, |_ui| {});
+
+        let in_options = self.show_options && matches!(screen, Screen::Title | Screen::Paused);
+        // Inventory/crafting-table is the centered container panel itself
+        // (pack texture or procedural light-gray panel), not a dark
+        // framed window: no min/max width forcing, no frame padding.
+        let is_inventory_panel = screen == Screen::Inventory && !in_options;
+        let (min_w, max_w) = if in_options {
+            (380.0, 420.0)
+        } else {
+            match screen {
+                Screen::Inventory => (500.0, 540.0),
+                Screen::SelectWorld => (470.0, 510.0),
+                Screen::CreateWorld => (420.0, 460.0),
+                _ => (320.0, 380.0),
+            }
+        };
+
+        let mut action = MenuAction::None;
+        egui::Window::new("menu-window")
+            .title_bar(false)
+            .collapsible(false)
+            .resizable(false)
+            .auto_sized()
+            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+            .frame(if is_inventory_panel {
+                egui::Frame::NONE
+            } else {
+                egui::Frame::window(&ctx.style())
+                    .fill(Color32::from_black_alpha(215))
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .inner_margin(egui::Margin::same(18))
+            })
+            .show(ctx, |ui| {
+                if !is_inventory_panel {
+                    ui.set_min_width(min_w);
+                    ui.set_max_width(max_w);
+                }
+                if in_options {
+                    action = self.show_options_ui(ui, state);
+                } else {
+                    action = match screen {
+                        // Title without options is handled full-screen above.
+                        Screen::Title => MenuAction::None,
+                        // SelectWorld/CreateWorld are full-screen layouts
+                        // handled before this centered window.
+                        Screen::SelectWorld | Screen::CreateWorld => MenuAction::None,
+                        Screen::Loading => MenuAction::None,
+                        Screen::Paused => self.show_paused_ui(ui, state),
+                        Screen::Inventory => self.show_inventory_ui(ui, ctx, state),
+                        Screen::Dead => self.show_dead_ui(ui, state),
+                    };
+                }
+            });
+        action
+    }
+
+    fn open_options(&mut self, return_screen: Screen, page: OptionsPage, state: &MenuUiState) {
+        self.options_return = return_screen;
+        self.options_page = page;
+        self.show_options = true;
+        self.opt = state.options.clone().clamped();
+    }
+
+    fn emit_options(&self) -> MenuAction {
+        MenuAction::OptionsChanged(self.opt.clone().clamped())
+    }
+
+    /// Paints the vanilla menu dirt background over `rect`: the pack's
+    /// `gui/menu_background.png` when the loader delivered it, else the
+    /// atlas dirt tile (tile 2 = `block/dirt.png`). Tiles at 32 logical px
+    /// (a 16px texture at GUI scale 2). The pack tile is painted untinted
+    /// (its dimming is baked in), the atlas fallback is darkened to
+    /// approximate it, and there is no extra black overlay (Java has none).
+    fn paint_menu_dirt(&self, painter: &egui::Painter, rect: Rect) {
+        let full_uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+        let (tex_id, uv, tint) = if let Some(bg) = self
+            .gui_buttons
+            .as_ref()
+            .and_then(|b| b.background.as_ref())
+        {
+            (bg.id(), full_uv, Color32::WHITE)
+        } else {
+            let (u0, v0, u1, v1) = atlas_uv(2);
+            (
+                self.atlas_texture.id(),
+                Rect::from_min_max(Pos2::new(u0, v0), Pos2::new(u1, v1)),
+                Color32::from_gray(150),
+            )
+        };
+        const TILE: f32 = 32.0;
+        let (cols, rows) = dirt_tile_count(rect, TILE);
+        let clipped = painter.with_clip_rect(rect);
+        for row in 0..rows {
+            for col in 0..cols {
+                let tile_rect = Rect::from_min_size(
+                    Pos2::new(
+                        rect.left() + col as f32 * TILE,
+                        rect.top() + row as f32 * TILE,
+                    ),
+                    Vec2::splat(TILE),
+                );
+                clipped.image(tex_id, tile_rect, uv, tint);
+            }
+        }
+    }
+
+    /// Paints the widget-list backdrop (world list): the pack's
+    /// `gui/menu_list_background.png` when delivered, else a translucent
+    /// black fill.
+    fn paint_menu_list_background(&self, painter: &egui::Painter, rect: Rect) {
+        if let Some(bg) = self
+            .gui_buttons
+            .as_ref()
+            .and_then(|b| b.list_background.as_ref())
+        {
+            let full_uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+            painter.image(bg.id(), rect, full_uv, Color32::WHITE);
+        } else {
+            painter.rect_filled(rect, egui::CornerRadius::ZERO, Color32::from_black_alpha(120));
+        }
+    }
+
+    fn show_loading_screen(&mut self, ctx: &Context, state: &MenuUiState) -> MenuAction {
+        let lang = self.effective_lang(state);
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ctx, |ui| {
+                let scr = ctx.screen_rect();
+                self.paint_menu_dirt(ui.painter(), scr);
+                // Vanilla has no bar and no percent on this screen: one
+                // centered status line only (multiplayer.downloadingTerrain).
+                let s = menu_ui_scale(scr);
+                let text = t(lang, "Carregando terreno...", "Loading terrain...");
+                let font = egui::FontId::proportional(20.0 * s);
+                let pos = Pos2::new(scr.center().x, scr.top() + scr.height() * 0.35);
+                let painter = ui.painter();
+                painter.text(
+                    pos + Vec2::new(2.0, 2.0),
+                    Align2::CENTER_CENTER,
+                    text,
+                    font.clone(),
+                    Color32::BLACK,
+                );
+                painter.text(
+                    pos,
+                    Align2::CENTER_CENTER,
+                    text,
+                    font,
+                    Color32::WHITE,
+                );
+                // The bar is gone (vanilla has none); the meshing percent
+                // stays as small low-contrast text, only while incomplete.
+                if let Some((pct, _status)) = &state.loading {
+                    if *pct < 100 {
+                        painter.text(
+                            pos + Vec2::new(0.0, 22.0 * s),
+                            Align2::CENTER_TOP,
+                            format!("{}%", pct),
+                            egui::FontId::proportional(11.0 * s),
+                            Color32::from_gray(170),
+                        );
+                    }
+                }
+            });
+        MenuAction::None
+    }
+
+    fn show_title_screen(&mut self, ctx: &Context, state: &MenuUiState) -> MenuAction {
+        let mut action = MenuAction::None;
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ctx, |ui| {
+                action = self.show_title_content(ui, ctx, state);
+            });
+        action
+    }
+
+    fn show_title_content(
+        &mut self,
+        ui: &mut egui::Ui,
+        ctx: &Context,
+        state: &MenuUiState,
+    ) -> MenuAction {
+        let lang = self.effective_lang(state);
+        let mut action = MenuAction::None;
+        ui.vertical_centered(|ui| {
+            ui.add_space((ui.available_height() * 0.13).max(30.0));
+
+            // Logo with displaced shadow text.
+            let (logo_rect, _) =
+                ui.allocate_exact_size(Vec2::new(560.0, 64.0), egui::Sense::hover());
+            let painter = ui.painter();
+            let center = logo_rect.center();
+            painter.text(
+                center + Vec2::new(3.0, 3.0),
+                Align2::CENTER_CENTER,
+                "VOXEL SKELETON",
+                egui::FontId::proportional(44.0),
+                Color32::BLACK,
+            );
+            painter.text(
+                center,
+                Align2::CENTER_CENTER,
+                "VOXEL SKELETON",
+                egui::FontId::proportional(44.0),
+                Color32::WHITE,
+            );
+
+            // Splash: rotated yellow text anchored to the logo rect's
+            // lower-right corner (not a fixed screen offset), slightly
+            // overlapping it.
+            let time = ctx.input(|i| i.time);
+            draw_splash(
+                &ui.painter(),
+                Pos2::new(logo_rect.right() - 105.0, logo_rect.bottom() + 5.0),
+                splash_text(lang, self.splash_index),
+                time,
+            );
+
+            // Same vertical rhythm as before (34px splash band + 36px gap).
+            ui.add_space(70.0);
+            if self
+                .mc_button_sized(ui, t(lang, "Um jogador", "Singleplayer"), true, Vec2::new(340.0, 28.0))
+                .clicked()
+            {
+                if state.worlds.is_empty() {
+                    self.goto(Screen::CreateWorld);
+                } else {
+                    self.goto(Screen::SelectWorld);
+                }
+            }
+            self.mc_button_sized(
+                ui,
+                t(lang, "Multijogador", "Multiplayer"),
+                false,
+                Vec2::new(340.0, 28.0),
+            )
+            .on_hover_text(t(
+                lang,
+                "Chega na etapa de protocolo",
+                "Coming in the protocol stage",
+            ));
+            self.mc_button_sized(ui, t(lang, "Mods", "Mods"), false, Vec2::new(340.0, 28.0))
+                .on_hover_text(t(
+                    lang,
+                    "Mods chegam numa versão futura",
+                    "Mods arrive in a future version",
+                ));
+
+            // Bottom row, pushed to just above the footer captions and
+            // centered as a group on the FULL screen width: language
+            // (square) · Options… · Quit Game · accessibility (empty
+            // square, tooltip only). Sizes scale with the window width
+            // (clamped), based on an 854px-wide reference. The row rect
+            // comes from `title_bottom_row_rect` (absolute screen
+            // geometry) and each button is placed with manual rect
+            // allocation (`mc_button_at`), so the group stays centered
+            // even though this vertical container is width-limited.
+            let screen_rect = ctx.screen_rect();
+            let s = (screen_rect.width() / 854.0).clamp(0.8, 1.6);
+            let row_h = 20.0 * s;
+            let avail_h = ui.available_height();
+            let spacer = (avail_h - row_h - 34.0).max(8.0);
+            ui.add_space(spacer);
+            let row_rect = title_bottom_row_rect(screen_rect, s);
+            let gap = TITLE_BOTTOM_GAP_S * s;
+            let square_w = 20.0 * s;
+            let wide_w = 98.0 * s;
+            let row_y = row_rect.top();
+            let mut next_x = row_rect.left();
+            let lang_rect =
+                Rect::from_min_size(Pos2::new(next_x, row_y), Vec2::new(square_w, row_h));
+            next_x += square_w + gap;
+            let options_rect =
+                Rect::from_min_size(Pos2::new(next_x, row_y), Vec2::new(wide_w, row_h));
+            next_x += wide_w + gap;
+            let quit_rect =
+                Rect::from_min_size(Pos2::new(next_x, row_y), Vec2::new(wide_w, row_h));
+            next_x += wide_w + gap;
+            let access_rect =
+                Rect::from_min_size(Pos2::new(next_x, row_y), Vec2::new(square_w, row_h));
+            let base_id = ui.id();
+            let lang_label = match lang {
+                Lang::Pt => "PT",
+                Lang::En => "EN",
+            };
+            let lang_resp =
+                self.mc_button_at(ui, base_id.with("title-lang"), lang_rect, lang_label, true);
+            lang_resp.clone().on_hover_text(t(lang, "Idioma", "Language"));
+            if lang_resp.clicked() {
+                let mut options = state.options.clone().clamped();
+                options.lang = match lang {
+                    Lang::Pt => Lang::En,
+                    Lang::En => Lang::Pt,
+                };
+                action = MenuAction::OptionsChanged(options);
+            }
+            if self
+                .mc_button_at(
+                    ui,
+                    base_id.with("title-options"),
+                    options_rect,
+                    t(lang, "Opções...", "Options..."),
+                    true,
+                )
+                .clicked()
+            {
+                self.open_options(Screen::Title, OptionsPage::Main, state);
+            }
+            if self
+                .mc_button_at(
+                    ui,
+                    base_id.with("title-quit"),
+                    quit_rect,
+                    t(lang, "Sair do jogo", "Quit Game"),
+                    true,
+                )
+                .clicked()
+            {
+                action = MenuAction::Quit;
+            }
+            // Empty-label square (the reference shows a glyph-less
+            // button here); the tooltip gives the full name.
+            let access_resp =
+                self.mc_button_at(ui, base_id.with("title-accessibility"), access_rect, "", true);
+            access_resp
+                .clone()
+                .on_hover_text(t(lang, "Acessibilidade", "Accessibility"));
+            if access_resp.clicked() {
+                self.open_options(Screen::Title, OptionsPage::Accessibility, state);
+            }
+        });
+
+        // Panorama vignette: dark gradient strips at the top/bottom
+        // screen edges over the title backdrop (title-only, painted
+        // after the title UI block, before the footer captions).
+        paint_title_vignette(ui.painter(), ctx.screen_rect());
+
+        // Footers: version bottom-left, fan credit bottom-right.
+        let painter = ui.painter();
+        let scr = ctx.screen_rect();
+        let font = egui::FontId::proportional(12.0);
+        let left = Pos2::new(scr.left() + 8.0, scr.bottom() - 6.0);
+        painter.text(left + Vec2::new(1.0, 1.0), Align2::LEFT_BOTTOM, "Voxel Skeleton 0.10.0-engine", font.clone(), Color32::BLACK);
+        painter.text(left, Align2::LEFT_BOTTOM, "Voxel Skeleton 0.10.0-engine", font.clone(), Color32::WHITE);
+        let right_text = t(
+            lang,
+            "Projeto de fã não-oficial — feito em Rust/wgpu",
+            "Unofficial fan project — made with Rust/wgpu",
+        );
+        let right = Pos2::new(scr.right() - 8.0, scr.bottom() - 6.0);
+        painter.text(right + Vec2::new(1.0, 1.0), Align2::RIGHT_BOTTOM, right_text, font.clone(), Color32::BLACK);
+        painter.text(right, Align2::RIGHT_BOTTOM, right_text, font, Color32::WHITE);
+        action
+    }
+
+    /// Full-screen Select World (vanilla layout): dirt background, centred
+    /// title, search field, world list (icon + name + date + mode rows) and
+    /// the button grid Play Selected World / Create New World+Edit /
+    /// Delete+Re-Create / Back. Rename and delete stay as modal overlays.
+    fn show_select_world_screen(
+        &mut self,
+        ctx: &Context,
+        state: &MenuUiState,
+    ) -> MenuAction {
+        let lang = self.effective_lang(state);
+        let mut action = MenuAction::None;
+        let layout = select_world_layout(ctx.screen_rect());
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ctx, |ui| {
+                let scr = ctx.screen_rect();
+                let s = menu_ui_scale(scr);
+                self.paint_menu_dirt(ui.painter(), scr);
+
+                let painter = ui.painter();
+                let title = t(lang, "Selecionar mundo", "Select World");
+                let title_font = egui::FontId::proportional(20.0 * s);
+                painter.text(
+                    layout.title_center + Vec2::new(2.0, 2.0),
+                    Align2::CENTER_CENTER,
+                    title,
+                    title_font.clone(),
+                    Color32::BLACK,
+                );
+                painter.text(
+                    layout.title_center,
+                    Align2::CENTER_CENTER,
+                    title,
+                    title_font,
+                    Color32::WHITE,
+                );
+
+                ui.put(
+                    layout.search,
+                    egui::TextEdit::singleline(&mut self.search_text)
+                        .hint_text(t(lang, "buscar mundos", "search for worlds"))
+                        .desired_width(layout.search.width()),
+                );
+
+                let query = self.search_text.trim().to_lowercase();
+                let matches_world = |w: &WorldSummary| {
+                    query.is_empty()
+                        || w.name.to_lowercase().contains(&query)
+                        || folder_name(&w.dir).to_lowercase().contains(&query)
+                };
+
+                self.paint_menu_list_background(ui.painter(), layout.list);
+                let inner = layout.list.shrink(2.0 * s);
+                let tex_id = self.atlas_texture.id();
+                let (gu0, gv0, gu1, gv1) = atlas_uv(Block::Grass.tile(Face::North));
+                let grass_uv = Rect::from_min_max(Pos2::new(gu0, gv0), Pos2::new(gu1, gv1));
+                let mut clicked_dir: Option<PathBuf> = None;
+                let mut double_dir: Option<PathBuf> = None;
+                ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .max_height(inner.height())
+                        .show(ui, |ui| {
+                            let mut any = false;
+                            let row_h = 48.0 * s;
+                            for world in &state.worlds {
+                                if !matches_world(world) {
+                                    continue;
+                                }
+                                any = true;
+                                let width = ui.available_width();
+                                let (rect, resp) = ui.allocate_exact_size(
+                                    Vec2::new(width, row_h),
+                                    egui::Sense::click(),
+                                );
+                                let is_selected =
+                                    self.selected_world.as_ref() == Some(&world.dir);
+                                let row_painter = ui.painter();
+                                if is_selected {
+                                    row_painter.rect_filled(
+                                        rect,
+                                        egui::CornerRadius::ZERO,
+                                        Color32::from_white_alpha(45),
+                                    );
+                                    row_painter.rect_stroke(
+                                        rect,
+                                        egui::CornerRadius::ZERO,
+                                        Stroke::new(1.0_f32, Color32::WHITE),
+                                        egui::StrokeKind::Inside,
+                                    );
+                                } else if resp.hovered() {
+                                    row_painter.rect_filled(
+                                        rect,
+                                        egui::CornerRadius::ZERO,
+                                        Color32::from_white_alpha(22),
+                                    );
+                                }
+                                let icon_rect = Rect::from_min_size(
+                                    Pos2::new(rect.left() + 4.0 * s, rect.center().y - 16.0 * s),
+                                    Vec2::splat(32.0 * s),
+                                );
+                                row_painter.image(
+                                    tex_id,
+                                    icon_rect,
+                                    grass_uv,
+                                    Color32::WHITE,
+                                );
+                                let text_x = icon_rect.right() + 6.0 * s;
+                                let max_chars = (((rect.right() - text_x - 4.0 * s)
+                                    / (7.0 * s))
+                                    .max(4.0)) as usize;
+                                row_painter.text(
+                                    Pos2::new(text_x, rect.top() + 5.0 * s),
+                                    Align2::LEFT_TOP,
+                                    ellipsize(&world.name, max_chars),
+                                    egui::FontId::proportional(14.0 * s),
+                                    Color32::WHITE,
+                                );
+                                let date = world
+                                    .modified
+                                    .map(format_system_time)
+                                    .unwrap_or_else(|| {
+                                        t(lang, "data desconhecida", "unknown date")
+                                            .to_string()
+                                    });
+                                row_painter.text(
+                                    Pos2::new(text_x, rect.top() + 22.0 * s),
+                                    Align2::LEFT_TOP,
+                                    ellipsize(
+                                        &format!("{} • {}", folder_name(&world.dir), date),
+                                        max_chars,
+                                    ),
+                                    egui::FontId::proportional(11.0 * s),
+                                    Color32::LIGHT_GRAY,
+                                );
+                                let mut mode_line = format!(
+                                    "{} • {}",
+                                    game_mode_label(lang, &world.game_mode),
+                                    difficulty_label(lang, &world.difficulty)
+                                );
+                                if world.allow_cheats {
+                                    mode_line.push_str(&format!(
+                                        " • {}",
+                                        t(lang, "Trapaças", "Cheats")
+                                    ));
+                                }
+                                row_painter.text(
+                                    Pos2::new(text_x, rect.top() + 35.0 * s),
+                                    Align2::LEFT_TOP,
+                                    ellipsize(&mode_line, max_chars),
+                                    egui::FontId::proportional(10.0 * s),
+                                    Color32::GRAY,
+                                );
+                                if resp.double_clicked() {
+                                    double_dir = Some(world.dir.clone());
+                                } else if resp.clicked() {
+                                    clicked_dir = Some(world.dir.clone());
+                                }
+                            }
+                            if !any {
+                                ui.add_space(4.0 * s);
+                                ui.label(
+                                    egui::RichText::new(t(
+                                        lang,
+                                        "Nenhum mundo encontrado.",
+                                        "No worlds found.",
+                                    ))
+                                    .color(Color32::LIGHT_GRAY),
+                                );
+                            }
+                        });
+                });
+
+                if let Some(dir) = double_dir {
+                    // Double-click exits any in-progress rename, then plays.
+                    self.rename_editing = false;
+                    self.rename_target = None;
+                    self.selected_world = Some(dir.clone());
+                    if let Some(world) = state.worlds.iter().find(|w| w.dir == dir) {
+                        self.current_difficulty = world.difficulty.clone();
+                    }
+                    action = MenuAction::LoadWorld(dir);
+                } else if let Some(dir) = clicked_dir {
+                    // While renaming, a click on another world must not
+                    // switch the rename target (the captured target stays).
+                    if !self.rename_editing {
+                        self.selected_world = Some(dir);
+                    }
+                }
+
+                let has_selection = match &self.selected_world {
+                    Some(sel) => state.worlds.iter().any(|w| &w.dir == sel && matches_world(w)),
+                    None => false,
+                };
+                let base_id = ui.id();
+                if self
+                    .mc_button_at(
+                        ui,
+                        base_id.with("sw-play"),
+                        layout.play,
+                        t(lang, "Jogar no mundo selecionado", "Play Selected World"),
+                        has_selection,
+                    )
+                    .clicked()
+                {
+                    if let Some(dir) = self.selected_world.clone() {
+                        if let Some(world) = state.worlds.iter().find(|w| w.dir == dir) {
+                            self.current_difficulty = world.difficulty.clone();
+                        }
+                        action = MenuAction::LoadWorld(dir);
+                    }
+                }
+                if self
+                    .mc_button_at(
+                        ui,
+                        base_id.with("sw-create"),
+                        layout.create,
+                        t(lang, "Criar novo mundo", "Create New World"),
+                        true,
+                    )
+                    .clicked()
+                {
+                    self.goto(Screen::CreateWorld);
+                }
+                if self
+                    .mc_button_at(
+                        ui,
+                        base_id.with("sw-edit"),
+                        layout.edit,
+                        t(lang, "Editar", "Edit"),
+                        has_selection && !self.rename_editing,
+                    )
+                    .clicked()
+                {
+                    if let Some(sel) = self.selected_world.clone() {
+                        self.rename_text = state
+                            .worlds
+                            .iter()
+                            .find(|w| w.dir == sel)
+                            .map(|w| w.name.clone())
+                            .unwrap_or_else(|| folder_name(&sel));
+                        self.rename_target = Some(sel);
+                        self.rename_editing = true;
+                    }
+                }
+                if self
+                    .mc_button_at(
+                        ui,
+                        base_id.with("sw-delete"),
+                        layout.delete,
+                        t(lang, "Apagar", "Delete"),
+                        has_selection,
+                    )
+                    .clicked()
+                {
+                    self.delete_target = self.selected_world.clone();
+                    self.delete_confirm = true;
+                    self.rename_editing = false;
+                    self.rename_target = None;
+                }
+                // No Re-Create flow exists yet (it needs a copy-world
+                // action in main): the vanilla slot is kept, disabled.
+                self.mc_button_at(
+                    ui,
+                    base_id.with("sw-recreate"),
+                    layout.recreate,
+                    t(lang, "Recriar", "Re-Create"),
+                    false,
+                )
+                .on_hover_text(t(
+                    lang,
+                    "Ainda não implementado",
+                    "Not implemented yet",
+                ));
+                if self
+                    .mc_button_at(
+                        ui,
+                        base_id.with("sw-back"),
+                        layout.back,
+                        t(lang, "Voltar", "Back"),
+                        true,
+                    )
+                    .clicked()
+                {
+                    self.goto(Screen::Title);
+                }
+            });
+
+        if self.delete_confirm {
+            if self.delete_target.is_none() {
+                self.delete_confirm = false;
+            } else if let Some(delete_action) = self.show_delete_world_confirm(ctx, state, lang) {
+                action = delete_action;
+            }
+        } else if self.rename_editing {
+            if self.rename_target.is_none() {
+                self.rename_editing = false;
+            } else if let Some(rename_action) = self.show_rename_world_editor(ctx, lang) {
+                action = rename_action;
+            }
+        }
+        action
+    }
+
+    /// Modal delete confirmation over the world list (vanilla wording:
+    /// `selectWorld.deleteQuestion` + `selectWorld.deleteWarning`).
+    fn show_delete_world_confirm(
+        &mut self,
+        ctx: &Context,
+        state: &MenuUiState,
+        lang: Lang,
+    ) -> Option<MenuAction> {
+        let target = self.delete_target.clone()?;
+        let name = state
+            .worlds
+            .iter()
+            .find(|w| w.dir == target)
+            .map(|w| w.name.clone())
+            .unwrap_or_else(|| folder_name(&target));
+        let mut action = None;
+        egui::Window::new("delete-world-confirm")
+            .title_bar(false)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+            .frame(
+                egui::Frame::window(&ctx.style())
+                    .fill(Color32::from_black_alpha(235))
+                    .corner_radius(egui::CornerRadius::same(0))
+                    .inner_margin(egui::Margin::same(14)),
+            )
+            .show(ctx, |ui| {
+                ui.set_min_width(340.0);
+                ui.label(
+                    egui::RichText::new(t(lang, "Apagar mundo", "Delete World"))
+                        .size(18.0)
+                        .strong(),
+                );
+                ui.add_space(6.0);
+                ui.label(t(
+                    lang,
+                    "Deseja mesmo apagar esse mundo?",
+                    "Are you sure you want to delete this world?",
+                ));
+                ui.label(format!(
+                    "\"{name}\" {}",
+                    t(
+                        lang,
+                        "será perdido para sempre! (É muito tempo!)",
+                        "will be lost forever! (A long time!)"
+                    )
+                ));
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    if self
+                        .mc_button_sized(
+                            ui,
+                            t(lang, "Apagar", "Delete"),
+                            true,
+                            Vec2::new(160.0, 26.0),
+                        )
+                        .clicked()
+                    {
+                        self.delete_confirm = false;
+                        self.delete_target = None;
+                        if self.selected_world.as_ref() == Some(&target) {
+                            self.selected_world = None;
+                        }
+                        action = Some(MenuAction::DeleteWorld(target.clone()));
+                    }
+                    if self
+                        .mc_button_sized(
+                            ui,
+                            t(lang, "Cancelar", "Cancel"),
+                            true,
+                            Vec2::new(160.0, 26.0),
+                        )
+                        .clicked()
+                    {
+                        self.delete_confirm = false;
+                        self.delete_target = None;
+                    }
+                });
+            });
+        action
+    }
+
+    /// Inline rename editor (the existing Select World "Edit" path), as a
+    /// modal so the full-screen list stays visible behind it.
+    fn show_rename_world_editor(&mut self, ctx: &Context, lang: Lang) -> Option<MenuAction> {
+        let target = self.rename_target.clone()?;
+        let mut action = None;
+        egui::Window::new("rename-world-editor")
+            .title_bar(false)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+            .frame(
+                egui::Frame::window(&ctx.style())
+                    .fill(Color32::from_black_alpha(235))
+                    .corner_radius(egui::CornerRadius::same(0))
+                    .inner_margin(egui::Margin::same(14)),
+            )
+            .show(ctx, |ui| {
+                ui.set_min_width(340.0);
+                ui.label(t(lang, "Renomear mundo:", "Rename world:"));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.rename_text)
+                        .desired_width(320.0),
+                );
+                let trimmed = self.rename_text.trim().to_string();
+                let valid = !trimmed.is_empty()
+                    && trimmed.chars().count() <= 64
+                    && trimmed.chars().any(|c| c.is_alphanumeric());
+                if !valid && !trimmed.is_empty() {
+                    ui.colored_label(
+                        Color32::LIGHT_RED,
+                        t(
+                            lang,
+                            "O nome precisa de letras ou números",
+                            "The name needs letters or numbers",
+                        ),
+                    );
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if self
+                        .mc_button_sized(
+                            ui,
+                            t(lang, "Salvar", "Save"),
+                            valid,
+                            Vec2::new(160.0, 26.0),
+                        )
+                        .clicked()
+                    {
+                        self.rename_editing = false;
+                        self.rename_target = None;
+                        action = Some(MenuAction::RenameWorld {
+                            dir: target.clone(),
+                            new_name: trimmed.clone(),
+                        });
+                    }
+                    if self
+                        .mc_button_sized(
+                            ui,
+                            t(lang, "Cancelar", "Cancel"),
+                            true,
+                            Vec2::new(160.0, 26.0),
+                        )
+                        .clicked()
+                    {
+                        self.rename_editing = false;
+                        self.rename_target = None;
+                    }
+                });
+            });
+        action
+    }
+
+    /// Full-screen Create World (vanilla layout): dirt background, centred
+    /// title, Jogo/Mundo/Mais tabs, the active tab's fields as full-width
+    /// vanilla buttons, and Create New World + Cancel at the bottom. All
+    /// prior behavior is kept (slug preview, seed parsing, cheats,
+    /// mode/difficulty logic).
+    fn show_create_world_screen(
+        &mut self,
+        ctx: &Context,
+        state: &MenuUiState,
+    ) -> MenuAction {
+        let lang = self.effective_lang(state);
+        if !self.create_initialized {
+            if self.new_world_name.trim().is_empty() {
+                self.new_world_name = t(lang, "Novo mundo", "New World").to_string();
+            }
+            self.create_initialized = true;
+        }
+        let mut action = MenuAction::None;
+        let layout = create_world_layout(ctx.screen_rect());
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ctx, |ui| {
+                let scr = ctx.screen_rect();
+                let s = menu_ui_scale(scr);
+                self.paint_menu_dirt(ui.painter(), scr);
+
+                let title = t(lang, "Criar novo mundo", "Create New World");
+                let title_font = egui::FontId::proportional(20.0 * s);
+                let painter = ui.painter();
+                painter.text(
+                    layout.title_center + Vec2::new(2.0, 2.0),
+                    Align2::CENTER_CENTER,
+                    title,
+                    title_font.clone(),
+                    Color32::BLACK,
+                );
+                painter.text(
+                    layout.title_center,
+                    Align2::CENTER_CENTER,
+                    title,
+                    title_font,
+                    Color32::WHITE,
+                );
+
+                let base_id = ui.id();
+                let tabs = [
+                    (CreateTab::Game, t(lang, "Jogo", "Game")),
+                    (CreateTab::World, t(lang, "Mundo", "World")),
+                    (CreateTab::More, t(lang, "Mais", "More")),
+                ];
+                for (i, (tab, label)) in tabs.iter().enumerate() {
+                    if self
+                        .mc_button_at(
+                            ui,
+                            base_id.with(("cw-tab", i)),
+                            layout.tabs[i],
+                            label,
+                            true,
+                        )
+                        .clicked()
+                    {
+                        self.create_tab = *tab;
+                    }
+                }
+                let active = match self.create_tab {
+                    CreateTab::Game => 0,
+                    CreateTab::World => 1,
+                    CreateTab::More => 2,
+                };
+                let active_rect = layout.tabs[active];
+                ui.painter().rect_filled(
+                    Rect::from_min_size(
+                        Pos2::new(active_rect.left(), active_rect.bottom()),
+                        Vec2::new(active_rect.width(), 2.0 * s),
+                    ),
+                    egui::CornerRadius::ZERO,
+                    Color32::WHITE,
+                );
+
+                let mut submit = false;
+                ui.scope_builder(egui::UiBuilder::new().max_rect(layout.content), |ui| {
+                    let col_w = layout.content.width();
+                    let h = 26.0 * s;
+                    match self.create_tab {
+                        CreateTab::Game => {
+                            ui.label(t(lang, "Nome do mundo", "World Name"));
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.new_world_name)
+                                    .desired_width(col_w),
+                            );
+                            let slug = slug_preview(&self.new_world_name, &state.worlds);
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "{}: {}",
+                                    t(lang, "Pasta", "Folder"),
+                                    slug
+                                ))
+                                .small()
+                                .color(Color32::LIGHT_GRAY),
+                            );
+                            ui.add_space(4.0 * s);
+                            let mode_label_now = game_mode_label(
+                                lang,
+                                if self.create_creative {
+                                    "creative"
+                                } else {
+                                    "survival"
+                                },
+                            );
+                            if self
+                                .mc_button_sized(
+                                    ui,
+                                    &format!(
+                                        "{}: {}",
+                                        t(lang, "Modo de jogo", "Game Mode"),
+                                        mode_label_now
+                                    ),
+                                    true,
+                                    Vec2::new(col_w, h),
+                                )
+                                .clicked()
+                            {
+                                self.create_creative = !self.create_creative;
+                            }
+                            // Vanilla hides difficulty in Creative (it has
+                            // no effect there) instead of disabling it.
+                            if !self.create_creative
+                                && self
+                                    .mc_button_sized(
+                                        ui,
+                                        &format!(
+                                            "{}: {}",
+                                            t(lang, "Dificuldade", "Difficulty"),
+                                            difficulty_label(
+                                                lang,
+                                                &self.create_difficulty
+                                            )
+                                        ),
+                                        true,
+                                        Vec2::new(col_w, h),
+                                    )
+                                    .clicked()
+                            {
+                                self.create_difficulty =
+                                    next_difficulty(&self.create_difficulty).to_string();
+                            }
+                            let cheats = format!(
+                                "{}: {}",
+                                t(lang, "Permitir trapaças", "Allow Cheats"),
+                                if self.create_allow_cheats {
+                                    t(lang, "Sim", "ON")
+                                } else {
+                                    t(lang, "Não", "OFF")
+                                }
+                            );
+                            if self
+                                .mc_button_sized(ui, &cheats, true, Vec2::new(col_w, h))
+                                .clicked()
+                            {
+                                self.create_allow_cheats = !self.create_allow_cheats;
+                            }
+                        }
+                        CreateTab::World => {
+                            ui.label(t(lang, "Semente", "Seed"));
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.new_seed_text)
+                                    .hint_text(t(
+                                        lang,
+                                        "Deixe em branco para uma semente aleatória",
+                                        "Leave blank for a random seed",
+                                    ))
+                                    .desired_width(col_w),
+                            );
+                            let seed_text = self.new_seed_text.trim();
+                            let seed_valid = seed_text.is_empty()
+                                || seed_text.parse::<u64>().is_ok();
+                            if !seed_valid {
+                                ui.colored_label(
+                                    Color32::LIGHT_RED,
+                                    t(
+                                        lang,
+                                        "Semente inválida: use um número inteiro.",
+                                        "Invalid seed: use an integer.",
+                                    ),
+                                );
+                            }
+                            ui.add_space(4.0 * s);
+                            self.mc_button_sized(
+                                ui,
+                                &format!(
+                                    "{}: {}",
+                                    t(lang, "Tipo de mundo", "World Type"),
+                                    t(lang, "Padrão", "Default")
+                                ),
+                                false,
+                                Vec2::new(col_w, h),
+                            )
+                            .on_hover_text(t(
+                                lang,
+                                "Único tipo por enquanto",
+                                "Only type for now",
+                            ));
+                        }
+                        CreateTab::More => {
+                            self.mc_button_sized(
+                                ui,
+                                t(lang, "Experimentos", "Experiments"),
+                                false,
+                                Vec2::new(col_w, h),
+                            )
+                            .on_hover_text(t(lang, "Em breve", "Coming soon"));
+                            self.mc_button_sized(
+                                ui,
+                                t(lang, "Pacotes de dados", "Data Packs"),
+                                false,
+                                Vec2::new(col_w, h),
+                            )
+                            .on_hover_text(t(lang, "Em breve", "Coming soon"));
+                        }
+                    }
+                });
+
+                let name_valid = !slug_base(self.new_world_name.trim()).is_empty();
+                let seed_text = self.new_seed_text.trim();
+                let seed: Option<u64> = if seed_text.is_empty() {
+                    None
+                } else {
+                    seed_text.parse::<u64>().ok()
+                };
+                let seed_valid = seed_text.is_empty() || seed.is_some();
+                let can_create = name_valid && seed_valid;
+                if self
+                    .mc_button_at(
+                        ui,
+                        base_id.with("cw-create"),
+                        layout.create,
+                        t(lang, "Criar novo mundo", "Create New World"),
+                        can_create,
+                    )
+                    .clicked()
+                {
+                    submit = true;
+                }
+                if self
+                    .mc_button_at(
+                        ui,
+                        base_id.with("cw-cancel"),
+                        layout.cancel,
+                        t(lang, "Cancelar", "Cancel"),
+                        true,
+                    )
+                    .clicked()
+                {
+                    if state.worlds.is_empty() {
+                        self.goto(Screen::Title);
+                    } else {
+                        self.goto(Screen::SelectWorld);
+                    }
+                }
+
+                if submit {
+                    let mode_str = if self.create_creative {
+                        "creative"
+                    } else {
+                        "survival"
+                    };
+                    self.current_difficulty = self.create_difficulty.clone();
+                    action = MenuAction::NewWorldData {
+                        name: self.new_world_name.trim().to_string(),
+                        seed,
+                        game_mode: mode_str.to_string(),
+                        difficulty: self.create_difficulty.clone(),
+                        allow_cheats: self.create_allow_cheats,
+                    };
+                }
+            });
+        action
+    }
+
+    fn show_options_ui(&mut self, ui: &mut egui::Ui, state: &MenuUiState) -> MenuAction {
+        let mut action = MenuAction::None;
+        match self.options_page {
+            OptionsPage::Main => {
+                action = self.show_options_main(ui, state);
+            }
+            OptionsPage::Video => {
+                let lang = self.opt.lang;
+                self.mc_options_title(ui, t(lang, "Ajustes gráficos", "Video Settings"));
+                ui.separator();
+                let mut percent =
+                    (((self.opt.brightness - 0.5) / 1.5) * 100.0).round().clamp(0.0, 100.0) as i32;
+                let mut percent_value = percent as f32;
+                if self.mc_slider(
+                    ui,
+                    &format!("{}: {}%", t(lang, "Brilho", "Brightness"), percent),
+                    &mut percent_value,
+                    0.0,
+                    100.0,
+                    1.0,
+                ) {
+                    percent = percent_value.round().clamp(0.0, 100.0) as i32;
+                }
+                self.opt.brightness = 0.5 + (percent as f32 / 100.0) * 1.5;
+
+                let mut render_distance = self.opt.render_distance as f32;
+                if self.mc_slider(
+                    ui,
+                    &format!(
+                        "{}: {} chunks",
+                        t(lang, "Distância de renderização", "Render Distance"),
+                        self.opt.render_distance
+                    ),
+                    &mut render_distance,
+                    MIN_RENDER_DISTANCE as f32,
+                    MAX_RENDER_DISTANCE as f32,
+                    1.0,
+                ) {
+                    self.opt.render_distance = render_distance
+                        .round()
+                        .clamp(
+                            MIN_RENDER_DISTANCE as f32,
+                            MAX_RENDER_DISTANCE as f32,
+                        ) as i32;
+                }
+
+                let fps_text = if self.opt.max_fps == 0 {
+                    t(lang, "Ilimitado", "Unlimited").to_string()
+                } else {
+                    self.opt.max_fps.to_string()
+                };
+                if self
+                    .mc_button_sized(
+                        ui,
+                        &format!("{}: {}", t(lang, "FPS Máximo", "Max FPS"), fps_text),
+                        true,
+                        Vec2::new(340.0, 26.0),
+                    )
+                    .clicked()
+                {
+                    self.opt.max_fps = next_max_fps(self.opt.max_fps);
+                }
+                if self.toggle_button(
+                    ui,
+                    lang,
+                    t(lang, "Sincronização vertical", "VSync"),
+                    self.opt.vsync,
+                    340.0,
+                ) {
+                    self.opt.vsync = !self.opt.vsync;
+                }
+                if self.toggle_button(
+                    ui,
+                    lang,
+                    t(lang, "Indicador de Autosalvamento", "Autosave Indicator"),
+                    self.opt.autosave_indicator,
+                    340.0,
+                ) {
+                    self.opt.autosave_indicator = !self.opt.autosave_indicator;
+                }
+                if self.toggle_button(
+                    ui,
+                    lang,
+                    t(lang, "Balanço da Câmera", "View Bobbing"),
+                    self.opt.view_bobbing,
+                    340.0,
+                ) {
+                    self.opt.view_bobbing = !self.opt.view_bobbing;
+                }
+                if self
+                    .mc_button_sized(ui, t(lang, "Concluído", "Done"), true, Vec2::new(340.0, 28.0))
+                    .clicked()
+                {
+                    action = self.emit_options();
+                    self.options_page = OptionsPage::Main;
+                }
+            }
+            OptionsPage::Controls => {
+                let lang = self.opt.lang;
+                self.mc_options_title(ui, t(lang, "Controles", "Controls"));
+                ui.separator();
+                for (pt, en) in [
+                    ("Andar: W A S D", "Move: W A S D"),
+                    ("Pular: Espaço", "Jump: Space"),
+                    (
+                        "Correr: Ctrl esquerdo ou W duas vezes",
+                        "Sprint: Left Ctrl or double-tap W",
+                    ),
+                    (
+                        "Descer (voo): Shift esquerdo",
+                        "Down (fly): Left Shift",
+                    ),
+                    ("Inventário: E", "Inventory: E"),
+                    ("Pausar: Esc", "Pause: Esc"),
+                    ("Alternar voo: F", "Toggle fly: F"),
+                    (
+                        "Quebrar bloco: botão esquerdo do mouse (segurar)",
+                        "Break block: left mouse button (hold)",
+                    ),
+                    (
+                        "Colocar bloco: botão direito do mouse",
+                        "Place block: right mouse button",
+                    ),
+                    (
+                        "Selecionar slot: 1–9 ou rodinha do mouse",
+                        "Select slot: 1–9 or mouse wheel",
+                    ),
+                ] {
+                    ui.label(t(lang, pt, en));
+                }
+                ui.separator();
+                if self.toggle_button(
+                    ui,
+                    lang,
+                    t(lang, "Inverter Mouse X", "Invert Mouse X"),
+                    self.opt.invert_x,
+                    340.0,
+                ) {
+                    self.opt.invert_x = !self.opt.invert_x;
+                }
+                if self.toggle_button(
+                    ui,
+                    lang,
+                    t(lang, "Inverter mouse", "Invert Mouse"),
+                    self.opt.invert_y,
+                    340.0,
+                ) {
+                    self.opt.invert_y = !self.opt.invert_y;
+                }
+                ui.label(
+                    egui::RichText::new(t(
+                        lang,
+                        "Reconfigurar teclas chegará depois.",
+                        "Key rebinding is coming later.",
+                    ))
+                    .small()
+                    .color(Color32::LIGHT_GRAY),
+                );
+                if self
+                    .mc_button_sized(ui, t(lang, "Concluído", "Done"), true, Vec2::new(340.0, 28.0))
+                    .clicked()
+                {
+                    action = self.emit_options();
+                    self.options_page = OptionsPage::Main;
+                }
+            }
+            OptionsPage::Language => {
+                self.mc_options_title(ui, t(self.opt.lang, "Idioma", "Language"));
+                ui.separator();
+                ui.radio_value(&mut self.opt.lang, Lang::Pt, "Português");
+                ui.radio_value(&mut self.opt.lang, Lang::En, "English");
+                ui.label(
+                    egui::RichText::new(t(
+                        self.opt.lang,
+                        "Aplica aos rótulos dos menus.",
+                        "Applies to menu labels.",
+                    ))
+                    .small()
+                    .color(Color32::LIGHT_GRAY),
+                );
+                if self
+                    .mc_button_sized(
+                        ui,
+                        t(self.opt.lang, "Concluído", "Done"),
+                        true,
+                        Vec2::new(340.0, 28.0),
+                    )
+                    .clicked()
+                {
+                    action = self.emit_options();
+                    self.options_page = OptionsPage::Main;
+                }
+            }
+            OptionsPage::Accessibility => {
+                let lang = self.opt.lang;
+                self.mc_options_title(ui, t(lang, "Acessibilidade", "Accessibility"));
+                ui.separator();
+                if self.toggle_button(
+                    ui,
+                    lang,
+                    t(lang, "Balanço da Câmera", "View Bobbing"),
+                    self.opt.view_bobbing,
+                    340.0,
+                ) {
+                    self.opt.view_bobbing = !self.opt.view_bobbing;
+                }
+                if self.toggle_button(
+                    ui,
+                    lang,
+                    t(lang, "Efeitos de FOV", "FOV Effects"),
+                    self.opt.fov_effects,
+                    340.0,
+                ) {
+                    self.opt.fov_effects = !self.opt.fov_effects;
+                }
+                if self.toggle_button(
+                    ui,
+                    lang,
+                    t(lang, "Inverter mouse", "Invert Mouse"),
+                    self.opt.invert_y,
+                    340.0,
+                ) {
+                    self.opt.invert_y = !self.opt.invert_y;
+                }
+                if self
+                    .mc_button_sized(ui, t(lang, "Concluído", "Done"), true, Vec2::new(340.0, 28.0))
+                    .clicked()
+                {
+                    action = self.emit_options();
+                    self.options_page = OptionsPage::Main;
+                }
+            }
+            OptionsPage::ResourcePacks => {
+                action = self.show_resource_packs_ui(ui, state);
+            }
+        }
+        action
+    }
+
+    /// Resource Packs subpage: edits a draft copied from
+    /// `MenuUiState.packs` when the page is opened. Done emits the
+    /// disabled names (in displayed order) and the full top-to-bottom
+    /// order; Cancel discards the draft and returns to the page that
+    /// opened this subpage.
+    fn show_resource_packs_ui(&mut self, ui: &mut egui::Ui, _state: &MenuUiState) -> MenuAction {
+        let lang = self.opt.lang;
+        let mut action = MenuAction::None;
+        self.mc_options_title(ui, t(lang, "Pacotes de Recursos", "Resource Packs"));
+        ui.separator();
+
+        if self.packs_draft.is_empty() {
+            ui.label(t(
+                lang,
+                "Nenhum pacote de recursos instalado.",
+                "No resource packs installed.",
+            ));
+        }
+
+        let mut move_up: Option<usize> = None;
+        let mut move_down: Option<usize> = None;
+        let count = self.packs_draft.len();
+        egui::ScrollArea::vertical()
+            .max_height(280.0)
+            .show(ui, |ui| {
+                for i in 0..count {
+                    let name = self.packs_draft[i].name.clone();
+                    let description = self.packs_draft[i].description.clone();
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut self.packs_draft[i].enabled, name);
+                        let up =
+                            self.mc_button_sized(ui, "↑", i > 0, Vec2::new(26.0, 22.0));
+                        up.clone()
+                            .on_hover_text(t(lang, "Mover para cima", "Move up"));
+                        if up.clicked() {
+                            move_up = Some(i);
+                        }
+                        let down = self.mc_button_sized(
+                            ui,
+                            "↓",
+                            i + 1 < count,
+                            Vec2::new(26.0, 22.0),
+                        );
+                        down.clone()
+                            .on_hover_text(t(lang, "Mover para baixo", "Move down"));
+                        if down.clicked() {
+                            move_down = Some(i);
+                        }
+                    });
+                    if let Some(description) = description {
+                        ui.label(
+                            egui::RichText::new(description)
+                                .small()
+                                .color(Color32::LIGHT_GRAY),
+                        );
+                    }
+                }
+            });
+        if let Some(i) = move_up {
+            if i > 0 && i < self.packs_draft.len() {
+                self.packs_draft.swap(i, i - 1);
+            }
+        }
+        if let Some(i) = move_down {
+            if i + 1 < self.packs_draft.len() {
+                self.packs_draft.swap(i, i + 1);
+            }
+        }
+
+        ui.separator();
+        ui.horizontal(|ui| {
+            if self
+                .mc_button_sized(
+                    ui,
+                    t(lang, "Abrir pasta", "Open Folder"),
+                    true,
+                    Vec2::new(104.0, 26.0),
+                )
+                .clicked()
+            {
+                action = MenuAction::OpenResourcePacksFolder;
+            }
+            if self
+                .mc_button_sized(
+                    ui,
+                    t(lang, "Cancelar", "Cancel"),
+                    true,
+                    Vec2::new(104.0, 26.0),
+                )
+                .clicked()
+            {
+                self.packs_draft.clear();
+                self.options_page = self.packs_return_page;
+            }
+            if self
+                .mc_button_sized(
+                    ui,
+                    t(lang, "Concluído", "Done"),
+                    true,
+                    Vec2::new(104.0, 26.0),
+                )
+                .clicked()
+            {
+                let disabled: Vec<String> = self
+                    .packs_draft
+                    .iter()
+                    .filter(|pack| !pack.enabled)
+                    .map(|pack| pack.name.clone())
+                    .collect();
+                let order: Vec<String> =
+                    self.packs_draft.iter().map(|pack| pack.name.clone()).collect();
+                self.opt.disabled_packs = disabled.clone();
+                self.opt.pack_order = order.clone();
+                action = MenuAction::ResourcePacksChanged { disabled, order };
+                self.options_page = self.packs_return_page;
+            }
+        });
+        action
+    }
+
+    fn show_options_main(&mut self, ui: &mut egui::Ui, state: &MenuUiState) -> MenuAction {
+        let lang = self.opt.lang;
+        let mut action = MenuAction::None;
+        self.mc_options_title(ui, t(lang, "Opções", "Options"));
+        ui.separator();
+
+        let fov_text = match self.opt.fov {
+            70 => format!("{} (70)", t(lang, "Normal", "Normal")),
+            110 => format!("{} (110)", t(lang, "Quake Pro", "Quake Pro")),
+            v => v.to_string(),
+        };
+        let mut fov = self.opt.fov as f32;
+        if self.mc_slider(
+            ui,
+            &format!(
+                "{}: {}",
+                t(lang, "Campo visual", "Field of View"),
+                fov_text
+            ),
+            &mut fov,
+            30.0,
+            110.0,
+            1.0,
+        ) {
+            self.opt.fov = fov.round().clamp(30.0, 110.0) as u32;
+        }
+
+        let diff_resp = self.mc_button_sized(
+            ui,
+            &format!(
+                "{}: {}",
+                t(lang, "Dificuldade", "Difficulty"),
+                difficulty_label(lang, &self.current_difficulty)
+            ),
+            state.in_world,
+            Vec2::new(340.0, 26.0),
+        );
+        if diff_resp.clicked() {
+            self.current_difficulty = next_difficulty(&self.current_difficulty).to_string();
+            action = MenuAction::SetDifficulty(self.current_difficulty.clone());
+        }
+
+        if self.toggle_button(
+            ui,
+            lang,
+            t(lang, "Inverter mouse", "Invert Mouse"),
+            self.opt.invert_y,
+            340.0,
+        ) {
+            self.opt.invert_y = !self.opt.invert_y;
+        }
+
+        let mut sensitivity = self.opt.sensitivity;
+        if self.mc_slider(
+            ui,
+            &format!(
+                "{} ({:.2}×)",
+                t(lang, "Sensibilidade", "Sensitivity"),
+                sensitivity
+            ),
+            &mut sensitivity,
+            0.5,
+            2.5,
+            0.05,
+        ) {
+            self.opt.sensitivity = sensitivity;
+        }
+
+        if self.toggle_button(
+            ui,
+            lang,
+            t(lang, "Tela cheia", "Fullscreen"),
+            self.opt.fullscreen,
+            340.0,
+        ) {
+            self.opt.fullscreen = !self.opt.fullscreen;
+        }
+
+        ui.horizontal(|ui| {
+            if self
+                .mc_button_sized(ui, t(lang, "Gráficos...", "Video Settings..."), true, Vec2::new(170.0, 26.0))
+                .clicked()
+            {
+                self.options_page = OptionsPage::Video;
+            }
+            if self
+                .mc_button_sized(ui, t(lang, "Controles…", "Controls…"), true, Vec2::new(170.0, 26.0))
+                .clicked()
+            {
+                self.options_page = OptionsPage::Controls;
+            }
+        });
+        ui.horizontal(|ui| {
+            if self
+                .mc_button_sized(ui, t(lang, "Idioma...", "Language..."), true, Vec2::new(170.0, 26.0))
+                .clicked()
+            {
+                self.options_page = OptionsPage::Language;
+            }
+            if self
+                .mc_button_sized(
+                    ui,
+                    t(lang, "Acessibilidade...", "Accessibility..."),
+                    true,
+                    Vec2::new(170.0, 26.0),
+                )
+                .clicked()
+            {
+                self.options_page = OptionsPage::Accessibility;
+            }
+        });
+
+        if self
+            .mc_button_sized(
+                ui,
+                t(lang, "Pacotes de recursos...", "Resource Packs..."),
+                true,
+                Vec2::new(340.0, 26.0),
+            )
+            .clicked()
+        {
+            self.packs_draft = state.packs.clone();
+            self.packs_return_page = self.options_page;
+            self.options_page = OptionsPage::ResourcePacks;
+        }
+
+        if self
+            .mc_button_sized(ui, t(lang, "Concluído", "Done"), true, Vec2::new(340.0, 28.0))
+            .clicked()
+        {
+            action = self.emit_options();
+            self.show_options = false;
+            self.screen = Some(self.options_return);
+        }
+        action
+    }
+
+    fn show_paused_ui(&mut self, ui: &mut egui::Ui, state: &MenuUiState) -> MenuAction {
+        let lang = self.effective_lang(state);
+        let mut action = MenuAction::None;
+        ui.vertical_centered(|ui| {
+            ui.heading(t(lang, "Menu do jogo", "Game Menu"));
+        });
+        ui.separator();
+        let pair_w = 166.0f32;
+        let soon = t(lang, "Em breve", "Coming soon");
+        if self.mc_button(ui, t(lang, "Voltar ao jogo", "Back to Game"), true).clicked() {
+            action = MenuAction::ContinueSelected;
+        }
+        ui.horizontal(|ui| {
+            self.mc_button_sized(ui, t(lang, "Progressos", "Advancements"), false, Vec2::new(pair_w, 26.0))
+                .on_hover_text(soon);
+            self.mc_button_sized(ui, t(lang, "Estatísticas", "Statistics"), false, Vec2::new(pair_w, 26.0))
+                .on_hover_text(soon);
+        });
+        ui.horizontal(|ui| {
+            self.mc_button_sized(ui, t(lang, "Feedback...", "Feedback..."), false, Vec2::new(pair_w, 26.0))
+                .on_hover_text(soon);
+            self.mc_button_sized(ui, t(lang, "Informar erros", "Report Bugs"), false, Vec2::new(pair_w, 26.0))
+                .on_hover_text(soon);
+        });
+        self.mc_button(ui, t(lang, "Mods", "Mods"), false).on_hover_text(t(
+            lang,
+            "Mods chegam numa versão futura",
+            "Mods arrive in a future version",
+        ));
+        ui.horizontal(|ui| {
+            if self
+                .mc_button_sized(ui, t(lang, "Opções...", "Options..."), true, Vec2::new(pair_w, 26.0))
+                .clicked()
+            {
+                self.open_options(Screen::Paused, OptionsPage::Main, state);
+            }
+            self.mc_button_sized(ui, t(lang, "Abrir em LAN", "Open to LAN"), false, Vec2::new(pair_w, 26.0))
+                .on_hover_text(t(
+                    lang,
+                    "Chega na etapa de protocolo",
+                    "Coming in the protocol stage",
+                ));
+        });
+        if self
+            .mc_button(
+                ui,
+                t(lang, "Salvar e voltar ao menu principal", "Save and Quit to Title"),
+                true,
+            )
+            .clicked()
+        {
+            action = MenuAction::ExitToTitle;
+        }
+        action
+    }
+
+    fn show_dead_ui(&mut self, ui: &mut egui::Ui, state: &MenuUiState) -> MenuAction {
+        let lang = self.effective_lang(state);
+        let mut action = MenuAction::None;
+        ui.colored_label(
+            Color32::LIGHT_RED,
+            egui::RichText::new(t(lang, "Você morreu!", "You died!"))
+                .size(24.0)
+                .strong(),
+        );
+        ui.separator();
+        if self.mc_button(ui, t(lang, "Renascer", "Respawn"), true).clicked() {
+            action = MenuAction::Respawn;
+        }
+        if self
+            .mc_button(ui, t(lang, "Menu principal", "Title Screen"), true)
+            .clicked()
+        {
+            action = MenuAction::ExitToTitle;
+        }
+        action
+    }
+
+    fn show_inventory_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        ctx: &Context,
+        state: &MenuUiState,
+    ) -> MenuAction {
+        let lang = self.effective_lang(state);
+        let resources = InventoryResources {
+            atlas: self.atlas_texture.id(),
+            container: if state.crafting_table {
+                self.container_sprites.crafting_table.as_ref()
+            } else {
+                self.container_sprites.inventory.as_ref()
+            },
+            recipe_book: self.container_sprites.recipe_book.as_ref(),
+            skin: self.skin.as_ref(),
+            skin_slim: self.skin_slim,
+            block_models: &self.block_models,
+            lang,
+        };
+        let mut ui_state = InventoryUiState {
+            recipe_book_open: self.recipe_book_open,
+            recipe_selected: self.recipe_selected,
+            offhand: self.offhand,
+        };
+        let action = show_inventory_panel(ui, ctx, state, &resources, &mut ui_state);
+        self.recipe_book_open = ui_state.recipe_book_open;
+        self.recipe_selected = ui_state.recipe_selected;
+        action
+    }
+
+    /// Replaces the offhand stack shown in the inventory's offhand slot.
+    /// main owns the real offhand (it must, to swap with the cursor) and
+    /// pushes it here on every frame; see `OFFHAND_SLOT_INDEX`.
+    #[allow(dead_code)] // main.rs wiring is documented in the P1 inventory report
+    pub fn set_offhand(&mut self, offhand: Option<ItemStack>) {
+        self.offhand = offhand;
+    }
+
+    #[allow(dead_code)] // main.rs wiring is documented in the P1 inventory report
+    pub fn offhand(&self) -> Option<ItemStack> {
+        self.offhand
+    }
+}
+
+// ---------------------------------------------------------------------
+// Container screen. Free functions (not `GameMenu` methods) so the whole
+// screen, hit rects and paint order can be driven in headless egui tests.
+// ---------------------------------------------------------------------
+
+/// Draw resources of the container panel (textures, block models, language).
+struct InventoryResources<'a> {
+    /// Atlas texture for flat item sprites and 3D block icons.
+    atlas: egui::TextureId,
+    /// Pack `gui/container/inventory.png` (or `crafting_table.png`).
+    container: Option<&'a egui::TextureHandle>,
+    /// Pack recipe-book button texture.
+    recipe_book: Option<&'a egui::TextureHandle>,
+    /// Player skin for the preview doll (`None` keeps the painted doll).
+    skin: Option<&'a egui::TextureHandle>,
+    skin_slim: bool,
+    block_models: &'a std::collections::HashMap<Block, ResolvedModel>,
+    lang: Lang,
+}
+
+/// Menu-owned UI state of the container panel that outlives one frame.
+#[derive(Default)]
+struct InventoryUiState {
+    recipe_book_open: bool,
+    recipe_selected: Option<usize>,
+    /// Offhand stack. main owns the real offhand (it holds the cursor) and
+    /// pushes it here; see [`OFFHAND_SLOT_INDEX`].
+    offhand: Option<ItemStack>,
+}
+
+/// Screen rects of one laid-out slot: `(18x18 frame, 16x16 item area)`.
+fn slot_screen_rects(panel: Rect, scale: f32, slot: InvSlot) -> (Rect, Rect) {
+    (
+        tex_slot_frame(panel, scale, slot.item.min.x, slot.item.min.y),
+        tex_item_rect(panel, scale, slot.item.min.x, slot.item.min.y),
+    )
+}
+
+/// Paints the container panel and routes its slot presses. Returns the
+/// first slot action of the frame (at most one slot can be under the
+/// pointer), or `MenuAction::None`.
+fn show_inventory_panel(
+    ui: &mut egui::Ui,
+    ctx: &Context,
+    state: &MenuUiState,
+    res: &InventoryResources,
+    ui_state: &mut InventoryUiState,
+) -> MenuAction {
+    let crafting_table = state.crafting_table;
+    let screen = ctx.screen_rect();
+    // Container panel (Java-style): native 176x166 texture px, drawn at up
+    // to ~3x and clamped to the screen, or the procedural light-gray panel
+    // with identical geometry when the pack has no container texture for
+    // this screen. With the recipe book open the scale also reserves the
+    // side panel's width so both fit.
+    let scale = if ui_state.recipe_book_open {
+        container_panel_scale_reserving(screen, RECIPE_BOOK_PANEL_W + 2.0)
+    } else {
+        container_panel_scale(screen)
+    };
+    let mut action = MenuAction::None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0 * scale;
+        if ui_state.recipe_book_open {
+            show_recipe_book_panel(ui, state, scale, res, &mut ui_state.recipe_selected);
+        }
+        let (panel, _panel_response) = ui.allocate_exact_size(
+            Vec2::new(CONTAINER_PANEL_W * scale, CONTAINER_PANEL_H * scale),
+            egui::Sense::hover(),
+        );
+        let bevel = !paint_container_panel(ui.painter(), panel, res.container, scale);
+
+        if !crafting_table {
+            let held = state.inventory.slots[state.inventory.selected.min(35)];
+            paint_player_preview(
+                ui.painter(),
+                panel,
+                scale,
+                res.skin,
+                res.skin_slim,
+                held,
+                res.atlas,
+                res.block_models,
+            );
+        }
+
+        // Recipe-book button: vanilla inventory position (x=152, y=62,
+        // 20x18, right of the panel content); crafting table keeps its
+        // v0.9 position left of the 3x3 grid. Click toggles the recipe
+        // panel beside the container.
+        let (book_x, book_y) = if crafting_table {
+            (8.0, 17.0)
+        } else {
+            (152.0, 62.0)
+        };
+        let book_rect = tex_rect(panel, scale, book_x, book_y, 20.0, 18.0);
+        if recipe_book_button(ui, book_rect, res.lang, res.recipe_book, ui_state.recipe_book_open)
+        {
+            ui_state.recipe_book_open = !ui_state.recipe_book_open;
+        }
+
+        // Crafting grid (2x2 plain, 3x3 on a crafting table) + result slot.
+        // The 2x2 grid lives in craft_grid cells 0..4; the 3x3 in 0..9.
+        let width = if crafting_table { 3usize } else { 2usize };
+        let result = match_recipe(&state.craft_grid[..width * width], width);
+
+        // Every slot in vanilla draw order (Java `AbstractContainerScreen`:
+        // slot background, then the hover highlight, then the item and its
+        // decorations). Presses act on press, like Java's slotClicked.
+        for slot in inventory_slots(crafting_table) {
+            let (frame, item) = slot_screen_rects(panel, scale, slot);
+            let stack = match slot.kind {
+                InvSlotKind::Inventory(index) => state.inventory.slots[index],
+                InvSlotKind::Craft(cell) => state.craft_grid[cell],
+                InvSlotKind::Result => result,
+                InvSlotKind::Offhand => ui_state.offhand,
+                InvSlotKind::Armor(_) => None,
+            };
+            let response = ui.interact(
+                item,
+                egui::Id::new(("inv-cell", slot.kind)),
+                egui::Sense::click(),
+            );
+            // Press/hover are measured on the 16x16 item area (never the
+            // 18x18 frame border), and purely geometrically, so a tooltip
+            // above the slot never removes the highlight or swallows the
+            // press.
+            let hovered = pointer_over(ui, item);
+            if bevel {
+                paint_beveled_slot(ui.painter(), frame, scale);
+            }
+            paint_slot_hover(ui.painter(), item, hovered);
+            paint_slot_stack(ui.painter(), item, res.atlas, stack, res.block_models);
+            paint_stack_hover(&response, res.lang, stack);
+            if slot.kind == InvSlotKind::Result && stack.is_none() {
+                response
+                    .clone()
+                    .on_hover_text(t(res.lang, "Sem receita", "No recipe"));
+            }
+            if let Some(button) = pressed_slot_button(ui, item) {
+                // An empty crafting result is a no-op (Java slotClicked).
+                let pressed = if slot.kind == InvSlotKind::Result && result.is_none() {
+                    MenuAction::None
+                } else {
+                    inventory_slot_action(slot.kind, button)
+                };
+                if action == MenuAction::None && pressed != MenuAction::None {
+                    action = pressed;
+                }
+            }
+            // 1-9 hotkey swap only with an empty cursor (cursor-stack
+            // editing owns the mouse otherwise), on inventory slots.
+            if let InvSlotKind::Inventory(index) = slot.kind {
+                if hovered && state.cursor.is_none() && action == MenuAction::None {
+                    for hotkey in 0..9 {
+                        if let Some(key) = digit_key(hotkey) {
+                            if ctx.input(|i| i.key_pressed(key)) {
+                                action = MenuAction::InventoryHotkey { slot: index, hotkey };
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Labels vanilla paints over the slots (`renderLabels`): the
+        // "Crafting" title above the 2x2 grid and, only on the procedural
+        // fallback panel, the arrow between the grid and the result slot
+        // (the pack's inventory.png / crafting_table.png already contain
+        // their arrows, so painting one over them would double it).
+        let painter = ui.painter();
+        let font = egui::FontId::proportional((8.0 * scale).clamp(7.0, 18.0));
+        if !crafting_table {
+            painter.text(
+                tex_rect(panel, scale, 98.0, 5.0, 0.0, 0.0).min,
+                Align2::LEFT_TOP,
+                t(res.lang, "Criação", "Crafting"),
+                font,
+                Color32::from_rgb(64, 64, 64),
+            );
+        }
+        if bevel {
+            let (shaft, head) = craft_arrow_geometry(crafting_table);
+            // Mid gray, distinct from the 55 slot bevel so it stays
+            // identifiable in tests.
+            let arrow = Color32::from_rgb(90, 90, 90);
+            let shaft = tex_rect(panel, scale, shaft.min.x, shaft.min.y, shaft.width(), shaft.height());
+            painter.rect_filled(shaft, egui::CornerRadius::ZERO, arrow);
+            let point = |p: Pos2| tex_rect(panel, scale, p.x, p.y, 0.0, 0.0).min;
+            painter.add(egui::Shape::convex_polygon(
+                head.iter().map(|&p| point(p)).collect(),
+                arrow,
+                Stroke::NONE,
+            ));
+        }
+    });
+    action
+}
+
+/// Procedural crafting arrow in texture px: `(shaft rect, head triangle)`
+/// for the player inventory (between the 2x2 grid at x=98..132 and the
+/// result at 154,28) and for the crafting table (between the 3x3 grid at
+/// x=30..84 and the result at 124,35). Vanilla's arrow sprite is 22x15;
+/// these stay clear of both result item areas. Pure geometry so both
+/// coordinate sets are unit-tested.
+fn craft_arrow_geometry(crafting_table: bool) -> (Rect, [Pos2; 3]) {
+    if crafting_table {
+        (
+            Rect::from_min_size(Pos2::new(90.0, 41.0), Vec2::new(14.0, 3.0)),
+            [Pos2::new(104.0, 36.0), Pos2::new(112.0, 42.5), Pos2::new(104.0, 49.0)],
+        )
+    } else {
+        (
+            Rect::from_min_size(Pos2::new(135.0, 37.0), Vec2::new(11.0, 3.0)),
+            [Pos2::new(145.0, 33.0), Pos2::new(152.0, 38.5), Pos2::new(145.0, 44.0)],
+        )
+    }
+}
+
+/// Recipe-book side panel (left of the container, like the Java recipe
+/// book): one clickable row per entry of [`RECIPE_BOOK_ENTRIES`], tinted
+/// by ingredient availability (inventory + crafting grid) and outlined
+/// when selected. Clicking a row only selects/highlights it: filling
+/// the crafting grid is owned by the App (main.rs), which `menu.rs`
+/// cannot mutate through `MenuUiState` (read-only grid), so no
+/// `MenuAction` is emitted here.
+fn show_recipe_book_panel(
+    ui: &mut egui::Ui,
+    state: &MenuUiState,
+    scale: f32,
+    res: &InventoryResources,
+    selected: &mut Option<usize>,
+) {
+    let lang = res.lang;
+    let (panel, _panel_response) = ui.allocate_exact_size(
+        Vec2::new(RECIPE_BOOK_PANEL_W * scale, CONTAINER_PANEL_H * scale),
+        egui::Sense::hover(),
+    );
+    let painter = ui.painter().clone();
+    painter.rect_filled(
+        panel,
+        egui::CornerRadius::ZERO,
+        Color32::from_rgb(198, 198, 198),
+    );
+    painter.rect_stroke(
+        panel,
+        egui::CornerRadius::ZERO,
+        Stroke::new(scale.clamp(1.0, 3.0), Color32::from_rgb(85, 85, 85)),
+        egui::StrokeKind::Inside,
+    );
+    let font = egui::FontId::proportional((8.0 * scale).clamp(6.0, 13.0));
+    let header = tex_rect(panel, scale, 4.0, 4.0, RECIPE_BOOK_PANEL_W - 8.0, 10.0);
+    painter.text(
+        header.center(),
+        Align2::CENTER_CENTER,
+        t(lang, "Receitas", "Recipes"),
+        font.clone(),
+        Color32::from_rgb(40, 40, 40),
+    );
+    for (index, entry) in RECIPE_BOOK_ENTRIES.iter().enumerate() {
+        let row = tex_rect(
+            panel,
+            scale,
+            4.0,
+            16.0 + 20.0 * index as f32,
+            RECIPE_BOOK_PANEL_W - 8.0,
+            18.0,
+        );
+        let response = ui.interact(
+            row,
+            egui::Id::new(("recipe-book-row", index)),
+            egui::Sense::click(),
+        );
+        let available = recipe_available(entry, state.inventory, state.craft_grid);
+        let is_selected = *selected == Some(index);
+        let fill = if is_selected {
+            Color32::from_rgb(235, 235, 235)
+        } else if available {
+            Color32::from_rgb(180, 196, 180)
+        } else {
+            Color32::from_rgb(150, 150, 150)
+        };
+        painter.rect_filled(row, egui::CornerRadius::ZERO, fill);
+        painter.rect_stroke(
+            row,
+            egui::CornerRadius::ZERO,
+            Stroke::new(1.0_f32, Color32::from_rgb(85, 85, 85)),
+            egui::StrokeKind::Inside,
+        );
+        if is_selected {
+            painter.rect_stroke(
+                row,
+                egui::CornerRadius::ZERO,
+                Stroke::new((2.0 * scale).clamp(1.0, 4.0), Color32::WHITE),
+                egui::StrokeKind::Inside,
+            );
+        } else if response.hovered() {
+            painter.rect_filled(row, egui::CornerRadius::ZERO, Color32::from_white_alpha(60));
+        }
+        let icon = Rect::from_min_size(row.min + Vec2::splat(1.0 * scale), Vec2::splat(16.0 * scale));
+        paint_item_icon(
+            &painter,
+            res.atlas,
+            icon,
+            ItemStack::new(entry.result, entry.result_count),
+            res.block_models,
+        );
+        painter.text(
+            Pos2::new(icon.right() + 2.0 * scale, row.center().y),
+            Align2::LEFT_CENTER,
+            item_name(lang, entry.result),
+            font.clone(),
+            if available {
+                Color32::BLACK
+            } else {
+                Color32::from_gray(70)
+            },
+        );
+        if response.clicked() {
+            *selected = Some(index);
+        }
+        response.on_hover_text(recipe_tooltip(lang, entry, available));
+    }
+}
+fn draw_splash(painter: &egui::Painter, center: Pos2, text: &str, time: f64) {
+    let pulse = 1.0 + 0.08 * (time * 3.0).sin() as f32;
+    let font = egui::FontId::proportional(17.0 * pulse);
+    let galley = painter.layout_no_wrap(text.to_string(), font, Color32::YELLOW);
+    let angle = -0.35f32;
+    let rot = egui::emath::Rot2::from_angle(angle);
+    // TextShape pivots on its top-left corner, so shift back by the rotated
+    // half-size to keep the rotated block centered on `center`.
+    let pos = center - rot * (galley.size() * 0.5);
+    let shape: egui::Shape = egui::epaint::TextShape::new(pos, galley, Color32::YELLOW)
+        .with_angle(angle)
+        .into();
+    painter.add(shape);
+}
+
+fn digit_key(index: usize) -> Option<Key> {
+    match index {
+        0 => Some(Key::Num1),
+        1 => Some(Key::Num2),
+        2 => Some(Key::Num3),
+        3 => Some(Key::Num4),
+        4 => Some(Key::Num5),
+        5 => Some(Key::Num6),
+        6 => Some(Key::Num7),
+        7 => Some(Key::Num8),
+        8 => Some(Key::Num9),
+        _ => None,
+    }
+}
+
+/// Native logical size (texture px) of the inventory / crafting-table
+/// container panels; slot coordinates below are in this space.
+const CONTAINER_PANEL_W: f32 = 176.0;
+const CONTAINER_PANEL_H: f32 = 166.0;
+/// Slot pitch in texture px (18x18 slot frames on an 18 stride).
+const CONTAINER_SLOT: f32 = 18.0;
+/// Item area of one slot, texture px: the vanilla 16x16 inside the
+/// 18x18 frame (frame origin = item origin - 1).
+const SLOT_ITEM_SIZE: f32 = 16.0;
+/// Armor slot item rows (texture px x=8): y=8/26/44/62 (18px stride,
+/// vanilla `InventoryMenu` armor slots).
+const INVENTORY_ARMOR_Y: [f32; 4] = [8.0, 26.0, 44.0, 62.0];
+/// Offhand slot item position (texture px), right of the player preview
+/// (vanilla `InventoryMenu`: x=77, y=62).
+const INVENTORY_OFFHAND: (f32, f32) = (77.0, 62.0);
+/// Black player-preview box in texture px `(x, y, w, h)`: vanilla draws it
+/// from x=26 to x=75, y=8 to y=75 (49x67), i.e. *right* of the armor
+/// column, so the armor slots sit on the panel and not on the preview.
+const PLAYER_PREVIEW: (f32, f32, f32, f32) = (26.0, 8.0, 49.0, 67.0);
+/// Recipe-book button size in texture px (vanilla `RecipeBookButton`).
+const RECIPE_BOOK_BUTTON: Vec2 = Vec2::new(20.0, 18.0);
+/// Width (texture px) of the recipe-list panel drawn beside the container
+/// while the recipe book is open (vanilla's is 147; this one only holds
+/// the 7 result rows, so it is narrower).
+const RECIPE_BOOK_PANEL_W: f32 = 104.0;
+
+/// One entry of the recipe book: the same pattern legend as
+/// `crafting.rs` (`P` planks, `C` cobblestone, `S` stick, `_` empty) plus
+/// `L` for a lone log (the game's shapeless log -> planks recipe).
+/// Mirrors `crafting::SHAPED` + the shapeless branch; the mirror is
+/// pinned to the real matcher by `recipe_book_entries_mirror_crafting`.
+struct RecipeBookEntry {
+    pattern: &'static [&'static str],
+    result: Item,
+    result_count: u8,
+}
+
+/// The game's 7 recipes in display form (see [`RecipeBookEntry`]).
+const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 7] = [
+    RecipeBookEntry { pattern: &["L"], result: Item::Block(Block::Planks), result_count: 4 },
+    RecipeBookEntry { pattern: &["P", "P"], result: Item::Stick, result_count: 4 },
+    RecipeBookEntry { pattern: &["PP", "PP"], result: Item::Block(Block::CraftingTable), result_count: 1 },
+    RecipeBookEntry { pattern: &["PPP", "_S_", "_S_"], result: Item::WoodenPickaxe, result_count: 1 },
+    RecipeBookEntry { pattern: &["CCC", "_S_", "_S_"], result: Item::StonePickaxe, result_count: 1 },
+    RecipeBookEntry { pattern: &["PP", "PS", "_S"], result: Item::WoodenAxe, result_count: 1 },
+    RecipeBookEntry { pattern: &["CC", "CS", "_S"], result: Item::StoneAxe, result_count: 1 },
+];
+
+/// Item for one pattern character (`L` = log, the shapeless recipe's
+/// single ingredient); `_` and unknown cells are empty.
+fn recipe_legend_item(ch: char) -> Option<Item> {
+    match ch {
+        'P' => Some(Item::Block(Block::Planks)),
+        'C' => Some(Item::Block(Block::Cobblestone)),
+        'S' => Some(Item::Stick),
+        'L' => Some(Item::Block(Block::Log)),
+        _ => None,
+    }
+}
+
+/// Distinct ingredients of `entry` with how many units the pattern needs
+/// (repeated cells summed: a pickaxe is 3 planks + 2 sticks).
+fn recipe_ingredients(entry: &RecipeBookEntry) -> Vec<(Item, u32)> {
+    let mut needed: Vec<(Item, u32)> = Vec::new();
+    for row in entry.pattern {
+        for ch in row.chars() {
+            let Some(item) = recipe_legend_item(ch) else {
+                continue;
+            };
+            match needed.iter_mut().find(|(known, _)| *known == item) {
+                Some((_, count)) => *count += 1,
+                None => needed.push((item, 1)),
+            }
+        }
+    }
+    needed
+}
+
+/// Units of `item` available to craft with: every inventory slot plus the
+/// crafting-grid cells (the recipe book draws from both).
+fn available_item_count(
+    inventory: &Inventory,
+    craft_grid: &[Option<ItemStack>; 9],
+    item: Item,
+) -> u32 {
+    let in_inventory: u32 = inventory
+        .slots
+        .iter()
+        .flatten()
+        .filter(|stack| stack.item == item)
+        .map(|stack| u32::from(stack.count))
+        .sum();
+    let in_grid: u32 = craft_grid
+        .iter()
+        .flatten()
+        .filter(|stack| stack.item == item)
+        .map(|stack| u32::from(stack.count))
+        .sum();
+    in_inventory + in_grid
+}
+
+/// Whether every ingredient of `entry` is available at the needed count
+/// (see [`available_item_count`]).
+fn recipe_available(
+    entry: &RecipeBookEntry,
+    inventory: &Inventory,
+    craft_grid: &[Option<ItemStack>; 9],
+) -> bool {
+    recipe_ingredients(entry)
+        .iter()
+        .all(|&(item, count)| available_item_count(inventory, craft_grid, item) >= count)
+}
+
+/// Hover text for a recipe row: result name plus each ingredient and
+/// whether the inventory can supply it.
+fn recipe_tooltip(lang: Lang, entry: &RecipeBookEntry, available: bool) -> String {
+    let mut text = format!(
+        "{} × {}",
+        item_name(lang, entry.result),
+        entry.result_count
+    );
+    for (item, count) in recipe_ingredients(entry) {
+        text.push('\n');
+        text.push_str(&format!("{}× {}", count, item_name(lang, item)));
+    }
+    text.push('\n');
+    text.push_str(if available {
+        t(lang, "Ingredientes disponíveis", "Ingredients available")
+    } else {
+        t(lang, "Faltam itens", "Missing items")
+    });
+    text
+}
+
+/// Panel draw scale: ~3x the native 176x166, clamped so the panel fits
+/// the screen (34px reserved below for the HUD/tooltip margin). Pure
+/// geometry so the clamp can be unit-tested.
+fn container_panel_scale(screen: Rect) -> f32 {
+    container_panel_scale_reserving(screen, 0.0)
+}
+
+/// [`container_panel_scale`] with `extra_w` texture px reserved beside the
+/// panel (the recipe-book side panel while it is open), so opening the
+/// book shrinks the pair instead of pushing it off screen.
+fn container_panel_scale_reserving(screen: Rect, extra_w: f32) -> f32 {
+    let avail_h = (screen.height() - 34.0).max(40.0);
+    let s = 3.0_f32
+        .min(screen.width() / (CONTAINER_PANEL_W + extra_w.max(0.0)))
+        .min(avail_h / CONTAINER_PANEL_H);
+    if s.is_finite() && s > 0.0 {
+        s
+    } else {
+        1.0
+    }
+}
+
+/// Texture-px rect -> screen rect inside the drawn panel.
+fn tex_rect(panel: Rect, scale: f32, x: f32, y: f32, w: f32, h: f32) -> Rect {
+    Rect::from_min_size(
+        panel.min + Vec2::new(x * scale, y * scale),
+        Vec2::new(w * scale, h * scale),
+    )
+}
+
+/// The 16x16 item area of one slot whose item origin is texture (x, y).
+fn tex_item_rect(panel: Rect, scale: f32, x: f32, y: f32) -> Rect {
+    tex_rect(panel, scale, x, y, SLOT_ITEM_SIZE, SLOT_ITEM_SIZE)
+}
+
+/// The 18x18 slot frame around that item area (vanilla: frame at item - 1).
+fn tex_slot_frame(panel: Rect, scale: f32, x: f32, y: f32) -> Rect {
+    tex_rect(
+        panel,
+        scale,
+        x - 1.0,
+        y - 1.0,
+        CONTAINER_SLOT,
+        CONTAINER_SLOT,
+    )
+}
+
+/// Inventory index used for the offhand slot in
+/// [`MenuAction::InventorySlotClick`]: one past the last inventory slot.
+/// main currently ignores it (`slot >= INV_SLOTS` returns early), so the
+/// offhand click is a no-op until main routes this index to its offhand
+/// stack (the required wiring is in the P1 inventory report).
+pub const OFFHAND_SLOT_INDEX: usize = voxel_skeleton::inventory::INV_SLOTS;
+
+/// What one cell of the container panel addresses when clicked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum InvSlotKind {
+    /// Armor column slot (paint-only for now: no armor system).
+    Armor(usize),
+    /// Offhand slot, addressed by [`OFFHAND_SLOT_INDEX`].
+    Offhand,
+    /// Crafting-grid cell (index into `MenuUiState::craft_grid`).
+    Craft(usize),
+    /// Crafting result.
+    Result,
+    /// Inventory slot index: 0..9 hotbar, 9..36 backpack rows.
+    Inventory(usize),
+}
+
+/// One cell of the container panel: what it addresses and where its
+/// 16x16 item area sits in texture px inside the 176x166 panel.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct InvSlot {
+    kind: InvSlotKind,
+    item: Rect,
+}
+
+/// Every cell of the container panel in texture px, in paint order,
+/// matching the Java `InventoryMenu` / `CraftingMenu` slot coordinates
+/// (the operator reference: armor column x=8 at y=8/26/44/62, player
+/// preview x=26..75, crafting 2x2 at (98,15), result at (154,28),
+/// offhand (77,62), backpack 9x3 at (8,84), hotbar at (8,142); the
+/// crafting table uses its 3x3 grid at (30,17) and result (124,35)).
+fn inventory_slots(crafting_table: bool) -> Vec<InvSlot> {
+    let item = |x: f32, y: f32| {
+        Rect::from_min_size(Pos2::new(x, y), Vec2::splat(SLOT_ITEM_SIZE))
+    };
+    let mut slots = Vec::with_capacity(46);
+    if !crafting_table {
+        for (index, &y) in INVENTORY_ARMOR_Y.iter().enumerate() {
+            slots.push(InvSlot {
+                kind: InvSlotKind::Armor(index),
+                item: item(8.0, y),
+            });
+        }
+        slots.push(InvSlot {
+            kind: InvSlotKind::Offhand,
+            item: item(INVENTORY_OFFHAND.0, INVENTORY_OFFHAND.1),
+        });
+    }
+    let width = if crafting_table { 3 } else { 2 };
+    let (grid_x, grid_y) = if crafting_table { (30.0, 17.0) } else { (98.0, 15.0) };
+    for cell in 0..width * width {
+        let col = (cell % width) as f32;
+        let row = (cell / width) as f32;
+        slots.push(InvSlot {
+            kind: InvSlotKind::Craft(cell),
+            item: item(grid_x + CONTAINER_SLOT * col, grid_y + CONTAINER_SLOT * row),
+        });
+    }
+    let (result_x, result_y) = if crafting_table { (124.0, 35.0) } else { (154.0, 28.0) };
+    slots.push(InvSlot {
+        kind: InvSlotKind::Result,
+        item: item(result_x, result_y),
+    });
+    // Backpack rows on top (slots 9..36), hotbar (0..9) on bottom.
+    for row in 0..3 {
+        for col in 0..9 {
+            slots.push(InvSlot {
+                kind: InvSlotKind::Inventory(9 + row * 9 + col),
+                item: item(8.0 + CONTAINER_SLOT * col as f32, 84.0 + CONTAINER_SLOT * row as f32),
+            });
+        }
+    }
+    for index in 0..9 {
+        slots.push(InvSlot {
+            kind: InvSlotKind::Inventory(index),
+            item: item(8.0 + CONTAINER_SLOT * index as f32, 142.0),
+        });
+    }
+    slots
+}
+
+/// Menu action a press on one slot emits. Hotbar and backpack cells share
+/// `InventorySlotClick` (main owns the cursor semantics); crafting cells
+/// and the result have their own actions; the offhand is addressed by
+/// [`OFFHAND_SLOT_INDEX`]; armor is paint-only.
+fn inventory_slot_action(kind: InvSlotKind, button: SlotButton) -> MenuAction {
+    match kind {
+        InvSlotKind::Inventory(slot) => MenuAction::InventorySlotClick { slot, button },
+        InvSlotKind::Craft(cell) => MenuAction::CraftSlotClick { cell, button },
+        InvSlotKind::Result => MenuAction::CraftResultClick,
+        InvSlotKind::Offhand => MenuAction::InventorySlotClick {
+            slot: OFFHAND_SLOT_INDEX,
+            button,
+        },
+        InvSlotKind::Armor(_) => MenuAction::None,
+    }
+}
+
+/// Raw pointer position inside `rect`: pure geometry, independent of
+/// widget layering, so a hover tooltip painted above a slot never hides
+/// the slot under it (egui's `Response::hovered`/`contains_pointer` do
+/// consult the layer stack and go false under a tooltip).
+fn pointer_over(ui: &egui::Ui, rect: Rect) -> bool {
+    ui.input(|i| i.pointer.interact_pos().is_some_and(|pos| rect.contains(pos)))
+}
+
+/// The mouse button pressed this frame while the pointer is inside
+/// `frame`. Java container clicks act on *press* (the picked stack follows
+/// the cursor immediately); egui's `Response::clicked` only fires on
+/// release and is lost when the pointer moves between press and release -
+/// exactly the "cannot pick up a stack with LMB and move it" bug. The check
+/// is pure geometry (raw pointer position against the slot rect) so a
+/// hover tooltip above the slot can never swallow the press.
+fn pressed_slot_button(ui: &egui::Ui, frame: Rect) -> Option<SlotButton> {
+    if !pointer_over(ui, frame) {
+        return None;
+    }
+    ui.input(|i| {
+        if i.pointer.button_pressed(egui::PointerButton::Primary) {
+            Some(SlotButton::Left)
+        } else if i.pointer.button_pressed(egui::PointerButton::Secondary) {
+            Some(SlotButton::Right)
+        } else {
+            None
+        }
+    })
+}
+
+/// Paints the container panel background: the pack texture (cropped to
+/// the logical 176x166 top-left when the sheet is the usual 256x256,
+/// full image when the pack ships a trimmed panel) scaled to `panel`,
+/// or the procedural light-gray `#C6C6C6` panel with a gray border.
+/// Returns true when a texture was drawn (slots then sit on the texture
+/// art and take no bevel; false means procedural bevel slots).
+fn paint_container_panel(
+    painter: &egui::Painter,
+    panel: Rect,
+    tex: Option<&egui::TextureHandle>,
+    scale: f32,
+) -> bool {
+    if let Some(tex) = tex {
+        let src = tex.size_vec2();
+        if src.x > 0.0 && src.y > 0.0 {
+            let (u1, v1) = if src.x >= CONTAINER_PANEL_W && src.y >= CONTAINER_PANEL_H {
+                (CONTAINER_PANEL_W / src.x, CONTAINER_PANEL_H / src.y)
+            } else {
+                (1.0, 1.0)
+            };
+            let uv = Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(u1, v1));
+            painter.image(tex.id(), panel, uv, Color32::WHITE);
+            return true;
+        }
+    }
+    painter.rect_filled(
+        panel,
+        egui::CornerRadius::ZERO,
+        Color32::from_rgb(198, 198, 198),
+    );
+    painter.rect_stroke(
+        panel,
+        egui::CornerRadius::ZERO,
+        Stroke::new(scale.clamp(1.0, 3.0), Color32::from_rgb(85, 85, 85)),
+        egui::StrokeKind::Inside,
+    );
+    false
+}
+
+/// Procedural slot background on the light-gray panel: gray fill with a
+/// bevel — dark top/left edges, light bottom/right edges (1 texture px).
+fn paint_beveled_slot(painter: &egui::Painter, rect: Rect, scale: f32) {
+    painter.rect_filled(
+        rect,
+        egui::CornerRadius::ZERO,
+        Color32::from_rgb(139, 139, 139),
+    );
+    let b = (1.0 * scale).max(1.0);
+    let dark = Color32::from_rgb(55, 55, 55);
+    painter.rect_filled(
+        Rect::from_min_size(rect.min, Vec2::new(rect.width(), b)),
+        egui::CornerRadius::ZERO,
+        dark,
+    );
+    painter.rect_filled(
+        Rect::from_min_size(rect.min, Vec2::new(b, rect.height())),
+        egui::CornerRadius::ZERO,
+        dark,
+    );
+    painter.rect_filled(
+        Rect::from_min_size(
+            Pos2::new(rect.left(), rect.bottom() - b),
+            Vec2::new(rect.width(), b),
+        ),
+        egui::CornerRadius::ZERO,
+        Color32::WHITE,
+    );
+    painter.rect_filled(
+        Rect::from_min_size(
+            Pos2::new(rect.right() - b, rect.top()),
+            Vec2::new(b, rect.height()),
+        ),
+        egui::CornerRadius::ZERO,
+        Color32::WHITE,
+    );
+}
+
+/// --- 3D block-item icons (hotbar + inventory/crafting slots) ---
+///
+/// In the Java inventory a block item is its 3D model seen in
+/// perspective, while a non-block item is a flat 2D sprite. These
+/// helpers reproduce that split with an orthographic `epaint::Mesh`
+/// per block slot: the resolved model's elements (or
+/// `model::fallback_elements` when the map has no entry), textured
+/// from the egui atlas, backfaces culled for opaque blocks only,
+/// faces painted far-to-near.
+///
+/// View angles (degrees, fixed here and pinned by the tests): model
+/// space is x=east, y=up, z=south. The icon rotation applies a yaw
+/// about Y, then a pitch about X. Yaw -30 with pitch 30 puts the
+/// viewer south-east-above the block, so the visible faces are Up,
+/// South and East — South wider than East, the asymmetric 3/4 view
+/// of the vanilla inventory icon (the plan's yaw -30 and the vanilla
+/// GUI pitch of 30 degrees; the vanilla display Euler pair is a
+/// different composition yielding the same three visible faces).
+pub const BLOCK_ICON_YAW_DEG: f32 = -30.0;
+pub const BLOCK_ICON_PITCH_DEG: f32 = 30.0;
+
+/// Yaw-then-pitch rotation for block icons, with the normalization
+/// bound of the full 0..16 cube under the same rotation: dividing by
+/// it keeps every element's projection inside [-1, 1]^2 at one shared
+/// scale (a small element must not grow to fill the slot).
+struct BlockIconRotation {
+    sin_yaw: f32,
+    cos_yaw: f32,
+    sin_pitch: f32,
+    cos_pitch: f32,
+    bound: f32,
+}
+
+impl BlockIconRotation {
+    fn new(yaw_deg: f32, pitch_deg: f32) -> Self {
+        let yaw = yaw_deg.to_radians();
+        let pitch = pitch_deg.to_radians();
+        let rotation = Self {
+            sin_yaw: yaw.sin(),
+            cos_yaw: yaw.cos(),
+            sin_pitch: pitch.sin(),
+            cos_pitch: pitch.cos(),
+            bound: 1.0,
+        };
+        // Normalization bound: the maximum |x'| / |y'| over the centered
+        // unit cube [-1,1]^3. Each is a linear form in (cx, cy, cz), and
+        // the max of |linear form| over the cube is the sum of its
+        // absolute coefficients (attained at a corner):
+        //   x' = cx*cos_yaw + cz*sin_yaw
+        //   y' = cx*sin_pitch*sin_yaw + cy*cos_pitch - cz*sin_pitch*cos_yaw
+        let bound_x = rotation.cos_yaw.abs() + rotation.sin_yaw.abs();
+        let bound_y = (rotation.sin_pitch * rotation.sin_yaw).abs()
+            + rotation.cos_pitch.abs()
+            + (rotation.sin_pitch * rotation.cos_yaw).abs();
+        Self {
+            bound: bound_x.max(bound_y),
+            ..rotation
+        }
+    }
+
+    /// Applies yaw then pitch to a centered vector (each component in
+    /// [-1, 1] for block points): returns [right, up, toward-viewer].
+    fn apply(&self, v: [f32; 3]) -> [f32; 3] {
+        let x1 = v[0] * self.cos_yaw + v[2] * self.sin_yaw;
+        let z1 = -v[0] * self.sin_yaw + v[2] * self.cos_yaw;
+        let y2 = v[1] * self.cos_pitch - z1 * self.sin_pitch;
+        let z2 = v[1] * self.sin_pitch + z1 * self.cos_pitch;
+        [x1, y2, z2]
+    }
+
+    /// Rotates a model-space point (0..16 units): recenters on the
+    /// block center and scales to [-1, 1] per axis first.
+    fn rotate_point(&self, p: [f32; 3]) -> [f32; 3] {
+        self.apply([
+            (p[0] - 8.0) / 8.0,
+            (p[1] - 8.0) / 8.0,
+            (p[2] - 8.0) / 8.0,
+        ])
+    }
+}
+
+/// Pure projection helper (testable without egui, and the exact
+/// function the mesh builder routes through): rotates the 8 corners
+/// of a model box (`from`/`to` in 0..16 model units) by the declared
+/// yaw/pitch and projects orthographically to normalized 2D
+/// coordinates in [-1, 1]^2 — x right, **y up** (the painter flips y
+/// when mapping into a slot rect). Corner order is x fastest, then y,
+/// then z (index bits x=1, y=2, z=4). Normalization uses the bound of
+/// the full 0..16 cube under the same rotation, so any element box
+/// shares the block's scale and stays inside the square.
+fn project_model_box(from: [f32; 3], to: [f32; 3], yaw_deg: f32, pitch_deg: f32) -> [[f32; 2]; 8] {
+    let rot = BlockIconRotation::new(yaw_deg, pitch_deg);
+    let mut corners = [[0.0f32; 2]; 8];
+    for (i, corner) in corners.iter_mut().enumerate() {
+        let p = [
+            if i & 1 == 0 { from[0] } else { to[0] },
+            if i & 2 == 0 { from[1] } else { to[1] },
+            if i & 4 == 0 { from[2] } else { to[2] },
+        ];
+        let r = rot.rotate_point(p);
+        *corner = [r[0] / rot.bound, r[1] / rot.bound];
+    }
+    corners
+}
+
+/// Face definitions for icon elements, in `ModelElement` index order
+/// (Down, Up, North, South, West, East): the atlas face for tile
+/// fallback, the mesher's shade for that direction (top 1.0, east/
+/// west 0.8, north/south 0.65, bottom 0.55 — the same table as
+/// `mesher.rs` `FACES`), and the unit-cube corners in the mesher's
+/// counter-clockwise-from-outside order (scaled by each element's
+/// from/to like the mesher does), so icon textures sit upright the
+/// same way world textures do.
+const BLOCK_ICON_FACE_DIRS: [ModelDir; 6] = [
+    ModelDir::Down,
+    ModelDir::Up,
+    ModelDir::North,
+    ModelDir::South,
+    ModelDir::West,
+    ModelDir::East,
+];
+
+const BLOCK_ICON_FACE_DEFS: [(Face, f32, [[f32; 3]; 4]); 6] = [
+    (Face::Bottom, 0.55, [[0.0, 0.0, 1.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 1.0]]),
+    (Face::Top, 1.0, [[0.0, 1.0, 0.0], [0.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, 0.0]]),
+    (Face::North, 0.65, [[1.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 1.0, 0.0]]),
+    (Face::South, 0.65, [[0.0, 1.0, 1.0], [0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, 1.0, 1.0]]),
+    (Face::West, 0.8, [[0.0, 1.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 1.0]]),
+    (Face::East, 0.8, [[1.0, 1.0, 1.0], [1.0, 0.0, 1.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]]),
+];
+
+/// Atlas tile for one element face: reverse `TILE_PATHS` lookup of
+/// the resolved texture path (bare or `.png`, optional namespace),
+/// falling back to the block's own tile for that direction when the
+/// texture is empty or unknown — the same rule the mesher applies.
+fn block_icon_tile(block: Block, dir_face: Face, texture: &str) -> u16 {
+    if texture.is_empty() {
+        return block.tile(dir_face);
+    }
+    let key = texture.strip_prefix("minecraft:").unwrap_or(texture);
+    for (i, path) in TILE_PATHS.iter().enumerate() {
+        let Some(path) = path else { continue };
+        if *path == key || path.strip_suffix(".png") == Some(key) {
+            return i as u16;
+        }
+    }
+    block.tile(dir_face)
+}
+
+/// Sub-rectangle `(u0, v0, u1, v1)` of `face_uv` (0..16 model units,
+/// clamped) inside `tile`'s cell of the atlas, via the same
+/// `atlas_uv` rectangle the flat icons use — a full `[0,0,16,16]`
+/// face UV keeps exactly the tile's `atlas_uv` edges.
+fn block_icon_face_uv(tile: u16, face_uv: [f32; 4]) -> (f32, f32, f32, f32) {
+    let (u0, v0, u1, v1) = atlas_uv(tile);
+    let frac = |value: f32| value.clamp(0.0, 16.0) / 16.0;
+    (
+        u0 + frac(face_uv[0]) * (u1 - u0),
+        v0 + frac(face_uv[1]) * (v1 - v0),
+        u0 + frac(face_uv[2]) * (u1 - u0),
+        v0 + frac(face_uv[3]) * (v1 - v0),
+    )
+}
+
+/// UV corners paired with the mesher's face corners, applying the
+/// face `rotation` (0/90/180/270) permutation exactly like the
+/// mesher's `rotated_uv_corners`.
+fn block_icon_uv_corners(rect: (f32, f32, f32, f32), rotation: u16) -> [[f32; 2]; 4] {
+    let (u0, v0, u1, v1) = rect;
+    let base = [[0.0f32, 0.0f32], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]];
+    let mut corners = [[0.0f32; 2]; 4];
+    for (i, [s, t]) in base.iter().enumerate() {
+        let (s, t) = match rotation % 360 {
+            90 => (1.0 - t, *s),
+            180 => (1.0 - s, 1.0 - t),
+            270 => (*t, 1.0 - s),
+            _ => (*s, *t),
+        };
+        corners[i] = [u0 + s * (u1 - u0), v0 + t * (v1 - v0)];
+    }
+    corners
+}
+
+/// Builds the textured `epaint::Mesh` for one block icon inside
+/// `rect`: every present element face whose rotated normal faces the
+/// viewer (backfaces culled for opaque blocks, as a depth-tested
+/// render would hide them; non-opaque blocks keep all faces so their
+/// far sides show through, depth-sorted in the blended mesh), shaded
+/// by direction, UVs in the atlas tile sub-rectangle, faces sorted by
+/// mean rotated depth — depth_away (negative toward-viewer z)
+/// descending, i.e. farthest first (painter's algorithm). Returns
+/// `None` when nothing paints (empty/degenerate elements), so the
+/// caller keeps the flat sprite.
+fn build_block_icon_mesh(
+    block: Block,
+    elements: &[ModelElement],
+    rect: Rect,
+    tex_id: egui::TextureId,
+) -> Option<egui::epaint::Mesh> {
+    if rect.width() <= 0.0 || rect.height() <= 0.0 {
+        return None;
+    }
+    let rot = BlockIconRotation::new(BLOCK_ICON_YAW_DEG, BLOCK_ICON_PITCH_DEG);
+    struct IconFace {
+        depth_away: f32,
+        vertices: [egui::epaint::Vertex; 4],
+    }
+    let mut faces: Vec<IconFace> = Vec::new();
+    // Uniform fit: the normalized square maps onto the rect's short
+    // side so the cube keeps its proportions in non-square slots.
+    let half = rect.width().min(rect.height()) * 0.5;
+    let center = rect.center();
+    for element in elements {
+        if element.from[0] >= element.to[0]
+            || element.from[1] >= element.to[1]
+            || element.from[2] >= element.to[2]
+        {
+            continue;
+        }
+        let size = [
+            element.to[0] - element.from[0],
+            element.to[1] - element.from[1],
+            element.to[2] - element.from[2],
+        ];
+        // 2D corner positions via the shared production projection
+        // helper (same function the tests pin), once per element box.
+        let projected = project_model_box(
+            element.from,
+            element.to,
+            BLOCK_ICON_YAW_DEG,
+            BLOCK_ICON_PITCH_DEG,
+        );
+        for (idx, model_face) in element.faces.iter().enumerate() {
+            let Some(model_face) = model_face else {
+                continue;
+            };
+            let (dir_face, shade, unit_corners) = BLOCK_ICON_FACE_DEFS[idx];
+            let normal = BLOCK_ICON_FACE_DIRS[idx].normal();
+            // Backface culling, opaque blocks only: the rotated normal
+            // must point at the viewer. Non-opaque blocks (glass,
+            // water) keep every face — their far sides stay visible
+            // through the block in the depth-sorted blended mesh.
+            if block.is_opaque() {
+                let rotated_normal =
+                    rot.apply([normal[0] as f32, normal[1] as f32, normal[2] as f32]);
+                if rotated_normal[2] <= 1e-6 {
+                    continue;
+                }
+            }
+            let tile = block_icon_tile(block, dir_face, &model_face.texture);
+            let uv_rect = block_icon_face_uv(tile, model_face.uv);
+            let uv_corners = block_icon_uv_corners(uv_rect, model_face.rotation);
+            let color = Color32::from_gray((shade * 255.0).round() as u8);
+            let mut vertices = [egui::epaint::Vertex {
+                pos: Pos2::ZERO,
+                uv: Pos2::ZERO,
+                color,
+            }; 4];
+            for i in 0..4 {
+                let unit = unit_corners[i];
+                // Box-corner index for this unit corner (x fastest,
+                // then y, then z — `project_model_box`'s order).
+                let bit = |u: f32| if u >= 0.5 { 1usize } else { 0usize };
+                let corner = projected[bit(unit[0]) | (bit(unit[1]) << 1) | (bit(unit[2]) << 2)];
+                vertices[i] = egui::epaint::Vertex {
+                    // y is up-positive in projection space; slot space
+                    // is y-down, so flip when mapping into the rect.
+                    pos: center + Vec2::new(corner[0] * half, -corner[1] * half),
+                    uv: Pos2::new(uv_corners[i][0], uv_corners[i][1]),
+                    color,
+                };
+            }
+            // Mean corner depth under a linear rotation equals the
+            // depth of the face center (element center pushed half
+            // the size along the face normal).
+            let face_center = [
+                (element.from[0] + element.to[0]) * 0.5 + normal[0] as f32 * size[0] * 0.5,
+                (element.from[1] + element.to[1]) * 0.5 + normal[1] as f32 * size[1] * 0.5,
+                (element.from[2] + element.to[2]) * 0.5 + normal[2] as f32 * size[2] * 0.5,
+            ];
+            faces.push(IconFace {
+                depth_away: -rot.rotate_point(face_center)[2],
+                vertices,
+            });
+        }
+    }
+    if faces.is_empty() {
+        return None;
+    }
+    faces.sort_by(|a, b| {
+        b.depth_away
+            .partial_cmp(&a.depth_away)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let mut mesh = egui::epaint::Mesh::with_texture(tex_id);
+    for face in faces {
+        let base = mesh.vertices.len() as u32;
+        mesh.vertices.extend_from_slice(&face.vertices);
+        mesh.indices
+            .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+    Some(mesh)
+}
+
+/// Paints the 3D model icon for `block` into `rect` using the
+/// resolved model from `models` (falling back to
+/// `model::fallback_elements` when the map has no entry or an empty
+/// element list, like the mesher). Returns `false` when nothing
+/// painted (air / empty model), so the caller keeps the flat sprite.
+fn paint_block_icon(
+    painter: &egui::Painter,
+    tex_id: egui::TextureId,
+    rect: Rect,
+    block: Block,
+    models: &std::collections::HashMap<Block, ResolvedModel>,
+) -> bool {
+    if block == Block::Air {
+        return false;
+    }
+    let fallback: Vec<ModelElement>;
+    let elements: &[ModelElement] = match models.get(&block) {
+        Some(model) if !model.elements.is_empty() => &model.elements,
+        _ => {
+            fallback = fallback_elements(block);
+            &fallback
+        }
+    };
+    match build_block_icon_mesh(block, elements, rect, tex_id) {
+        Some(mesh) => {
+            painter.add(egui::Shape::mesh(mesh));
+            true
+        }
+        None => false,
+    }
+}
+
+/// Paints one item stack's icon into `rect`: the 3D model icon for
+/// block items, the flat atlas sprite for everything else (sticks,
+/// food, tools — untouched), and the flat sprite again when a block
+/// icon builds no mesh.
+fn paint_item_icon(
+    painter: &egui::Painter,
+    tex_id: egui::TextureId,
+    rect: Rect,
+    stack: ItemStack,
+    models: &std::collections::HashMap<Block, ResolvedModel>,
+) {
+    if let Item::Block(block) = stack.item {
+        if paint_block_icon(painter, tex_id, rect, block, models) {
+            return;
+        }
+    }
+    let (u0, v0, u1, v1) = atlas_uv(stack.item.icon_tile());
+    let uv = Rect::from_min_max(Pos2::new(u0, v0), Pos2::new(u1, v1));
+    painter.image(tex_id, rect, uv, Color32::WHITE);
+}
+
+/// Position of the item count text: right-bottom aligned 1 texture px
+/// outside the item area, matching Java `GuiGraphics.renderItemDecorations`
+/// (`x + 19 - 2 - textWidth`, i.e. the right edge at item x + 17, baseline
+/// at the item bottom).
+fn item_count_pos(item: Rect) -> Pos2 {
+    Pos2::new(item.right() + item.width() / SLOT_ITEM_SIZE, item.bottom())
+}
+
+/// Item and decorations of one container slot, drawn on top of the hover
+/// highlight: the icon filling the 16x16 item area (3D model icon for
+/// block items, flat atlas sprite otherwise), then the count at the
+/// bottom-right or the durability bar for tools.
+fn paint_slot_stack(
+    painter: &egui::Painter,
+    item: Rect,
+    tex_id: egui::TextureId,
+    stack: Option<ItemStack>,
+    block_models: &std::collections::HashMap<Block, ResolvedModel>,
+) {
+    let Some(stack) = stack else { return };
+    paint_item_icon(painter, tex_id, item, stack, block_models);
+    if stack.item.is_tool() {
+        paint_durability_bar(painter, item, stack);
+        return;
+    }
+    if stack.count <= 1 {
+        return;
+    }
+    let pos = item_count_pos(item);
+    let font = egui::FontId::proportional((item.height() * 0.5).clamp(7.0, 24.0));
+    painter.text(
+        pos + Vec2::new(1.0, 1.0),
+        Align2::RIGHT_BOTTOM,
+        stack.count.to_string(),
+        font.clone(),
+        Color32::BLACK,
+    );
+    painter.text(
+        pos,
+        Align2::RIGHT_BOTTOM,
+        stack.count.to_string(),
+        font,
+        Color32::WHITE,
+    );
+}
+
+/// Player preview of the inventory panel: the black box at texture
+/// x=26..75, y=8..75 (vanilla) plus the front-facing Steve doll at the
+/// vanilla anchor (see [`player_doll_rect`]) holding the selected hotbar
+/// stack at its right hand. With a skin texture the doll is the textured
+/// paper doll from [`build_skin_doll_mesh_for`]; without one it is the
+/// painted classic Steve. Both are fixed to the panel: nothing here reads
+/// the pointer, so the figure never follows the mouse.
+fn paint_player_preview(
+    painter: &egui::Painter,
+    panel: Rect,
+    scale: f32,
+    skin_texture: Option<&egui::TextureHandle>,
+    skin_slim: bool,
+    held: Option<ItemStack>,
+    atlas: egui::TextureId,
+    block_models: &std::collections::HashMap<Block, ResolvedModel>,
+) {
+    let (x, y, w, h) = PLAYER_PREVIEW;
+    let preview = tex_rect(panel, scale, x, y, w, h);
+    painter.rect_filled(preview, egui::CornerRadius::ZERO, Color32::BLACK);
+    let doll = player_doll_rect(panel, scale);
+    if let Some(skin_texture) = skin_texture {
+        let mesh = build_skin_doll_mesh_for(
+            skin_texture.id(),
+            doll,
+            skin_texture.size_vec2(),
+            skin_slim,
+        );
+        painter.add(egui::Shape::mesh(mesh));
+    } else {
+        paint_paper_doll(painter, doll);
+    }
+    // Held item at the right hand, like Java's inventory figure.
+    if let Some(held) = held {
+        paint_item_icon(painter, atlas, doll_hand_rect(doll), held, block_models);
+    }
+}
+
+/// Painted fallback doll: the classic 16x32 Steve model, front view, in
+/// `doll` (model x centered on the rect, y from -8 to 24 at the feet).
+/// Flat colours of the default skin; the textured path replaces it when a
+/// skin texture is available.
+fn paint_paper_doll(painter: &egui::Painter, doll: Rect) {
+    let ppu = doll.height() / 32.0;
+    let cx = doll.center().x;
+    let top = doll.top();
+    let cell = |x: f32, y: f32, w: f32, h: f32| {
+        Rect::from_min_size(
+            Pos2::new(cx + x * ppu, top + (y + 8.0) * ppu),
+            Vec2::new(w * ppu, h * ppu),
+        )
+    };
+    let fill = |rect: Rect, color: Color32| {
+        painter.rect_filled(rect, egui::CornerRadius::ZERO, color)
+    };
+    let skin = Color32::from_rgb(178, 133, 102);
+    let hair = Color32::from_rgb(78, 52, 32);
+    let shirt = Color32::from_rgb(0, 153, 170);
+    let pants = Color32::from_rgb(46, 48, 145);
+    let shoe = Color32::from_rgb(64, 48, 32);
+    // Ground shadow under the feet.
+    fill(
+        Rect::from_min_size(
+            Pos2::new(cx - 5.0 * ppu, doll.bottom() - 0.5 * ppu),
+            Vec2::new(10.0 * ppu, 0.8 * ppu),
+        ),
+        Color32::from_rgb(35, 35, 35),
+    );
+    for side in [-1.0_f32, 1.0] {
+        // Legs: 4x12 pants with a 4x3 shoe strip at the feet.
+        let leg_x = if side < 0.0 { -4.0 } else { 0.0 };
+        fill(cell(leg_x, 12.0, 4.0, 12.0), pants);
+        fill(cell(leg_x, 21.0, 4.0, 3.0), shoe);
+        // Arms: 4x12 sleeves over 4x4 skin forearms.
+        let arm_x = if side < 0.0 { -8.0 } else { 4.0 };
+        fill(cell(arm_x, 0.0, 4.0, 12.0), shirt);
+        fill(cell(arm_x, 8.0, 4.0, 4.0), skin);
+    }
+    // Torso 8x12.
+    fill(cell(-4.0, 0.0, 8.0, 12.0), shirt);
+    // Head 8x8: skin, 2-row hair cap, two eyes.
+    fill(cell(-4.0, -8.0, 8.0, 8.0), skin);
+    fill(cell(-4.0, -8.0, 8.0, 2.0), hair);
+    for eye_x in [-3.0_f32, 1.5] {
+        fill(cell(eye_x, -4.5, 1.5, 1.0), Color32::from_rgb(40, 40, 96));
+    }
+}
+
+/// Recipe-book button at `rect`: the pack texture's top-left 20x18 region
+/// when one resolved (the vanilla button sprite is exactly 20x18), else
+/// the procedural beveled book. Clickable; returns true when clicked (the
+/// caller toggles the recipe panel). Hover lightens the button, an open
+/// book shows a pressed (darker) overlay.
+fn recipe_book_button(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    lang: Lang,
+    texture: Option<&egui::TextureHandle>,
+    open: bool,
+) -> bool {
+    let response = ui.interact(
+        rect,
+        egui::Id::new("recipe_book_button"),
+        egui::Sense::click(),
+    );
+    let painter = ui.painter().clone();
+    match texture {
+        Some(tex) => {
+            let src = tex.size_vec2();
+            if src.x > 0.0 && src.y > 0.0 {
+                // The button is the top-left 20x18 of whatever recipe-book
+                // texture the pack supplies (exact for the 20x18 vanilla
+                // button sprite; a corner crop of a full panel otherwise).
+                let uv = Rect::from_min_max(
+                    Pos2::ZERO,
+                    Pos2::new(
+                        (RECIPE_BOOK_BUTTON.x / src.x).min(1.0),
+                        (RECIPE_BOOK_BUTTON.y / src.y).min(1.0),
+                    ),
+                );
+                painter.image(tex.id(), rect, uv, Color32::WHITE);
+            }
+        }
+        None => paint_procedural_recipe_book(&painter, rect),
+    }
+    if open {
+        painter.rect_filled(rect, egui::CornerRadius::ZERO, Color32::from_black_alpha(60));
+    } else if response.hovered() {
+        painter.rect_filled(rect, egui::CornerRadius::ZERO, Color32::from_white_alpha(50));
+    }
+    response
+        .on_hover_text(t(lang, "Livro de receitas", "Recipe book"))
+        .clicked()
+}
+
+/// Procedural recipe-book button (no pack texture): a small gray beveled
+/// square with a drawn book (green rect + darker cover spine + pale page
+/// edge and title line).
+fn paint_procedural_recipe_book(painter: &egui::Painter, rect: Rect) {
+    painter.rect_filled(
+        rect,
+        egui::CornerRadius::ZERO,
+        Color32::from_rgb(150, 150, 150),
+    );
+    let b = (rect.height() / 18.0).max(1.0);
+    painter.rect_filled(
+        Rect::from_min_size(rect.min, Vec2::new(rect.width(), b)),
+        egui::CornerRadius::ZERO,
+        Color32::from_rgb(215, 215, 215),
+    );
+    painter.rect_filled(
+        Rect::from_min_size(
+            Pos2::new(rect.left(), rect.bottom() - b),
+            Vec2::new(rect.width(), b),
+        ),
+        egui::CornerRadius::ZERO,
+        Color32::from_rgb(70, 70, 70),
+    );
+    painter.rect_stroke(
+        rect,
+        egui::CornerRadius::ZERO,
+        Stroke::new(1.0_f32, Color32::BLACK),
+        egui::StrokeKind::Inside,
+    );
+
+    // Book icon: green cover, darker spine on the left, pale page edge
+    // on the right, and a pale title line on the cover.
+    let cover = Rect::from_min_size(
+        rect.min + Vec2::new(rect.width() * 0.22, rect.height() * 0.16),
+        Vec2::new(rect.width() * 0.56, rect.height() * 0.68),
+    );
+    painter.rect_filled(
+        cover,
+        egui::CornerRadius::ZERO,
+        Color32::from_rgb(54, 146, 74),
+    );
+    painter.rect_stroke(
+        cover,
+        egui::CornerRadius::ZERO,
+        Stroke::new(1.0_f32, Color32::from_rgb(30, 80, 40)),
+        egui::StrokeKind::Inside,
+    );
+    let spine_w = cover.width() * 0.18;
+    painter.rect_filled(
+        Rect::from_min_size(cover.min, Vec2::new(spine_w, cover.height())),
+        egui::CornerRadius::ZERO,
+        Color32::from_rgb(34, 105, 48),
+    );
+    let page_w = cover.width() * 0.16;
+    painter.rect_filled(
+        Rect::from_min_size(
+            Pos2::new(cover.right() - page_w, cover.top()),
+            Vec2::new(page_w, cover.height()),
+        ),
+        egui::CornerRadius::ZERO,
+        Color32::from_rgb(238, 238, 200),
+    );
+    painter.rect_filled(
+        Rect::from_min_size(
+            Pos2::new(
+                cover.left() + spine_w + cover.width() * 0.08,
+                cover.top() + cover.height() * 0.32,
+            ),
+            Vec2::new(
+                cover.width() * 0.38,
+                (cover.height() * 0.10).max(1.0),
+            ),
+        ),
+        egui::CornerRadius::ZERO,
+        Color32::from_rgb(238, 238, 200),
+    );
+}
+
+/// Java `ItemStack.isBarVisible`: the durability bar only shows on a
+/// damaged item (current durability below max); a pristine item hides it.
+fn durability_bar_visible(stack: ItemStack) -> bool {
+    let Some(max) = stack.item.max_durability() else {
+        return false;
+    };
+    stack.durability.unwrap_or(max).min(max) < max
+}
+
+/// Fraction of durability left (0..=1), clamped; 1.0 for non-tools.
+fn durability_frac(stack: ItemStack) -> f32 {
+    let Some(max) = stack.item.max_durability() else {
+        return 1.0;
+    };
+    if max == 0 {
+        return 0.0;
+    }
+    stack.durability.unwrap_or(max).min(max) as f32 / max as f32
+}
+
+/// Geometry of the durability bar inside a 16x16 item area: the vanilla
+/// 13x2 track at (2, 13) and the 1px-tall fill of `frac` of it
+/// (`GuiGraphics.renderItemDecorations`). Pure so the proportions are
+/// pinned for any GUI scale.
+fn durability_bar_rects(item: Rect, frac: f32) -> (Rect, Rect) {
+    let unit_x = item.width() / SLOT_ITEM_SIZE;
+    let unit_y = item.height() / SLOT_ITEM_SIZE;
+    let track = Rect::from_min_size(
+        Pos2::new(item.left() + 2.0 * unit_x, item.bottom() - 3.0 * unit_y),
+        Vec2::new(13.0 * unit_x, 2.0 * unit_y),
+    );
+    let fill = Rect::from_min_size(
+        track.min,
+        Vec2::new(track.width() * frac.clamp(0.0, 1.0), unit_y.max(1.0)),
+    );
+    (track, fill)
+}
+
+/// Small durability bar under a tool icon, only on damaged items (see
+/// [`durability_bar_visible`]): black 13x2 track at (2,13) of the item
+/// area with a 1px coloured fill ∝ durability/max on top, green at full
+/// fading to red. All offsets are fractions of `rect`, so the bar scales
+/// with the GUI scale. No-op for non-tools and pristine tools.
+fn paint_durability_bar(painter: &egui::Painter, rect: Rect, stack: ItemStack) {
+    if !durability_bar_visible(stack) {
+        return;
+    }
+    let frac = durability_frac(stack);
+    let (track, fill) = durability_bar_rects(rect, frac);
+    painter.rect_filled(track, egui::CornerRadius::ZERO, Color32::BLACK);
+    // Green at full, red when nearly spent (single-hue lerp).
+    let r = ((1.0 - frac) * 220.0) as u8;
+    let g = (60.0 + frac * 160.0) as u8;
+    painter.rect_filled(fill, egui::CornerRadius::ZERO, Color32::from_rgb(r, g, 60));
+}
+
+/// Vanilla slot highlight: exactly the 16x16 item area, ~40% white (the
+/// operator's 1.21.10 capture; older vanilla used `0x80FFFFFF`).
+fn slot_highlight_rect(item: Rect) -> Rect {
+    item
+}
+
+/// Paints [`slot_highlight_rect`] over a hovered slot (no-op otherwise).
+/// Must be called BEFORE the slot's item so the highlight stays under it,
+/// like Java's per-slot `renderSlot` order.
+fn paint_slot_hover(painter: &egui::Painter, item: Rect, hovered: bool) {
+    if !hovered {
+        return;
+    }
+    painter.rect_filled(
+        slot_highlight_rect(item),
+        egui::CornerRadius::ZERO,
+        Color32::from_white_alpha(102),
+    );
+}
+
+/// Name + count hover text for a cell (tools: name + durability/current-max
+/// instead of the always-1 count). Empty cells show nothing, like vanilla.
+/// `response` must outlive the call in the caller's scope only — the
+/// tooltip registers on its clone.
+fn paint_stack_hover(response: &egui::Response, lang: Lang, stack: Option<ItemStack>) {
+    match stack {
+        Some(stack) if stack.item.is_tool() => {
+            let max = stack.item.max_durability().unwrap_or(0);
+            let current = stack.durability.unwrap_or(max);
+            response.clone().on_hover_text(format!(
+                "{} ({} {}/{})",
+                item_name(lang, stack.item),
+                t(lang, "durabilidade", "durability"),
+                current,
+                max
+            ));
+        }
+        Some(stack) => {
+            response.clone().on_hover_text(format!(
+                "{} × {}",
+                item_name(lang, stack.item),
+                stack.count
+            ));
+        }
+        None => {}
+    }
+}
+
+fn item_name(lang: Lang, item: Item) -> &'static str {
+    match item {
+        Item::Block(block) => block_name(lang, block),
+        Item::Stick => t(lang, "Graveto", "Stick"),
+        Item::WoodenPickaxe => t(lang, "Picareta de madeira", "Wooden Pickaxe"),
+        Item::StonePickaxe => t(lang, "Picareta de pedra", "Stone Pickaxe"),
+        Item::WoodenAxe => t(lang, "Machado de madeira", "Wooden Axe"),
+        Item::StoneAxe => t(lang, "Machado de pedra", "Stone Axe"),
+        Item::Apple => t(lang, "Maçã", "Apple"),
+        Item::Coal => t(lang, "Carvão", "Coal"),
+        Item::RawIron => t(lang, "Ferro bruto", "Raw Iron"),
+        Item::RawCopper => t(lang, "Cobre bruto", "Raw Copper"),
+        Item::RawGold => t(lang, "Ouro bruto", "Raw Gold"),
+        Item::Redstone => t(lang, "Redstone", "Redstone"),
+        Item::Lapis => t(lang, "Lápis-lazúli", "Lapis Lazuli"),
+        Item::Diamond => t(lang, "Diamante", "Diamond"),
+        Item::Emerald => t(lang, "Esmeralda", "Emerald"),
+    }
+}
+
+fn block_name(lang: Lang, block: Block) -> &'static str {
+    match block {
+        Block::Air => t(lang, "Ar", "Air"),
+        Block::Grass => t(lang, "Grama", "Grass Block"),
+        Block::Dirt => t(lang, "Terra", "Dirt"),
+        Block::Stone => t(lang, "Pedra", "Stone"),
+        Block::Planks => t(lang, "Tábuas", "Oak Planks"),
+        Block::Log => t(lang, "Tronco", "Oak Log"),
+        Block::Leaves => t(lang, "Folhas", "Oak Leaves"),
+        Block::Sand => t(lang, "Areia", "Sand"),
+        Block::Glass => t(lang, "Vidro", "Glass"),
+        Block::Water => t(lang, "Água", "Water"),
+        Block::Bedrock => t(lang, "Rocha-mãe", "Bedrock"),
+        Block::Cobblestone => t(lang, "Pedregulho", "Cobblestone"),
+        Block::CraftingTable => t(lang, "Mesa de trabalho", "Crafting Table"),
+        Block::Sandstone => t(lang, "Arenito", "Sandstone"),
+        Block::SnowyGrass => t(lang, "Bloco de neve", "Snow Block"),
+        Block::Cactus => t(lang, "Cacto", "Cactus"),
+        Block::Deepslate => t(lang, "Ardósia profunda", "Deepslate"),
+        Block::CoalOre => t(lang, "Minério de carvão", "Coal Ore"),
+        Block::IronOre => t(lang, "Minério de ferro", "Iron Ore"),
+        Block::CopperOre => t(lang, "Minério de cobre", "Copper Ore"),
+        Block::GoldOre => t(lang, "Minério de ouro", "Gold Ore"),
+        Block::RedstoneOre => t(lang, "Minério de redstone", "Redstone Ore"),
+        Block::LapisOre => t(lang, "Minério de lápis-lazúli", "Lapis Lazuli Ore"),
+        Block::DiamondOre => t(lang, "Minério de diamante", "Diamond Ore"),
+        Block::EmeraldOre => t(lang, "Minério de esmeralda", "Emerald Ore"),
+    }
+}
+
+pub(crate) fn game_mode_label(lang: Lang, mode: &str) -> String {
+    match mode {
+        "creative" => t(lang, "Criativo", "Creative").to_string(),
+        "survival" => t(lang, "Sobrevivência", "Survival").to_string(),
+        other => other.to_string(),
+    }
+}
+
+pub(crate) fn difficulty_label(lang: Lang, difficulty: &str) -> String {
+    match difficulty {
+        "peaceful" => t(lang, "Pacífica", "Peaceful").to_string(),
+        "easy" => t(lang, "Fácil", "Easy").to_string(),
+        "hard" => t(lang, "Difícil", "Hard").to_string(),
+        "normal" => t(lang, "Padrão", "Normal").to_string(),
+        other => other.to_string(),
+    }
+}
+
+fn next_difficulty(current: &str) -> &'static str {
+    match current {
+        "peaceful" => "easy",
+        "easy" => "normal",
+        "normal" => "hard",
+        _ => "peaceful",
+    }
+}
+
+fn next_max_fps(current: u32) -> u32 {
+    match current {
+        30 => 60,
+        60 => 120,
+        120 => 0,
+        _ => 30,
+    }
+}
+
+fn folder_name(dir: &Path) -> String {
+    dir.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| dir.to_string_lossy().into_owned())
+}
+
+/// Folder slug for a display name (lowercase, non `[a-z0-9_-]` runs become
+/// `-`, edges trimmed). Empty when the name has no slug characters at all.
+fn slug_base(name: &str) -> String {
+    let mut slug = String::new();
+    for ch in name.trim().chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+        } else if ch == '_' || ch == '-' {
+            slug.push(ch);
+        } else if !slug.is_empty() && !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    slug.trim_matches(|c| c == '-' || c == '_').to_string()
+}
+
+fn truncate_slug(slug: &str, max: usize) -> String {
+    slug.chars()
+        .take(max)
+        .collect::<String>()
+        .trim_end_matches('-')
+        .to_string()
+}
+
+/// Preview of the folder the world will be created in: slugified name,
+/// truncated to 32 chars, with `-2`, `-3`, ... appended on collision with
+/// an existing world folder (main owns the real creation rule in T3).
+fn slug_preview(name: &str, worlds: &[WorldSummary]) -> String {
+    let base = slug_base(name);
+    let base = if base.is_empty() {
+        "mundo".to_string()
+    } else {
+        base
+    };
+    let taken = |candidate: &str| {
+        worlds
+            .iter()
+            .any(|w| folder_name(&w.dir) == candidate)
+    };
+    let candidate = truncate_slug(&base, 32);
+    if !candidate.is_empty() && !taken(&candidate) {
+        return candidate;
+    }
+    for n in 2.. {
+        let suffix = format!("-{n}");
+        let keep = 32usize.saturating_sub(suffix.len());
+        let mut candidate = truncate_slug(&base, keep.max(1));
+        if candidate.is_empty() {
+            candidate = "mundo".to_string();
+        }
+        candidate.push_str(&suffix);
+        if !taken(&candidate) {
+            return candidate;
+        }
+    }
+    unreachable!()
+}
+
+/// `YYYY-MM-DD HH:MM:SS` (UTC) from a `SystemTime`, no chrono dependency.
+fn format_system_time(time: SystemTime) -> String {
+    let secs = time
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let days = secs.div_euclid(86_400);
+    let tod = secs.rem_euclid(86_400);
+    let (hh, mm, ss) = (tod / 3600, (tod % 3600) / 60, tod % 60);
+    // Civil-from-days (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 146_097 + doe / 36_524 - doe / 146_096) / 365;
+    let mut year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    if month <= 2 {
+        year += 1;
+    }
+    format!("{year:04}-{month:02}-{day:02} {hh:02}:{mm:02}:{ss:02}")
+}
+
+/// Hotbar rect the HUD rows anchor to: the drawn sprite frame when the
+/// hotbar sprite is active, otherwise the procedural 3D hotbar rect
+/// (45% of the screen width centered at the base, top edge at the bottom
+/// 9% of the screen). Pure geometry so the anchor can be unit-tested.
+fn hud_anchor_rect(screen: Rect, sprite_frame: Option<Rect>) -> Rect {
+    if let Some(frame) = sprite_frame {
+        return frame;
+    }
+    let w = screen.width() * 0.45;
+    Rect::from_min_size(
+        Pos2::new(
+            screen.center().x - w * 0.5,
+            screen.bottom() - screen.height() * 0.09,
+        ),
+        Vec2::new(w, screen.height() * 0.09),
+    )
+}
+
+/// XP required to advance from `level` to `level + 1` (vanilla curve:
+/// `2L+7` below 16, `5L-38` for 16..=30, `9L-158` above). Saturating so
+/// an absurd level can never overflow.
+pub fn xp_for_next_level(level: u32) -> u32 {
+    match level {
+        0..=15 => level * 2 + 7,
+        16..=30 => level * 5 - 38,
+        _ => level.saturating_mul(9).saturating_sub(158),
+    }
+}
+
+/// Splits a total XP amount into `(level, progress_fraction)` with the
+/// vanilla curve; the fraction is into the current level (0.0 at an exact
+/// level boundary, never 1.0).
+pub fn level_from_total_xp(total: u32) -> (u32, f32) {
+    let mut level = 0u32;
+    let mut remaining = total;
+    loop {
+        let need = xp_for_next_level(level);
+        if remaining < need {
+            return (level, remaining as f32 / need as f32);
+        }
+        remaining -= need;
+        level += 1;
+    }
+}
+
+/// One hotbar sprite cell: `(20x20 slot, 16x16 item area)` at logical
+/// scale `u = frame.width() / 182` (the vanilla 182x22 hotbar sprite: nine
+/// 20x20 slots starting at (1, 1), item at slot + 2, selection frame 24x24
+/// centered on the slot). Pure geometry so the mapping can be tested.
+fn hotbar_slot_rects(frame: Rect, index: usize) -> (Rect, Rect) {
+    let u = frame.width() / 182.0;
+    let slot = Rect::from_min_size(
+        frame.min + Vec2::new((1.0 + 20.0 * index as f32) * u, u),
+        Vec2::splat(20.0 * u),
+    );
+    let item = Rect::from_min_size(slot.min + Vec2::splat(2.0 * u), Vec2::splat(16.0 * u));
+    (slot, item)
+}
+
+/// XP bar rect: directly above the hotbar anchor, same width and left
+/// edge, height at the vanilla 5/182 proportion of the bar width (5
+/// logical px of the 182-px hotbar sprite).
+fn xp_bar_rect(anchor: Rect) -> Rect {
+    let h = anchor.width() * 5.0 / 182.0;
+    Rect::from_min_size(
+        Pos2::new(anchor.left(), anchor.top() - h),
+        Vec2::new(anchor.width(), h),
+    )
+}
+
+/// Vanilla HUD icon metrics derived from the 182-px hotbar frame:
+/// `(icon, stride)` = the 9x9 heart/food sprite and its 8-px pitch, both
+/// scaled by `anchor.width() / 182` (icons overlap by one frame px, as in
+/// vanilla). Never a fixed pixel size: the row tracks the hotbar.
+fn hud_icon_metrics(anchor: Rect) -> (f32, f32) {
+    let scale = anchor.width() / 182.0;
+    (9.0 * scale, 8.0 * scale)
+}
+
+/// Centre of heart icon `index` (0 = leftmost): the row starts flush with
+/// the hotbar's left edge.
+fn heart_icon_center(anchor: Rect, center_y: f32, index: usize) -> Pos2 {
+    let (icon, stride) = hud_icon_metrics(anchor);
+    Pos2::new(anchor.left() + icon * 0.5 + index as f32 * stride, center_y)
+}
+
+/// Centre of food icon `index` counted from the RIGHT (0 = rightmost):
+/// the row starts flush with the hotbar's right edge and fills
+/// right-to-left, so `half_level(food, index)` empties from the right.
+fn food_icon_center(anchor: Rect, center_y: f32, index: usize) -> Pos2 {
+    let (icon, stride) = hud_icon_metrics(anchor);
+    Pos2::new(anchor.right() - icon * 0.5 - index as f32 * stride, center_y)
+}
+
+/// Centre y of the hearts/food icon row: one frame px above the XP bar
+/// top, so the 9-px icons sit fully above the 182x5 bar (vanilla stacks
+/// hotbar -> XP bar -> heart row with a 1-px gap).
+fn hud_row_center_y(anchor: Rect) -> f32 {
+    let (icon, _) = hud_icon_metrics(anchor);
+    let scale = anchor.width() / 182.0;
+    xp_bar_rect(anchor).top() - scale - icon * 0.5
+}
+
+/// Procedural XP bar: near-black track (#1c1c1c) inside a thin darker
+/// border with a bright green (#80ff20) fill scaled to `frac`.
+fn draw_xp_bar(painter: &egui::Painter, rect: Rect, frac: f32) {
+    let border = Color32::from_rgb(8, 8, 8);
+    let track = Color32::from_rgb(28, 28, 28);
+    let fill = Color32::from_rgb(128, 255, 32);
+    painter.rect_filled(rect, egui::CornerRadius::ZERO, border);
+    let inset = (rect.height() * 0.25).clamp(0.5, 2.0);
+    let inner = rect.shrink(inset);
+    if inner.width() <= 0.0 || inner.height() <= 0.0 {
+        return;
+    }
+    painter.rect_filled(inner, egui::CornerRadius::ZERO, track);
+    let w = inner.width() * frac.clamp(0.0, 1.0);
+    if w > 0.0 {
+        painter.rect_filled(
+            Rect::from_min_size(inner.min, Vec2::new(w, inner.height())),
+            egui::CornerRadius::ZERO,
+            fill,
+        );
+    }
+}
+
+/// Half-heart units (0..=20) for icon `index` of 10: 2 full, 1 half, 0 empty.
+fn half_level(units: i32, index: i32) -> i32 {
+    (units - index * 2).clamp(0, 2)
+}
+
+fn draw_heart_shape(painter: &egui::Painter, center: Pos2, size: f32, color: Color32) {
+    let r = size * 0.30;
+    painter.circle_filled(center + Vec2::new(-size * 0.22, -size * 0.12), r, color);
+    painter.circle_filled(center + Vec2::new(size * 0.22, -size * 0.12), r, color);
+    let triangle = vec![
+        Pos2::new(center.x - size * 0.48, center.y - size * 0.02),
+        Pos2::new(center.x + size * 0.48, center.y - size * 0.02),
+        Pos2::new(center.x, center.y + size * 0.48),
+    ];
+    painter.add(egui::Shape::convex_polygon(triangle, color, Stroke::NONE));
+}
+
+fn draw_heart(painter: &egui::Painter, center: Pos2, size: f32, level: i32) {
+    let full = Color32::from_rgb(232, 48, 48);
+    let empty = Color32::from_rgb(72, 26, 26);
+    match level {
+        2 => draw_heart_shape(painter, center, size, full),
+        1 => {
+            draw_heart_shape(painter, center, size, empty);
+            let clip = Rect::from_min_size(
+                center - Vec2::new(size * 0.55, size * 0.55),
+                Vec2::new(size * 0.55, size * 1.1),
+            );
+            let clipped = painter.with_clip_rect(clip);
+            draw_heart_shape(&clipped, center, size, full);
+        }
+        _ => draw_heart_shape(painter, center, size, empty),
+    }
+}
+
+fn draw_hunger_shape(
+    painter: &egui::Painter,
+    center: Pos2,
+    size: f32,
+    meat: Color32,
+    bone: Color32,
+) {
+    // Simplified drumstick: brown circle with a pale bone sticking out.
+    painter.circle_filled(
+        center + Vec2::new(-size * 0.06, -size * 0.06),
+        size * 0.32,
+        meat,
+    );
+    let bone_rect = Rect::from_center_size(
+        center + Vec2::new(size * 0.20, size * 0.16),
+        Vec2::new(size * 0.30, size * 0.12),
+    );
+    painter.rect_filled(bone_rect, egui::CornerRadius::same(2), bone);
+    painter.circle_filled(
+        center + Vec2::new(size * 0.34, size * 0.08),
+        size * 0.10,
+        bone,
+    );
+    painter.circle_filled(
+        center + Vec2::new(size * 0.26, size * 0.26),
+        size * 0.10,
+        bone,
+    );
+}
+
+fn draw_hunger(painter: &egui::Painter, center: Pos2, size: f32, level: i32) {
+    let full_meat = Color32::from_rgb(168, 110, 52);
+    let empty_meat = Color32::from_rgb(74, 54, 36);
+    let full_bone = Color32::from_rgb(238, 225, 190);
+    let empty_bone = Color32::from_rgb(105, 90, 68);
+    match level {
+        2 => draw_hunger_shape(painter, center, size, full_meat, full_bone),
+        1 => {
+            draw_hunger_shape(painter, center, size, empty_meat, empty_bone);
+            let clip = Rect::from_min_size(
+                center - Vec2::new(size * 0.55, size * 0.55),
+                Vec2::new(size * 0.55, size * 1.1),
+            );
+            let clipped = painter.with_clip_rect(clip);
+            draw_hunger_shape(&clipped, center, size, full_meat, full_bone);
+        }
+        _ => draw_hunger_shape(painter, center, size, empty_meat, empty_bone),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn title_bottom_row_rect_is_centered_on_screen() {
+        for width in [320.0, 854.0, 1024.0, 1280.0, 1920.0, 2560.0] {
+            let screen = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(width, 720.0));
+            let s = (width / 854.0).clamp(0.8, 1.6);
+            let row = title_bottom_row_rect(screen, s);
+            assert!(
+                (row.center().x - screen.center().x).abs() < 0.01,
+                "width {width}: row center_x {} != screen center_x {}",
+                row.center().x,
+                screen.center().x
+            );
+            assert!((row.width() - title_bottom_row_width(s)).abs() < 0.01);
+            assert!((row.height() - 20.0 * s).abs() < 0.01);
+        }
+        // Non-zero origin: still centered on the screen rect itself.
+        let screen = Rect::from_min_size(Pos2::new(100.0, 50.0), Vec2::new(1280.0, 800.0));
+        let row = title_bottom_row_rect(screen, (1280.0_f32 / 854.0).clamp(0.8, 1.6));
+        assert!((row.center().x - screen.center().x).abs() < 0.01);
+    }
+
+    #[test]
+    fn hud_anchor_rect_matches_both_hotbar_modes() {
+        let screen = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(1000.0, 800.0));
+        // Procedural: 45% wide centered, bottom 9% of the screen.
+        let anchor = hud_anchor_rect(screen, None);
+        assert!((anchor.width() - 450.0).abs() < 0.01);
+        assert!((anchor.center().x - screen.center().x).abs() < 0.01);
+        assert!((anchor.bottom() - screen.bottom()).abs() < 0.01);
+        assert!((anchor.height() - 72.0).abs() < 0.01);
+        // Sprite mode: the drawn frame wins verbatim.
+        let frame = Rect::from_min_size(Pos2::new(275.0, 739.0), Vec2::new(450.0, 61.0));
+        assert_eq!(hud_anchor_rect(screen, Some(frame)), frame);
+    }
+
+    #[test]
+    fn xp_curve_matches_vanilla_formula_at_boundaries() {
+        // L < 16: 2L+7
+        assert_eq!(xp_for_next_level(0), 7);
+        assert_eq!(xp_for_next_level(1), 9);
+        assert_eq!(xp_for_next_level(7), 21);
+        assert_eq!(xp_for_next_level(15), 37);
+        // 16 <= L < 31: 5L-38
+        assert_eq!(xp_for_next_level(16), 42);
+        assert_eq!(xp_for_next_level(30), 112);
+        // L >= 31: 9L-158
+        assert_eq!(xp_for_next_level(31), 121);
+        assert_eq!(xp_for_next_level(100), 742);
+        // Saturating at absurd levels: no overflow panic.
+        assert!(xp_for_next_level(u32::MAX) > 0);
+    }
+
+    #[test]
+    fn level_from_total_xp_walks_the_curve_exactly() {
+        assert_eq!(level_from_total_xp(0), (0, 0.0));
+        let (level, frac) = level_from_total_xp(3);
+        assert_eq!(level, 0);
+        assert!((frac - 3.0 / 7.0).abs() < 1e-6);
+        assert_eq!(level_from_total_xp(6).0, 0);
+        assert_eq!(level_from_total_xp(7), (1, 0.0));
+        // Level 15 starts at sum(2L+7, L=0..14) = 315.
+        assert_eq!(level_from_total_xp(315), (15, 0.0));
+        // One xp short of 15: level 14, 34/35 into it (level 14 needs 35).
+        let (level, frac) = level_from_total_xp(314);
+        assert_eq!(level, 14);
+        assert!((frac - 34.0 / 35.0).abs() < 1e-6);
+        // Level 16 starts at 315 + 37 = 352 (curve switches to 5L-38).
+        assert_eq!(level_from_total_xp(352), (16, 0.0));
+        // Level 30 starts at 352 + sum(5L-38, L=16..29) = 352 + 1043 = 1395.
+        assert_eq!(level_from_total_xp(1395), (30, 0.0));
+        // One xp short of 30: level 29, 106/107 into it (level 29 needs 107).
+        let (level, frac) = level_from_total_xp(1394);
+        assert_eq!(level, 29);
+        assert!((frac - 106.0 / 107.0).abs() < 1e-6);
+        // Level 31 starts at 1395 + 112 = 1507.
+        assert_eq!(level_from_total_xp(1507), (31, 0.0));
+        // Level 32 starts at 1507 + 121 = 1628 (curve switches to 9L-158).
+        assert_eq!(level_from_total_xp(1628), (32, 0.0));
+        // Large: u32::MAX lands on a consistent (level, fraction).
+        let (level, frac) = level_from_total_xp(u32::MAX);
+        assert!(level > 30);
+        assert!((0.0..1.0).contains(&frac));
+        let consumed: u64 = (0..level).map(|l| xp_for_next_level(l) as u64).sum();
+        assert!(consumed <= u32::MAX as u64);
+        assert!((u32::MAX as u64 - consumed) < xp_for_next_level(level) as u64);
+    }
+
+    #[test]
+    fn hearts_and_food_use_vanilla_9px_icons_and_8px_stride_from_the_frame() {
+        let screen = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(1000.0, 800.0));
+        let sprite_frame = Rect::from_min_size(Pos2::new(275.0, 739.0), Vec2::new(450.0, 61.0));
+        for anchor in [hud_anchor_rect(screen, None), hud_anchor_rect(screen, Some(sprite_frame))] {
+            let scale = anchor.width() / 182.0;
+            let (icon, stride) = hud_icon_metrics(anchor);
+            // Vanilla numbers, scaled by the hotbar frame: 9x9 icons on an
+            // 8-px pitch (never the old fixed 18 px).
+            assert!((icon - 9.0 * scale).abs() < 0.01);
+            assert!((stride - 8.0 * scale).abs() < 0.01);
+            // Hearts: leftmost icon flush with the hotbar's left edge.
+            let heart0 = heart_icon_center(anchor, 0.0, 0);
+            assert!((heart0.x - icon * 0.5 - anchor.left()).abs() < 0.01);
+            // Food: index 0 flush with the right edge, striding left.
+            let food0 = food_icon_center(anchor, 0.0, 0);
+            let food1 = food_icon_center(anchor, 0.0, 1);
+            assert!((food0.x + icon * 0.5 - anchor.right()).abs() < 0.01);
+            assert!((food0.x - food1.x - stride).abs() < 0.01);
+            // XP bar directly on the hotbar; the icon row one frame px
+            // above it and never overlapping.
+            let bar = xp_bar_rect(anchor);
+            assert!((bar.left() - anchor.left()).abs() < 0.01);
+            assert!((bar.width() - anchor.width()).abs() < 0.01);
+            assert!((bar.bottom() - anchor.top()).abs() < 0.01);
+            assert!((bar.height() - anchor.width() * 5.0 / 182.0).abs() < 0.01);
+            let row_y = hud_row_center_y(anchor);
+            assert!((row_y + icon * 0.5 - (bar.top() - scale)).abs() < 0.01);
+            assert!(row_y + icon * 0.5 <= bar.top(), "icon overlaps the xp bar");
+        }
+    }
+
+    #[test]
+    fn debug_cardinal_matches_player_yaw_convention() {
+        // Player convention (player.rs `look_dir`): yaw is radians with
+        // yaw 0 = +Z. World convention (world.rs): +X east, +Z south,
+        // -Z north, -X west. So in degrees: 0=south, 90=east,
+        // 180=north, 270=west; diagonals sit halfway between.
+        assert_eq!(cardinal_from_yaw(0.0), "sul");
+        assert_eq!(cardinal_from_yaw(90.0), "leste");
+        assert_eq!(cardinal_from_yaw(180.0), "norte");
+        assert_eq!(cardinal_from_yaw(270.0), "oeste");
+        assert_eq!(cardinal_from_yaw(45.0), "sudeste");
+        assert_eq!(cardinal_from_yaw(135.0), "nordeste");
+        assert_eq!(cardinal_from_yaw(225.0), "noroeste");
+        assert_eq!(cardinal_from_yaw(315.0), "sudoeste");
+        // Sector edges: south spans [337.5, 360) + [0, 22.5).
+        assert_eq!(cardinal_from_yaw(22.4), "sul");
+        assert_eq!(cardinal_from_yaw(22.5), "sudeste");
+        assert_eq!(cardinal_from_yaw(67.5), "leste");
+        assert_eq!(cardinal_from_yaw(337.5), "sul");
+        assert_eq!(cardinal_from_yaw(337.4), "sudoeste");
+        // Wrapping and accumulated mouse yaw (negative / multi-turn).
+        assert_eq!(cardinal_from_yaw(360.0), "sul");
+        assert_eq!(cardinal_from_yaw(-90.0), "oeste");
+        assert_eq!(cardinal_from_yaw(-10.0), "sul");
+        assert_eq!(cardinal_from_yaw(765.0), "sudeste");
+        // English labels mirror the Portuguese sectors.
+        assert_eq!(cardinal_label(Lang::En, 0.0), "south");
+        assert_eq!(cardinal_label(Lang::En, 90.0), "east");
+        assert_eq!(cardinal_label(Lang::En, 180.0), "north");
+        assert_eq!(cardinal_label(Lang::En, 270.0), "west");
+        assert_eq!(cardinal_label(Lang::En, 225.0), "northwest");
+    }
+
+    #[test]
+    fn container_panel_scale_clamps_to_three_and_fits_screen() {
+        let big = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(1920.0, 1080.0));
+        assert!((container_panel_scale(big) - 3.0).abs() < 0.01);
+        // Small screen sized so both ratios agree at scale 2 (width
+        // 352 = 176*2, height 366 = 166*2 + 34 reserve): the scaled panel
+        // exactly fits the width and the reserved height.
+        let small = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(352.0, 366.0));
+        let s = container_panel_scale(small);
+        assert!((CONTAINER_PANEL_W * s - 352.0).abs() < 0.01);
+        assert!((CONTAINER_PANEL_H * s - (366.0 - 34.0)).abs() < 0.01);
+    }
+
+    #[test]
+    fn container_tex_rect_scales_texture_px_to_panel() {
+        let panel = Rect::from_min_size(Pos2::new(100.0, 50.0), Vec2::new(352.0, 332.0));
+        let scale = 2.0;
+        // The 16x16 item area sits exactly at the vanilla item origin and
+        // the 18x18 frame one texture px up-left of it (the pack texture's
+        // slot border is at item - 1, so the icon never covers it).
+        let item = tex_item_rect(panel, scale, 8.0, 84.0);
+        assert_eq!(item.min, Pos2::new(100.0 + 16.0, 50.0 + 168.0));
+        assert_eq!(item.size(), Vec2::splat(32.0));
+        let frame = tex_slot_frame(panel, scale, 8.0, 84.0);
+        assert_eq!(frame.min, item.min - Vec2::splat(scale));
+        assert_eq!(frame.size(), Vec2::splat(36.0));
+        // Armor slot 4 at texture (8, 62) ends above backpack row 1
+        // (texture px: 62+16 = 78 < 84).
+        let armor = tex_item_rect(panel, scale, 8.0, INVENTORY_ARMOR_Y[3]);
+        assert!(armor.max.y < item.min.y);
+        // Hotbar item row at texture y=142.
+        let hotbar = tex_item_rect(panel, scale, 8.0 + 18.0 * 8.0, 142.0);
+        assert_eq!(hotbar.min, Pos2::new(100.0 + 304.0, 50.0 + 284.0));
+        // Crafting table result at texture (124, 35).
+        let result = tex_item_rect(panel, scale, 124.0, 35.0);
+        assert_eq!(result.min, Pos2::new(100.0 + 248.0, 50.0 + 70.0));
+    }
+
+    #[test]
+    fn block_icon_projection_full_cube_fits_and_top_above_base() {
+        // Documented vanilla-inventory angles (constants must not drift).
+        assert_eq!(BLOCK_ICON_YAW_DEG, -30.0);
+        assert_eq!(BLOCK_ICON_PITCH_DEG, 30.0);
+        let corners = project_model_box(
+            [0.0, 0.0, 0.0],
+            [16.0, 16.0, 16.0],
+            BLOCK_ICON_YAW_DEG,
+            BLOCK_ICON_PITCH_DEG,
+        );
+        for c in corners {
+            assert!(
+                c[0].abs() <= 1.001 && c[1].abs() <= 1.001,
+                "corner {c:?} outside [-1,1]^2"
+            );
+        }
+        let max_abs = corners
+            .iter()
+            .flat_map(|c| [c[0].abs(), c[1].abs()])
+            .fold(0.0f32, f32::max);
+        assert!((max_abs - 1.0).abs() < 0.02, "normalized bound {max_abs}");
+        // Corner order: x fastest, then y, then z — indices 2,3,6,7 are
+        // the y=to (top) corners, 0,1,4,5 the y=from (base) corners.
+        // y is up-positive, so every top corner sits above every base one.
+        let top_min = [2, 3, 6, 7]
+            .iter()
+            .map(|&i| corners[i][1])
+            .fold(f32::INFINITY, f32::min);
+        let base_max = [0, 1, 4, 5]
+            .iter()
+            .map(|&i| corners[i][1])
+            .fold(f32::NEG_INFINITY, f32::max);
+        assert!(top_min > base_max, "top {top_min} must be above base {base_max}");
+    }
+
+    #[test]
+    fn block_icon_mesh_paints_visible_faces_far_to_near_with_shade() {
+        use voxel_skeleton::model::fallback_elements;
+        let rect = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::splat(48.0));
+        let mesh = build_block_icon_mesh(
+            Block::Dirt,
+            &fallback_elements(Block::Dirt),
+            rect,
+            egui::TextureId::default(),
+        )
+        .expect("dirt cube must build an icon mesh");
+        // Yaw -30/pitch 30 shows only Up/South/East (backfaces culled):
+        // 3 faces x 4 vertices, 2 triangles per face.
+        assert_eq!(mesh.vertices.len(), 12);
+        assert_eq!(mesh.indices.len(), 18);
+        // Painter's algorithm far->near: East (0.8), Up (1.0), South (0.65).
+        let face_colors: Vec<Color32> = mesh
+            .vertices
+            .chunks(4)
+            .map(|chunk| chunk[0].color)
+            .collect();
+        assert_eq!(
+            face_colors,
+            vec![
+                Color32::from_gray(204),
+                Color32::from_gray(255),
+                Color32::from_gray(166)
+            ]
+        );
+        let (u0, v0, u1, v1) = atlas_uv(Block::Dirt.tile(Face::North));
+        for vertex in &mesh.vertices {
+            assert!(
+                vertex.uv.x >= u0 - 1e-6
+                    && vertex.uv.x <= u1 + 1e-6
+                    && vertex.uv.y >= v0 - 1e-6
+                    && vertex.uv.y <= v1 + 1e-6,
+                "uv {:?} outside dirt tile",
+                vertex.uv
+            );
+            assert!(
+                vertex.pos.x >= rect.left()
+                    && vertex.pos.x <= rect.right()
+                    && vertex.pos.y >= rect.top()
+                    && vertex.pos.y <= rect.bottom(),
+                "pos {:?} outside slot rect",
+                vertex.pos
+            );
+        }
+    }
+
+    #[test]
+    fn skin_face_rects_match_research_player_layout() {
+        // All 36 wide face rects (6 parts x 6 faces), transcribed from
+        // entity-models-report.md §5 wide table (lines 154-164):
+        // (u0, v0, u1, v1) in 64x64 texture px.
+        use SkinFace::{Back, Bottom, Front, Left, Right, Top};
+        use SkinPart::{Head, LeftArm, LeftLeg, RightArm, RightLeg, Torso};
+        let table: [(SkinPart, SkinFace, (f32, f32, f32, f32)); 36] = [
+            // head (report line 154)
+            (Head, Top, (16.0, 0.0, 24.0, 8.0)),
+            (Head, Bottom, (8.0, 0.0, 16.0, 8.0)),
+            (Head, Front, (8.0, 8.0, 16.0, 16.0)),
+            (Head, Back, (24.0, 8.0, 32.0, 16.0)),
+            (Head, Left, (0.0, 8.0, 8.0, 16.0)),
+            (Head, Right, (16.0, 8.0, 24.0, 16.0)),
+            // body/torso (line 156)
+            (Torso, Top, (28.0, 16.0, 36.0, 20.0)),
+            (Torso, Bottom, (20.0, 16.0, 28.0, 20.0)),
+            (Torso, Front, (20.0, 20.0, 28.0, 32.0)),
+            (Torso, Back, (32.0, 20.0, 40.0, 32.0)),
+            (Torso, Left, (16.0, 20.0, 20.0, 32.0)),
+            (Torso, Right, (28.0, 20.0, 32.0, 32.0)),
+            // right_arm, wide (line 158)
+            (RightArm, Top, (48.0, 16.0, 52.0, 20.0)),
+            (RightArm, Bottom, (44.0, 16.0, 48.0, 20.0)),
+            (RightArm, Front, (44.0, 20.0, 48.0, 32.0)),
+            (RightArm, Back, (52.0, 20.0, 56.0, 32.0)),
+            (RightArm, Left, (40.0, 20.0, 44.0, 32.0)),
+            (RightArm, Right, (48.0, 20.0, 52.0, 32.0)),
+            // left_arm, wide (line 160)
+            (LeftArm, Top, (40.0, 48.0, 44.0, 52.0)),
+            (LeftArm, Bottom, (36.0, 48.0, 40.0, 52.0)),
+            (LeftArm, Front, (36.0, 52.0, 40.0, 64.0)),
+            (LeftArm, Back, (44.0, 52.0, 48.0, 64.0)),
+            (LeftArm, Left, (32.0, 52.0, 36.0, 64.0)),
+            (LeftArm, Right, (40.0, 52.0, 44.0, 64.0)),
+            // right_leg (line 162)
+            (RightLeg, Top, (8.0, 16.0, 12.0, 20.0)),
+            (RightLeg, Bottom, (4.0, 16.0, 8.0, 20.0)),
+            (RightLeg, Front, (4.0, 20.0, 8.0, 32.0)),
+            (RightLeg, Back, (12.0, 20.0, 16.0, 32.0)),
+            (RightLeg, Left, (0.0, 20.0, 4.0, 32.0)),
+            (RightLeg, Right, (8.0, 20.0, 12.0, 32.0)),
+            // left_leg (line 164)
+            (LeftLeg, Top, (24.0, 48.0, 28.0, 52.0)),
+            (LeftLeg, Bottom, (20.0, 48.0, 24.0, 52.0)),
+            (LeftLeg, Front, (20.0, 52.0, 24.0, 64.0)),
+            (LeftLeg, Back, (28.0, 52.0, 32.0, 64.0)),
+            (LeftLeg, Left, (16.0, 52.0, 20.0, 64.0)),
+            (LeftLeg, Right, (24.0, 52.0, 28.0, 64.0)),
+        ];
+        assert_eq!(table.len(), 36);
+        for (part, face, expected) in table {
+            let r = skin_face_rect_px(part, face);
+            assert_eq!(
+                (r.min.x, r.min.y, r.max.x, r.max.y),
+                expected,
+                "{part:?}/{face:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn skin_face_uv_normalizes_by_real_texture_size() {
+        // 64x64: head front is (8/64, 8/64)-(16/64, 16/64).
+        let uv = skin_face_uv(
+            SkinPart::Head,
+            SkinFace::Front,
+            Vec2::new(64.0, 64.0),
+        );
+        assert!((uv.min.x - 0.125).abs() < 1e-6);
+        assert!((uv.min.y - 0.125).abs() < 1e-6);
+        assert!((uv.max.x - 0.25).abs() < 1e-6);
+        assert!((uv.max.y - 0.25).abs() < 1e-6);
+        // HD 128x128 skin: same normalized rect (regions are proportional).
+        let uv_hd = skin_face_uv(
+            SkinPart::Head,
+            SkinFace::Front,
+            Vec2::new(128.0, 128.0),
+        );
+        assert_eq!(uv, uv_hd);
+        // Torso front on a 128-wide skin: 20/64 = 0.3125 .. 28/64 = 0.4375.
+        let torso = skin_face_uv(
+            SkinPart::Torso,
+            SkinFace::Front,
+            Vec2::new(128.0, 128.0),
+        );
+        assert!((torso.min.x - 0.3125).abs() < 1e-6);
+        assert!((torso.max.x - 0.4375).abs() < 1e-6);
+    }
+
+    #[test]
+    fn skin_doll_mesh_is_the_front_faces_plus_overlays() {
+        let doll = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(39.0, 60.0));
+        let mesh = build_skin_doll_mesh(
+            egui::TextureId::default(),
+            doll,
+            Vec2::new(64.0, 64.0),
+        );
+        // Front-facing paper doll: one front quad per part (6) plus the
+        // second skin layer (hat/jacket/sleeves/pants, 6), all unshaded.
+        assert_eq!(mesh.vertices.len(), 12 * 4);
+        assert_eq!(mesh.indices.len(), 12 * 6);
+        for vertex in &mesh.vertices {
+            assert_eq!(vertex.color, Color32::WHITE);
+            assert!(
+                (0.0..=1.0).contains(&vertex.uv.x) && (0.0..=1.0).contains(&vertex.uv.y),
+                "uv {:?} outside [0,1]^2",
+                vertex.uv
+            );
+            assert!(
+                doll.expand(0.01).contains(vertex.pos),
+                "vertex {:?} outside doll rect",
+                vertex.pos
+            );
+        }
+        // The overlay quads reuse the base corners (same rect) and sample
+        // the overlay segments (hat front is 40/64..48/64).
+        let head_front = &mesh.vertices[20..24]; // 6th part (head) base front
+        let hat_front = &mesh.vertices[20 + 24..20 + 28]; // head overlay
+        assert_eq!(head_front[0].pos, hat_front[0].pos);
+        assert!((head_front[0].uv.x - 8.0 / 64.0).abs() < 1e-6);
+        assert!((hat_front[0].uv.x - 40.0 / 64.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn slim_arm_face_rects_match_research_slim_table() {
+        use SkinFace::{Back, Bottom, Front, Left, Right, Top};
+        use SkinPart::{Head, LeftArm, LeftLeg, RightArm, RightLeg, Torso};
+        // Research §5 slim rows (entity-models-report slim table): only the
+        // arm rows differ from wide; rects are (u0,v0)-(u1,v1) in the 64x64
+        // skin. Right arm slim is 3px wide (front 44..47, not wide 44..48).
+        let right_slim: [(SkinFace, (f32, f32, f32, f32)); 6] = [
+            (Top, (47.0, 16.0, 50.0, 20.0)),
+            (Bottom, (44.0, 16.0, 47.0, 20.0)),
+            (Front, (44.0, 20.0, 47.0, 32.0)),
+            (Back, (51.0, 20.0, 54.0, 32.0)),
+            (Left, (40.0, 20.0, 44.0, 32.0)),
+            (Right, (47.0, 20.0, 51.0, 32.0)),
+        ];
+        for (face, expected) in right_slim {
+            let r = skin_face_rect_px_for(RightArm, face, true);
+            assert_eq!(
+                (r.min.x, r.min.y, r.max.x, r.max.y),
+                expected,
+                "slim right_arm {face:?}"
+            );
+        }
+        let left_slim: [(SkinFace, (f32, f32, f32, f32)); 6] = [
+            (Top, (39.0, 48.0, 42.0, 52.0)),
+            (Bottom, (36.0, 48.0, 39.0, 52.0)),
+            (Front, (36.0, 52.0, 39.0, 64.0)),
+            (Back, (43.0, 52.0, 46.0, 64.0)),
+            (Left, (32.0, 52.0, 36.0, 64.0)),
+            (Right, (39.0, 52.0, 43.0, 64.0)),
+        ];
+        for (face, expected) in left_slim {
+            let r = skin_face_rect_px_for(LeftArm, face, true);
+            assert_eq!(
+                (r.min.x, r.min.y, r.max.x, r.max.y),
+                expected,
+                "slim left_arm {face:?}"
+            );
+        }
+        // Non-arm parts: slim rects are identical to wide for every face.
+        for part in [Head, Torso, RightLeg, LeftLeg] {
+            for face in [Top, Bottom, Front, Back, Left, Right] {
+                assert_eq!(
+                    skin_face_rect_px_for(part, face, true),
+                    skin_face_rect_px(part, face),
+                    "slim {part:?}/{face:?} must equal wide"
+                );
+            }
+        }
+        // The wide entry point is unchanged (right arm front stays 4px: 44..48).
+        let wide_front = skin_face_rect_px(RightArm, Front);
+        assert_eq!(
+            (wide_front.min.x, wide_front.min.y, wide_front.max.x, wide_front.max.y),
+            (44.0, 20.0, 48.0, 32.0)
+        );
+        // Normalized UV for the slim right-arm front on a 64x64 skin.
+        let uv = skin_face_uv_for(RightArm, Front, Vec2::new(64.0, 64.0), true);
+        assert!((uv.min.x - 44.0 / 64.0).abs() < 1e-6, "uv min x {}", uv.min.x);
+        assert!((uv.max.x - 47.0 / 64.0).abs() < 1e-6, "uv max x {}", uv.max.x);
+        assert!((uv.min.y - 20.0 / 64.0).abs() < 1e-6, "uv min y {}", uv.min.y);
+        assert!((uv.max.y - 32.0 / 64.0).abs() < 1e-6, "uv max y {}", uv.max.y);
+    }
+
+    #[test]
+    fn slim_doll_mesh_arms_are_three_units_wide() {
+        let doll = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(39.0, 60.0));
+        // Painter order: right_leg, left_leg, torso, right_arm, left_arm,
+        // head (one front quad each). Right-arm front is quad 3 (vertex
+        // 12), left-arm front is quad 4 (vertex 16); ppu = 60/32.
+        let ppu = 60.0_f32 / 32.0;
+        let front_width = |mesh: &egui::epaint::Mesh, first: usize| -> f32 {
+            (mesh.vertices[first + 1].pos.x - mesh.vertices[first].pos.x).abs()
+        };
+        let slim = build_skin_doll_mesh_for(
+            egui::TextureId::default(),
+            doll,
+            Vec2::new(64.0, 64.0),
+            true,
+        );
+        assert_eq!(slim.vertices.len(), 12 * 4);
+        assert_eq!(slim.indices.len(), 12 * 6);
+        assert!(
+            (front_width(&slim, 12) - 3.0 * ppu).abs() < 1e-4,
+            "slim right arm doll width {}",
+            front_width(&slim, 12)
+        );
+        assert!(
+            (front_width(&slim, 16) - 3.0 * ppu).abs() < 1e-4,
+            "slim left arm doll width {}",
+            front_width(&slim, 16)
+        );
+        // Slim right-arm front samples the 3px rect (44/64..47/64).
+        assert!((slim.vertices[12].uv.x - 44.0 / 64.0).abs() < 1e-6);
+        assert!((slim.vertices[13].uv.x - 47.0 / 64.0).abs() < 1e-6);
+        // Overlay (sleeve) quads follow the six base fronts: right sleeve
+        // is quad 9 (vertex 36), left sleeve quad 10 (vertex 40), also 3px
+        // wide on slim and sampling the slim sleeve rows.
+        assert!(
+            (front_width(&slim, 36) - 3.0 * ppu).abs() < 1e-4,
+            "slim right sleeve width {}",
+            front_width(&slim, 36)
+        );
+        assert!(
+            (front_width(&slim, 40) - 3.0 * ppu).abs() < 1e-4,
+            "slim left sleeve width {}",
+            front_width(&slim, 40)
+        );
+        assert!((slim.vertices[36].uv.x - 44.0 / 64.0).abs() < 1e-6);
+        assert!((slim.vertices[37].uv.x - 47.0 / 64.0).abs() < 1e-6);
+        assert!((slim.vertices[40].uv.x - 52.0 / 64.0).abs() < 1e-6);
+        assert!((slim.vertices[41].uv.x - 55.0 / 64.0).abs() < 1e-6);
+        // Wide unchanged: 4px arms, and the legacy builder agrees with slim=false.
+        let wide = build_skin_doll_mesh_for(
+            egui::TextureId::default(),
+            doll,
+            Vec2::new(64.0, 64.0),
+            false,
+        );
+        assert!((front_width(&wide, 12) - 4.0 * ppu).abs() < 1e-4);
+        assert!((front_width(&wide, 16) - 4.0 * ppu).abs() < 1e-4);
+        assert!((front_width(&wide, 36) - 4.0 * ppu).abs() < 1e-4);
+        assert!((front_width(&wide, 40) - 4.0 * ppu).abs() < 1e-4);
+        assert!((wide.vertices[36].uv.x - 44.0 / 64.0).abs() < 1e-6);
+        assert!((wide.vertices[37].uv.x - 48.0 / 64.0).abs() < 1e-6);
+        let legacy = build_skin_doll_mesh(
+            egui::TextureId::default(),
+            doll,
+            Vec2::new(64.0, 64.0),
+        );
+        assert_eq!(legacy.vertices.len(), wide.vertices.len());
+        assert_eq!(legacy.vertices[12].pos, wide.vertices[12].pos);
+    }
+
+    #[test]
+    fn skin_file_is_slim_reads_sibling_model_flag() {
+        // Temp-dir pattern from the resourcepack tests (no tempfile dep):
+        // unique dir per process+name, removed on drop.
+        struct Tmp(std::path::PathBuf);
+        impl Tmp {
+            fn new(name: &str) -> Self {
+                let path = std::env::temp_dir()
+                    .join(format!("voxel-skint-{}-{name}", std::process::id()));
+                let _ = std::fs::remove_dir_all(&path);
+                std::fs::create_dir_all(&path).expect("create temp dir");
+                Self(path)
+            }
+        }
+        impl Drop for Tmp {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let tmp = Tmp::new("flag");
+        let dir = tmp.0.join("resourcepacks");
+        std::fs::create_dir_all(&dir).expect("create resourcepacks dir");
+        let skin = dir.join("skin.png");
+        std::fs::write(&skin, b"png").expect("write dummy skin.png");
+        // Missing flag file -> wide.
+        assert!(!skin_file_is_slim(&skin), "missing flag must be wide");
+        for (content, expected) in [
+            ("slim", true),
+            ("wide", false),
+            ("banana", false),
+            (" Slim\n", true),
+            ("SLIM", true),
+            ("", false),
+        ] {
+            std::fs::write(dir.join("skin-model.txt"), content).expect("write flag");
+            assert_eq!(skin_file_is_slim(&skin), expected, "flag {content:?}");
+        }
+    }
+
+    #[test]
+    fn skin_file_candidates_order_exe_bare_then_rp_then_cwd() {
+        let exe = std::path::Path::new("exe-dir");
+        let cwd = std::path::Path::new("cwd-dir");
+        // Root order (exe before cwd, same as pack discovery); inside each
+        // root the historic bare skin.png wins over resourcepacks/skin.png
+        // (the launcher's <profile>/resourcepacks/skin.png location).
+        assert_eq!(
+            skin_file_candidates(Some(exe), cwd),
+            vec![
+                exe.join("skin.png"),
+                exe.join("resourcepacks").join("skin.png"),
+                cwd.join("skin.png"),
+                cwd.join("resourcepacks").join("skin.png"),
+            ]
+        );
+        assert_eq!(
+            skin_file_candidates(None, cwd),
+            vec![
+                cwd.join("skin.png"),
+                cwd.join("resourcepacks").join("skin.png"),
+            ]
+        );
+    }
+
+    #[test]
+    fn render_distance_clamp_spans_2_to_16_and_preserves_saved_values() {
+        // v0.10 T9 bounds: the slider/`clamped()` must agree on 2..=16
+        // while the historical default (5) and every value an existing
+        // options.json could hold under the old 3..=8 range survive
+        // unchanged.
+        assert_eq!(MIN_RENDER_DISTANCE, 2);
+        assert_eq!(MAX_RENDER_DISTANCE, 16);
+        assert_eq!(GameOptions::default().render_distance, 5);
+        for saved in [2, 3, 5, 8, 12, 16] {
+            let options = GameOptions {
+                render_distance: saved,
+                ..GameOptions::default()
+            }
+            .clamped();
+            assert_eq!(options.render_distance, saved, "saved {saved} must pass through");
+        }
+        assert_eq!(
+            GameOptions {
+                render_distance: 1,
+                ..GameOptions::default()
+            }
+            .clamped()
+            .render_distance,
+            2
+        );
+        assert_eq!(
+            GameOptions {
+                render_distance: 0,
+                ..GameOptions::default()
+            }
+            .clamped()
+            .render_distance,
+            2
+        );
+        assert_eq!(
+            GameOptions {
+                render_distance: -4,
+                ..GameOptions::default()
+            }
+            .clamped()
+            .render_distance,
+            2
+        );
+        assert_eq!(
+            GameOptions {
+                render_distance: 17,
+                ..GameOptions::default()
+            }
+            .clamped()
+            .render_distance,
+            16
+        );
+        assert_eq!(
+            GameOptions {
+                render_distance: 99,
+                ..GameOptions::default()
+            }
+            .clamped()
+            .render_distance,
+            16
+        );
+    }
+
+    #[test]
+    fn block_icon_mesh_keeps_all_faces_for_transparent_block() {
+        use voxel_skeleton::model::fallback_elements;
+        assert!(!Block::Glass.is_opaque());
+        let rect = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::splat(48.0));
+        let mesh = build_block_icon_mesh(
+            Block::Glass,
+            &fallback_elements(Block::Glass),
+            rect,
+            egui::TextureId::default(),
+        )
+        .expect("glass cube must build an icon mesh");
+        // Non-opaque blocks skip backface culling: far-side faces stay
+        // visible through the block, so all 6 faces paint (depth-sorted).
+        assert_eq!(mesh.vertices.len(), 24);
+        assert_eq!(mesh.indices.len(), 36);
+    }
+
+    #[test]
+    fn slot_highlight_rect_covers_the_item_area() {
+        let panel = Rect::from_min_size(Pos2::new(100.0, 50.0), Vec2::new(352.0, 332.0));
+        let item = tex_item_rect(panel, 2.0, 8.0, 84.0);
+        let highlight = slot_highlight_rect(item);
+        // The highlight is exactly the 16x16 item area (40% white today,
+        // older vanilla 0x80FFFFFF), never the 18px frame border.
+        assert_eq!(highlight, item);
+        assert_eq!(highlight.size(), Vec2::splat(32.0));
+        let frame = tex_slot_frame(panel, 2.0, 8.0, 84.0);
+        assert_eq!(frame.size(), Vec2::splat(36.0));
+        assert!(frame.contains_rect(highlight));
+    }
+
+    #[test]
+    fn inventory_slot_layout_matches_java_reference() {
+        let slots = inventory_slots(false);
+        let find = |kind: InvSlotKind| {
+            slots
+                .iter()
+                .find(|slot| slot.kind == kind)
+                .unwrap_or_else(|| panic!("missing {kind:?}"))
+                .item
+        };
+        // Vanilla InventoryMenu positions (operator reference).
+        for (index, &y) in INVENTORY_ARMOR_Y.iter().enumerate() {
+            assert_eq!(find(InvSlotKind::Armor(index)), Rect::from_min_size(Pos2::new(8.0, y), Vec2::splat(16.0)), "armor {index}");
+        }
+        assert_eq!(find(InvSlotKind::Offhand).min, Pos2::new(77.0, 62.0));
+        assert_eq!(find(InvSlotKind::Craft(0)).min, Pos2::new(98.0, 15.0));
+        assert_eq!(find(InvSlotKind::Craft(3)).min, Pos2::new(116.0, 33.0));
+        assert_eq!(find(InvSlotKind::Result).min, Pos2::new(154.0, 28.0));
+        assert_eq!(find(InvSlotKind::Inventory(9)).min, Pos2::new(8.0, 84.0));
+        assert_eq!(find(InvSlotKind::Inventory(35)).min, Pos2::new(152.0, 120.0));
+        assert_eq!(find(InvSlotKind::Inventory(0)).min, Pos2::new(8.0, 142.0));
+        assert_eq!(find(InvSlotKind::Inventory(8)).min, Pos2::new(152.0, 142.0));
+        // Every cell is inside the 176x166 panel, on the 18px grid, and no
+        // two item areas (or their frames) overlap.
+        let panel = Rect::from_min_size(Pos2::ZERO, Vec2::new(CONTAINER_PANEL_W, CONTAINER_PANEL_H));
+        for slot in &slots {
+            assert!(panel.contains_rect(slot.item), "{:?} outside panel", slot.kind);
+            assert!(panel.contains_rect(slot.item.expand(1.0)), "{:?} frame outside panel", slot.kind);
+        }
+        for (i, a) in slots.iter().enumerate() {
+            for b in &slots[i + 1..] {
+                // Frames of adjacent slots share their edge exactly, so
+                // only a positive-area intersection is an overlap.
+                let overlap = a.item.expand(1.0).intersect(b.item.expand(1.0));
+                assert!(
+                    overlap.width() <= 0.0 || overlap.height() <= 0.0,
+                    "{:?} overlaps {:?}: {overlap:?}",
+                    a.kind,
+                    b.kind
+                );
+            }
+        }
+        // The black preview box starts after the armor column (no overlap).
+        let preview = tex_rect(panel, 1.0, PLAYER_PREVIEW.0, PLAYER_PREVIEW.1, PLAYER_PREVIEW.2, PLAYER_PREVIEW.3);
+        for slot in &slots {
+            assert!(
+                !preview.intersects(slot.item.expand(1.0)),
+                "preview overlaps {:?}",
+                slot.kind
+            );
+        }
+        // The crafting table swaps the 2x2 grid/result and drops the armor
+        // column + offhand, keeping the same 36 inventory cells.
+        let table = inventory_slots(true);
+        assert_eq!(table.len(), 9 + 1 + 36);
+        assert!(table.iter().all(|slot| !matches!(slot.kind, InvSlotKind::Armor(_) | InvSlotKind::Offhand)));
+        assert_eq!(
+            table.iter().find(|s| s.kind == InvSlotKind::Craft(0)).unwrap().item.min,
+            Pos2::new(30.0, 17.0)
+        );
+        assert_eq!(
+            table.iter().find(|s| s.kind == InvSlotKind::Result).unwrap().item.min,
+            Pos2::new(124.0, 35.0)
+        );
+    }
+
+    #[test]
+    fn craft_arrow_geometry_stays_between_grid_and_result() {
+        for crafting_table in [false, true] {
+            let (shaft, head) = craft_arrow_geometry(crafting_table);
+            let (grid_end, result) = if crafting_table {
+                (
+                    30.0 + 2.0 * CONTAINER_SLOT + SLOT_ITEM_SIZE,
+                    Rect::from_min_size(Pos2::new(124.0, 35.0), Vec2::splat(SLOT_ITEM_SIZE)),
+                )
+            } else {
+                (
+                    98.0 + CONTAINER_SLOT + SLOT_ITEM_SIZE,
+                    Rect::from_min_size(Pos2::new(154.0, 28.0), Vec2::splat(SLOT_ITEM_SIZE)),
+                )
+            };
+            let head_min_x = head.iter().map(|p| p.x).fold(f32::INFINITY, f32::min);
+            let head_max_x = head.iter().map(|p| p.x).fold(f32::NEG_INFINITY, f32::max);
+            let head_min_y = head.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
+            let head_max_y = head.iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
+            let arrow = Rect::from_min_max(
+                Pos2::new(shaft.left().min(head_min_x), head_min_y.min(shaft.top())),
+                Pos2::new(head_max_x, head_max_y.max(shaft.bottom())),
+            );
+            // Right of the grid, left of the result slot, and never over the
+            // result item area (the reported bug).
+            assert!(shaft.left() > grid_end, "table={crafting_table}: arrow starts over the grid");
+            let overlap = arrow.intersect(result);
+            assert!(
+                overlap.width() <= 0.0 || overlap.height() <= 0.0,
+                "table={crafting_table}: arrow {arrow:?} overlaps result {result:?}"
+            );
+            // Vertically centred on the result row.
+            assert!((shaft.center().y - result.center().y).abs() <= 5.0);
+        }
+    }
+
+    #[test]
+    fn durability_bar_only_shows_on_damaged_items_with_java_geometry() {
+        let pick = ItemStack::new(Item::WoodenPickaxe, 1);
+        let max = Item::WoodenPickaxe.max_durability().unwrap();
+        // Pristine: no bar (Java ItemStack.isBarVisible = damaged only).
+        assert!(!durability_bar_visible(pick));
+        let damaged = ItemStack {
+            durability: Some(max / 2),
+            ..pick
+        };
+        assert!(durability_bar_visible(damaged));
+        assert!((durability_frac(damaged) - 0.5).abs() < 0.02);
+        // Nearly broken still shows the bar.
+        let broken = ItemStack {
+            durability: Some(1),
+            ..pick
+        };
+        assert!(durability_bar_visible(broken));
+        // Non-tools never have a bar.
+        assert!(!durability_bar_visible(ItemStack::new(Item::Block(Block::Dirt), 1)));
+        // Geometry: 13x2 track at (2,13) of the item area, 1px fill.
+        let item = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::splat(16.0));
+        let (track, fill) = durability_bar_rects(item, 0.5);
+        assert_eq!(track.min, Pos2::new(12.0, 33.0));
+        assert_eq!(track.size(), Vec2::new(13.0, 2.0));
+        assert_eq!(fill.size(), Vec2::new(6.5, 1.0));
+        // Scaled 3x: same proportions inside the 48px slot item.
+        let item3 = Rect::from_min_size(Pos2::ZERO, Vec2::splat(48.0));
+        let (track3, _) = durability_bar_rects(item3, 1.0);
+        assert_eq!(track3.min, Pos2::new(6.0, 39.0));
+        assert_eq!(track3.size(), Vec2::new(39.0, 6.0));
+    }
+
+    #[test]
+    fn item_count_sits_one_px_outside_the_item_area() {
+        let item = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::splat(16.0));
+        assert_eq!(item_count_pos(item), Pos2::new(27.0, 36.0));
+        let item3 = Rect::from_min_size(Pos2::ZERO, Vec2::splat(48.0));
+        assert_eq!(item_count_pos(item3), Pos2::new(51.0, 48.0));
+    }
+
+    #[test]
+    fn legacy_skin_has_no_overlay_quads() {
+        assert!(skin_has_overlay_layer(Vec2::new(64.0, 64.0)));
+        assert!(skin_has_overlay_layer(Vec2::new(128.0, 128.0)));
+        assert!(!skin_has_overlay_layer(Vec2::new(64.0, 32.0)));
+        assert!(!skin_has_overlay_layer(Vec2::new(128.0, 64.0)));
+        let doll = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(39.0, 60.0));
+        // Legacy 64x32: no second layer, so no overlay quads (their v rows
+        // would sample base pixels).
+        let legacy = build_skin_doll_mesh_for(
+            egui::TextureId::default(),
+            doll,
+            Vec2::new(64.0, 32.0),
+            false,
+        );
+        assert_eq!(legacy.vertices.len(), 6 * 4);
+        let modern = build_skin_doll_mesh_for(
+            egui::TextureId::default(),
+            doll,
+            Vec2::new(64.0, 64.0),
+            false,
+        );
+        assert_eq!(modern.vertices.len(), 12 * 4);
+    }
+
+    #[test]
+    fn inventory_slot_action_routes_every_cell() {
+        assert_eq!(
+            inventory_slot_action(InvSlotKind::Inventory(7), SlotButton::Left),
+            MenuAction::InventorySlotClick { slot: 7, button: SlotButton::Left }
+        );
+        assert_eq!(
+            inventory_slot_action(InvSlotKind::Inventory(20), SlotButton::Right),
+            MenuAction::InventorySlotClick { slot: 20, button: SlotButton::Right }
+        );
+        assert_eq!(
+            inventory_slot_action(InvSlotKind::Craft(2), SlotButton::Right),
+            MenuAction::CraftSlotClick { cell: 2, button: SlotButton::Right }
+        );
+        assert_eq!(
+            inventory_slot_action(InvSlotKind::Result, SlotButton::Left),
+            MenuAction::CraftResultClick
+        );
+        assert_eq!(
+            inventory_slot_action(InvSlotKind::Offhand, SlotButton::Left),
+            MenuAction::InventorySlotClick { slot: OFFHAND_SLOT_INDEX, button: SlotButton::Left }
+        );
+        assert_eq!(OFFHAND_SLOT_INDEX, 36, "one past the 36 inventory slots");
+        assert_eq!(
+            inventory_slot_action(InvSlotKind::Armor(0), SlotButton::Left),
+            MenuAction::None,
+            "armor is paint-only"
+        );
+    }
+
+    #[test]
+    fn hotbar_slot_rects_map_the_vanilla_sprite() {
+        let frame = Rect::from_min_size(Pos2::new(100.0, 700.0), Vec2::new(364.0, 44.0));
+        // u = 2: the 182x22 sprite is drawn at 364x44.
+        let (slot0, item0) = hotbar_slot_rects(frame, 0);
+        assert_eq!(slot0, Rect::from_min_size(Pos2::new(102.0, 702.0), Vec2::splat(40.0)));
+        assert_eq!(item0, Rect::from_min_size(Pos2::new(106.0, 706.0), Vec2::splat(32.0)));
+        let (slot8, _) = hotbar_slot_rects(frame, 8);
+        assert_eq!(slot8.left(), 102.0 + 8.0 * 40.0);
+        assert!(frame.contains_rect(slot8));
+        // The item never leaves its 20x20 slot.
+        for index in 0..9 {
+            let (slot, item) = hotbar_slot_rects(frame, index);
+            assert!(slot.contains_rect(item), "item {index} outside slot");
+        }
+    }
+
+    #[test]
+    fn container_panel_scale_reserving_shrinks_for_recipe_book() {
+        let big = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(1920.0, 1080.0));
+        assert!((container_panel_scale(big) - 3.0).abs() < 0.01);
+        // At 3x the panel plus the book still fits a 1920 screen.
+        assert!(
+            (container_panel_scale_reserving(big, RECIPE_BOOK_PANEL_W + 2.0) - 3.0).abs() < 0.01
+        );
+        // On a screen exactly as wide as the bare panel, opening the book
+        // shrinks the pair instead of pushing the book off screen.
+        let narrow = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(352.0, 400.0));
+        let plain = container_panel_scale(narrow);
+        let with_book = container_panel_scale_reserving(narrow, RECIPE_BOOK_PANEL_W + 2.0);
+        assert!(with_book < plain, "{with_book} must be below {plain}");
+        assert!(
+            (with_book - 352.0 / (CONTAINER_PANEL_W + RECIPE_BOOK_PANEL_W + 2.0)).abs() < 0.01,
+            "width-bound scale, got {with_book}"
+        );
+        // Zero reserve is exactly the historic scale.
+        assert_eq!(container_panel_scale_reserving(narrow, 0.0), plain);
+    }
+
+    #[test]
+    fn player_doll_rect_matches_vanilla_anchor_and_fits_preview() {
+        let panel = Rect::from_min_size(Pos2::new(100.0, 50.0), Vec2::new(352.0, 332.0));
+        let scale = 2.0;
+        let preview = tex_rect(
+            panel,
+            scale,
+            PLAYER_PREVIEW.0,
+            PLAYER_PREVIEW.1,
+            PLAYER_PREVIEW.2,
+            PLAYER_PREVIEW.3,
+        );
+        // Vanilla: black box right of the armor column, x=26..75 y=8..75.
+        assert_eq!(preview.min, Pos2::new(100.0 + 52.0, 50.0 + 16.0));
+        assert_eq!(preview.max, Pos2::new(100.0 + 150.0, 50.0 + 150.0));
+        let doll = player_doll_rect(panel, scale);
+        // Vanilla anchor: centered on texture x=51, feet on y=75.
+        assert!((doll.center().x - (panel.left() + 51.0 * scale)).abs() < 1e-4);
+        assert!((doll.bottom() - (panel.top() + 75.0 * scale)).abs() < 1e-4);
+        // 16x32 model units at scale 30 x living 0.9375.
+        assert!((doll.width() - 28.125 * scale).abs() < 1e-4);
+        assert!((doll.height() - 56.25 * scale).abs() < 1e-4);
+        // The doll is horizontally centered in the preview box and fully
+        // inside it (the figure is fixed, never at the pointer).
+        assert!((doll.center().x - preview.center().x).abs() <= 1.0);
+        assert!(preview.contains_rect(doll));
+        // The textured front-facing mesh (base + overlay) stays inside
+        // the preview box.
+        let mesh =
+            build_skin_doll_mesh(egui::TextureId::default(), doll, Vec2::new(64.0, 64.0));
+        assert_eq!(mesh.vertices.len(), 12 * 4);
+        for vertex in &mesh.vertices {
+            assert!(
+                preview.contains(vertex.pos),
+                "vertex {:?} outside preview rect {:?}",
+                vertex.pos,
+                preview
+            );
+        }
+    }
+
+    /// Row-major 3x3 grid for `pattern` placed at the top-left, using
+    /// the recipe-book legend (the shapes crafting.rs matches).
+    fn recipe_grid(pattern: &[&str]) -> [Option<ItemStack>; 9] {
+        let mut grid = [None; 9];
+        for (row, line) in pattern.iter().enumerate() {
+            for (col, ch) in line.chars().enumerate() {
+                grid[row * 3 + col] = recipe_legend_item(ch).map(|item| ItemStack::new(item, 1));
+            }
+        }
+        grid
+    }
+
+    #[test]
+    fn recipe_book_entries_mirror_crafting() {
+        // The panel lists the game's 7 recipes and every mirrored pattern
+        // really matches through the real crafting matcher.
+        assert_eq!(RECIPE_BOOK_ENTRIES.len(), 7, "the game has 7 recipes");
+        for entry in &RECIPE_BOOK_ENTRIES {
+            let grid = recipe_grid(entry.pattern);
+            assert_eq!(
+                match_recipe(&grid, 3),
+                Some(ItemStack::new(entry.result, entry.result_count)),
+                "pattern {:?} must match",
+                entry.pattern
+            );
+        }
+    }
+
+    #[test]
+    fn recipe_availability_counts_inventory_and_grid() {
+        let mut inventory = Inventory::new();
+        let empty_grid = [None; 9];
+        // Entry 1 is the vertical 2-plank stick recipe.
+        let stick = &RECIPE_BOOK_ENTRIES[1];
+        assert_eq!(
+            recipe_ingredients(stick),
+            vec![(Item::Block(Block::Planks), 2)]
+        );
+        assert!(!recipe_available(stick, &inventory, &empty_grid));
+        inventory.slots[0] = Some(ItemStack::new(Item::Block(Block::Planks), 1));
+        assert!(
+            !recipe_available(stick, &inventory, &empty_grid),
+            "one plank is not enough"
+        );
+        inventory.slots[0] = Some(ItemStack::new(Item::Block(Block::Planks), 2));
+        assert!(recipe_available(stick, &inventory, &empty_grid));
+        // The crafting grid counts too.
+        inventory.slots[0] = Some(ItemStack::new(Item::Block(Block::Planks), 1));
+        let mut grid = [None; 9];
+        grid[0] = Some(ItemStack::new(Item::Block(Block::Planks), 1));
+        assert!(recipe_available(stick, &inventory, &grid));
+        // Ingredient units sum across slots and stacks.
+        inventory.slots[0] = None;
+        inventory.slots[1] = Some(ItemStack::new(Item::Block(Block::Planks), 1));
+        inventory.slots[2] = Some(ItemStack::new(Item::Block(Block::Planks), 1));
+        assert!(recipe_available(stick, &inventory, &empty_grid));
+        // A different item never substitutes.
+        inventory.slots[1] = Some(ItemStack::new(Item::Block(Block::Cobblestone), 64));
+        assert!(!recipe_available(stick, &inventory, &empty_grid));
+    }
+
+    #[test]
+    fn select_world_layout_keeps_every_widget_on_screen_in_order() {
+        for (w, h) in [
+            (854.0, 480.0),
+            (1280.0, 720.0),
+            (1920.0, 1080.0),
+            (320.0, 240.0),
+        ] {
+            let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(w, h));
+            let l = select_world_layout(screen);
+            for (name, r) in [
+                ("search", l.search),
+                ("list", l.list),
+                ("play", l.play),
+                ("create", l.create),
+                ("edit", l.edit),
+                ("delete", l.delete),
+                ("recreate", l.recreate),
+                ("back", l.back),
+            ] {
+                assert!(
+                    screen.contains_rect(r),
+                    "{w}x{h}: {name} {r:?} outside {screen:?}"
+                );
+            }
+            assert!(screen.contains(l.title_center), "{w}x{h}: title");
+            assert!(l.search.bottom() <= l.list.top(), "{w}x{h}: search/list");
+            assert!(l.list.bottom() <= l.play.top(), "{w}x{h}: list/play");
+            assert!(l.play.bottom() <= l.create.top(), "{w}x{h}: play/create");
+            assert!(l.create.bottom() <= l.delete.top(), "{w}x{h}: create/delete");
+            assert!(l.delete.bottom() <= l.back.top(), "{w}x{h}: delete/back");
+            assert!(l.create.right() <= l.edit.left(), "{w}x{h}: create/edit");
+            assert!(l.delete.right() <= l.recreate.left(), "{w}x{h}: delete/recreate");
+        }
+    }
+
+    #[test]
+    fn create_world_layout_tabs_and_footer_stay_on_screen() {
+        for (w, h) in [
+            (854.0, 480.0),
+            (1280.0, 720.0),
+            (1920.0, 1080.0),
+            (320.0, 240.0),
+        ] {
+            let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(w, h));
+            let l = create_world_layout(screen);
+            for tab in l.tabs {
+                assert!(screen.contains_rect(tab), "{w}x{h}: tab {tab:?}");
+            }
+            assert!(l.tabs[0].right() <= l.tabs[1].left());
+            assert!(l.tabs[1].right() <= l.tabs[2].left());
+            assert!(l.tabs[0].bottom() <= l.content.top());
+            assert!(l.content.bottom() <= l.create.top());
+            assert!(l.create.right() <= l.cancel.left());
+            assert!(screen.contains_rect(l.create) && screen.contains_rect(l.cancel));
+            assert!(screen.contains(l.title_center));
+        }
+    }
+
+    #[test]
+    fn dirt_tile_count_covers_rect() {
+        let rect = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(100.0, 50.0));
+        let (cols, rows) = dirt_tile_count(rect, 32.0);
+        assert_eq!((cols, rows), (4, 2));
+        assert!(cols as f32 * 32.0 >= rect.width());
+        assert!(rows as f32 * 32.0 >= rect.height());
+        // Degenerate tile size paints nothing instead of looping forever.
+        assert_eq!(dirt_tile_count(rect, 0.0), (0, 0));
+        assert_eq!(dirt_tile_count(rect, f32::NAN), (0, 0));
+    }
+
+    #[test]
+    fn ellipsize_counts_chars_not_bytes() {
+        assert_eq!(ellipsize("Mundo", 10), "Mundo");
+        assert_eq!(ellipsize("Mundo longo", 8), "Mundo l…");
+        // Multi-byte accents: three chars kept, no split codepoint.
+        assert_eq!(ellipsize("Ação", 3), "Aç…");
+        assert_eq!(ellipsize("abc", 0), "");
+    }
+
+    #[test]
+    fn difficulty_labels_follow_vanilla_pt() {
+        assert_eq!(difficulty_label(Lang::Pt, "normal"), "Padrão");
+        assert_eq!(difficulty_label(Lang::En, "normal"), "Normal");
+        assert_eq!(difficulty_label(Lang::Pt, "peaceful"), "Pacífica");
+        assert_eq!(difficulty_label(Lang::Pt, "hard"), "Difícil");
+    }
+
+    // --- Headless container-screen harness -----------------------------
+    //
+    // Drives the real container screen (same centered auto-sized egui
+    // window as `show_screen`) in a headless `Context`, feeding pointer
+    // events like the winit loop does: one `pass` = one frame. The shapes
+    // the screen paints are returned alongside the emitted action, so hit
+    // rects, paint order and icon bounds are all asserted end to end.
+
+    /// Minimal `MenuUiState` for the harness (no worlds, no cursor pack).
+    fn container_state<'a>(
+        inventory: &'a Inventory,
+        craft_grid: &'a [Option<ItemStack>; 9],
+        cursor: Option<&'a ItemStack>,
+    ) -> MenuUiState<'a> {
+        MenuUiState {
+            worlds: Vec::new(),
+            inventory,
+            health: 20.0,
+            food: 20,
+            xp_level: 0,
+            xp_progress: 0.0,
+            fov: 70,
+            render_distance: 5,
+            sensitivity: BASE_SENSITIVITY,
+            options: GameOptions::default(),
+            loading: None,
+            creative: false,
+            show_autosave_toast: false,
+            in_world: true,
+            difficulty: "normal".to_string(),
+            crafting_table: false,
+            craft_grid,
+            cursor,
+            packs: Vec::new(),
+        }
+    }
+
+    struct ContainerHarness {
+        ctx: Context,
+        screen: Rect,
+        ui_state: InventoryUiState,
+        models: std::collections::HashMap<Block, ResolvedModel>,
+        skin: Option<egui::TextureHandle>,
+        container: Option<egui::TextureHandle>,
+        /// egui hides an `Area` for its first frame (sizing pass, all shapes
+        /// `Noop`); the harness swallows that pass so every returned frame
+        /// is a painted one.
+        warmed: bool,
+    }
+
+    impl ContainerHarness {
+        fn new() -> Self {
+            let ctx = Context::default();
+            ctx.set_fonts(egui::FontDefinitions::empty());
+            // No fade-in animation: a window is fully painted on its second
+            // pass, so two passes are one visible frame of the real screen.
+            ctx.style_mut(|style| style.animation_time = 0.0);
+            Self {
+                ctx,
+                screen: Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 720.0)),
+                ui_state: InventoryUiState::default(),
+                models: std::collections::HashMap::new(),
+                skin: None,
+                container: None,
+                warmed: false,
+            }
+        }
+
+        /// One frame of the container screen inside the same centered
+        /// auto-sized window `show_screen` uses for the inventory.
+        fn pass(
+            &mut self,
+            events: Vec<egui::Event>,
+            state: &MenuUiState,
+        ) -> (MenuAction, Vec<egui::epaint::ClippedShape>) {
+            if !self.warmed {
+                self.warmed = true;
+                let _ = self.pass_raw(Vec::new(), state);
+            }
+            self.pass_raw(events, state)
+        }
+
+        fn pass_raw(
+            &mut self,
+            events: Vec<egui::Event>,
+            state: &MenuUiState,
+        ) -> (MenuAction, Vec<egui::epaint::ClippedShape>) {
+            let ctx = self.ctx.clone();
+            let mut action = MenuAction::None;
+            let input = egui::RawInput {
+                screen_rect: Some(self.screen),
+                events,
+                ..Default::default()
+            };
+            let resources = InventoryResources {
+                atlas: egui::TextureId::default(),
+                container: self.container.as_ref(),
+                recipe_book: None,
+                skin: self.skin.as_ref(),
+                skin_slim: false,
+                block_models: &self.models,
+                lang: Lang::En,
+            };
+            let ui_state = &mut self.ui_state;
+            ctx.begin_pass(input);
+            egui::Window::new("menu-window")
+                .title_bar(false)
+                .collapsible(false)
+                .resizable(false)
+                .auto_sized()
+                .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+                .frame(egui::Frame::NONE)
+                .show(&ctx, |ui| {
+                    action = show_inventory_panel(ui, &ctx, state, &resources, ui_state);
+                });
+            let output = ctx.end_pass();
+            (action, output.shapes)
+        }
+
+        /// Move the pointer, press and release one button (one frame per
+        /// event, like the real loop). Returns the action of the press.
+        fn press(
+            &mut self,
+            pos: Pos2,
+            button: egui::PointerButton,
+            state: &MenuUiState,
+        ) -> MenuAction {
+            let _ = self.pass(vec![egui::Event::PointerMoved(pos)], state);
+            let press = egui::Event::PointerButton {
+                pos,
+                button,
+                pressed: true,
+                modifiers: egui::Modifiers::default(),
+            };
+            let action = self.pass(vec![press], state).0;
+            let release = egui::Event::PointerButton {
+                pos,
+                button,
+                pressed: false,
+                modifiers: egui::Modifiers::default(),
+            };
+            let _ = self.pass(vec![release], state);
+            action
+        }
+    }
+
+    /// Screen rect of the drawn container panel: the largest filled rect in
+    /// the procedural panel colour (or, when the pack supplies a container
+    /// texture, the largest textured rect).
+    fn container_panel_rect(shapes: &[egui::epaint::ClippedShape]) -> Rect {
+        let largest = |rects: Vec<Rect>| {
+            rects.into_iter().max_by(|a, b| {
+                (a.width() * a.height())
+                    .partial_cmp(&(b.width() * b.height()))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+        };
+        let procedural = shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) if rect.fill == Color32::from_rgb(198, 198, 198) => {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .collect();
+        if let Some(rect) = largest(procedural) {
+            return rect;
+        }
+        let textured = shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) if rect.brush.is_some() => Some(rect.rect),
+                _ => None,
+            })
+            .collect();
+        largest(textured).expect("container panel rect must be painted")
+    }
+
+    /// Center of one laid-out slot's 16x16 item area on screen.
+    fn slot_center(panel: Rect, scale: f32, kind: InvSlotKind, crafting_table: bool) -> Pos2 {
+        let slot = inventory_slots(crafting_table)
+            .into_iter()
+            .find(|slot| slot.kind == kind)
+            .unwrap_or_else(|| panic!("missing {kind:?}"));
+        tex_item_rect(panel, scale, slot.item.min.x, slot.item.min.y).center()
+    }
+
+    /// Index of the hover overlay covering `item`, if painted.
+    fn hover_shape_index(shapes: &[egui::epaint::ClippedShape], item: Rect) -> Option<usize> {
+        shapes.iter().position(|clipped| {
+            matches!(&clipped.shape,
+                egui::Shape::Rect(rect)
+                    if rect.fill == Color32::from_white_alpha(102) && rect.rect == item)
+        })
+    }
+
+    #[test]
+    fn container_press_routes_every_slot_kind() {
+        let mut harness = ContainerHarness::new();
+        let inventory = Inventory::new();
+        let grid = [None; 9];
+        let state = container_state(&inventory, &grid, None);
+        let shapes = harness.pass(Vec::new(), &state).1;
+        let panel = container_panel_rect(&shapes);
+        let scale = container_panel_scale(harness.screen);
+
+        for kind in [
+            InvSlotKind::Inventory(0),
+            InvSlotKind::Inventory(8),
+            InvSlotKind::Inventory(9),
+            InvSlotKind::Inventory(35),
+            InvSlotKind::Craft(0),
+            InvSlotKind::Craft(3),
+            InvSlotKind::Offhand,
+            InvSlotKind::Armor(2),
+        ] {
+            let expected_left = inventory_slot_action(kind, SlotButton::Left);
+            let expected_right = inventory_slot_action(kind, SlotButton::Right);
+            let pos = slot_center(panel, scale, kind, false);
+            assert_eq!(
+                harness.press(pos, egui::PointerButton::Primary, &state),
+                expected_left,
+                "LMB {kind:?}"
+            );
+            assert_eq!(
+                harness.press(pos, egui::PointerButton::Secondary, &state),
+                expected_right,
+                "RMB {kind:?}"
+            );
+        }
+        // A press outside every slot emits nothing (panel gap between the
+        // preview and the crafting grid).
+        let empty = Pos2::new(panel.left() + 88.0 * scale, panel.top() + 50.0 * scale);
+        assert_eq!(
+            harness.press(empty, egui::PointerButton::Primary, &state),
+            MenuAction::None
+        );
+        // Press/hover live on the 16x16 item area, not the 18x18 frame:
+        // half a texture px outside the item area is inside the frame but
+        // must not route.
+        let slot = inventory_slots(false)
+            .into_iter()
+            .find(|slot| slot.kind == InvSlotKind::Inventory(9))
+            .unwrap();
+        let item = tex_item_rect(panel, scale, slot.item.min.x, slot.item.min.y);
+        let frame_edge = item.min - Vec2::splat(scale * 0.5);
+        assert!(tex_slot_frame(panel, scale, slot.item.min.x, slot.item.min.y).contains(frame_edge));
+        assert_eq!(
+            harness.press(frame_edge, egui::PointerButton::Primary, &state),
+            MenuAction::None,
+            "the frame border is not a click target"
+        );
+    }
+
+    #[test]
+    fn container_left_press_still_routes_while_a_cursor_stack_is_held() {
+        let mut harness = ContainerHarness::new();
+        let inventory = Inventory::new();
+        let grid = [None; 9];
+        let held = ItemStack::new(Item::Block(Block::Dirt), 12);
+        let state = container_state(&inventory, &grid, Some(&held));
+        let shapes = harness.pass(Vec::new(), &state).1;
+        let panel = container_panel_rect(&shapes);
+        let scale = container_panel_scale(harness.screen);
+        let pos = slot_center(panel, scale, InvSlotKind::Inventory(20), false);
+        // The cursor being occupied must not swallow the click: Java
+        // places/swaps the carried stack on the target slot.
+        assert_eq!(
+            harness.press(pos, egui::PointerButton::Primary, &state),
+            MenuAction::InventorySlotClick {
+                slot: 20,
+                button: SlotButton::Left
+            }
+        );
+    }
+
+    #[test]
+    fn container_hover_is_under_the_item_and_covers_the_item_area() {
+        let mut harness = ContainerHarness::new();
+        let mut inventory = Inventory::new();
+        inventory.slots[20] = Some(ItemStack::new(Item::Block(Block::Dirt), 3));
+        let grid = [None; 9];
+        let state = container_state(&inventory, &grid, None);
+        let shapes = harness.pass(Vec::new(), &state).1;
+        let panel = container_panel_rect(&shapes);
+        let scale = container_panel_scale(harness.screen);
+        let pos = slot_center(panel, scale, InvSlotKind::Inventory(20), false);
+        let shapes = harness.pass(vec![egui::Event::PointerMoved(pos)], &state).1;
+        let slot = inventory_slots(false)
+            .into_iter()
+            .find(|slot| slot.kind == InvSlotKind::Inventory(20))
+            .unwrap();
+        let item = tex_item_rect(panel, scale, slot.item.min.x, slot.item.min.y);
+        let hover = hover_shape_index(&shapes, item).expect("hover overlay on the item area");
+        // The item icon (a textured mesh for a block) is painted after the
+        // highlight, never under it.
+        let icon = shapes
+            .iter()
+            .position(|clipped| {
+                matches!(&clipped.shape,
+                    egui::Shape::Mesh(mesh)
+                        if mesh.vertices.iter().all(|v| item.contains(v.pos)))
+            })
+            .expect("block icon mesh inside the slot");
+        assert!(hover < icon, "hover {hover} must precede icon {icon}");
+    }
+
+    #[test]
+    fn container_block_icon_never_leaves_its_slot() {
+        let mut harness = ContainerHarness::new();
+        let mut inventory = Inventory::new();
+        // Every hotbar/backpack cell holds a block: the 3D icon must stay
+        // inside the 16x16 item area (the old off-by-one painted it over
+        // the slot's right/bottom border).
+        for (index, slot) in inventory.slots.iter_mut().enumerate() {
+            *slot = Some(ItemStack::new(Item::Block(Block::Stone), (index % 5 + 1) as u8));
+        }
+        let grid = [None; 9];
+        let state = container_state(&inventory, &grid, None);
+        let shapes = harness.pass(Vec::new(), &state).1;
+        let panel = container_panel_rect(&shapes);
+        let scale = container_panel_scale(harness.screen);
+        let mut checked = 0;
+        for slot in inventory_slots(false) {
+            let InvSlotKind::Inventory(index) = slot.kind else { continue };
+            let item = tex_item_rect(panel, scale, slot.item.min.x, slot.item.min.y);
+            let mesh = shapes
+                .iter()
+                .find_map(|clipped| match &clipped.shape {
+                    egui::Shape::Mesh(mesh)
+                        if mesh.vertices.iter().all(|v| item.contains(v.pos)) =>
+                    {
+                        Some(mesh)
+                    }
+                    _ => None,
+                });
+            assert!(mesh.is_some(), "no icon fully inside inventory slot {index}");
+            checked += 1;
+        }
+        assert_eq!(checked, 36);
+    }
+
+    #[test]
+    fn container_doll_is_fixed_centered_and_pointer_independent() {
+        let mut harness = ContainerHarness::new();
+        // A skin texture exercises the textured doll mesh.
+        let skin = harness.ctx.load_texture(
+            "skin",
+            egui::ColorImage::new([64, 64], Color32::from_rgb(200, 120, 80)),
+            egui::TextureOptions::NEAREST,
+        );
+        let skin_id = skin.id();
+        harness.skin = Some(skin);
+        let inventory = Inventory::new();
+        let grid = [None; 9];
+        let state = container_state(&inventory, &grid, None);
+
+        // All doll-mesh vertices for a frame with the pointer at `pointer`.
+        let mut doll_vertices = |harness: &mut ContainerHarness, pointer: Pos2| -> Vec<Pos2> {
+            let _ = harness.pass(vec![egui::Event::PointerMoved(pointer)], &state);
+            let shapes = harness.pass(Vec::new(), &state).1;
+            shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Mesh(mesh) if mesh.texture_id == skin_id => {
+                        Some(mesh.vertices.iter().map(|v| v.pos))
+                    }
+                    _ => None,
+                })
+                .flatten()
+                .collect()
+        };
+        let left = doll_vertices(&mut harness, Pos2::new(380.0, 200.0));
+        let right = doll_vertices(&mut harness, Pos2::new(900.0, 600.0));
+        assert!(!left.is_empty(), "textured doll must paint");
+        // Same vertices for two very different pointer positions: the
+        // figure is fixed to the panel, it never follows the mouse.
+        assert_eq!(left, right, "doll must not depend on the pointer");
+        // Vanilla anchor: centered on texture x=51, feet on y=75. The mesh
+        // is asymmetric (right-side slants only), so the *front* spans the
+        // doll width from its left edge exactly and the feet sit on its
+        // bottom edge.
+        let shapes = harness.pass(Vec::new(), &state).1;
+        let panel = container_panel_rect(&shapes);
+        let scale = container_panel_scale(harness.screen);
+        let doll = player_doll_rect(panel, scale);
+        let xs = left.iter().map(|p| p.x).fold(f32::INFINITY, f32::min);
+        let xe = left.iter().map(|p| p.x).fold(f32::NEG_INFINITY, f32::max);
+        let ye = left.iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
+        assert!((xs - doll.left()).abs() < 1e-3);
+        assert!((xe - doll.right()).abs() < 1e-3, "front view spans the doll width");
+        assert!((ye - doll.bottom()).abs() < 1e-3);
+    }
+
+    #[test]
+    fn container_hotkey_swaps_with_hotbar_when_cursor_is_empty() {
+        let mut harness = ContainerHarness::new();
+        let mut inventory = Inventory::new();
+        inventory.slots[20] = Some(ItemStack::new(Item::Block(Block::Planks), 5));
+        let grid = [None; 9];
+        let state = container_state(&inventory, &grid, None);
+        let shapes = harness.pass(Vec::new(), &state).1;
+        let panel = container_panel_rect(&shapes);
+        let scale = container_panel_scale(harness.screen);
+        let pos = slot_center(panel, scale, InvSlotKind::Inventory(20), false);
+        let _ = harness.pass(vec![egui::Event::PointerMoved(pos)], &state);
+        let key = egui::Event::Key {
+            key: Key::Num2,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::default(),
+        };
+        let (action, _) = harness.pass(vec![key], &state);
+        assert_eq!(action, MenuAction::InventoryHotkey { slot: 20, hotkey: 1 });
+    }
+
+    #[test]
+    fn container_craft_result_emits_only_when_a_recipe_matches() {
+        let mut harness = ContainerHarness::new();
+        let inventory = Inventory::new();
+        let empty = [None; 9];
+        let state = container_state(&inventory, &empty, None);
+        let shapes = harness.pass(Vec::new(), &state).1;
+        let panel = container_panel_rect(&shapes);
+        let scale = container_panel_scale(harness.screen);
+        let pos = slot_center(panel, scale, InvSlotKind::Result, false);
+        assert_eq!(
+            harness.press(pos, egui::PointerButton::Primary, &state),
+            MenuAction::None,
+            "an empty result slot is a no-op, like Java"
+        );
+        // Two vertical planks match the stick recipe in the 2x2 grid.
+        let planks = Some(ItemStack::new(Item::Block(Block::Planks), 1));
+        let mut grid = [None; 9];
+        grid[0] = planks;
+        grid[2] = planks;
+        let state = container_state(&inventory, &grid, None);
+        assert_eq!(
+            harness.press(pos, egui::PointerButton::Primary, &state),
+            MenuAction::CraftResultClick
+        );
+    }
+
+    #[test]
+    fn container_offhand_stack_paints_inside_its_slot() {
+        let mut harness = ContainerHarness::new();
+        harness.ui_state.offhand = Some(ItemStack::new(Item::Block(Block::Dirt), 1));
+        let inventory = Inventory::new();
+        let grid = [None; 9];
+        let state = container_state(&inventory, &grid, None);
+        let shapes = harness.pass(Vec::new(), &state).1;
+        let panel = container_panel_rect(&shapes);
+        let scale = container_panel_scale(harness.screen);
+        let slot = inventory_slots(false)
+            .into_iter()
+            .find(|slot| slot.kind == InvSlotKind::Offhand)
+            .unwrap();
+        let item = tex_item_rect(panel, scale, slot.item.min.x, slot.item.min.y);
+        assert!(
+            shapes.iter().any(|clipped| matches!(&clipped.shape,
+                egui::Shape::Mesh(mesh) if mesh.vertices.iter().all(|v| item.contains(v.pos)))),
+            "offhand block icon must paint inside its 16x16 slot"
+        );
+    }
+
+    #[test]
+    fn container_arrow_is_procedural_only() {
+        let inventory = Inventory::new();
+        let grid = [None; 9];
+        let state = container_state(&inventory, &grid, None);
+        let arrow = Color32::from_rgb(90, 90, 90);
+        let shaft_of = |shapes: &[egui::epaint::ClippedShape]| {
+            shapes.iter().find_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) if rect.fill == arrow => Some(rect.rect),
+                _ => None,
+            })
+        };
+        // Procedural panel: the arrow is painted at the reference spot.
+        let mut harness = ContainerHarness::new();
+        let shapes = harness.pass(Vec::new(), &state).1;
+        let shaft = shaft_of(&shapes).expect("procedural arrow shaft");
+        let panel = container_panel_rect(&shapes);
+        let scale = container_panel_scale(harness.screen);
+        let (expected, _) = craft_arrow_geometry(false);
+        assert_eq!(
+            shaft,
+            tex_rect(panel, scale, expected.min.x, expected.min.y, expected.width(), expected.height())
+        );
+        // Pack panel art already contains its arrow: nothing extra.
+        let mut harness = ContainerHarness::new();
+        let texture = harness.ctx.load_texture(
+            "container",
+            egui::ColorImage::new([176, 166], Color32::from_rgb(198, 198, 198)),
+            egui::TextureOptions::NEAREST,
+        );
+        harness.container = Some(texture);
+        let shapes = harness.pass(Vec::new(), &state).1;
+        assert!(
+            shaft_of(&shapes).is_none(),
+            "no procedural arrow over the pack's own arrow"
+        );
+    }
+}

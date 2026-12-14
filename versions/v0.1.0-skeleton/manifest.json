@@ -1,0 +1,45 @@
+{
+  "name": "voxel-skeleton",
+  "version": "0.1.0-skeleton",
+  "previous_version": null,
+  "snapshot_date": "2026-12-12",
+  "binary": {
+    "file": "voxel-skeleton.exe",
+    "sha256": "DB7051536C93E379CC7BDE779274EA911C03C6B3A74BD88B92DC14FBCEAAAEFF",
+    "bytes": 21739464,
+    "built_from": "../../ (project root voxel-skeleton/)",
+    "build_profile": "release",
+    "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+  },
+  "default_seed": 1337,
+  "mechanics": [
+    "mundo infinito de chunks 16x64x16 com geracao procedural deterministica (ruido, camadas, agua/areia, arvores)",
+    "janela wgpu/winit, camera FPS com mouse capturado",
+    "andar/pular/colisao AABB, voo (F), natacao simples",
+    "quebrar/colocar blocos com raycast DDA, caixa de selecao, hotbar 1-9/rodinha",
+    "texturas originais procedurais 16x16 em atlas",
+    "resource packs locais no esquema do Minecraft (pasta/zip em resourcepacks/, assets/<namespace>/textures/, pack.mcmeta com log de startup, fallback procedural por tile, fallback water.png)",
+    "override direto opcional via atlas.png (VOXEL_TEXTURE_DIR ou ao lado do exe)"
+  ],
+  "tests": { "lib": 71, "bin": 2, "total": 73 },
+  "entry_points": {
+    "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+    "from_snapshot": "execute voxel-skeleton.exe nesta pasta; resourcepacks/ aqui ao lado ou no cwd do projeto"
+  },
+  "scope_notes": [
+    "Clean-room: nenhum asset ou codigo da Mojang incluido; packs sao arquivos locais do usuario, lidos em runtime.",
+    "Sem persistencia: edicoes se perdem ao sair ou quando o chunk descarrega.",
+    "Packs nesta versao: somente texturas PNG (sem models/blockstates/tint/animacao)."
+  ],
+  "known_limitations": [
+    "pacing observado ~25-38 fps em smoke nesta maquina (present mode/buffers por frame a investigar)",
+    "agua como cubo cheio; folhas opacas; bedrock inquebravel com respawn de seguranca",
+    "README raiz cita 70+1 testes (anterior a fix wave); contagem real desta build: 71 lib + 2 bin"
+  ],
+  "roadmap": [
+    "launcher de versoes (fatias proprias futuras leem estes manifestos)",
+    "salvar/carregar mundo em disco",
+    "models/blockstates e tint/overlay de resource packs",
+    "slice de protocolo: cliente para servidor Minecraft Java (versao pinada a escolher)"
+  ]
+}

@@ -1,0 +1,28 @@
+# build artifacts (binaries ship via GitHub Releases, never in git)
+**/target/
+*.exe
+*.pdb
+launcher.exe
+
+# user packs / assets (never committed: copyrighted + huge)
+*.zip
+/resourcepacks/
+/versions/*/resourcepacks
+/versions/*/profiles/
+textures/
+atlas.png
+skin.png
+skin-model.txt
+
+# runtime state
+saves/
+options.json
+launcher-settings.json
+captures/
+
+# local evidence/reference images (operator screenshots + smoke PNGs stay
+# local-only; the .md reports that describe them are committed)
+.superpowers/**/*.png
+
+# tooling state
+.chain-forge/

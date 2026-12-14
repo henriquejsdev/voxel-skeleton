@@ -1,0 +1,784 @@
+//! Block-model resolution (`models/block/*.json` + blockstates) and the
+//! hardcoded fallback shapes used when no pack model is available.
+//!
+//! Coordinates are model units (16 per block). Face order everywhere is
+//! Down, Up, North, South, West, East.
+
+use serde_json::Value;
+
+use crate::block::{Block, Face};
+use crate::texture::TILE_PATHS;
+use std::collections::{HashMap, HashSet};
+
+/// A face direction of a model element, in canonical index order:
+/// Down, Up, North, South, West, East.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ModelDir {
+    Down,
+    Up,
+    North,
+    South,
+    West,
+    East,
+}
+
+impl ModelDir {
+    /// Unit normal: x = east, y = up, z = south.
+    pub fn normal(self) -> [i32; 3] {
+        match self {
+            ModelDir::Down => [0, -1, 0],
+            ModelDir::Up => [0, 1, 0],
+            ModelDir::North => [0, 0, -1],
+            ModelDir::South => [0, 0, 1],
+            ModelDir::West => [-1, 0, 0],
+            ModelDir::East => [1, 0, 0],
+        }
+    }
+
+    /// Parses a vanilla face/`cullface` name (case-insensitive).
+    pub fn from_name(name: &str) -> Option<ModelDir> {
+        match name.to_ascii_lowercase().as_str() {
+            "down" => Some(ModelDir::Down),
+            "up" => Some(ModelDir::Up),
+            "north" => Some(ModelDir::North),
+            "south" => Some(ModelDir::South),
+            "west" => Some(ModelDir::West),
+            "east" => Some(ModelDir::East),
+            _ => None,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            ModelDir::Down => "down",
+            ModelDir::Up => "up",
+            ModelDir::North => "north",
+            ModelDir::South => "south",
+            ModelDir::West => "west",
+            ModelDir::East => "east",
+        }
+    }
+
+    const ALL: [ModelDir; 6] = [
+        ModelDir::Down,
+        ModelDir::Up,
+        ModelDir::North,
+        ModelDir::South,
+        ModelDir::West,
+        ModelDir::East,
+    ];
+}
+
+/// One resolved element face. `texture` is already resolved: no leading
+/// `#`, no `minecraft:` namespace, no `.png` suffix (e.g. `"block/dirt"`).
+/// It is `""` when the referenced texture variable could not be resolved;
+/// the mesher then falls back to the block's own tile.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModelFace {
+    pub uv: [f32; 4],
+    pub texture: String,
+    pub tintindex: Option<i32>,
+    pub cullface: Option<ModelDir>,
+    pub rotation: u16,
+}
+
+/// One model box. `faces` follows the Down, Up, North, South, West, East
+/// index order; a missing face is `None`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModelElement {
+    pub from: [f32; 3],
+    pub to: [f32; 3],
+    pub faces: [Option<ModelFace>; 6],
+}
+
+/// A block model with parent inheritance and texture variables resolved.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ResolvedModel {
+    pub elements: Vec<ModelElement>,
+}
+
+/// Strips a resource-location namespace (`minecraft:block/x` -> `block/x`),
+/// lowercases, and strips a trailing `.json`/`.png` suffix.
+fn normalize_ref_path(raw: &str) -> String {
+    let after_ns = match raw.find(':') {
+        Some(idx) => &raw[idx + 1..],
+        None => raw,
+    };
+    let lowered = after_ns.trim().trim_start_matches('/').to_lowercase();
+    let lowered = lowered
+        .strip_suffix(".json")
+        .or_else(|| lowered.strip_suffix(".png"))
+        .unwrap_or(&lowered)
+        .to_string();
+    lowered
+}
+
+/// Unwraps a texture value: plain string, or object form
+/// `{"texture": "..."}` / `{"sprite": "..."}` (the 26.4 zip uses the
+/// object form, e.g. for glass).
+fn texture_value_string(value: &Value) -> Option<String> {
+    match value {
+        Value::String(s) => Some(s.clone()),
+        Value::Object(obj) => obj
+            .get("texture")
+            .or_else(|| obj.get("sprite"))
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        _ => None,
+    }
+}
+
+/// Resolves a face texture reference through the merged texture variables.
+/// `#var` chains are followed (with cycle protection); an unresolvable
+/// variable yields `""`. Non-`#` values are used as-is modulo namespace
+/// stripping.
+fn resolve_texture(raw: &str, vars: &HashMap<String, String>) -> String {
+    if let Some(first) = raw.strip_prefix('#') {
+        let mut var = first.to_lowercase();
+        let mut seen: HashSet<String> = HashSet::new();
+        loop {
+            if !seen.insert(var.clone()) {
+                return String::new();
+            }
+            match vars.get(&var) {
+                None => return String::new(),
+                Some(value) => match value.strip_prefix('#') {
+                    Some(next) => var = next.to_lowercase(),
+                    None => return normalize_ref_path(value),
+                },
+            }
+        }
+    } else {
+        normalize_ref_path(raw)
+    }
+}
+
+/// Rounds a face rotation to the nearest multiple of 90 degrees, in
+/// {0, 90, 180, 270} (ties round away from zero, so 45 -> 90).
+fn normalize_rotation(degrees: f64) -> u16 {
+    if !degrees.is_finite() {
+        return 0;
+    }
+    let quarter = (degrees / 90.0).round() as i64;
+    ((((quarter * 90) % 360) + 360) % 360) as u16
+}
+
+fn parse_vec3(value: Option<&Value>, default: [f32; 3]) -> [f32; 3] {
+    let arr = match value.and_then(|v| v.as_array()) {
+        Some(a) if a.len() >= 3 => a,
+        _ => return default,
+    };
+    let mut out = default;
+    for (i, component) in arr[..3].iter().enumerate() {
+        match component.as_f64() {
+            Some(n) => out[i] = n as f32,
+            None => return default,
+        }
+    }
+    out
+}
+
+/// Default UV when a face carries no `uv`: the element bounds projected
+/// onto the face plane, following the vanilla auto-UV convention —
+/// up/down use the x/z extents; north/south use x and the inverted y
+/// range (`16 - to.y .. 16 - from.y`); east/west use z and the inverted
+/// y range. A full 0-16 cube therefore yields `[0, 0, 16, 16]` on every
+/// face.
+fn default_uv(from: [f32; 3], to: [f32; 3], dir: ModelDir) -> [f32; 4] {
+    match dir {
+        ModelDir::Down | ModelDir::Up => [from[0], from[2], to[0], to[2]],
+        ModelDir::North | ModelDir::South => {
+            [from[0], 16.0 - to[1], to[0], 16.0 - from[1]]
+        }
+        ModelDir::West | ModelDir::East => {
+            [from[2], 16.0 - to[1], to[2], 16.0 - from[1]]
+        }
+    }
+}
+
+fn parse_face(
+    dir: ModelDir,
+    value: &Value,
+    from: [f32; 3],
+    to: [f32; 3],
+    vars: &HashMap<String, String>,
+) -> Option<ModelFace> {
+    let obj = value.as_object()?;
+    let raw_texture = obj
+        .get("texture")
+        .and_then(texture_value_string)
+        .unwrap_or_default();
+    let texture = resolve_texture(&raw_texture, vars);
+    let uv = match obj.get("uv").and_then(|v| v.as_array()) {
+        Some(arr) if arr.len() >= 4 => {
+            let mut parsed = [0.0f32; 4];
+            let mut ok = true;
+            for (i, component) in arr[..4].iter().enumerate() {
+                match component.as_f64() {
+                    Some(n) => parsed[i] = n as f32,
+                    None => {
+                        ok = false;
+                        break;
+                    }
+                }
+            }
+            if ok {
+                parsed
+            } else {
+                default_uv(from, to, dir)
+            }
+        }
+        _ => default_uv(from, to, dir),
+    };
+    Some(ModelFace {
+        uv,
+        texture,
+        tintindex: obj
+            .get("tintindex")
+            .and_then(|v| v.as_i64())
+            .map(|n| n as i32),
+        cullface: obj
+            .get("cullface")
+            .and_then(|v| v.as_str())
+            .and_then(ModelDir::from_name),
+        rotation: obj
+            .get("rotation")
+            .and_then(|v| v.as_f64())
+            .map(normalize_rotation)
+            .unwrap_or(0),
+    })
+}
+
+fn parse_element(value: &Value, vars: &HashMap<String, String>) -> Option<ModelElement> {
+    let obj = value.as_object()?;
+    let from = parse_vec3(obj.get("from"), [0.0, 0.0, 0.0]);
+    let to = parse_vec3(obj.get("to"), [16.0, 16.0, 16.0]);
+    let mut faces: [Option<ModelFace>; 6] = std::array::from_fn(|_| None);
+    if let Some(face_obj) = obj.get("faces").and_then(|v| v.as_object()) {
+        for (idx, dir) in ModelDir::ALL.iter().enumerate() {
+            if let Some(face_value) = face_obj.get(dir.name()) {
+                faces[idx] = parse_face(*dir, face_value, from, to, vars);
+            }
+        }
+    }
+    Some(ModelElement { from, to, faces })
+}
+
+/// Picks the model referenced by a blockstate's `variants`: the `""` key
+/// wins, otherwise the lexicographically smallest key. A variant value
+/// that is a list uses its first entry (vanilla random entries differ
+/// only by blockstate rotation/mirroring).
+fn blockstate_model_key(blockstate: &Value) -> Option<String> {
+    let variants = blockstate.get("variants")?.as_object()?;
+    if variants.is_empty() {
+        return None;
+    }
+    let key = if variants.contains_key("") {
+        "".to_string()
+    } else {
+        variants.keys().min()?.clone()
+    };
+    let variant = &variants[&key];
+    let variant_obj = match variant {
+        Value::Array(entries) => entries.first()?,
+        other => other,
+    };
+    let model_ref = variant_obj.get("model")?.as_str()?;
+    let normalized = normalize_ref_path(model_ref);
+    if normalized.is_empty() {
+        None
+    } else {
+        Some(normalized)
+    }
+}
+
+/// Resolves a blockstate JSON against the pack's model JSONs.
+///
+/// Returns `None` when there is no blockstate, no `variants`, or the chosen
+/// variant has no `model` (or that model and all ancestors are missing).
+/// A model that defines no elements (e.g. vanilla water) resolves to
+/// `Some` with an empty element list — callers fall back to
+/// `fallback_elements` in that case. Parent cycles terminate; a
+/// missing/broken parent stops inheritance at the last valid ancestor.
+pub fn resolve_block_model(
+    blockstate_json: Option<&str>,
+    models: &HashMap<String, String>,
+) -> Option<ResolvedModel> {
+    let blockstate: Value = serde_json::from_str(blockstate_json?).ok()?;
+    let start_key = blockstate_model_key(&blockstate)?;
+
+    // Follow the parent chain leaf -> root, stopping at a missing/broken
+    // model or a cycle.
+    let mut chain: Vec<Value> = Vec::new();
+    let mut visited: HashSet<String> = HashSet::new();
+    let mut current = start_key;
+    loop {
+        if !visited.insert(current.clone()) {
+            break;
+        }
+        let Some(json_text) = models.get(&current) else {
+            break;
+        };
+        let Ok(value) = serde_json::from_str::<Value>(json_text) else {
+            break;
+        };
+        if !value.is_object() {
+            break;
+        }
+        let parent_raw = value
+            .get("parent")
+            .and_then(|p| p.as_str())
+            .map(|s| s.to_string());
+        chain.push(value);
+        if chain.len() >= 64 {
+            break;
+        }
+        let Some(parent_raw) = parent_raw else {
+            break;
+        };
+        let parent_key = normalize_ref_path(&parent_raw);
+        if parent_key.is_empty() {
+            break;
+        }
+        current = parent_key;
+    }
+    if chain.is_empty() {
+        return None;
+    }
+
+    // Merge texture variables root-first so the child wins per variable.
+    let mut vars: HashMap<String, String> = HashMap::new();
+    for model in chain.iter().rev() {
+        if let Some(textures) = model.get("textures").and_then(|v| v.as_object()) {
+            for (name, value) in textures {
+                if let Some(raw) = texture_value_string(value) {
+                    vars.insert(name.to_lowercase(), raw);
+                }
+            }
+        }
+    }
+
+    // Elements come from the nearest model (leaf first) that defines a
+    // non-empty `elements` array; they replace (never merge with) the
+    // parent's, per vanilla semantics.
+    let elements = chain
+        .iter()
+        .find(|m| {
+            m.get("elements")
+                .and_then(|v| v.as_array())
+                .map(|a| !a.is_empty())
+                .unwrap_or(false)
+        })
+        .map(|m| {
+            m.get("elements")
+                .and_then(|v| v.as_array())
+                .map(|arr| arr.iter().filter_map(|e| parse_element(e, &vars)).collect())
+                .unwrap_or_default()
+        })
+        .unwrap_or_default();
+
+    Some(ResolvedModel { elements })
+}
+
+/// Texture path (no `.png`) for an atlas tile via the `TILE_PATHS`
+/// inverse lookup; `canonical` is used when the tile slot has no path
+/// (yet — e.g. tiles 44-47 before they are filled in).
+fn tile_path(tile: u16, canonical: &'static str) -> &'static str {
+    match TILE_PATHS.get(tile as usize) {
+        Some(&Some(path)) => path.strip_suffix(".png").unwrap_or(path),
+        _ => canonical,
+    }
+}
+
+fn std_face(dir: ModelDir, texture: &str) -> ModelFace {
+    ModelFace {
+        uv: [0.0, 0.0, 16.0, 16.0],
+        texture: texture.to_string(),
+        tintindex: None,
+        cullface: Some(dir),
+        rotation: 0,
+    }
+}
+
+fn bare_face(_dir: ModelDir, texture: &str) -> ModelFace {
+    ModelFace {
+        uv: [0.0, 0.0, 16.0, 16.0],
+        texture: texture.to_string(),
+        tintindex: None,
+        cullface: None,
+        rotation: 0,
+    }
+}
+
+/// Full 0-16 cube with per-face textures in Down, Up, North, South, West,
+/// East order; every face culls against its own direction.
+fn cube_element(textures: [&str; 6]) -> ModelElement {
+    let mut faces: [Option<ModelFace>; 6] = std::array::from_fn(|_| None);
+    for (idx, dir) in ModelDir::ALL.iter().enumerate() {
+        faces[idx] = Some(std_face(*dir, textures[idx]));
+    }
+    ModelElement {
+        from: [0.0, 0.0, 0.0],
+        to: [16.0, 16.0, 16.0],
+        faces,
+    }
+}
+
+/// Hardcoded fallback shapes (dimensions/textures/tints from the v0.7
+/// research table) used when no pack model resolves for `block`.
+/// Face textures are the atlas tile paths for the block's faces (via the
+/// `TILE_PATHS` inverse where a path exists, else the canonical research
+/// path), resolved without namespace/extension like pack textures.
+pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
+    match block {
+        Block::Air => Vec::new(),
+        Block::Grass => {
+            // Single bottom_top cube; the 2-element overlay shell of the
+            // pack model is pack-path only (composited into tile 1).
+            let mut el = cube_element([
+                tile_path(block.tile(Face::Bottom), "block/dirt"),
+                tile_path(block.tile(Face::Top), "block/grass_block_top"),
+                tile_path(block.tile(Face::North), "block/grass_block_side"),
+                tile_path(block.tile(Face::South), "block/grass_block_side"),
+                tile_path(block.tile(Face::West), "block/grass_block_side"),
+                tile_path(block.tile(Face::East), "block/grass_block_side"),
+            ]);
+            if let Some(top) = &mut el.faces[1] {
+                top.tintindex = Some(0);
+            }
+            vec![el]
+        }
+        Block::SnowyGrass => vec![cube_element([
+            tile_path(block.tile(Face::Bottom), "block/dirt"),
+            tile_path(block.tile(Face::Top), "block/snow"),
+            tile_path(block.tile(Face::North), "block/grass_block_snow"),
+            tile_path(block.tile(Face::South), "block/grass_block_snow"),
+            tile_path(block.tile(Face::West), "block/grass_block_snow"),
+            tile_path(block.tile(Face::East), "block/grass_block_snow"),
+        ])],
+        Block::Log => vec![cube_element([
+            tile_path(block.tile(Face::Bottom), "block/oak_log_top"),
+            tile_path(block.tile(Face::Top), "block/oak_log_top"),
+            tile_path(block.tile(Face::North), "block/oak_log"),
+            tile_path(block.tile(Face::South), "block/oak_log"),
+            tile_path(block.tile(Face::West), "block/oak_log"),
+            tile_path(block.tile(Face::East), "block/oak_log"),
+        ])],
+        Block::Leaves => {
+            let mut el = cube_element([tile_path(block.tile(Face::North), "block/oak_leaves"); 6]);
+            for face in el.faces.iter_mut().flatten() {
+                face.tintindex = Some(0);
+            }
+            vec![el]
+        }
+        Block::CraftingTable => vec![cube_element([
+            tile_path(4, "block/oak_planks"),
+            tile_path(block.tile(Face::Top), "block/crafting_table_top"),
+            tile_path(block.tile(Face::North), "block/crafting_table_side"),
+            tile_path(block.tile(Face::South), "block/crafting_table_side"),
+            tile_path(block.tile(Face::West), "block/crafting_table_front"),
+            tile_path(block.tile(Face::East), "block/crafting_table_side"),
+        ])],
+        Block::Sandstone => vec![cube_element([
+            tile_path(46, "block/sandstone_bottom"),
+            tile_path(45, "block/sandstone_top"),
+            tile_path(block.tile(Face::North), "block/sandstone"),
+            tile_path(block.tile(Face::South), "block/sandstone"),
+            tile_path(block.tile(Face::West), "block/sandstone"),
+            tile_path(block.tile(Face::East), "block/sandstone"),
+        ])],
+        Block::Deepslate => vec![cube_element([
+            tile_path(44, "block/deepslate_top"),
+            tile_path(44, "block/deepslate_top"),
+            tile_path(block.tile(Face::North), "block/deepslate"),
+            tile_path(block.tile(Face::South), "block/deepslate"),
+            tile_path(block.tile(Face::West), "block/deepslate"),
+            tile_path(block.tile(Face::East), "block/deepslate"),
+        ])],
+        Block::Cactus => {
+            // Vanilla el0 shape: full 0-16 box carrying ONLY the Down/Up
+            // caps, plus the two side slabs (research §3.8 bounds) whose
+            // side faces carry no cullface and are always emitted. The core
+            // has no side faces: they would lie coplanar with the arm side
+            // faces (z-fighting) and stretch their UVs differently.
+            let side = tile_path(block.tile(Face::North), "block/cactus_side");
+            let core = ModelElement {
+                from: [0.0, 0.0, 0.0],
+                to: [16.0, 16.0, 16.0],
+                faces: [
+                    Some(std_face(ModelDir::Down, tile_path(47, "block/cactus_bottom"))),
+                    Some(std_face(ModelDir::Up, tile_path(block.tile(Face::Top), "block/cactus_top"))),
+                    None,
+                    None,
+                    None,
+                    None,
+                ],
+            };
+            let arm_ns = ModelElement {
+                from: [0.0, 0.0, 1.0],
+                to: [16.0, 16.0, 15.0],
+                faces: [
+                    None,
+                    None,
+                    Some(bare_face(ModelDir::North, side)),
+                    Some(bare_face(ModelDir::South, side)),
+                    None,
+                    None,
+                ],
+            };
+            let arm_ew = ModelElement {
+                from: [1.0, 0.0, 0.0],
+                to: [15.0, 16.0, 16.0],
+                faces: [
+                    None,
+                    None,
+                    None,
+                    None,
+                    Some(bare_face(ModelDir::West, side)),
+                    Some(bare_face(ModelDir::East, side)),
+                ],
+            };
+            vec![core, arm_ns, arm_ew]
+        }
+        Block::Water => vec![cube_element([tile_path(block.tile(Face::North), "block/water_still"); 6])],
+        _ => {
+            // Full cube_all blocks (dirt, stone, planks, sand, glass,
+            // bedrock, cobblestone, ores): one texture on every face,
+            // taken from the block's tile via the TILE_PATHS inverse.
+            let texture = tile_path(block.tile(Face::North), "");
+            vec![cube_element([texture; 6])]
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn models(entries: &[(&str, &str)]) -> HashMap<String, String> {
+        entries
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    fn cube_json(texture_var_or_path: &str) -> String {
+        format!(
+            r##"{{"textures":{{"all":"{texture_var_or_path}"}},"elements":[{{"from":[0,0,0],"to":[16,16,16],"faces":{{"down":{{"texture":"#all","cullface":"down"}},"up":{{"texture":"#all","cullface":"up"}},"north":{{"texture":"#all","cullface":"north"}},"south":{{"texture":"#all","cullface":"south"}},"west":{{"texture":"#all","cullface":"west"}},"east":{{"texture":"#all","cullface":"east"}}}}}}]}}"##
+        )
+    }
+
+    #[test]
+    fn model_dir_normals_and_from_name() {
+        assert_eq!(ModelDir::Down.normal(), [0, -1, 0]);
+        assert_eq!(ModelDir::Up.normal(), [0, 1, 0]);
+        assert_eq!(ModelDir::North.normal(), [0, 0, -1]);
+        assert_eq!(ModelDir::South.normal(), [0, 0, 1]);
+        assert_eq!(ModelDir::West.normal(), [-1, 0, 0]);
+        assert_eq!(ModelDir::East.normal(), [1, 0, 0]);
+        assert_eq!(ModelDir::from_name("down"), Some(ModelDir::Down));
+        assert_eq!(ModelDir::from_name("East"), Some(ModelDir::East));
+        assert_eq!(ModelDir::from_name("sideways"), None);
+    }
+
+    #[test]
+    fn blockstate_empty_variant_wins_over_other_keys() {
+        let bs = r#"{"variants":{"axis=y":{"model":"minecraft:block/stone"},"":{"model":"minecraft:block/dirt"}}}"#;
+        let map = models(&[
+            ("block/dirt", &cube_json("minecraft:block/dirt")),
+            ("block/stone", &cube_json("minecraft:block/stone")),
+        ]);
+        let resolved = resolve_block_model(Some(bs), &map).expect("must resolve");
+        assert_eq!(resolved.elements.len(), 1);
+        assert_eq!(
+            resolved.elements[0].faces[2].as_ref().unwrap().texture,
+            "block/dirt"
+        );
+    }
+
+    #[test]
+    fn blockstate_without_empty_variant_picks_smallest_key() {
+        let bs = r#"{"variants":{"b=1":{"model":"block/stone"},"a=1":{"model":"block/dirt"}}}"#;
+        let map = models(&[
+            ("block/dirt", &cube_json("minecraft:block/dirt")),
+            ("block/stone", &cube_json("minecraft:block/stone")),
+        ]);
+        let resolved = resolve_block_model(Some(bs), &map).expect("must resolve");
+        assert_eq!(
+            resolved.elements[0].faces[1].as_ref().unwrap().texture,
+            "block/dirt"
+        );
+    }
+
+    #[test]
+    fn parent_inheritance_child_texture_override_wins() {
+        let parent = cube_json("minecraft:block/stone");
+        let child = r#"{"parent":"block/cube_all","textures":{"all":"minecraft:block/dirt"}}"#;
+        let bs = r#"{"variants":{"":{"model":"minecraft:block/custom"}}}"#;
+        let map = models(&[("block/cube_all", &parent), ("block/custom", child)]);
+        let resolved = resolve_block_model(Some(bs), &map).expect("must resolve");
+        assert_eq!(resolved.elements.len(), 1, "elements inherited from parent");
+        for face in resolved.elements[0].faces.iter().flatten() {
+            assert_eq!(face.texture, "block/dirt", "child texture override wins");
+        }
+    }
+
+    #[test]
+    fn parent_cycle_terminates() {
+        let a = r##"{"parent":"block/b","textures":{"all":"minecraft:block/dirt"},"elements":[{"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"texture":"#all"}}}]}"##;
+        let b = r#"{"parent":"block/a"}"#;
+        let bs = r#"{"variants":{"":{"model":"block/a"}}}"#;
+        let map = models(&[("block/a", a), ("block/b", b)]);
+        let resolved = resolve_block_model(Some(bs), &map).expect("cycle must terminate");
+        assert_eq!(resolved.elements.len(), 1);
+        assert_eq!(
+            resolved.elements[0].faces[1].as_ref().unwrap().texture,
+            "block/dirt"
+        );
+    }
+
+    #[test]
+    fn missing_texture_variable_yields_empty_texture_without_failing() {
+        let model = r##"{"textures":{"all":"minecraft:block/dirt"},"elements":[{"faces":{"down":{"texture":"#all"},"north":{"texture":"#missing"}}}]}"##;
+        let bs = r#"{"variants":{"":{"model":"block/x"}}}"#;
+        let map = models(&[("block/x", model)]);
+        let resolved = resolve_block_model(Some(bs), &map).expect("resolve must not fail");
+        assert_eq!(resolved.elements[0].faces[0].as_ref().unwrap().texture, "block/dirt");
+        assert_eq!(
+            resolved.elements[0].faces[2].as_ref().unwrap().texture,
+            "",
+            "missing #var resolves to empty texture"
+        );
+        // Element without from/to uses the full-cube defaults.
+        assert_eq!(resolved.elements[0].from, [0.0, 0.0, 0.0]);
+        assert_eq!(resolved.elements[0].to, [16.0, 16.0, 16.0]);
+    }
+
+    #[test]
+    fn object_form_texture_values_are_unwrapped() {
+        let model = r##"{"textures":{"all":{"texture":"minecraft:block/glass"},"down":{"sprite":"minecraft:block/stone"}},"elements":[{"faces":{"down":{"texture":"#down"},"up":{"texture":"#all"}}}]}"##;
+        let bs = r#"{"variants":{"":{"model":"block/x"}}}"#;
+        let map = models(&[("block/x", model)]);
+        let resolved = resolve_block_model(Some(bs), &map).expect("must resolve");
+        assert_eq!(
+            resolved.elements[0].faces[0].as_ref().unwrap().texture,
+            "block/stone",
+            "sprite object form"
+        );
+        assert_eq!(
+            resolved.elements[0].faces[1].as_ref().unwrap().texture,
+            "block/glass",
+            "texture object form"
+        );
+    }
+
+    #[test]
+    fn uv_default_for_full_cube_is_full_rect_on_all_faces() {
+        let model = cube_json("minecraft:block/dirt");
+        let bs = r#"{"variants":{"":{"model":"block/x"}}}"#;
+        let map = models(&[("block/x", &model)]);
+        let resolved = resolve_block_model(Some(bs), &map).expect("must resolve");
+        for face in resolved.elements[0].faces.iter().flatten() {
+            assert_eq!(face.uv, [0.0, 0.0, 16.0, 16.0]);
+        }
+    }
+
+    #[test]
+    fn rotation_45_rounds_to_90() {
+        let model = r##"{"textures":{"all":"minecraft:block/dirt"},"elements":[{"faces":{"up":{"texture":"#all","rotation":45}}}]}"##;
+        let bs = r#"{"variants":{"":{"model":"block/x"}}}"#;
+        let map = models(&[("block/x", model)]);
+        let resolved = resolve_block_model(Some(bs), &map).expect("must resolve");
+        assert_eq!(resolved.elements[0].faces[1].as_ref().unwrap().rotation, 90);
+    }
+
+    #[test]
+    fn fallback_cactus_has_three_boxes_with_research_bounds() {
+        let els = fallback_elements(Block::Cactus);
+        assert_eq!(els.len(), 3);
+        // Core is the vanilla el0 full box; only its Down/Up caps exist
+        // (core side faces would duplicate the arm sides coplanar).
+        assert_eq!(els[0].from, [0.0, 0.0, 0.0]);
+        assert_eq!(els[0].to, [16.0, 16.0, 16.0]);
+        for face in &els[0].faces[2..] {
+            assert!(face.is_none(), "core side faces must be absent (caps only)");
+        }
+        assert_eq!(els[1].from, [0.0, 0.0, 1.0]);
+        assert_eq!(els[1].to, [16.0, 16.0, 15.0]);
+        assert_eq!(els[2].from, [1.0, 0.0, 0.0]);
+        assert_eq!(els[2].to, [15.0, 16.0, 16.0]);
+        // Core top/bottom textures (full 16x16 caps).
+        assert_eq!(
+            els[0].faces[1].as_ref().unwrap().texture,
+            "block/cactus_top"
+        );
+        assert_eq!(
+            els[0].faces[0].as_ref().unwrap().texture,
+            "block/cactus_bottom"
+        );
+        // Arm side faces carry no cullface.
+        for face in [&els[1].faces[2], &els[1].faces[3], &els[2].faces[4], &els[2].faces[5]] {
+            let f = face.as_ref().expect("arm side face present");
+            assert_eq!(f.texture, "block/cactus_side");
+            assert_eq!(f.cullface, None, "arm sides have no cullface");
+        }
+    }
+
+    #[test]
+    fn fallback_crafting_table_west_front_down_planks() {
+        let els = fallback_elements(Block::CraftingTable);
+        assert_eq!(els.len(), 1);
+        // Index order: Down, Up, North, South, West, East.
+        assert_eq!(
+            els[0].faces[4].as_ref().unwrap().texture,
+            "block/crafting_table_front",
+            "west face is the front"
+        );
+        assert_eq!(
+            els[0].faces[0].as_ref().unwrap().texture,
+            "block/oak_planks",
+            "down face is planks"
+        );
+    }
+
+    #[test]
+    fn fallback_deepslate_top_differs_from_side() {
+        let els = fallback_elements(Block::Deepslate);
+        assert_eq!(els.len(), 1);
+        let top = &els[0].faces[1].as_ref().unwrap().texture;
+        let side = &els[0].faces[2].as_ref().unwrap().texture;
+        assert_ne!(top, side);
+        assert_eq!(top, "block/deepslate_top");
+        assert_eq!(side, "block/deepslate");
+    }
+
+    #[test]
+    fn fallback_bottom_top_and_column_shapes() {
+        // Sandstone: bottom_top with its own top/bottom paths.
+        let sand = fallback_elements(Block::Sandstone);
+        assert_eq!(sand.len(), 1);
+        assert_eq!(sand[0].faces[1].as_ref().unwrap().texture, "block/sandstone_top");
+        assert_eq!(sand[0].faces[0].as_ref().unwrap().texture, "block/sandstone_bottom");
+        assert_eq!(sand[0].faces[2].as_ref().unwrap().texture, "block/sandstone");
+
+        // Grass: single bottom_top cube (2-element overlay is pack-only).
+        let grass = fallback_elements(Block::Grass);
+        assert_eq!(grass.len(), 1);
+        assert_eq!(grass[0].faces[1].as_ref().unwrap().texture, "block/grass_block_top");
+        assert_eq!(grass[0].faces[0].as_ref().unwrap().texture, "block/dirt");
+        assert_eq!(grass[0].faces[2].as_ref().unwrap().texture, "block/grass_block_side");
+
+        // Snowy grass: single bottom_top cube, snow top tile path.
+        let snowy = fallback_elements(Block::SnowyGrass);
+        assert_eq!(snowy.len(), 1);
+        assert_eq!(snowy[0].faces[1].as_ref().unwrap().texture, "block/snow");
+        assert_eq!(snowy[0].faces[0].as_ref().unwrap().texture, "block/dirt");
+        assert_eq!(snowy[0].faces[2].as_ref().unwrap().texture, "block/grass_block_snow");
+
+        // Oak log: column with its own end texture.
+        let log = fallback_elements(Block::Log);
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0].faces[1].as_ref().unwrap().texture, "block/oak_log_top");
+        assert_eq!(log[0].faces[2].as_ref().unwrap().texture, "block/oak_log");
+    }
+}

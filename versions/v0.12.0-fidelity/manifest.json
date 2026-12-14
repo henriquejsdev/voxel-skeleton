@@ -1,0 +1,64 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.12.0-fidelity",
+    "previous_version": "0.11.0-mobs",
+    "snapshot_date": "2026-12-13",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "7762934AA47999A983085AB39A488F8CE07B2994E916E4AFA7D3DA1531F9090E",
+        "bytes": 29470844,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "faces de entidade orientadas igual ao Java (v0.12): o espaco de modelo do jar tem Y para baixo, entao Direction.UP do jar e a face FISICA de baixo; a tabela de faces mapeia topo/base/lados com a convencao provada pelos pixels da skin do Steve e pelo box-UV do Blockbench; guarda permanente por teste-oraculo independente em todas as caixas de todos os modelos (incl. mirror)",
+        "animacao de andar no modelo do jogador em 3a pessoa (v0.12, F5): pose_at alimentado pela velocidade horizontal real e pelo swing do ataque; overlays (chapeu/jaqueta/mangas/calcas) seguem os pais",
+        "mao em 1a pessoa visivel (v0.12): ancora/rotacoes do jar (§6.3) com teste de projecao NDC garantindo o braco dentro da tela; UV normalizada pelo layout do jar (nao pelo tamanho da imagem)",
+        "inventario vanilla-exato (v0.12): hover do slot, LMB pega/coloca stack inteiro, RMB pega METAO (ceil n/2) e coloca 1, teclas 1-9 trocam com o stack na mao; botao do livro de receitas com textura do pack (gui/sprites/recipe_book/button.png quando presente), posicionado em (152,62) e funcional (painel de receitas); doll da skin reancorada na caixa vanilla (x=51, pes y=75)",
+        "barra de XP no HUD (v0.12): entre a hotbar e os coracoes/fome, nivel e progresso; curva vanilla exata (2L+7 / 5L-38 / 9L-158); XP por minerio com picareta e por matar mob; persistida no save com serde default (save antigo = 0)",
+        "telas de mundo fiéis (v0.12): Selecionar Mundo (fundo de terra, busca no topo, linhas com icone/nome/modo, botoes na ordem da referencia), Criar Mundo (abas, nome, modo/dificuldade/cheats) e Carregando (fundo de terra + texto centrado); strings PT/EN reais do pack",
+        "fisica do Java em ticks fixos (v0.12): jogador (gravidade 0,08, arrasto 0,98, pulo 0,42, atrito de chao 0,546, velocidades 4,317/5,612 m/s) e mobs (AABB por eixo, pulo 0,42 quando bloqueado no chao em vez de teleporte de 1 bloco; nunca dentro de bloco solido)",
+        "texturas e ceu (v0.12): lateral da grama sem duplo tingimento (costuras da terra), rachaduras de quebrar do pack (destroy_stage_0..9), sol/lua orbitando com o horario e camada de nuvens (texturas do pack quando presentes, procedurais senao)",
+        "luz de entidades amostrada na celula do corpo (v0.12): mobs, preview F6, modelo do jogador, itens e mao usam entity_light_cell (nao a celula dos pes, que caia no bloco do chao e escurecia tudo)",
+        "base v0.11 (mobs passivos, animacoes, item entities, particulas, skin no launcher, slim): manifesto completo em versions/v0.11.0-mobs/manifest.json",
+        "base v0.10 (modelos element-based, AO, luz propagada, fog, F3, F5, icones 3D, entidades): versions/v0.10.0-engine/manifest.json",
+        "base v0.9-v0.5 (GUI fiel, HUD, menus classicos, crafting, biomas, minerios): versions/v0.9.0-gui/manifest.json"
+    ],
+    "tests": {
+        "lib": 311,
+        "bin": 109,
+        "total": 420
+    },
+    "launcher_tests": {
+        "lib": 59,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; resourcepacks/ aqui ao lado ou no cwd (ou no cwd/perfil lancado pelo launcher); mundos em saves/ sob VOXEL_WORLDS_DIR ou cwd; packs e ordem em options.json; skin via pack (entity/player/*) ou skin.png (+ skin-model.txt wide/slim opcional) ao lado do exe/depois no cwd; gerenciada pela pagina Skin do launcher"
+    },
+    "scope_notes": [
+        "Esta snapshot fecha o patch de fidelidade v0.12 sobre a arvore cumulativa da v0.11.0-mobs: correcoes visuais e de comportamento apontadas pelo operador (faces de entidade, animacao F5, mao, galinha, luz de entidades, inventario, telas de mundo, barra de XP, fisica em ticks do Java, texturas/ceu) + itens achados pelas auditorias (F1b input, F6 88 achados documentados com backlog).",
+        "A otimizacao pesada foi ADIADA por decisao do operador (spec/plano prontos em docs/superpowers/specs/2026-12-13-v0.12-optimization-design.md e 2026-12-13-v1.0-optimization-strategy.md, a executar dentro da 1.0).",
+        "Clean-room mantido: nenhum asset/codigo da Mojang embutido; packs sao arquivos locais do usuario lidos em runtime.",
+        "Saves antigos abrem intactos (xp novo com serde default = 0).",
+        "Smokes visuais deste patch: evidencia por testes e relatorios em .superpowers/sdd/2026-12-13-v0.12-fidelity/; screenshots ao vivo ficam para a conferencia do operador."
+    ],
+    "known_limitations": [
+        "drops de mob ainda vazios (itens de carne/pena/la exigem a 4a linha do atlas)",
+        "nuvens nao derivam com o tempo e a lua e sempre cheia (sem moon_phases)",
+        "hotbar sem sprite de pack segue com icones planos no renderer 3D (icones 3D completos no painter egui)",
+        "rachaduras do pack usam destroy_stage quando o pack os tem; sem pack, rachadura procedural",
+        "distancia de renderizacao 16 e pesada (~9-10 fps parado na maquina de desenvolvimento, opt-in; default 5)",
+        "mobs sao runtime (nao persistem no save) nesta arvore",
+        "sem cavernas/estruturas, fornalha, espadas/armaduras, sons, rebind de teclas, comandos de cheat",
+        "protocolo Java<->Rust e mods continuam por ultimo"
+    ],
+    "roadmap": [
+        "1.0: worldgen identico a seeds do Java (versao-alvo recomendada 1.21.11), cavernas/ravinas, altura do Java (-64..319), mobs hostis + combate, presets de otimizacao medidos, protocolo Java",
+        "drops de mob e mais itens (4a linha do atlas), fornalha, mais receitas",
+        "sons/musica (motor de audio) e rebind de teclas"
+    ]
+}
