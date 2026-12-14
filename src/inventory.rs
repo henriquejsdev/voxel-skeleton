@@ -393,7 +393,6 @@ impl Item {
                 | Block::EmeraldOre
                 | Block::StoneBricks
                 | Block::EndStone
-                | Block::Obsidian
                 | Block::QuartzBlock
                 | Block::Furnace
                 | Block::CobbleStairsNorth
@@ -401,7 +400,8 @@ impl Item {
                 | Block::CobbleStairsWest
                 | Block::CobbleStairsEast
                 | Block::CobbleSlab
-                | Block::CobbleSlabTop,
+                | Block::CobbleSlabTop
+                | Block::CobblestoneWall,
             ) => 2,
             (
                 Item::IronPickaxe,
@@ -427,7 +427,8 @@ impl Item {
                 | Block::CobbleStairsWest
                 | Block::CobbleStairsEast
                 | Block::CobbleSlab
-                | Block::CobbleSlabTop,
+                | Block::CobbleSlabTop
+                | Block::CobblestoneWall,
             ) => 6,
             (
                 Item::StonePickaxe,
@@ -453,7 +454,8 @@ impl Item {
                 | Block::CobbleStairsWest
                 | Block::CobbleStairsEast
                 | Block::CobbleSlab
-                | Block::CobbleSlabTop,
+                | Block::CobbleSlabTop
+                | Block::CobblestoneWall,
             ) => 4,
             (
                 Item::WoodenAxe,
@@ -517,6 +519,12 @@ impl Item {
                 | Block::DiamondOre
                 | Block::EmeraldOre,
             ) => false,
+            // v0.35.6: obsidian needs a diamond pick (none exist
+            // yet): current tiers break it but drop nothing (vanilla).
+            (
+                Item::WoodenPickaxe | Item::StonePickaxe | Item::IronPickaxe,
+                Block::Obsidian,
+            ) => false,
             (
                 Item::WoodenPickaxe | Item::StonePickaxe | Item::IronPickaxe,
                 Block::Stone
@@ -541,7 +549,8 @@ impl Item {
                 | Block::CobbleStairsWest
                 | Block::CobbleStairsEast
                 | Block::CobbleSlab
-                | Block::CobbleSlabTop,
+                | Block::CobbleSlabTop
+                | Block::CobblestoneWall,
             ) => true,
             (
                 Item::WoodenAxe | Item::StoneAxe | Item::IronAxe,

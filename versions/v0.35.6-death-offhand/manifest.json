@@ -1,0 +1,58 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.35.6-death-offhand",
+    "previous_version": "0.35.5-bugfix-batch",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "388C6BDC04371D0135915C37F2C336B1D8D19DFA4F36F5C0E2344937812272E3",
+        "bytes": 30476974,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Morte com consequencias (v0.35.6): ao morrer, tudo que o jogador carrega — inventario inteiro, offhand, stack no cursor e celulas do grid de crafting — cai como entidades de item na posicao da morte (spawn_dropped_stack preserva durabilidade) e o XP zera (sem orbes de XP no jogo ainda). Salvar/morrer e reabrir o mundo tambem nao ressuscita o inventario: o caminho de save-morto agora nasce com inventario vazio e XP 0 (os itens ja cairam no momento da morte).",
+        "Offhand persistido: SavedPlayer ganha campo offhand (serde default — saves antigos carregam com offhand vazio); current_meta grava via stack_to_saved; o load restaura via saved_to_stack nos tres caminhos (save normal, mundo novo, backdrop/LAN com None) e o estado tambem zera corretamente ao trocar de mundo (antes a stack vazava entre mundos ou sumia no reload).",
+        "Parede de cobblestone dropa com qualquer picareta: adicionada as listas de velocidade (3 tiers) e de ferramenta-correta no inventory.rs (antes nenhuma ferramenta se qualificava e ela nunca dropava).",
+        "Obsidian exige picareta de diamante: arm false explicito para os tres tiers atuais na frente da lista de ferramenta-correta (o tier quebra devagar pelas listas de velocidade, mas nao dropa nada — vanilla). Sem picareta de diamante no jogo ainda, obsidian fica inobnivel por enquanto (documentado).",
+        "Re-grab do mouse ao retomar: fechar inventario, Esc/E no pause, Respawn, Continue e LoadWorld-no-mesmo-mundo agora chamam grab_cursor() ao voltar pro jogo (antes release_cursor e o primeiro clique era engolido so pra recapturar). Alt-tab (Focused(false)) em jogo ao vivo abre o pause do vanilla; telas/chat abertos mantem o estado."
+    ],
+    "mechanics_note": "Camas (v0.35.4), shift-clique+barrel (v0.35.3), comparador/lampada+lote visual (v0.35.2), lote de correcoes (v0.35.5) empilhados sem regressao.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 366,
+        "bin": 173,
+        "total": 539
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites completas verdes (lib 366 + bin 173). Exe release final lancado pelo shell: log de packs + `boot: panorama meshed 169/169 chunks, presented behind splash; fading out`, processo vivo no Title, sem erros wgpu no stderr. Comportamentos (queda de itens na morte, persistencia do offhand, re-grab/alt-tab) verificados por construcao + suites; teste interativo fica pro operador."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room mantido: regras de morte/offhand/tier derivadas do comportamento vanilla documentado (drops de morte, perda de XP, harvest tiers) e dos harvest tags do jar."
+    ],
+    "known_limitations": [
+        "FRENTE/F5: modelo texturizado invisivel so no modo frontal (herdado, investigacao suspensa).",
+        "XP perdido na morte sem orbes (sistema de orbes nao existe ainda); itens dropados na morte seguem a limitacao conhecida de nao persistirem no save ainda.",
+        "Fila de bugs segue aberta (docs/status-2026-12-14.md): itens no chao nao salvam, explosao apaga conteudo de container, slots da fornalha sem validacao, LAN HIGHs, mobs/fisica SEV-1.",
+        "Camas so branca/vermelha, comparador sem atraso de 2 ticks, poeira sem pecas de conexao multimedia, portas sem facing/hinge (herdados).",
+        "base do jogo ainda incompleta; 1.0 so comeca quando a base estiver fiel"
+    ],
+    "roadmap": [
+        "bau duplo (54 slots)+trapped chest; tampa do bau animada; daylight sensor; observer",
+        "proximo lote da fila: explosao derrama conteudo, itens no chao persistidos, validacao de slots da fornalha, charge do arco ao trocar de slot",
+        "retomar F5 frontal com log de clip-space por vertice",
+        "1.0 (worldgen identica por seed + multiplayer Java<->Rust) somente apos a base estar completa/fiel"
+    ]
+}

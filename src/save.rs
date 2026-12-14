@@ -40,6 +40,9 @@ pub struct SavedPlayer {
     /// (`menu::level_from_total_xp`), never stored. Old saves default to 0.
     #[serde(default)]
     pub xp: u32,
+    /// Offhand stack (v0.35.6; old saves default to empty).
+    #[serde(default)]
+    pub offhand: Option<SavedStack>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -383,6 +386,7 @@ mod tests {
                     }),
                 ],
                 xp: 17,
+                offhand: None,
             },
             game_mode: GameMode::Survival,
             difficulty: "normal".to_string(),
@@ -702,6 +706,7 @@ mod tests {
             saturation: 1.5,
             exhaustion: 0.75,
             xp: 1234,
+            offhand: None,
             inventory: vec![],
         };
         let text = serde_json::to_string(&player).expect("serialize player");

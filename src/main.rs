@@ -3844,6 +3844,7 @@ struct LoadedWorld {
     /// Total experience points (level derived, never stored).
     xp: u32,
     inventory: Inventory,
+    offhand: Option<ItemStack>,
     spawn_pos: [f32; 3],
     time_of_day: u32,
     is_new_world: bool,
@@ -3881,6 +3882,7 @@ fn ephemeral_loaded(load_radius: i32) -> LoadedWorld {
         survival: Survival::new(),
         xp: 0,
         inventory: Inventory::new(),
+        offhand: None,
         spawn_pos: spawn,
         time_of_day: NEW_WORLD_TIME_OF_DAY,
         is_new_world: false,
@@ -4021,7 +4023,7 @@ fn load_world_from_inner(
         load_chunk_into(&mut world, dir, cx, cz);
     }
 
-    let (spawn_pos, player, survival, inventory, time_of_day, xp) = match meta {
+    let (spawn_pos, player, survival, inventory, offhand, time_of_day, xp) = match meta {
         Some(meta) => {
             let (scx, scz) = player_chunk(meta.spawn);
             world.ensure_area(scx, scz, load_radius);
@@ -4034,9 +4036,10 @@ fn load_world_from_inner(
                     meta.spawn,
                     Player::new(meta.spawn),
                     fresh,
-                    inv,
+                    Inventory::new(),
+                    None,
                     meta.time_of_day % TICKS_PER_DAY,
-                    meta.player.xp,
+                    0,
                 )
             } else {
                 let mut p = Player::new(meta.player.pos);
@@ -4059,6 +4062,7 @@ fn load_world_from_inner(
                     p,
                     surv,
                     inv,
+                    saved_to_stack(meta.player.offhand),
                     meta.time_of_day % TICKS_PER_DAY,
                     meta.player.xp,
                 )
@@ -4081,6 +4085,7 @@ fn load_world_from_inner(
                 Player::new(spawn),
                 fresh,
                 inv,
+                None,
                 NEW_WORLD_TIME_OF_DAY,
                 0,
             )
@@ -4095,6 +4100,7 @@ fn load_world_from_inner(
         survival,
         xp,
         inventory,
+        offhand,
         spawn_pos,
         time_of_day,
         is_new_world,
@@ -4772,7 +4778,7 @@ impl App {
         self.chest_open_pos = None;
         self.reset_input();
         self.set_screen(None);
-        self.release_cursor();
+        self.grab_cursor();
     }
 
     /// Survival + RMB held + apple selected + food < 20: eating owns the
@@ -5827,6 +5833,7 @@ impl App {
         self.survival = loaded.survival;
         self.xp = loaded.xp;
         self.inventory = loaded.inventory;
+        self.offhand_stack = loaded.offhand;
         self.spawn_pos = loaded.spawn_pos;
         self.time_of_day = loaded.time_of_day;
         self.seed = loaded.seed;
@@ -5876,6 +5883,7 @@ impl App {
         self.survival = loaded.survival;
         self.xp = loaded.xp;
         self.inventory = loaded.inventory;
+        self.offhand_stack = loaded.offhand;
         self.spawn_pos = loaded.spawn_pos;
         self.time_of_day = loaded.time_of_day;
         self.seed = loaded.seed;
@@ -6047,9 +6055,47 @@ impl App {
         );
     }
 
+    /// Vanilla death drops (v0.35.6): everything carried
+    /// (inventory, offhand, cursor, craft grid) pops out as item
+    /// entities at the death spot and XP is lost (no XP orbs in
+    /// this game yet). Creative never reaches here (guarded).
+    fn drop_all_on_death(&mut self) {
+        if self.is_creative() {
+            return;
+        }
+        let centre = [
+            self.player.pos[0] + 0.5,
+            self.player.pos[1] + 0.5,
+            self.player.pos[2] + 0.5,
+        ];
+        let mut drops: Vec<ItemStack> = Vec::new();
+        for slot in &mut self.inventory.slots {
+            if let Some(stack) = slot.take() {
+                drops.push(stack);
+            }
+        }
+        if let Some(stack) = self.offhand_stack.take() {
+            drops.push(stack);
+        }
+        if let Some(stack) = self.cursor_stack.take() {
+            drops.push(stack);
+        }
+        for cell in &mut self.craft_grid {
+            if let Some(stack) = cell.take() {
+                drops.push(stack);
+            }
+        }
+        for stack in drops {
+            let vel = drop_toss(&mut self.rng_state);
+            self.spawn_dropped_stack(stack, centre, vel);
+        }
+        self.xp = 0;
+    }
+
     /// Shared dead-player handling for entering play in the current
     /// world (Continue/LoadWorld/NewWorld naming it): a dead player
-    /// respawns at spawn with fresh survival, inventory kept.
+    /// respawns at spawn with fresh survival (its inventory was
+    /// dropped at the moment of death; see drop_all_on_death).
     fn respawn_if_dead(&mut self) {
         if !self.is_creative() && self.survival.is_dead() {
             self.player = Player::new(self.spawn_pos);
@@ -7061,14 +7107,14 @@ impl App {
                 self.respawn_if_dead();
                 self.reset_input();
                 self.set_screen(None);
-                self.release_cursor();
+                self.grab_cursor();
             }
             MenuAction::LoadWorld(dir) => {
                 if self.is_current_world(&dir) {
                     self.respawn_if_dead();
                     self.reset_input();
                     self.set_screen(None);
-                    self.release_cursor();
+                    self.grab_cursor();
                 } else {
                     self.return_cursor_and_grid();
                     self.save_all();
@@ -7150,7 +7196,7 @@ impl App {
                 self.survival = self.fresh_survival();
                 self.reset_input();
                 self.set_screen(None);
-                self.release_cursor();
+                self.grab_cursor();
             }
             MenuAction::Quit => {
                 self.return_cursor_and_grid();
@@ -7366,6 +7412,7 @@ impl App {
                 saturation: self.survival.saturation,
                 exhaustion: self.survival.exhaustion,
                 xp: self.xp,
+                offhand: stack_to_saved(self.offhand_stack),
                 inventory: self
                     .inventory
                     .to_saved()
@@ -7666,12 +7713,12 @@ impl App {
             (Some(Screen::Paused), KeyCode::Escape) => {
                 self.reset_input();
                 self.set_screen(None);
-                self.release_cursor();
+                self.grab_cursor();
             }
             (Some(Screen::Paused), KeyCode::KeyE) => {
                 self.reset_input();
                 self.set_screen(None);
-                self.release_cursor();
+                self.grab_cursor();
             }
             (Some(Screen::Inventory), KeyCode::Escape | KeyCode::KeyE) => {
                 self.close_inventory();
@@ -8224,6 +8271,7 @@ impl App {
                 self.world = loaded.world;
                 self.player = loaded.player;
                 self.inventory = loaded.inventory;
+        self.offhand_stack = loaded.offhand;
                 self.survival = loaded.survival;
                 self.xp = loaded.xp;
                 self.world_name = loaded.name;
@@ -9453,6 +9501,7 @@ impl App {
                     // leftovers return to the inventory, freeze play, free
                     // the cursor and clear every held input/crack state.
                     self.return_cursor_and_grid();
+                    self.drop_all_on_death();
                     self.crafting_open = false;
                     self.reset_input();
                     self.release_cursor();
@@ -10735,7 +10784,16 @@ impl ApplicationHandler for App {
             }
             WindowEvent::Focused(false) => {
                 self.reset_input();
-                self.release_cursor();
+                // Alt-tabbing out of live play pauses (vanilla);
+                // already-open screens/chat keep their state.
+                if self.screen().is_none()
+                    && self.current_world_dir.is_some()
+                    && !self.menu.as_ref().is_some_and(|m| m.chat_open())
+                {
+                    self.open_pause();
+                } else {
+                    self.release_cursor();
+                }
             }
             WindowEvent::Resized(size) => {
                 if size.width == 0 || size.height == 0 {
