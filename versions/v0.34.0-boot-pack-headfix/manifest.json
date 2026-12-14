@@ -1,0 +1,44 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.34.0-boot-pack-headfix",
+    "previous_version": "0.33.0-lan-sync-perf",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "AA8E0050665ABFDF3E37E350D783C7F55080240C170844546B90EEB300B3210C",
+        "bytes": 30342544,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "cabeça do Steve corrigida (v0.34.0): U invertido nas 4 faces laterais de todas as caixas de entidade — verificado por pixels do steve.png do jar + leitura de viewer (o oracle anterior codificava a mesma convenção errada; atualizado junto). Frente/topo/tras agora leem como no vanilla.",
+        "boot (v0.34.0): dwell conta a partir da janela visivel (resumed), estagio de panorama exige required>0 e loga 'boot: panorama meshed N/M' no console do launcher pra diagnostico."
+    ],
+    "worlds_packs": [
+        "packs encontrados de verdade (v0.34.0): discovery funde todas as raizes — compartilhada ~/.voxel-skeleton/resourcepacks, pasta do Minecraft Java (%APPDATA%/.minecraft/resourcepacks), exe-local, profiles/<perfil>/resourcepacks desta versao E de todas as versoes irmaas em versions/ (dedup por nome do pack, compartilhada vence), cwd por ultimo. Causa-raiz: snapshots novos nascem com profiles/default/resourcepacks vazio e a compartilhada nunca foi populada; o pack completo do operador so existia copiado nas pastas das versoes antigas. Boot loga os packs descobertos no console."
+    ],
+    "tests": {
+        "lib": 353,
+        "bin": 164,
+        "total": 517
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe de qualquer pasta: o pack e achado sozinho (compartilhada/Minecraft/perfis/versoes antigas)."
+    },
+    "scope_notes": [
+        "Clean-room mantido."
+    ],
+    "known_limitations": [
+        "LAN simetrica com host autoritativo de mobs (nao e o servidor integrado do Java); Java<->Rust segue pra 1.0"
+    ],
+    "roadmap": [
+        "comparadores ou baus+cama; P2 densidade"
+    ]
+}

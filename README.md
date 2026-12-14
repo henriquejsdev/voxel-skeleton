@@ -34,8 +34,12 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.33.0-lan-sync-perf` (ver
-`versions/v0.33.0-lan-sync-perf/manifest.json`) — LAN sincronizada de
+Versão atual do snapshot: `v0.34.0-boot-pack-headfix` (ver
+`versions/v0.34.0-boot-pack-headfix/manifest.json`) — cabeça do Steve
+com U desinvertido nas faces laterais (pixels do jar), boot com dwell
+desde a janela visível + log do panorama, e packs achados em toda
+raiz possível (compartilhada, pasta do Minecraft, perfis e versões
+irmãs); antes: LAN sincronizada de
 verdade (mobs do host espelhados no cliente, itens na mão do remoto,
 rachadura de mineração espelhada, flash de dano + crítico com
 partículas, mesh paralelo e geração orçada contra o input-lag), água

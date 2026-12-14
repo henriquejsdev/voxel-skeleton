@@ -7763,6 +7763,7 @@ impl App {
                         0.0
                     };
                     if required > 0 && meshed >= required {
+                        eprintln!("boot: panorama meshed {meshed}/{required} chunks");
                         self.boot_stage = 5;
                     }
                 } else {
@@ -9887,6 +9888,8 @@ impl ApplicationHandler for App {
         if self.options.fullscreen {
             window.set_fullscreen(Some(Fullscreen::Borderless(None)));
         }
+        // Dwell clock starts when the splash first becomes visible.
+        self.boot_started = Instant::now();
         window.request_redraw();
         self.window = Some(window);
     }

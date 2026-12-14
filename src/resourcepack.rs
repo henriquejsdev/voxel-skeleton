@@ -59,24 +59,60 @@ pub fn minecraft_resourcepacks_dir() -> Option<PathBuf> {
 
 pub fn discover_resourcepacks() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
+    let mut push_dir = |dirs: &mut Vec<PathBuf>, d: PathBuf| {
+        if !dirs.contains(&d) {
+            dirs.push(d);
+        }
+    };
     if let Some(shared) = shared_resourcepacks_dir() {
-        dirs.push(shared);
+        push_dir(&mut dirs, shared);
     }
     if let Some(mc) = minecraft_resourcepacks_dir() {
-        if !dirs.contains(&mc) {
-            dirs.push(mc);
-        }
+        push_dir(&mut dirs, mc);
     }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(parent) = exe.parent() {
-            let local = parent.join("resourcepacks");
-            if !dirs.contains(&local) {
-                dirs.push(local);
+            push_dir(&mut dirs, parent.join("resourcepacks"));
+            // Launcher profiles of THIS snapshot exe (cwd is usually
+            // the profile dir, but be explicit when it isn't).
+            push_profile_pack_dirs(parent, &mut dirs);
+            // Sibling snapshots (versions/<v>/ layout): every other
+            // version's packs are visible too — dedup by file name in
+            // discover_from_dirs keeps the shared/MC copy winning.
+            if let Some(versions_dir) = parent.parent() {
+                push_profile_pack_dirs(versions_dir, &mut dirs);
+                if let Ok(entries) = std::fs::read_dir(versions_dir) {
+                    for entry in entries.flatten() {
+                        if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                            let sib = entry.path();
+                            if sib != parent {
+                                push_dir(&mut dirs, sib.join("resourcepacks"));
+                                push_profile_pack_dirs(&sib, &mut dirs);
+                            }
+                        }
+                    }
+                }
             }
         }
     }
-    dirs.push(PathBuf::from("resourcepacks"));
+    push_dir(&mut dirs, PathBuf::from("resourcepacks"));
     discover_from_dirs(&dirs)
+}
+
+/// `<root>/profiles/*/resourcepacks` for launcher-managed snapshots.
+fn push_profile_pack_dirs(root: &Path, dirs: &mut Vec<PathBuf>) {
+    let profiles = root.join("profiles");
+    let Ok(entries) = std::fs::read_dir(&profiles) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            let d = entry.path().join("resourcepacks");
+            if !dirs.contains(&d) {
+                dirs.push(d);
+            }
+        }
+    }
 }
 
 /// Scans each directory in order: `*.zip` files (extension case-insensitive)
@@ -84,6 +120,7 @@ pub fn discover_resourcepacks() -> Vec<PathBuf> {
 /// Missing/unreadable directories yield no entries.
 fn discover_from_dirs(dirs: &[PathBuf]) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
+    let mut seen_names: std::collections::HashSet<String> = std::collections::HashSet::new();
     for dir in dirs {
         let read_dir = match std::fs::read_dir(dir) {
             Ok(r) => r,
@@ -106,7 +143,17 @@ fn discover_from_dirs(dirs: &[PathBuf]) -> Vec<PathBuf> {
                 .map(|n| n.to_string_lossy().to_lowercase())
                 .unwrap_or_default()
         });
-        out.extend(paths);
+        for p in paths {
+            // First root wins per pack name (shared folder has priority
+            // over exe-local/profile/sibling copies of the same pack).
+            let key = p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if seen_names.insert(key) {
+                out.push(p);
+            }
+        }
     }
     out
 }

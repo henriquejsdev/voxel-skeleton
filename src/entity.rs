@@ -279,9 +279,11 @@ struct FaceDef {
 /// Face table, index order: north front (-Z), south back (+Z), west (-X),
 /// east (+X), physical TOP (minY), physical BOTTOM (maxY).
 ///
-/// Orientation convention (verified against Blockbench's box-UV
-/// `UVToLocal` and Steve's skin pixels): side faces keep the texture
-/// upright (v0 on the min-Y edge); the physical top maps u0 to x min and
+/// Orientation convention (verified against the vanilla skin net +
+/// outside-viewer reading, and Steve's jar pixels): side faces keep
+/// the texture upright (v0 on the min-Y edge) with u running as seen
+/// from outside (front: u0 at x min; back: u0 at x max; west: u0 at
+/// z max; east: u0 at z min); the physical top maps u0 to x min and
 /// v0 to z min; the physical bottom maps u0 to x min and v0 to z MAX.
 /// [`tests::entity_face_uv_oracle`] re-derives this independently for
 /// every box of every model.
@@ -289,25 +291,25 @@ const FACES: [FaceDef; 6] = [
     FaceDef {
         normal: [0.0, 0.0, -1.0],
         corners: [[1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]],
-        uv_sel: [(false, false), (true, false), (true, true), (false, true)],
+        uv_sel: [(true, false), (false, false), (false, true), (true, true)],
         rect: 0,
     },
     FaceDef {
         normal: [0.0, 0.0, 1.0],
         corners: [[0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, 1.0, 1.0], [0.0, 1.0, 1.0]],
-        uv_sel: [(false, false), (true, false), (true, true), (false, true)],
+        uv_sel: [(true, false), (false, false), (false, true), (true, true)],
         rect: 1,
     },
     FaceDef {
         normal: [-1.0, 0.0, 0.0],
         corners: [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 1.0], [0.0, 1.0, 0.0]],
-        uv_sel: [(false, false), (true, false), (true, true), (false, true)],
+        uv_sel: [(true, false), (false, false), (false, true), (true, true)],
         rect: 2,
     },
     FaceDef {
         normal: [1.0, 0.0, 0.0],
         corners: [[1.0, 0.0, 1.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]],
-        uv_sel: [(false, false), (true, false), (true, true), (false, true)],
+        uv_sel: [(true, false), (false, false), (false, true), (true, true)],
         rect: 3,
     },
     FaceDef {
@@ -2545,12 +2547,13 @@ mod tests {
 
     #[test]
     fn entity_face_uv_oracle() {
-        // Independent re-derivation of the face UV convention (Blockbench
-        // box-UV `UVToLocal`, y-up converted to our y-down part space):
+        // Independent re-derivation of the face UV convention (vanilla
+        // skin net + outside-viewer reading; y-down part space, engine
+        // z = -part z so the part NORTH face is the character's front):
         //  - side faces keep the texture upright (v0 on the min-Y edge); u
-        //    follows the horizontal axis seen from outside (north: u0 at
-        //    x max; south: u0 at x min; west: u0 at z min; east: u0 at
-        //    z max);
+        //    follows the horizontal axis seen from outside (north/front:
+        //    u0 at x min; south/back: u0 at x max; west: u0 at z max;
+        //    east: u0 at z min);
         //  - physical top (minY): u0 at x min, v0 at z min;
         //  - physical bottom (maxY): u0 at x min, v0 at z max.
         // Mirror flips U inside the rect. Every box of every model must
@@ -2567,10 +2570,10 @@ mod tests {
                             let got_u = if su ^ b.mirror { rect[2] } else { rect[0] };
                             let got_v = if sv { rect[3] } else { rect[1] };
                             let (mut eu, ev) = match fi {
-                                0 => (if corner[0] > 0.5 { 0.0 } else { 1.0 }, corner[1]),
-                                1 => (corner[0], corner[1]),
-                                2 => (corner[2], corner[1]),
-                                3 => (1.0 - corner[2], corner[1]),
+                                0 => (corner[0], corner[1]),
+                                1 => (1.0 - corner[0], corner[1]),
+                                2 => (1.0 - corner[2], corner[1]),
+                                3 => (corner[2], corner[1]),
                                 4 => (corner[0], corner[2]),
                                 _ => (corner[0], 1.0 - corner[2]),
                             };

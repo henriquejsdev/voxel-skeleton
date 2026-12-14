@@ -1890,6 +1890,15 @@ pub fn load_startup_atlas_and_packs_filtered(
         disabled,
         order,
     );
+    eprintln!(
+        "resource packs discovered ({}): {}",
+        packs.len(),
+        packs
+            .iter()
+            .map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
     for pack in &packs {
         if let Some(description) = crate::resourcepack::read_pack_description(pack) {
             eprintln!("resource pack {}: {description}", pack.display());
