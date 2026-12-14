@@ -280,7 +280,7 @@ pub const TILE_PATHS: [Option<&'static str>; 160] = [
     Some("block/barrel_side.png"),
     Some("block/barrel_top.png"),
     Some("block/barrel_bottom.png"),
-    None,
+    Some("item/flint.png"),
     None,
     None,
     None,
@@ -1693,6 +1693,17 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
             }
             rgb(v, 112 + d, 68 + d, 255)
         }
+        151 => {
+            // Flint item icon (v0.35.5): grey shard on transparency.
+            let d = jitter(n, 14);
+            let shard = (x >= 5 && x <= 11 && y >= 4 && y <= 12 && (x as i32 - y as i32).abs() <= 3)
+                || (x >= 7 && x <= 9 && y >= 3 && y <= 13);
+            if shard {
+                rgb(120 + d, 120 + d, 124 + d, 255)
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
         _ => [255, 0, 255, 255],
     }
 }
@@ -2746,15 +2757,14 @@ mod tests {
             Some("block/barrel_side.png"),
             Some("block/barrel_top.png"),
             Some("block/barrel_bottom.png"),
+            Some("item/flint.png"),            None,
             None,
             None,
             None,
             None,
             None,
             None,
-            None,
-            None,
-            None,
+                        None,
         ];
         assert_eq!(TILE_PATHS, expected);
         // Ore item icons (tiles 36..=43) pinned individually too.

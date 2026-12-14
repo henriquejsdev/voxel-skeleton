@@ -57,6 +57,8 @@ pub enum Item {
     SlimeBall,
     // v0.35.2 (comparator recipe; quartz ore arrives with the Nether).
     Quartz,
+    // v0.35.5 (arrow recipe; gravel drops it ~10%, see main break path).
+    Flint,
 }
 
 impl Item {
@@ -105,6 +107,7 @@ impl Item {
             Item::Honeycomb => "minecraft:honeycomb",
             Item::SlimeBall => "minecraft:slime_ball",
             Item::Quartz => "minecraft:quartz",
+            Item::Flint => "minecraft:flint",
         }
     }
 
@@ -249,6 +252,7 @@ impl Item {
             "minecraft:comparator" => Some(Item::Block(Block::ComparatorNorth)),
             "minecraft:redstone_lamp" => Some(Item::Block(Block::RedstoneLamp)),
             "minecraft:quartz" => Some(Item::Quartz),
+            "minecraft:flint" => Some(Item::Flint),
             "minecraft:barrel" => Some(Item::Block(Block::Barrel)),
             "minecraft:white_bed" => Some(Item::Block(Block::BedWhiteFootNorth)),
             "minecraft:red_bed" => Some(Item::Block(Block::BedRedFootNorth)),
@@ -307,6 +311,7 @@ impl Item {
             Item::Honeycomb => 111,
             Item::SlimeBall => 115,
             Item::Quartz => 124,
+            Item::Flint => 151,
         }
     }
 

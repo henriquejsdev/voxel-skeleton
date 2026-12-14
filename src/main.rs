@@ -5489,10 +5489,8 @@ impl App {
             }
             return;
         }
-        if let Some(i) = self.inventory.slots[..9].iter().position(|s| s.is_none()) {
-            self.inventory.slots[i] = Some(ItemStack::new(want, 1));
-            self.inventory.set_selected(i);
-        }
+        // Survival pick only selects an existing stack (vanilla);
+        // it never creates the item out of thin air.
     }
 
     /// Left-click attack: one hit on the aimed mob (hurt flash, knockback,
@@ -7022,7 +7020,16 @@ impl App {
                 self.handle_chat_send(text);
             }
             MenuAction::CreativePick(stack) => {
-                self.cursor_stack = Some(stack);
+                // Return any carried stack to the inventory first;
+                // only take the pick when the cursor ends up empty
+                // (a full inventory keeps the old stack, no loss).
+                if let Some(held) = self.cursor_stack.take() {
+                    self.cursor_stack =
+                        return_stack_to_inventory(&mut self.inventory, held);
+                }
+                if self.cursor_stack.is_none() {
+                    self.cursor_stack = Some(stack);
+                }
             }
             MenuAction::None => {}
             MenuAction::ContinueSelected => {
@@ -7648,6 +7655,13 @@ impl App {
         let PhysicalKey::Code(code) = event.physical_key else {
             return;
         };
+        // Text fields own the keyboard while focused: typing "e" in
+        // a search box must not close the inventory (and digits/Q
+        // must not hotkey-swap/drop). egui unfocuses on the first
+        // Esc itself, vanilla-style.
+        if self.menu.as_ref().is_some_and(|m| m.text_focused()) {
+            return;
+        }
         match (self.screen(), code) {
             (Some(Screen::Paused), KeyCode::Escape) => {
                 self.reset_input();
@@ -7969,7 +7983,12 @@ impl App {
                         hit.block[1] as f32 + 0.5,
                         hit.block[2] as f32 + 0.5,
                     ];
-                    for drop in break_drops(block, held) {
+                    let mut drops = break_drops(block, held);
+                    // v0.35.5: gravel drops flint ~10% of the time (vanilla).
+                    if block == Block::Gravel && self.rng_state % 10 == 0 {
+                        drops = vec![Item::Flint];
+                    }
+                    for drop in drops {
                         let vel = drop_toss(&mut self.rng_state);
                         self.spawn_dropped_item(drop, 1, centre, vel);
                     }
@@ -10696,7 +10715,12 @@ impl ApplicationHandler for App {
         // Gameplay handlers below then stay gated on `Playing`.
         let screen_open = self.screen().is_some();
         let is_resize = matches!(event, WindowEvent::Resized(_));
-        if is_resize || screen_open {
+        // Keyboard always reaches egui too: the in-world chat opens
+        // with T (paint_chat reads egui input) and text fields need
+        // the keys; gameplay handlers below stay gated as before
+        // (and silent while chat is open).
+        let is_keyboard = matches!(event, WindowEvent::KeyboardInput { .. });
+        if is_resize || screen_open || is_keyboard {
             let ctx = self.egui_ctx.clone();
             if let Some(menu) = &mut self.menu {
                 menu.handle_event(&ctx, &event);

@@ -1,0 +1,58 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.35.5-bugfix-batch",
+    "previous_version": "0.35.4-beds",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "FE3513DD92804F86D1B3B4FD3D41168AF490632D49D8DF2A38E00F337C557126",
+        "bytes": 30467312,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Correcoes dos hunts de bugs aprovados por relatorio (inventario/menus), verificadas caso a caso no codigo antes de aplicar:",
+        "Pick-block no survival NAO conjura mais item: a rama que criava ItemStack::new(want,1) num slot vazio da hotbar foi deletada — igual ao vanilla, survival so seleciona stack existente (achado HIGH do hunt de inventario: permitia bloco infinito incl. bedrock/TNT). Criativo inalterado (preenche 64).",
+        "Chat (T) alcancavel: eventos de teclado agora sao sempre forwardados ao egui (antes so com tela aberta/resize, entao o paint_chat nunca via o key_pressed(T) em jogo). Bate-papo continua capturando o teclado enquanto aberto (handlers de gameplay silenciam).",
+        "Foco de texto segura o teclado: GameMenu expoe text_focused (memoria de foco do egui, atualizada a cada show()); handle_screen_key retorna cedo enquanto um campo de texto esta focado — digitar 'e' na busca criativa/de receitas nao fecha mais o inventario, e digitos/Q nao executam hotkey-swap/drop por baixo da digitacao (o primeiro Esc so tira o foco, como no vanilla/egui).",
+        "CreativePick nao apaga mais a pilha do cursor: devolve a stack carregada ao inventario antes de pegar o item da paleta; se o inventario estiver cheio, mantem a stack antiga.",
+        "Receitas: fornalha (anel de cobblestone 3x3) e arco (gravetos + barbante, padrao do jar) adicionadas; receita do pistao CORRIGIDA pro padrao do jar (tabuas no topo, ferro no centro, cobble+redstone embaixo — antes custava 3 ferros e nao usava tabuas). Item Flint novo (tile 151, icone procedural de shard cinza, nome Silex/Flint) pra receita de flechas (flint+graveto+pena -> 4), livro de receitas espelhado (46 entradas). Gravel dropa flint ~10% das vezes no caminho de quebra (vanilla); nos outros 90% dropa gravel como antes. Livro de receitas e testes de espelho atualizados (fornalha=Blocks, arco/flecha=Tools)."
+    ],
+    "mechanics_note": "Camas (v0.35.4), shift-clique+barrel (v0.35.3), comparador/lampada+lote visual (v0.35.2) empilhados sem regressao.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 366,
+        "bin": 173,
+        "total": 539
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites completas verdes (lib 366 + bin 173), incluindo testes novos de receita (fornalha/arco/flecha) e o espelho do livro de receitas. Exe release final lancado pelo shell: log de packs + `boot: panorama meshed 169/169 chunks, presented behind splash; fading out`, processo vivo no Title, sem erros wgpu no stderr. Comportamentos de teclado (chat/foco) verificados por leitura de codigo + suites; teste visual interativo fica pro operador."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room mantido: receitas derivadas do jar 26.x (furnace/piston/bow/arrow); flint e item novo sem asset embutido (icone procedural proprio, override de pack por path item/flint.png)."
+    ],
+    "known_limitations": [
+        "FRENTE/F5: modelo texturizado invisivel so no modo frontal (herdado, investigacao suspensa).",
+        "Fila de bugs conhecida segue aberta (docs/status-2026-12-14.md): morte ainda mantem inventario/XP, offhand nao persiste, itens no chao nao salvam, explosao apaga conteudo de container, parede de cobble nao dropa, obsidian com qualquer picareta, sem re-grab ao retomar de tela, alt-tab nao pausa, LAN HIGHs (snapshot no join, poll_net, item-id parity...).",
+        "Camas: so branca/vermelha, sono instantaneo sem fade, sem sync LAN de relogio, nao-solidas (herdados da v0.35.4).",
+        "base do jogo ainda incompleta; 1.0 so comeca quando a base estiver fiel"
+    ],
+    "roadmap": [
+        "proximo lote da fila de bugs: morte derruba inventario/XP, offhand persistido, parede de cobble dropa, obsidian exige diamante, sem-check de foco em outros atalhos",
+        "bau duplo+tampa animada+trapped chest; daylight sensor; observer",
+        "retomar F5 frontal com log de clip-space por vertice",
+        "1.0 (worldgen identica por seed + multiplayer Java<->Rust) somente apos a base estar completa/fiel"
+    ]
+}

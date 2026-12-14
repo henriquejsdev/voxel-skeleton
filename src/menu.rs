@@ -1850,6 +1850,9 @@ pub struct GameMenu {
     chat: Vec<ChatMessage>,
     chat_clock: f32,
     chat_open: bool,
+    /// A text field held egui focus last frame (search boxes,
+    /// chat): gameplay/screen keys stay silent while set.
+    text_focused: bool,
     chat_draft: String,
     /// Multiplayer screen state: typed server address + status line.
     mp_address: String,
@@ -1998,6 +2001,7 @@ impl GameMenu {
             chat: Vec::new(),
             chat_clock: 0.0,
             chat_open: false,
+            text_focused: false,
             chat_draft: String::new(),
             mp_address: String::new(),
             mp_status: String::new(),
@@ -2490,6 +2494,7 @@ impl GameMenu {
         self.current_difficulty = state.difficulty.clone();
         let raw_input = self.winit_state.take_egui_input(&self.window);
         ctx.begin_pass(raw_input);
+        self.text_focused = ctx.memory(|m| m.focused().is_some());
 
         let mut action = match self.screen {
             Some(screen) => self.show_screen(ctx, screen, state),
@@ -5227,6 +5232,10 @@ impl GameMenu {
         self.chat_open
     }
 
+    pub fn text_focused(&self) -> bool {
+        self.text_focused
+    }
+
     /// Chat overlay for the in-world HUD: T opens the input (vanilla),
     /// Enter submits, Esc closes. Messages fade 7–10 s after arrival
     /// while closed; all stay while open. Returns the send action.
@@ -7108,7 +7117,7 @@ struct RecipeBookEntry {
 }
 
 /// The game's 7 recipes in display form (see [`RecipeBookEntry`]).
-const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 43] = [
+const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 46] = [
     RecipeBookEntry { pattern: &["L"], result: Item::Block(Block::Planks), result_count: 4, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["P", "P"], result: Item::Stick, result_count: 4, tab: RecipeTab::Tools },
     RecipeBookEntry { pattern: &["PP", "PP"], result: Item::Block(Block::CraftingTable), result_count: 1, tab: RecipeTab::Blocks },
@@ -7143,7 +7152,7 @@ const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 43] = [
     RecipeBookEntry { pattern: &["R"], result: Item::Block(Block::RedstoneDust), result_count: 4, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["KK"], result: Item::Block(Block::StonePressurePlate), result_count: 1, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["PP"], result: Item::Block(Block::WoodenPressurePlate), result_count: 1, tab: RecipeTab::Blocks },
-    RecipeBookEntry { pattern: &["III", "CRC", "CCC"], result: Item::Block(Block::PistonNorth), result_count: 1, tab: RecipeTab::Blocks },
+    RecipeBookEntry { pattern: &["PPP", "CIC", "CRC"], result: Item::Block(Block::PistonNorth), result_count: 1, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["Q", "X"], result: Item::Block(Block::StickyPistonNorth), result_count: 1, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["RGR", "_c_", "_S_"], result: Item::Block(Block::RepeaterNorth), result_count: 1, tab: RecipeTab::Blocks },
         RecipeBookEntry { pattern: &["_G_", "GZG", "KKK"], result: Item::Block(Block::ComparatorNorth), result_count: 1, tab: RecipeTab::Blocks },
@@ -7151,6 +7160,9 @@ const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 43] = [
         RecipeBookEntry { pattern: &["PVP", "P_P", "PVP"], result: Item::Block(Block::Barrel), result_count: 1, tab: RecipeTab::Blocks },
         RecipeBookEntry { pattern: &["www", "PPP"], result: Item::Block(Block::BedWhiteFootNorth), result_count: 1, tab: RecipeTab::Blocks },
         RecipeBookEntry { pattern: &["rrr", "PPP"], result: Item::Block(Block::BedRedFootNorth), result_count: 1, tab: RecipeTab::Blocks },
+        RecipeBookEntry { pattern: &["CCC", "C_C", "CCC"], result: Item::Block(Block::Furnace), result_count: 1, tab: RecipeTab::Blocks },
+        RecipeBookEntry { pattern: &["_ST", "S_T", "_ST"], result: Item::Bow, result_count: 1, tab: RecipeTab::Tools },
+        RecipeBookEntry { pattern: &["N", "S", "Y"], result: Item::Arrow, result_count: 4, tab: RecipeTab::Tools },
     RecipeBookEntry { pattern: &["PPP", "P_P", "PPP"], result: Item::Block(Block::ChestSouth), result_count: 1, tab: RecipeTab::Blocks },
 ];
 
@@ -7174,6 +7186,8 @@ fn recipe_legend_item(ch: char) -> Option<Item> {
         'c' => Some(Item::Block(Block::CobbleSlab)),
         'G' => Some(Item::Block(Block::RedstoneTorch)),
         'V' => Some(Item::Block(Block::OakSlab)),
+        'N' => Some(Item::Flint),
+        'Y' => Some(Item::Feather),
         'w' => Some(Item::Block(Block::WhiteWool)),
         'r' => Some(Item::Block(Block::RedWool)),
         'Z' => Some(Item::Quartz),
@@ -8290,6 +8304,7 @@ fn item_name(lang: Lang, item: Item) -> &'static str {
         Item::Honeycomb => t(lang, "Favo de mel", "Honeycomb"),
         Item::SlimeBall => t(lang, "Bola de slime", "Slime Ball"),
         Item::Quartz => t(lang, "Quartzo", "Quartz"),
+        Item::Flint => t(lang, "Sílex", "Flint"),
     }
 }
 
@@ -9826,7 +9841,7 @@ mod tests {
     fn recipe_book_entries_mirror_crafting() {
         // The panel lists the game's 7 recipes and every mirrored pattern
         // really matches through the real crafting matcher.
-        assert_eq!(RECIPE_BOOK_ENTRIES.len(), 43, "the game has 43 recipes");
+        assert_eq!(RECIPE_BOOK_ENTRIES.len(), 46, "the game has 46 recipes");
         for entry in &RECIPE_BOOK_ENTRIES {
             let grid = recipe_grid(entry.pattern);
             assert_eq!(
@@ -9896,17 +9911,17 @@ mod tests {
         // All tab, no query: every entry in book order.
         assert_eq!(
             recipe_book_visible(RecipeTab::All, "", false, Lang::Pt, &inventory, &grid),
-            vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42]
+            vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]
         );
         // Blocks tab: tábuas (0) + mesa de trabalho (2) + v0.22.. blocks.
         assert_eq!(
             recipe_book_visible(RecipeTab::Blocks, "", false, Lang::Pt, &inventory, &grid),
-            vec![0, 2, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42]
+            vec![0, 2, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 45]
         );
         // Tools tab: graveto + picaretas + machados.
         assert_eq!(
             recipe_book_visible(RecipeTab::Tools, "", false, Lang::En, &inventory, &grid),
-            vec![1, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+            vec![1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 43, 44]
         );
         // Tabs without recipes in this game show nothing.
         assert!(recipe_book_visible(

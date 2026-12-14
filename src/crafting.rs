@@ -44,7 +44,7 @@ const SHAPED: &[(&[&str], Item, u8)] = &[
     (&["KK"], Item::Block(Block::StonePressurePlate), 1),
     (&["PP"], Item::Block(Block::WoodenPressurePlate), 1),
     // v0.28 pistons (vanilla patterns; sticky needs a slime ball).
-    (&["III", "CRC", "CCC"], Item::Block(Block::PistonNorth), 1),
+    (&["PPP", "CIC", "CRC"], Item::Block(Block::PistonNorth), 1),
     (&["Q", "X"], Item::Block(Block::StickyPistonNorth), 1),
     // v0.29 repeater (vanilla uses a STONE slab; we have cobble slab).
     (&["RGR", "_c_", "_S_"], Item::Block(Block::RepeaterNorth), 1),
@@ -53,6 +53,10 @@ const SHAPED: &[(&[&str], Item, u8)] = &[
     (&["_R_", "RWR", "_R_"], Item::Block(Block::RedstoneLamp), 1),
     // v0.35.3 barrel (jar: planks corners/edges + wooden slabs).
     (&["PVP", "P_P", "PVP"], Item::Block(Block::Barrel), 1),
+    // v0.35.5: furnace ring, bow, arrows (jar patterns).
+    (&["CCC", "C_C", "CCC"], Item::Block(Block::Furnace), 1),
+    (&["_ST", "S_T", "_ST"], Item::Bow, 1),
+    (&["N", "S", "Y"], Item::Arrow, 4),
     // v0.35.4 beds (jar: 3 wool over 3 planks).
     (&["www", "PPP"], Item::Block(Block::BedWhiteFootNorth), 1),
     (&["rrr", "PPP"], Item::Block(Block::BedRedFootNorth), 1),
@@ -88,6 +92,8 @@ fn legend(ch: char) -> Option<Item> {
         'c' => Some(Item::Block(Block::CobbleSlab)),
         'G' => Some(Item::Block(Block::RedstoneTorch)),
         'V' => Some(Item::Block(Block::OakSlab)),
+        'N' => Some(Item::Flint),
+        'Y' => Some(Item::Feather),
         'w' => Some(Item::Block(Block::WhiteWool)),
         'r' => Some(Item::Block(Block::RedWool)),
         'Z' => Some(Item::Quartz),
@@ -678,9 +684,9 @@ mod tests {
         let iron = |c: u8| s(Item::IronIngot, c);
         let red = |c: u8| s(Item::Redstone, c);
         let grid = [
-            iron(1), iron(1), iron(1),
+            s(Item::Block(Block::Planks), 1), s(Item::Block(Block::Planks), 1), s(Item::Block(Block::Planks), 1),
+            cobble(1), iron(1), cobble(1),
             cobble(1), red(1), cobble(1),
-            cobble(1), cobble(1), cobble(1),
         ];
         assert_eq!(
             match_recipe(&grid, 3),
@@ -749,6 +755,40 @@ mod tests {
         assert_eq!(
             match_recipe(&grid, 3),
             Some(ItemStack::new(Item::Block(Block::BedRedFootNorth), 1))
+        );
+    }
+
+    #[test]
+    fn v0355_furnace_bow_arrow_recipes() {
+        let c = |n: u8| s(Item::Block(Block::Cobblestone), n);
+        let grid = [
+            c(1), c(1), c(1),
+            c(1), None, c(1),
+            c(1), c(1), c(1),
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Block(Block::Furnace), 1))
+        );
+        let stick = || s(Item::Stick, 1);
+        let string = || s(Item::StringItem, 1);
+        let grid = [
+            None, stick(), string(),
+            stick(), None, string(),
+            None, stick(), string(),
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Bow, 1))
+        );
+        let grid = [
+            s(Item::Flint, 1), None, None,
+            stick(), None, None,
+            s(Item::Feather, 1), None, None,
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Arrow, 4))
         );
     }
 
