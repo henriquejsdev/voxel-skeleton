@@ -844,6 +844,35 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
                 el([7.0, 2.0, 2.0], [9.0, 5.0, 4.0], tile_path(127, "block/redstone_torch_off")),
             ]
         }
+        // Beds (v0.35.4): mattress slab + pillow box on the head
+        // cell at its far end. Base layout faces South (head +z);
+        // other facings rotate the pillow (mattress is symmetric).
+        block if block.is_bed() => {
+            let white = matches!(
+                block,
+                Block::BedWhiteFootNorth
+                    | Block::BedWhiteFootSouth
+                    | Block::BedWhiteFootWest
+                    | Block::BedWhiteFootEast
+                    | Block::BedWhiteHeadNorth
+                    | Block::BedWhiteHeadSouth
+                    | Block::BedWhiteHeadWest
+                    | Block::BedWhiteHeadEast
+            );
+            let mattress = tile_path(if white { 57 } else { 58 }, "block/white_wool");
+            let mut els = vec![box_element([0.0, 3.0, 0.0], [16.0, 9.0, 16.0], mattress)];
+            if !block.is_bed_foot() {
+                let pillow = tile_path(57, "block/white_wool");
+                let (pf, pt) = match block.bed_facing().unwrap_or([0, 0, 1]) {
+                    [0, 0, -1] => ([3.0, 9.0, 1.0], [13.0, 12.0, 5.0]),
+                    [1, 0, 0] => ([11.0, 9.0, 3.0], [15.0, 12.0, 13.0]),
+                    [-1, 0, 0] => ([1.0, 9.0, 3.0], [5.0, 12.0, 13.0]),
+                    _ => ([3.0, 9.0, 11.0], [13.0, 12.0, 15.0]),
+                };
+                els.push(box_element(pf, pt, pillow));
+            }
+            els
+        }
         _ => {
             // Full cube_all blocks (dirt, stone, planks, sand, glass,
             // bedrock, cobblestone, ores, TNT...): per-face textures

@@ -249,6 +249,9 @@ impl Item {
             "minecraft:comparator" => Some(Item::Block(Block::ComparatorNorth)),
             "minecraft:redstone_lamp" => Some(Item::Block(Block::RedstoneLamp)),
             "minecraft:quartz" => Some(Item::Quartz),
+            "minecraft:barrel" => Some(Item::Block(Block::Barrel)),
+            "minecraft:white_bed" => Some(Item::Block(Block::BedWhiteFootNorth)),
+            "minecraft:red_bed" => Some(Item::Block(Block::BedRedFootNorth)),
             "minecraft:chest" => Some(Item::Block(Block::ChestSouth)),
             _ => None,
         }
@@ -761,6 +764,14 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
             vec![Item::Block(Block::ChestSouth)]
         }
         Block::Barrel => vec![Item::Block(Block::Barrel)],
+        // Bed feet drop the bed item; heads drop nothing (the pair
+        // is cleared together by the break path, like doors).
+        Block::BedWhiteFootNorth | Block::BedWhiteFootSouth | Block::BedWhiteFootWest | Block::BedWhiteFootEast => {
+            vec![Item::Block(Block::BedWhiteFootNorth)]
+        }
+        Block::BedRedFootNorth | Block::BedRedFootSouth | Block::BedRedFootWest | Block::BedRedFootEast => {
+            vec![Item::Block(Block::BedRedFootNorth)]
+        }
         // Repeaters drop their OFF variant (placement re-faces anyway).
         Block::RepeaterNorth | Block::RepeaterNorthOn => {
             vec![Item::Block(Block::RepeaterNorth)]
@@ -831,6 +842,14 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::Glass
         | Block::Bedrock
         | Block::Air
+        | Block::BedWhiteHeadNorth
+        | Block::BedWhiteHeadSouth
+        | Block::BedWhiteHeadWest
+        | Block::BedWhiteHeadEast
+        | Block::BedRedHeadNorth
+        | Block::BedRedHeadSouth
+        | Block::BedRedHeadWest
+        | Block::BedRedHeadEast
         | Block::Water => Vec::new(),
     }
 }

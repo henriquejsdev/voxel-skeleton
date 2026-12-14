@@ -1,0 +1,53 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.35.4-beds",
+    "previous_version": "0.35.3-shiftclick-barrel",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "A6A82FA8BF8DABD09C551826F7575EB2A117C5454342A5C081B14A5D29C3F7BA",
+        "bytes": 30465703,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Camas (v0.35.4): branca e vermelha (ids 156..=171) — variantes pe/cabeca x 4 facings (facing = direcao pe->cabeca, como o FACING do vanilla). Colocar o pe tambem coloca a cabeca na celula seguinte; se a cabeca estiver bloqueada (nao-ar/agua ou ocupada pelo jogador) a colocacao inteira e recusada com reembolso no survival. Quebrar qualquer metade limpa a outra (drop so pelo pe, como portas). Clique direito numa cama de noite (time_of_day 13000..=23459) dorme: grava o ponto de respawn na cama (persistido no spawn do meta) e pula pra manha (time_of_day=0); de dia recusa com a mensagem do vanilla no chat. Modelo fallback: colchao + travesseiro branco na cabeca, rotacionados pelo facing; hardness 0.2; nao-solido (configuracao de colisao completa fica pra fatia de shapes de colisao). Receitas do jar: 3 la (branca/vermelha) sobre 3 tabuas. Nomes canonicos minecraft:white_bed/red_bed; livro de receitas e paleta criativa incluidos."
+    ],
+    "mechanics_note": "Shift-clique + barrel (v0.35.3), comparador/lampada + lote visual (v0.35.2) e tudo antes disso empilhados sem regressao. Contagens: lib 365 + bin 173.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 365,
+        "bin": 173,
+        "total": 538
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites completas verdes (lib 365 + bin 173). Exe release final lancado pelo shell: log de packs + `boot: panorama meshed 169/169 chunks, presented behind splash; fading out`, processo vivo no Title, sem erros wgpu no stderr. Sono/spawn cobertos por construcao (spawn_pos persistido existente) + testes de ids/helpers/receitas; verificacao visual in-game fica pro operador."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room mantido: camas derivadas do jar 26.x (receitas white/red bed, FACING pe->cabeca, janela de sono). Nenhum asset/codigo Mojang embutido."
+    ],
+    "known_limitations": [
+        "FRENTE/F5: modelo texturizado invisivel so no modo frontal (herdado, investigacao suspensa).",
+        "Camas: so branca/vermelha (demais cores nao tem la tingida no jogo ainda); sono instantaneo sem fade/soneca e sem regra de monstro proximo; em LAN o salto de horario e local (divida de sync de relogio #10 conhecida); explosao de cama fora do Overworld so quando existirem dimensoes; colisao da cama e nao-solida (atravessa) ate a fatia de shapes de colisao.",
+        "Comparador sem atraso de 2 ticks; quartzo so via criativo//give; portas sem facing/hinge; poeira sem pecas de conexao multimedia (herdados).",
+        "base do jogo ainda incompleta; 1.0 so comeca quando a base estiver fiel"
+    ],
+    "roadmap": [
+        "bau duplo (54 slots)+tampa animada+trapped chest; daylight sensor; observer",
+        "fila dos hunts: pick-block infinito, chat T, 'e' fecha inventario, LAN HIGHs, mobs/fisica SEV-1",
+        "retomar F5 frontal com log de clip-space por vertice",
+        "1.0 (worldgen identica por seed + multiplayer Java<->Rust) somente apos a base estar completa/fiel"
+    ]
+}

@@ -53,6 +53,9 @@ const SHAPED: &[(&[&str], Item, u8)] = &[
     (&["_R_", "RWR", "_R_"], Item::Block(Block::RedstoneLamp), 1),
     // v0.35.3 barrel (jar: planks corners/edges + wooden slabs).
     (&["PVP", "P_P", "PVP"], Item::Block(Block::Barrel), 1),
+    // v0.35.4 beds (jar: 3 wool over 3 planks).
+    (&["www", "PPP"], Item::Block(Block::BedWhiteFootNorth), 1),
+    (&["rrr", "PPP"], Item::Block(Block::BedRedFootNorth), 1),
 ];
 
 /// A matched recipe: the result stack plus the original grid indices of
@@ -85,6 +88,8 @@ fn legend(ch: char) -> Option<Item> {
         'c' => Some(Item::Block(Block::CobbleSlab)),
         'G' => Some(Item::Block(Block::RedstoneTorch)),
         'V' => Some(Item::Block(Block::OakSlab)),
+        'w' => Some(Item::Block(Block::WhiteWool)),
+        'r' => Some(Item::Block(Block::RedWool)),
         'Z' => Some(Item::Quartz),
         'W' => Some(Item::Block(Block::Glowstone)),
         _ => None,
@@ -727,6 +732,23 @@ mod tests {
         assert_eq!(
             match_recipe(&grid, 3),
             Some(ItemStack::new(Item::Block(Block::RedstoneLamp), 1))
+        );
+    }
+
+    #[test]
+    fn v0354_bed_recipes() {
+        let w = || s(Item::Block(Block::WhiteWool), 1);
+        let r = || s(Item::Block(Block::RedWool), 1);
+        let p = || s(Item::Block(Block::Planks), 1);
+        let grid = [w(), w(), w(), p(), p(), p(), None, None, None];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Block(Block::BedWhiteFootNorth), 1))
+        );
+        let grid = [r(), r(), r(), p(), p(), p(), None, None, None];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Block(Block::BedRedFootNorth), 1))
         );
     }
 

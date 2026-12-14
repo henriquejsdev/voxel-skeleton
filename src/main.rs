@@ -7930,6 +7930,23 @@ impl App {
                         });
                     }
                 }
+                // v0.35.4: breaking one bed half clears the other
+                // (the drop comes from the broken half's drop table).
+                if let (Some(partner), Some(pp)) =
+                    (block.bed_other_half(), block.bed_partner_pos(hit.block))
+                {
+                    if self.world.get_block(pp[0], pp[1], pp[2]) == partner
+                        && self.world.set_block(pp[0], pp[1], pp[2], Block::Air)
+                    {
+                        self.net_send(net::NetMsg::Block {
+                            x: pp[0],
+                            y: pp[1],
+                            z: pp[2],
+                            block: Block::Air.id(),
+                        });
+                        self.remesh_dirty(pp[0], pp[2]);
+                    }
+                }
                 if block.is_repeater() {
                     self.unregister_repeater((hit.block[0], hit.block[1], hit.block[2]));
                 }
@@ -8065,6 +8082,23 @@ impl App {
                 [0, 0, -1]
             };
             return Block::comparator_variant(dir, false, false);
+        }
+        // v0.35.4 beds: foot variant facing the player's look
+        // direction (the head extends that way, like vanilla).
+        if block.is_bed_foot() {
+            let look = player.look_dir();
+            let dir = if look[0].abs() > look[2].abs() {
+                if look[0] > 0.0 {
+                    [1, 0, 0]
+                } else {
+                    [-1, 0, 0]
+                }
+            } else if look[2] > 0.0 {
+                [0, 0, 1]
+            } else {
+                [0, 0, -1]
+            };
+            return Block::bed_foot_variant(block, dir);
         }
         // v0.28 pistons face the way the player looks (dominant axis,
         // including up/down when aiming steeply).
@@ -8594,6 +8628,62 @@ impl App {
 
     /// v0.22: placing a door lower half also places its upper half in the
     /// cell above (air/water only, never into the player).
+    /// Bed head-cell clearance for placement (v0.35.4): the head
+    /// cell must be air/water and free of the player, else the
+    /// whole placement is refused (vanilla bed rules).
+    fn bed_head_cell_ok(&self, foot: [i32; 3], block: Block) -> bool {
+        let Some(dir) = block.bed_facing() else {
+            return true;
+        };
+        let head = [foot[0] + dir[0], foot[1] + dir[1], foot[2] + dir[2]];
+        let existing = self.world.get_block(head[0], head[1], head[2]);
+        (existing == Block::Air || existing == Block::Water)
+            && !block_cell_intersects_player(&self.player, head)
+    }
+
+    fn place_bed_head(&mut self, target: [i32; 3], block: Block) {
+        let Some(head_block) = block.bed_head_variant() else {
+            return;
+        };
+        let Some(dir) = block.bed_facing() else {
+            return;
+        };
+        let head = [target[0] + dir[0], target[1] + dir[1], target[2] + dir[2]];
+        if self.world.set_block(head[0], head[1], head[2], head_block) {
+            self.net_send(net::NetMsg::Block {
+                x: head[0],
+                y: head[1],
+                z: head[2],
+                block: head_block.id(),
+            });
+            self.remesh_dirty(head[0], head[2]);
+        }
+    }
+
+    /// Vanilla bed use (v0.35.4): at night, sleep until morning and
+    /// set the respawn point at the bed. Daytime refuses with a
+    /// chat line. Monsters/other players do not block sleep here.
+    fn try_sleep(&mut self, pos: [i32; 3]) {
+        let t = self.time_of_day;
+        if !(13000..=23459).contains(&t) {
+            if let Some(menu) = &mut self.menu {
+                let pt = self.options.lang == menu::Lang::Pt;
+                menu.push_chat(
+                    if pt {
+                        "Você só pode dormir à noite.".to_string()
+                    } else {
+                        "You can only sleep at night.".to_string()
+                    },
+                    ChatKind::System,
+                );
+            }
+            return;
+        }
+        self.spawn_pos = [pos[0] as f32 + 0.5, pos[1] as f32 + 1.0, pos[2] as f32 + 0.5];
+        self.time_of_day = 0;
+        self.swing_timer = HAND_SWING_TIME;
+    }
+
     fn place_door_upper(&mut self, target: [i32; 3], block: Block) {
         if !block.is_door_lower() {
             return;
@@ -8638,6 +8728,11 @@ impl App {
                 let next = cur % 4 + 1;
                 self.world
                     .set_repeater_delay(hit.block[0], hit.block[1], hit.block[2], next);
+                return;
+            }
+            // v0.35.4: right-clicking a bed sleeps (night only).
+            if aimed.is_bed() {
+                self.try_sleep(hit.block);
                 return;
             }
             // v0.35.2: right-clicking a comparator toggles compare/subtract.
@@ -8734,9 +8829,13 @@ impl App {
                 return;
             };
             let block = Self::placed_block_variant(block, &self.player, hit.normal);
+            if block.is_bed() && !self.bed_head_cell_ok(target, block) {
+                return;
+            }
             if self.world.set_block(target[0], target[1], target[2], block) {
                 self.swing_timer = HAND_SWING_TIME;
                 self.place_door_upper(target, block);
+                self.place_bed_head(target, block);
                 if block.is_repeater() {
                     self.register_repeater((target[0], target[1], target[2]));
                 }
@@ -8769,9 +8868,17 @@ impl App {
             _ => return,
         }
         let block = Self::placed_block_variant(block, &self.player, hit.normal);
+        if block.is_bed() && !self.bed_head_cell_ok(target, block) {
+            let leftover = self.inventory.add_item(Item::Block(block), 1);
+            if leftover > 0 {
+                eprintln!("could not refund {block:?} after refused bed placement");
+            }
+            return;
+        }
         if self.world.set_block(target[0], target[1], target[2], block) {
             self.swing_timer = HAND_SWING_TIME;
             self.place_door_upper(target, block);
+            self.place_bed_head(target, block);
             if block.is_repeater() {
                 self.register_repeater((target[0], target[1], target[2]));
             }

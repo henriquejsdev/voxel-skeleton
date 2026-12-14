@@ -205,6 +205,23 @@ pub enum Block {
     // v0.35.3 barrel (id 155): single variant (top always up);
     // contents reuse the chest storage map.
     Barrel,
+    // v0.35.4 beds (ids 156..=171): color x foot/head x facing.
+    BedWhiteFootNorth,
+    BedWhiteFootSouth,
+    BedWhiteFootWest,
+    BedWhiteFootEast,
+    BedWhiteHeadNorth,
+    BedWhiteHeadSouth,
+    BedWhiteHeadWest,
+    BedWhiteHeadEast,
+    BedRedFootNorth,
+    BedRedFootSouth,
+    BedRedFootWest,
+    BedRedFootEast,
+    BedRedHeadNorth,
+    BedRedHeadSouth,
+    BedRedHeadWest,
+    BedRedHeadEast,
 }
 
 impl Block {
@@ -366,6 +383,22 @@ impl Block {
             153 => Block::RedstoneLamp,
             154 => Block::RedstoneLampOn,
             155 => Block::Barrel,
+            156 => Block::BedWhiteFootNorth,
+            157 => Block::BedWhiteFootSouth,
+            158 => Block::BedWhiteFootWest,
+            159 => Block::BedWhiteFootEast,
+            160 => Block::BedWhiteHeadNorth,
+            161 => Block::BedWhiteHeadSouth,
+            162 => Block::BedWhiteHeadWest,
+            163 => Block::BedWhiteHeadEast,
+            164 => Block::BedRedFootNorth,
+            165 => Block::BedRedFootSouth,
+            166 => Block::BedRedFootWest,
+            167 => Block::BedRedFootEast,
+            168 => Block::BedRedHeadNorth,
+            169 => Block::BedRedHeadSouth,
+            170 => Block::BedRedHeadWest,
+            171 => Block::BedRedHeadEast,
             _ => Block::Air,
         }
     }
@@ -528,6 +561,22 @@ impl Block {
             Block::RedstoneLamp => 153,
             Block::RedstoneLampOn => 154,
             Block::Barrel => 155,
+            Block::BedWhiteFootNorth => 156,
+            Block::BedWhiteFootSouth => 157,
+            Block::BedWhiteFootWest => 158,
+            Block::BedWhiteFootEast => 159,
+            Block::BedWhiteHeadNorth => 160,
+            Block::BedWhiteHeadSouth => 161,
+            Block::BedWhiteHeadWest => 162,
+            Block::BedWhiteHeadEast => 163,
+            Block::BedRedFootNorth => 164,
+            Block::BedRedFootSouth => 165,
+            Block::BedRedFootWest => 166,
+            Block::BedRedFootEast => 167,
+            Block::BedRedHeadNorth => 168,
+            Block::BedRedHeadSouth => 169,
+            Block::BedRedHeadWest => 170,
+            Block::BedRedHeadEast => 171,
         }
     }
 
@@ -689,6 +738,22 @@ impl Block {
             Block::RedstoneLamp => "redstone_lamp",
             Block::RedstoneLampOn => "redstone_lamp_on",
             Block::Barrel => "barrel",
+            Block::BedWhiteFootNorth => "bed_white_foot_north",
+            Block::BedWhiteFootSouth => "bed_white_foot_south",
+            Block::BedWhiteFootWest => "bed_white_foot_west",
+            Block::BedWhiteFootEast => "bed_white_foot_east",
+            Block::BedWhiteHeadNorth => "bed_white_head_north",
+            Block::BedWhiteHeadSouth => "bed_white_head_south",
+            Block::BedWhiteHeadWest => "bed_white_head_west",
+            Block::BedWhiteHeadEast => "bed_white_head_east",
+            Block::BedRedFootNorth => "bed_red_foot_north",
+            Block::BedRedFootSouth => "bed_red_foot_south",
+            Block::BedRedFootWest => "bed_red_foot_west",
+            Block::BedRedFootEast => "bed_red_foot_east",
+            Block::BedRedHeadNorth => "bed_red_head_north",
+            Block::BedRedHeadSouth => "bed_red_head_south",
+            Block::BedRedHeadWest => "bed_red_head_west",
+            Block::BedRedHeadEast => "bed_red_head_east",
         }
     }
 
@@ -844,6 +909,22 @@ impl Block {
             | Block::ComparatorEastSubtractOn => "minecraft:comparator",
             Block::RedstoneLamp | Block::RedstoneLampOn => "minecraft:redstone_lamp",
             Block::Barrel => "minecraft:barrel",
+            Block::BedWhiteFootNorth
+            | Block::BedWhiteFootSouth
+            | Block::BedWhiteFootWest
+            | Block::BedWhiteFootEast
+            | Block::BedWhiteHeadNorth
+            | Block::BedWhiteHeadSouth
+            | Block::BedWhiteHeadWest
+            | Block::BedWhiteHeadEast => "minecraft:white_bed",
+            Block::BedRedFootNorth
+            | Block::BedRedFootSouth
+            | Block::BedRedFootWest
+            | Block::BedRedFootEast
+            | Block::BedRedHeadNorth
+            | Block::BedRedHeadSouth
+            | Block::BedRedHeadWest
+            | Block::BedRedHeadEast => "minecraft:red_bed",
         }
     }
 
@@ -930,6 +1011,22 @@ impl Block {
                 | Block::ComparatorEastOn
                 | Block::ComparatorEastSubtract
                 | Block::ComparatorEastSubtractOn
+                | Block::BedWhiteFootNorth
+                | Block::BedWhiteFootSouth
+                | Block::BedWhiteFootWest
+                | Block::BedWhiteFootEast
+                | Block::BedWhiteHeadNorth
+                | Block::BedWhiteHeadSouth
+                | Block::BedWhiteHeadWest
+                | Block::BedWhiteHeadEast
+                | Block::BedRedFootNorth
+                | Block::BedRedFootSouth
+                | Block::BedRedFootWest
+                | Block::BedRedFootEast
+                | Block::BedRedHeadNorth
+                | Block::BedRedHeadSouth
+                | Block::BedRedHeadWest
+                | Block::BedRedHeadEast
                 // Vanilla chests are non-occluding (inset body).
                 | Block::ChestNorth
                 | Block::ChestSouth
@@ -1459,6 +1556,115 @@ impl Block {
         }
     }
 
+    /// Bed family (v0.35.4): color x part (foot/head) x facing.
+    /// Facing = direction from foot to head (vanilla FACING).
+    pub fn bed_facing(self) -> Option<[i32; 3]> {
+        match self {
+            Block::BedWhiteFootNorth
+            | Block::BedWhiteHeadNorth
+            | Block::BedRedFootNorth
+            | Block::BedRedHeadNorth => Some([0, 0, -1]),
+            Block::BedWhiteFootSouth
+            | Block::BedWhiteHeadSouth
+            | Block::BedRedFootSouth
+            | Block::BedRedHeadSouth => Some([0, 0, 1]),
+            Block::BedWhiteFootWest
+            | Block::BedWhiteHeadWest
+            | Block::BedRedFootWest
+            | Block::BedRedHeadWest => Some([-1, 0, 0]),
+            Block::BedWhiteFootEast
+            | Block::BedWhiteHeadEast
+            | Block::BedRedFootEast
+            | Block::BedRedHeadEast => Some([1, 0, 0]),
+            _ => None,
+        }
+    }
+
+    pub fn is_bed(self) -> bool {
+        self.bed_facing().is_some()
+    }
+
+    pub fn is_bed_foot(self) -> bool {
+        matches!(
+            self,
+            Block::BedWhiteFootNorth
+                | Block::BedWhiteFootSouth
+                | Block::BedWhiteFootWest
+                | Block::BedWhiteFootEast
+                | Block::BedRedFootNorth
+                | Block::BedRedFootSouth
+                | Block::BedRedFootWest
+                | Block::BedRedFootEast
+        )
+    }
+
+    /// The other half (head <-> foot, same color + facing).
+    pub fn bed_other_half(self) -> Option<Block> {
+        match self {
+            Block::BedWhiteFootNorth => Some(Block::BedWhiteHeadNorth),
+            Block::BedWhiteFootSouth => Some(Block::BedWhiteHeadSouth),
+            Block::BedWhiteFootWest => Some(Block::BedWhiteHeadWest),
+            Block::BedWhiteFootEast => Some(Block::BedWhiteHeadEast),
+            Block::BedWhiteHeadNorth => Some(Block::BedWhiteFootNorth),
+            Block::BedWhiteHeadSouth => Some(Block::BedWhiteFootSouth),
+            Block::BedWhiteHeadWest => Some(Block::BedWhiteFootWest),
+            Block::BedWhiteHeadEast => Some(Block::BedWhiteFootEast),
+            Block::BedRedFootNorth => Some(Block::BedRedHeadNorth),
+            Block::BedRedFootSouth => Some(Block::BedRedHeadSouth),
+            Block::BedRedFootWest => Some(Block::BedRedFootWest),
+            Block::BedRedFootEast => Some(Block::BedRedHeadEast),
+            Block::BedRedHeadNorth => Some(Block::BedRedFootNorth),
+            Block::BedRedHeadSouth => Some(Block::BedRedFootSouth),
+            Block::BedRedHeadWest => Some(Block::BedRedFootWest),
+            Block::BedRedHeadEast => Some(Block::BedRedFootEast),
+            _ => None,
+        }
+    }
+
+    /// Head variant for a foot item block (same color + facing).
+    pub fn bed_head_variant(self) -> Option<Block> {
+        if self.is_bed_foot() {
+            self.bed_other_half()
+        } else {
+            None
+        }
+    }
+
+    /// Foot variant for a bed item + output facing (placement).
+    pub fn bed_foot_variant(item: Block, facing: [i32; 3]) -> Block {
+        let white = matches!(
+            item,
+            Block::BedWhiteFootNorth
+                | Block::BedWhiteFootSouth
+                | Block::BedWhiteFootWest
+                | Block::BedWhiteFootEast
+                | Block::BedWhiteHeadNorth
+                | Block::BedWhiteHeadSouth
+                | Block::BedWhiteHeadWest
+                | Block::BedWhiteHeadEast
+        );
+        match (white, facing) {
+            (true, [0, 0, 1]) => Block::BedWhiteFootSouth,
+            (true, [-1, 0, 0]) => Block::BedWhiteFootWest,
+            (true, [1, 0, 0]) => Block::BedWhiteFootEast,
+            (false, [0, 0, 1]) => Block::BedRedFootSouth,
+            (false, [-1, 0, 0]) => Block::BedRedFootWest,
+            (false, [1, 0, 0]) => Block::BedRedFootEast,
+            (true, _) => Block::BedWhiteFootNorth,
+            (false, _) => Block::BedRedFootNorth,
+        }
+    }
+
+    /// Cell of the bed's other half relative to `pos`.
+    pub fn bed_partner_pos(self, pos: [i32; 3]) -> Option<[i32; 3]> {
+        let dir = self.bed_facing()?;
+        if self.is_bed_foot() {
+            Some([pos[0] + dir[0], pos[1], pos[2] + dir[2]])
+        } else {
+            Some([pos[0] - dir[0], pos[1], pos[2] - dir[2]])
+        }
+    }
+
     pub fn is_fence_like(self) -> bool {
         matches!(
             self,
@@ -1650,6 +1856,22 @@ impl Block {
             Block::Gravel => 0.6,
             Block::Clay => 1.5,
             Block::Tnt => 0.0,
+            Block::BedWhiteFootNorth
+            | Block::BedWhiteFootSouth
+            | Block::BedWhiteFootWest
+            | Block::BedWhiteFootEast
+            | Block::BedWhiteHeadNorth
+            | Block::BedWhiteHeadSouth
+            | Block::BedWhiteHeadWest
+            | Block::BedWhiteHeadEast
+            | Block::BedRedFootNorth
+            | Block::BedRedFootSouth
+            | Block::BedRedFootWest
+            | Block::BedRedFootEast
+            | Block::BedRedHeadNorth
+            | Block::BedRedHeadSouth
+            | Block::BedRedHeadWest
+            | Block::BedRedHeadEast => 0.2,
             Block::BirchLog => 2.0,
             Block::BirchPlanks => 2.0,
             Block::SpruceLog => 2.0,
@@ -2039,6 +2261,22 @@ impl Block {
             | Block::ComparatorEastSubtract => 122,
             Block::RedstoneLamp => 120,
             Block::RedstoneLampOn => 121,
+            Block::BedWhiteFootNorth
+            | Block::BedWhiteFootSouth
+            | Block::BedWhiteFootWest
+            | Block::BedWhiteFootEast
+            | Block::BedWhiteHeadNorth
+            | Block::BedWhiteHeadSouth
+            | Block::BedWhiteHeadWest
+            | Block::BedWhiteHeadEast => 57,
+            Block::BedRedFootNorth
+            | Block::BedRedFootSouth
+            | Block::BedRedFootWest
+            | Block::BedRedFootEast
+            | Block::BedRedHeadNorth
+            | Block::BedRedHeadSouth
+            | Block::BedRedHeadWest
+            | Block::BedRedHeadEast => 58,
             // v0.35.3 barrel tiles (148 side, 149 top, 150 bottom).
             Block::Barrel => match face {
                 Face::Top => 149,
@@ -2084,7 +2322,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 86] = [
+pub const ALL_PLACEABLE: [Block; 88] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -2171,6 +2409,8 @@ pub const ALL_PLACEABLE: [Block; 86] = [
     Block::ComparatorNorth,
     Block::RedstoneLamp,
     Block::Barrel,
+    Block::BedWhiteFootNorth,
+    Block::BedRedFootNorth,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -2189,7 +2429,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 156] = [
+    const ALL: [Block; 172] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -2346,6 +2586,22 @@ mod tests {
         Block::RedstoneLamp,
         Block::RedstoneLampOn,
         Block::Barrel,
+        Block::BedWhiteFootNorth,
+        Block::BedWhiteFootSouth,
+        Block::BedWhiteFootWest,
+        Block::BedWhiteFootEast,
+        Block::BedWhiteHeadNorth,
+        Block::BedWhiteHeadSouth,
+        Block::BedWhiteHeadWest,
+        Block::BedWhiteHeadEast,
+        Block::BedRedFootNorth,
+        Block::BedRedFootSouth,
+        Block::BedRedFootWest,
+        Block::BedRedFootEast,
+        Block::BedRedHeadNorth,
+        Block::BedRedHeadSouth,
+        Block::BedRedHeadWest,
+        Block::BedRedHeadEast,
     ];
 
     #[test]
@@ -2354,7 +2610,7 @@ mod tests {
             assert_eq!(b.id(), i as u8, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(156), Block::Air);
+        assert_eq!(Block::from_id(172), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 
@@ -2897,6 +3153,28 @@ mod tests {
         assert!(Block::PistonHeadEast.is_solid(), "heads are standable");
         assert!(!Block::RepeaterNorth.is_pushable());
         assert_eq!(Block::RepeaterSouth.hardness(), 0.5);
+    }
+
+    #[test]
+    fn v0354_bed_ids_and_helpers() {
+        assert_eq!(Block::BedWhiteFootNorth.id(), 156);
+        assert_eq!(Block::BedRedHeadEast.id(), 171);
+        for b in [Block::BedWhiteFootNorth, Block::BedWhiteHeadSouth, Block::BedRedFootEast, Block::BedRedHeadWest] {
+            assert_eq!(Block::from_id(b.id()), b);
+        }
+        let foot = Block::BedRedFootEast;
+        assert!(foot.is_bed() && foot.is_bed_foot());
+        assert_eq!(foot.bed_facing(), Some([1, 0, 0]));
+        assert_eq!(foot.bed_head_variant(), Some(Block::BedRedHeadEast));
+        assert_eq!(foot.bed_partner_pos([10, 64, 10]), Some([11, 64, 10]));
+        assert_eq!(Block::BedRedHeadEast.bed_partner_pos([11, 64, 10]), Some([10, 64, 10]));
+        assert_eq!(Block::bed_foot_variant(Block::BedWhiteFootNorth, [0, 0, -1]), Block::BedWhiteFootNorth);
+        assert_eq!(Block::bed_foot_variant(Block::BedRedFootNorth, [0, 0, 1]), Block::BedRedFootSouth);
+        assert_eq!(foot.hardness(), 0.2);
+        assert_eq!(Block::BedWhiteFootNorth.canonical_name(), "minecraft:white_bed");
+        assert_eq!(Block::BedRedHeadEast.canonical_name(), "minecraft:red_bed");
+        assert!(!foot.is_solid(), "beds are walked over, not solid cubes");
+        assert!(!foot.is_opaque());
     }
 
     #[test]

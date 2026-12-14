@@ -34,8 +34,10 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.35.3-shiftclick-barrel` (ver
-`versions/v0.35.3-shiftclick-barrel/manifest.json`) — shift-clique
+Versão atual do snapshot: `v0.35.4-beds` (ver
+`versions/v0.35.4-beds/manifest.json`) — camas branca/vermelha
+(coloque pé+cabeça, durma à noite pra pular pra manhã e fixar o
+spawn); antes: shift-clique
 (quick-move) em todos os containers + barrel (27 slots, receita do
 jar); antes: comparador de
 redstone completo (16 variantes, leitura de baú/fornalha, modo
