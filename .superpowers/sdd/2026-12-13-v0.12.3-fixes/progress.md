@@ -49,3 +49,8 @@ Base: v0.12.2-fixes (9380F0F7…).
 ## 0.18.0-creeper-bow (2026-12-14)
 - Creeper (modelo do jar via subagente+relatorio) funde/incha/explode (terreno+dano+remesh paralelo+broadcast LAN); aranha 11 partes neutra de dia.
 - Arco: carga 1s no RMB, flechas com gravidade/arrasto, esqueletos atirando (cooldown 2s). Suites 315+147. Snapshot 9A255A82….
+
+## 0.19.0-furnace (2026-12-14)
+- Fornalha: estado no mundo (input/fuel/output+timers), tela com slots/progresso, tick de fundicao 10s/item, luz 13 acesa, save no meta, spill ao quebrar.
+- Ferro: lingotes (fundir minérios), picareta/machado/espada de ferro (vel 6, dano 4/9/6, durab. 250), receitas no livro (12), comida generica por food_value.
+- Atlas 112 tiles. Suites 316+147. Snapshot 4BEB99B3….

@@ -39,6 +39,18 @@ pub enum Item {
     RawBeef,
     RawChicken,
     RawMutton,
+    // v0.19 furnace/iron batch.
+    IronIngot,
+    CopperIngot,
+    GoldIngot,
+    Charcoal,
+    IronPickaxe,
+    IronAxe,
+    IronSword,
+    CookedPorkchop,
+    CookedBeef,
+    CookedChicken,
+    CookedMutton,
 }
 
 impl Item {
@@ -73,6 +85,17 @@ impl Item {
             Item::RawBeef => "minecraft:beef",
             Item::RawChicken => "minecraft:chicken",
             Item::RawMutton => "minecraft:mutton",
+            Item::IronIngot => "minecraft:iron_ingot",
+            Item::CopperIngot => "minecraft:copper_ingot",
+            Item::GoldIngot => "minecraft:gold_ingot",
+            Item::Charcoal => "minecraft:charcoal",
+            Item::IronPickaxe => "minecraft:iron_pickaxe",
+            Item::IronAxe => "minecraft:iron_axe",
+            Item::IronSword => "minecraft:iron_sword",
+            Item::CookedPorkchop => "minecraft:cooked_porkchop",
+            Item::CookedBeef => "minecraft:cooked_beef",
+            Item::CookedChicken => "minecraft:cooked_chicken",
+            Item::CookedMutton => "minecraft:cooked_mutton",
         }
     }
 
@@ -154,6 +177,18 @@ impl Item {
             "minecraft:beef" => Some(Item::RawBeef),
             "minecraft:chicken" => Some(Item::RawChicken),
             "minecraft:mutton" => Some(Item::RawMutton),
+            "minecraft:iron_ingot" => Some(Item::IronIngot),
+            "minecraft:copper_ingot" => Some(Item::CopperIngot),
+            "minecraft:gold_ingot" => Some(Item::GoldIngot),
+            "minecraft:charcoal" => Some(Item::Charcoal),
+            "minecraft:iron_pickaxe" => Some(Item::IronPickaxe),
+            "minecraft:iron_axe" => Some(Item::IronAxe),
+            "minecraft:iron_sword" => Some(Item::IronSword),
+            "minecraft:cooked_porkchop" => Some(Item::CookedPorkchop),
+            "minecraft:cooked_beef" => Some(Item::CookedBeef),
+            "minecraft:cooked_chicken" => Some(Item::CookedChicken),
+            "minecraft:cooked_mutton" => Some(Item::CookedMutton),
+            "minecraft:furnace" => Some(Item::Block(Block::Furnace)),
             _ => None,
         }
     }
@@ -191,6 +226,17 @@ impl Item {
             Item::RawBeef => 91,
             Item::RawChicken => 92,
             Item::RawMutton => 93,
+            Item::IronIngot => 98,
+            Item::IronPickaxe => 99,
+            Item::IronAxe => 100,
+            Item::IronSword => 101,
+            Item::CookedPorkchop => 102,
+            Item::CookedBeef => 103,
+            Item::CookedChicken => 104,
+            Item::CookedMutton => 105,
+            Item::CopperIngot => 106,
+            Item::GoldIngot => 107,
+            Item::Charcoal => 108,
         }
     }
 
@@ -198,6 +244,7 @@ impl Item {
         match self {
             Item::WoodenPickaxe | Item::WoodenAxe | Item::WoodenSword => Some(59),
             Item::StonePickaxe | Item::StoneAxe | Item::StoneSword => Some(131),
+            Item::IronPickaxe | Item::IronAxe | Item::IronSword => Some(250),
             Item::Bow => Some(384),
             _ => None,
         }
@@ -212,6 +259,9 @@ impl Item {
                 | Item::StoneAxe
                 | Item::WoodenSword
                 | Item::StoneSword
+                | Item::IronPickaxe
+                | Item::IronAxe
+                | Item::IronSword
                 | Item::Bow
         )
     }
@@ -226,7 +276,27 @@ impl Item {
             Item::StonePickaxe => 3.0,
             Item::WoodenAxe => 7.0,
             Item::StoneAxe => 9.0,
+            Item::IronSword => 6.0,
+            Item::IronPickaxe => 4.0,
+            Item::IronAxe => 9.0,
             _ => 1.0,
+        }
+    }
+
+    /// `(hunger, saturation)` restored when eaten (vanilla values).
+    pub fn food_value(&self) -> Option<(i32, f32)> {
+        match self {
+            Item::Apple => Some((4, 2.4)),
+            Item::RawPorkchop => Some((3, 0.3)),
+            Item::CookedPorkchop => Some((8, 12.8)),
+            Item::RawBeef => Some((3, 0.3)),
+            Item::CookedBeef => Some((8, 12.8)),
+            Item::RawChicken => Some((2, 0.4)),
+            Item::CookedChicken => Some((6, 7.2)),
+            Item::RawMutton => Some((2, 0.4)),
+            Item::CookedMutton => Some((6, 9.6)),
+            Item::RottenFlesh => Some((4, 0.8)),
+            _ => None,
         }
     }
 
@@ -249,8 +319,29 @@ impl Item {
                 | Block::StoneBricks
                 | Block::EndStone
                 | Block::Obsidian
-                | Block::QuartzBlock,
+                | Block::QuartzBlock
+                | Block::Furnace,
             ) => 2,
+            (
+                Item::IronPickaxe,
+                Block::Stone
+                | Block::Cobblestone
+                | Block::Sandstone
+                | Block::Deepslate
+                | Block::CoalOre
+                | Block::IronOre
+                | Block::CopperOre
+                | Block::GoldOre
+                | Block::RedstoneOre
+                | Block::LapisOre
+                | Block::DiamondOre
+                | Block::EmeraldOre
+                | Block::StoneBricks
+                | Block::EndStone
+                | Block::Obsidian
+                | Block::QuartzBlock
+                | Block::Furnace,
+            ) => 6,
             (
                 Item::StonePickaxe,
                 Block::Stone
@@ -268,10 +359,21 @@ impl Item {
                 | Block::StoneBricks
                 | Block::EndStone
                 | Block::Obsidian
-                | Block::QuartzBlock,
+                | Block::QuartzBlock
+                | Block::Furnace,
             ) => 4,
-            (Item::WoodenAxe, Block::Log | Block::Planks | Block::CraftingTable) => 2,
-            (Item::StoneAxe, Block::Log | Block::Planks | Block::CraftingTable) => 4,
+            (
+                Item::WoodenAxe,
+                Block::Log | Block::Planks | Block::CraftingTable | Block::Bookshelf,
+            ) => 2,
+            (
+                Item::StoneAxe,
+                Block::Log | Block::Planks | Block::CraftingTable | Block::Bookshelf,
+            ) => 4,
+            (
+                Item::IronAxe,
+                Block::Log | Block::Planks | Block::CraftingTable | Block::Bookshelf,
+            ) => 6,
             _ => 1,
         }
     }
@@ -279,7 +381,7 @@ impl Item {
     pub fn is_correct_tool_for(&self, block: Block) -> bool {
         match (self, block) {
             (
-                Item::WoodenPickaxe | Item::StonePickaxe,
+                Item::WoodenPickaxe | Item::StonePickaxe | Item::IronPickaxe,
                 Block::Stone
                 | Block::Cobblestone
                 | Block::Sandstone
@@ -295,11 +397,12 @@ impl Item {
                 | Block::StoneBricks
                 | Block::EndStone
                 | Block::Obsidian
-                | Block::QuartzBlock,
+                | Block::QuartzBlock
+                | Block::Furnace,
             ) => true,
             (
-                Item::WoodenAxe | Item::StoneAxe,
-                Block::Log | Block::Planks | Block::CraftingTable,
+                Item::WoodenAxe | Item::StoneAxe | Item::IronAxe,
+                Block::Log | Block::Planks | Block::CraftingTable | Block::Bookshelf,
             ) => true,
             _ => false,
         }
@@ -402,7 +505,11 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         // v0.13 batch: stone-like blocks need the correct tool (pickaxe);
         // the rest drop themselves by hand. Glowstone dust / clay balls /
         // flint from gravel and ice->water are deferred (no such items yet).
-        Block::StoneBricks | Block::EndStone | Block::Obsidian | Block::QuartzBlock => {
+        Block::StoneBricks
+        | Block::EndStone
+        | Block::Obsidian
+        | Block::QuartzBlock
+        | Block::Furnace => {
             if correct_tool {
                 vec![Item::Block(block)]
             } else {
@@ -429,6 +536,44 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::SprucePlanks
         | Block::Ice => vec![Item::Block(block)],
         Block::Leaves | Block::Glass | Block::Bedrock | Block::Air | Block::Water => Vec::new(),
+    }
+}
+
+/// Furnace smelting result for an input item (vanilla recipes subset).
+pub fn smelt_result(item: Item) -> Option<Item> {
+    match item {
+        Item::RawIron => Some(Item::IronIngot),
+        Item::RawCopper => Some(Item::CopperIngot),
+        Item::RawGold => Some(Item::GoldIngot),
+        Item::RawPorkchop => Some(Item::CookedPorkchop),
+        Item::RawBeef => Some(Item::CookedBeef),
+        Item::RawChicken => Some(Item::CookedChicken),
+        Item::RawMutton => Some(Item::CookedMutton),
+        Item::Block(Block::Cobblestone) => Some(Item::Block(Block::Stone)),
+        Item::Block(Block::Sand) => Some(Item::Block(Block::Glass)),
+        Item::Block(Block::Clay) => Some(Item::Block(Block::Terracotta)),
+        Item::Block(Block::Log | Block::BirchLog | Block::SpruceLog) => Some(Item::Charcoal),
+        _ => None,
+    }
+}
+
+/// Furnace burn time in seconds for a fuel item (vanilla, subset).
+pub fn fuel_seconds(item: Item) -> f32 {
+    match item {
+        Item::Coal | Item::Charcoal => 80.0,
+        Item::Stick => 5.0,
+        Item::WoodenPickaxe | Item::WoodenAxe | Item::WoodenSword => 10.0,
+        Item::Block(
+            Block::Planks
+            | Block::Log
+            | Block::BirchLog
+            | Block::SpruceLog
+            | Block::BirchPlanks
+            | Block::SprucePlanks
+            | Block::CraftingTable
+            | Block::Bookshelf,
+        ) => 15.0,
+        _ => 0.0,
     }
 }
 
@@ -984,6 +1129,44 @@ mod tests {
             assert!(!item.is_correct_tool_for(Block::Stone), "{item:?}");
             assert!(!item.is_correct_tool_for(Block::Log), "{item:?}");
         }
+    }
+
+    #[test]
+    fn smelt_fuel_and_food_tables() {
+        assert_eq!(smelt_result(Item::RawIron), Some(Item::IronIngot));
+        assert_eq!(smelt_result(Item::RawCopper), Some(Item::CopperIngot));
+        assert_eq!(smelt_result(Item::RawGold), Some(Item::GoldIngot));
+        assert_eq!(
+            smelt_result(Item::RawPorkchop),
+            Some(Item::CookedPorkchop)
+        );
+        assert_eq!(
+            smelt_result(Item::Block(Block::Cobblestone)),
+            Some(Item::Block(Block::Stone))
+        );
+        assert_eq!(
+            smelt_result(Item::Block(Block::Sand)),
+            Some(Item::Block(Block::Glass))
+        );
+        assert_eq!(
+            smelt_result(Item::Block(Block::Clay)),
+            Some(Item::Block(Block::Terracotta))
+        );
+        assert_eq!(
+            smelt_result(Item::Block(Block::BirchLog)),
+            Some(Item::Charcoal)
+        );
+        assert_eq!(smelt_result(Item::Stick), None);
+        assert_eq!(fuel_seconds(Item::Coal), 80.0);
+        assert_eq!(fuel_seconds(Item::Charcoal), 80.0);
+        assert_eq!(fuel_seconds(Item::Block(Block::Planks)), 15.0);
+        assert_eq!(fuel_seconds(Item::Stick), 5.0);
+        assert_eq!(fuel_seconds(Item::IronIngot), 0.0);
+        assert_eq!(Item::CookedBeef.food_value(), Some((8, 12.8)));
+        assert_eq!(Item::Apple.food_value(), Some((4, 2.4)));
+        assert_eq!(Item::Stick.food_value(), None);
+        assert_eq!(Item::IronSword.attack_damage(), 6.0);
+        assert_eq!(Item::IronPickaxe.max_durability(), Some(250));
     }
 
     #[test]

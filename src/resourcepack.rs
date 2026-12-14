@@ -122,9 +122,10 @@ const HUD_TEXTURE_KEYS: [&'static str; 11] = [
 
 /// Container panel texture keys consumed by the menu's inventory /
 /// crafting-table screens (`container_sprites_from_pack` in menu.rs).
-const CONTAINER_TEXTURE_KEYS: [&'static str; 2] = [
+const CONTAINER_TEXTURE_KEYS: [&'static str; 3] = [
     "gui/container/inventory.png",
     "gui/container/crafting_table.png",
+    "gui/container/furnace.png",
 ];
 
 /// Recipe-book button texture keys, in priority order. The first is the
@@ -781,7 +782,7 @@ mod tests {
         let pack = folder_pack_minecraft_and_outro_dirt(tmp.path());
         let map = load_pack_textures(&[pack]);
         let atlas = compose_atlas(1337, &map);
-        assert_eq!((atlas.width, atlas.height), (256, 96));
+        assert_eq!((atlas.width, atlas.height), (256, 112));
         for y in 0..16 {
             for x in 0..16 {
                 assert_eq!(atlas_pixel(&atlas, 2, x, y), MAGENTA, "dirt tile magenta");
@@ -807,8 +808,8 @@ mod tests {
         write_png(&pack.join("assets/minecraft/textures/block/stone.png"), 16, 64, BLUE);
         let map = load_pack_textures(&[pack]);
         let atlas = compose_atlas(1337, &map);
-        assert_eq!((atlas.width, atlas.height), (256, 96));
-        assert_eq!(atlas.rgba.len(), 256 * 96 * 4);
+        assert_eq!((atlas.width, atlas.height), (256, 112));
+        assert_eq!(atlas.rgba.len(), 256 * 112 * 4);
         for y in 0..16 {
             for x in 0..16 {
                 assert_eq!(atlas_pixel(&atlas, 2, x, y), RED, "32x32 dirt resized");

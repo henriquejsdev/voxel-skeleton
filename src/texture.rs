@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use image::imageops::FilterType;
 use image::DynamicImage;
 
-pub const ATLAS_TILES: u32 = 96;
+pub const ATLAS_TILES: u32 = 112;
 pub const TILE_PX: u32 = 16;
 pub const ATLAS_W: u32 = 256;
-pub const ATLAS_H: u32 = 96;
+pub const ATLAS_H: u32 = 112;
 
 /// Plains biome tints applied to pack-sourced grayscale grass/leaves tiles
 /// at compose time (real packs ship those textures grayscale).
@@ -115,7 +115,7 @@ pub struct AuxTextures {
 /// icons and the crafting-table faces in row 1 of the atlas; then the
 /// v0.6 block tiles 22..=35 in row 1/2 of the 16x3 atlas; then the ore item
 /// icons 36..=43 on row 2; then the v0.8 face tiles 44..=47 on row 2).
-pub const TILE_PATHS: [Option<&'static str>; 96] = [
+pub const TILE_PATHS: [Option<&'static str>; 112] = [
     Some("block/grass_block_top.png"),
     Some("block/grass_block_side.png"),
     Some("block/dirt.png"),
@@ -212,6 +212,23 @@ pub const TILE_PATHS: [Option<&'static str>; 96] = [
     Some("item/beef.png"),
     Some("item/chicken.png"),
     Some("item/mutton.png"),
+    // v0.19 furnace + iron tier (tiles 94..=108; 109-111 spare).
+    Some("block/furnace_side.png"),
+    Some("block/furnace_top.png"),
+    Some("block/furnace_front.png"),
+    Some("block/furnace_front_on.png"),
+    Some("item/iron_ingot.png"),
+    Some("item/iron_pickaxe.png"),
+    Some("item/iron_axe.png"),
+    Some("item/iron_sword.png"),
+    Some("item/cooked_porkchop.png"),
+    Some("item/cooked_beef.png"),
+    Some("item/cooked_chicken.png"),
+    Some("item/cooked_mutton.png"),
+    Some("item/copper_ingot.png"),
+    Some("item/gold_ingot.png"),
+    Some("item/charcoal.png"),
+    None,
     None,
     None,
 ];
@@ -1091,10 +1108,13 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
                 rgb(168 + d, 206 + d, 232 + d, 190)
             }
         }
-        80 | 81 => {
+        80 | 81 | 101 => {
             // Swords: diagonal blade (top-right), crossguard, handle.
-            let blade = [176, 142, 92];
-            let blade = if tile == 81 { [128, 128, 128] } else { blade };
+            let blade = match tile {
+                81 => [128, 128, 128],
+                101 => [196, 196, 202],
+                _ => [176, 142, 92],
+            };
             let d = jitter(n, 8);
             let sum = x + y;
             if sum >= 10 && sum <= 12 && x >= 4 {
@@ -1211,13 +1231,17 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
                 [0, 0, 0, 0]
             }
         }
-        90 | 91 | 92 | 93 => {
-            // Raw meats: colored chop blob + white bone knob.
+        90 | 91 | 92 | 93 | 102 | 103 | 104 | 105 => {
+            // Raw/cooked meats: colored chop blob + white bone knob.
             let (r0, g0, b0) = match tile {
                 90 => (232, 132, 130),
                 91 => (178, 62, 58),
                 92 => (238, 170, 158),
-                _ => (190, 74, 66),
+                93 => (190, 74, 66),
+                102 => (214, 144, 122),
+                103 => (152, 92, 72),
+                104 => (222, 182, 152),
+                _ => (174, 92, 82),
             };
             let dx = x as f32 - 7.0;
             let dy = y as f32 - 7.0;
@@ -1232,6 +1256,69 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
                 [0, 0, 0, 0]
             }
         }
+        94 => {
+            // Furnace side: cobble-grey with dark bands top/bottom.
+            let cell = jitter(hash_pixel(seed, tile + 100, x / 4, y / 4), 14);
+            let mut d = cell + jitter(n, 8);
+            if y < 2 || y > 13 {
+                d -= 30;
+            }
+            rgb(122 + d, 122 + d, 124 + d, 255)
+        }
+        95 => {
+            // Furnace top: grey with a dark center square.
+            let mut d = jitter(n, 8);
+            if (5..=10).contains(&x) && (5..=10).contains(&y) {
+                d -= 55;
+            }
+            rgb(138 + d, 138 + d, 140 + d, 255)
+        }
+        96 | 97 => {
+            // Furnace front: stone frame + dark firebox; tile 97 (lit)
+            // fills the firebox with flame oranges.
+            let cell = jitter(hash_pixel(seed, tile + 100, x / 4, y / 4), 12);
+            let d = cell + jitter(n, 8);
+            let hole = (4..=11).contains(&x) && (9..=14).contains(&y);
+            if hole {
+                if tile == 97 {
+                    if n % 3 == 0 {
+                        rgb(255, 214, 92, 255)
+                    } else {
+                        rgb(232, 116, 28, 255)
+                    }
+                } else {
+                    rgb(28, 24, 22, 255)
+                }
+            } else {
+                rgb(128 + d, 128 + d, 130 + d, 255)
+            }
+        }
+        98 | 106 | 107 => {
+            // Ingots: trapezoid bar (iron/copper/gold by tile).
+            let (r0, g0, b0) = match tile {
+                106 => (216, 124, 78),
+                107 => (252, 220, 72),
+                _ => (216, 216, 220),
+            };
+            let d = jitter(n, 8);
+            let in_bar = (y >= 6 && y <= 11 && x >= 3 && x <= 12)
+                || (y == 5 && x >= 5 && x <= 10);
+            if in_bar {
+                let hi = if y <= 7 { 18 } else { 0 };
+                rgb(r0 + d + hi, g0 + d + hi, b0 + d + hi, 255)
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
+        99 => pickaxe_pixel(n, x, y, [196, 196, 200]),
+        100 => axe_pixel(n, x, y, [196, 196, 200]),
+        108 => cluster_pixel(
+            n,
+            in_lump_cluster(x, y),
+            [32, 32, 32],
+            [74, 74, 74],
+            [16, 16, 16],
+        ),
         _ => [255, 0, 255, 255],
     }
 }
@@ -1426,7 +1513,7 @@ fn celestial_disc(size: u32, core: [u8; 3], crater: [u8; 3], craters: &[(u32, u3
             let dx = x as f32 - centre;
             let dy = y as f32 - centre;
             let dist = (dx * dx + dy * dy).sqrt();
-            let alpha = ((radius - dist) * 96.0).clamp(0.0, 255.0) as u8;
+            let alpha = ((radius - dist) * 112.0).clamp(0.0, 255.0) as u8;
             if alpha == 0 {
                 continue;
             }
@@ -1801,14 +1888,14 @@ mod tests {
     fn generated_atlas_has_expected_dimensions() {
         let atlas = generate_atlas(1337);
         assert_eq!(atlas.width, 256);
-        assert_eq!(atlas.height, 96);
+        assert_eq!(atlas.height, 112);
         assert_eq!(atlas.width, ATLAS_W);
         assert_eq!(atlas.height, ATLAS_H);
-        assert_eq!(ATLAS_TILES, 96);
-        assert_eq!(ATLAS_H, 96);
+        assert_eq!(ATLAS_TILES, 112);
+        assert_eq!(ATLAS_H, 112);
         assert_eq!(ATLAS_W, 256);
         assert_eq!(TILE_PX, 16);
-        assert_eq!(atlas.rgba.len(), 256 * 96 * 4);
+        assert_eq!(atlas.rgba.len(), 256 * 112 * 4);
     }
 
     #[test]
@@ -1848,8 +1935,8 @@ mod tests {
         // Half-texel inset: tile 1 spans x in [16, 32) of a 256-wide atlas.
         assert!((u0 - 16.5 / 256.0).abs() < 1e-6, "u0={u0}");
         assert!((u1 - 31.5 / 256.0).abs() < 1e-6, "u1={u1}");
-        assert!((v0 - 0.5 / 96.0).abs() < 1e-6, "v0={v0}");
-        assert!((v1 - 15.5 / 96.0).abs() < 1e-6, "v1={v1}");
+        assert!((v0 - 0.5 / 112.0).abs() < 1e-6, "v0={v0}");
+        assert!((v1 - 15.5 / 112.0).abs() < 1e-6, "v1={v1}");
         let (last_u0, _, last_u1, _) = atlas_uv(47);
         assert!(last_u0 < 1.0 && last_u1 <= 1.0 && last_u1 > last_u0);
     }
@@ -1864,19 +1951,19 @@ mod tests {
             let t = tile as f32;
             assert!((u0 - (t * 16.0 + 0.5) / 256.0).abs() < 1e-6, "tile {tile} u0={u0}");
             assert!((u1 - ((t + 1.0) * 16.0 - 0.5) / 256.0).abs() < 1e-6, "tile {tile} u1={u1}");
-            assert!((v0 - 0.5 / 96.0).abs() < 1e-6, "tile {tile} v0={v0}");
-            assert!((v1 - 15.5 / 96.0).abs() < 1e-6, "tile {tile} v1={v1}");
-            assert!(v1 < 1.0 / 6.0, "tile {tile} must be in row 0");
+            assert!((v0 - 0.5 / 112.0).abs() < 1e-6, "tile {tile} v0={v0}");
+            assert!((v1 - 15.5 / 112.0).abs() < 1e-6, "tile {tile} v1={v1}");
+            assert!(v1 < 1.0 / 7.0, "tile {tile} must be in row 0");
         }
     }
 
     #[test]
     fn atlas_uv_row_major_second_row() {
         let (u0_16, v0_16, u1_16, v1_16) = atlas_uv(16);
-        assert!(v0_16 >= 1.0 / 6.0, "tile 16 must fall in row 1, v0={v0_16}");
-        assert!(v1_16 < 2.0 / 6.0, "tile 16 must stay in row 1, v1={v1_16}");
-        assert!((v0_16 - 16.5 / 96.0).abs() < 1e-6, "v0_16={v0_16}");
-        assert!((v1_16 - 31.5 / 96.0).abs() < 1e-6, "v1_16={v1_16}");
+        assert!(v0_16 >= 1.0 / 7.0, "tile 16 must fall in row 1, v0={v0_16}");
+        assert!(v1_16 < 2.0 / 7.0, "tile 16 must stay in row 1, v1={v1_16}");
+        assert!((v0_16 - 16.5 / 112.0).abs() < 1e-6, "v0_16={v0_16}");
+        assert!((v1_16 - 31.5 / 112.0).abs() < 1e-6, "v1_16={v1_16}");
         assert!((u0_16 - 0.5 / 256.0).abs() < 1e-6, "u0_16={u0_16}");
         assert!((u1_16 - 15.5 / 256.0).abs() < 1e-6, "u1_16={u1_16}");
         let (u0_17, v0_17, u1_17, v1_17) = atlas_uv(17);
@@ -1889,21 +1976,21 @@ mod tests {
     fn atlas_uv_third_row_and_tile0_texel_equivalence() {
         // Tile 32 is the first tile of row 2 in the 16x3 grid.
         let (u0, v0, u1, v1) = atlas_uv(32);
-        assert!(v0 >= 2.0 / 6.0, "tile 32 must fall in row 2, v0={v0}");
+        assert!(v0 >= 2.0 / 7.0, "tile 32 must fall in row 2, v0={v0}");
         assert!((u0 - 0.5 / 256.0).abs() < 1e-6, "u0={u0}");
         assert!((u1 - 15.5 / 256.0).abs() < 1e-6, "u1={u1}");
-        assert!((v0 - 32.5 / 96.0).abs() < 1e-6, "v0={v0}");
-        assert!((v1 - 47.5 / 96.0).abs() < 1e-6, "v1={v1}");
+        assert!((v0 - 32.5 / 112.0).abs() < 1e-6, "v0={v0}");
+        assert!((v1 - 47.5 / 112.0).abs() < 1e-6, "v1={v1}");
         // Tile 0 keeps the same texel-space spans as the old 256x32 atlas:
         // u in [0.5, 15.5] texels, v in [0.5, 15.5] texels (denominator now 48).
         let (u0, v0, u1, v1) = atlas_uv(0);
         assert!((u0 * 256.0 - 0.5).abs() < 1e-4, "tile0 u0 texel={}", u0 * 256.0);
         assert!((u1 * 256.0 - 15.5).abs() < 1e-4, "tile0 u1 texel={}", u1 * 256.0);
-        assert!((v0 * 96.0 - 0.5).abs() < 1e-4, "tile0 v0 texel={}", v0 * 96.0);
-        assert!((v1 * 96.0 - 15.5).abs() < 1e-4, "tile0 v1 texel={}", v1 * 96.0);
+        assert!((v0 * 112.0 - 0.5).abs() < 1e-4, "tile0 v0 texel={}", v0 * 112.0);
+        assert!((v1 * 112.0 - 15.5).abs() < 1e-4, "tile0 v1 texel={}", v1 * 112.0);
         // Out-of-range tiles clamp to the last tile (79).
-        assert_eq!(atlas_uv(96), atlas_uv(95));
-        assert_eq!(atlas_uv(u16::MAX), atlas_uv(95));
+        assert_eq!(atlas_uv(112), atlas_uv(111));
+        assert_eq!(atlas_uv(u16::MAX), atlas_uv(111));
     }
 
     #[test]
@@ -2188,6 +2275,22 @@ mod tests {
             Some("item/beef.png"),
             Some("item/chicken.png"),
             Some("item/mutton.png"),
+            Some("block/furnace_side.png"),
+            Some("block/furnace_top.png"),
+            Some("block/furnace_front.png"),
+            Some("block/furnace_front_on.png"),
+            Some("item/iron_ingot.png"),
+            Some("item/iron_pickaxe.png"),
+            Some("item/iron_axe.png"),
+            Some("item/iron_sword.png"),
+            Some("item/cooked_porkchop.png"),
+            Some("item/cooked_beef.png"),
+            Some("item/cooked_chicken.png"),
+            Some("item/cooked_mutton.png"),
+            Some("item/copper_ingot.png"),
+            Some("item/gold_ingot.png"),
+            Some("item/charcoal.png"),
+            None,
             None,
             None,
         ];
@@ -2250,8 +2353,8 @@ mod tests {
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let loaded = loaded.expect("override atlas should load");
         assert_eq!(loaded.width, 256);
-        assert_eq!(loaded.height, 96);
-        assert_eq!(loaded.rgba.len(), 256 * 96 * 4);
+        assert_eq!(loaded.height, 112);
+        assert_eq!(loaded.rgba.len(), 256 * 112 * 4);
         assert_eq!(loaded.rgba, atlas.rgba);
 
         // A smaller atlas.png is resized (nearest) to 256x48. An old
@@ -2265,7 +2368,7 @@ mod tests {
         let resized = load_atlas_override();
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let resized = resized.expect("small override should load and resize");
-        assert_eq!((resized.width, resized.height), (256, 96));
+        assert_eq!((resized.width, resized.height), (256, 112));
 
         // Nonexistent override dir => None, no panic (and no exe-side atlas in tests).
         std::env::set_var(
@@ -2293,7 +2396,7 @@ mod tests {
             solid_image(16, 64, [0, 0, 255, 255]),
         );
         let atlas = compose_atlas(1337, &map);
-        assert_eq!((atlas.width, atlas.height), (256, 96));
+        assert_eq!((atlas.width, atlas.height), (256, 112));
         for y in 0..16 {
             for x in 0..16 {
                 assert_eq!(tile_pixel(&atlas, 2, x, y), [255, 0, 0, 255], "dirt tile");
@@ -2638,7 +2741,7 @@ mod tests {
         let _lock = env_lock();
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let atlas = load_startup_atlas();
-        assert_eq!((atlas.width, atlas.height), (256, 96));
-        assert_eq!(atlas.rgba.len(), 256 * 96 * 4);
+        assert_eq!((atlas.width, atlas.height), (256, 112));
+        assert_eq!(atlas.rgba.len(), 256 * 112 * 4);
     }
 }

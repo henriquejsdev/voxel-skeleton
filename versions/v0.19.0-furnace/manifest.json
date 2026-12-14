@@ -1,0 +1,49 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.19.0-furnace",
+    "previous_version": "0.18.0-creeper-bow",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "4BEB99B367191D61E900D547B6ECFEFAA6600A3C4E66E464CB613232D42EB742",
+        "bytes": 29846864,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "fornalha funcional (v0.19.0): bloco novo (id 48) com tela propria (slots entrada/combustivel/saida + chama/arrow de progresso), queima por tempo (carvao 80s, madeira 15s, graveto 5s), funde em 10s/item: minérios→lingotes, crus→cozidos, pedra, vidro, terracota, tronco→carvão. Estado salvo no meta do mundo (serde default, saves antigos intactos) e derramado ao quebrar",
+        "fornalha acesa emite luz de bloco 13 (propaga no recompute) — a textura frontal acesa usa o modelo do pack quando presente, sem override por estado nesta fatia",
+        "tier de ferro (v0.19.0): picareta/machado/espada de ferro (dano 4/9/6, durabilidade 250, velocidade de mineracao 6) craftaveis com lingote fundido; livro com 12 receitas",
+        "comida generica (v0.19.0): qualquer item com food_value e comestivel (maçã, carnes cruas/cozidas, carne podre) com fome/saturação vanilla",
+        "base v0.18.0 (creeper/aranha/arco): versions/v0.18.0-creeper-bow/manifest.json"
+    ],
+    "tests": {
+        "lib": 316,
+        "bin": 147,
+        "total": 463
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; pegue minérios de ferro, funde na fornalha e crafte ferramentas de ferro."
+    },
+    "scope_notes": [
+        "Progressao completa ate o ferro: mine→funde→crafte→ferramentas melhores (dano/velocidade/durabilidade).",
+        "Clean-room mantido; atlas 16x7 (112 tiles) com procedurais novos."
+    ],
+    "known_limitations": [
+        "sem funileiro (hopper), sem baús, sem encantamentos ainda",
+        "frente acesa da fornalha depende da luz emitida (glowing) + textura do modelo quando o pack resolve; sem override de tile por estado",
+        "carvão vegetal dropa do tronco fundido (carvão mineral nao gerado em terreno ainda)"
+    ],
+    "roadmap": [
+        "0.20.x: escadas/lajes/cercas/portas (formas nao-cubo via modelos do pack), mais famílias de blocos",
+        "0.21.x: fundações da 1.0 — RNG Java exata + ImprovedNoise com vetores-oráculo (P0/P1 do plano de worldgen)",
+        "1.0: worldgen identico por seed ao Java 1.21.11; Java<->Rust por ultimo"
+    ]
+}

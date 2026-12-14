@@ -329,6 +329,7 @@ pub fn hud_sprites_from_pack(
 pub struct ContainerSprites {
     pub inventory: Option<egui::TextureHandle>,
     pub crafting_table: Option<egui::TextureHandle>,
+    pub furnace: Option<egui::TextureHandle>,
     /// Recipe-book button texture (first present candidate of
     /// `voxel_skeleton::resourcepack::RECIPE_BOOK_TEXTURE_KEYS`).
     pub recipe_book: Option<egui::TextureHandle>,
@@ -376,6 +377,7 @@ pub fn container_sprites_from_pack(
     ContainerSprites {
         inventory: load(ctx, textures, "gui/container/inventory.png"),
         crafting_table: load(ctx, textures, "gui/container/crafting_table.png"),
+        furnace: load(ctx, textures, "gui/container/furnace.png"),
         recipe_book: voxel_skeleton::resourcepack::RECIPE_BOOK_TEXTURE_KEYS
             .iter()
             .find_map(|key| load(ctx, textures, key)),
@@ -1059,6 +1061,8 @@ pub enum MenuAction {
     InventorySlotClick { slot: usize, button: SlotButton },
     /// Chat line submitted by the player (plain text or `/command`).
     ChatSend(String),
+    /// Furnace slot press (0=input, 1=fuel, 2=output).
+    FurnaceSlotClick { which: u8, button: SlotButton },
     /// Pause menu: open the LAN listener for one peer.
     OpenLan,
     /// Multiplayer screen: connect to a LAN host at this address.
@@ -1106,6 +1110,14 @@ pub struct MenuUiState<'a> {
     /// True when the inventory was opened from a crafting table (3x3
     /// grid); false for the plain 2x2 player grid.
     pub crafting_table: bool,
+    /// Furnace GUI open (inventory screen shows furnace slots instead of
+    /// the crafting grid); stacks/progress are copies for painting.
+    pub furnace: bool,
+    pub furnace_input: Option<ItemStack>,
+    pub furnace_fuel: Option<ItemStack>,
+    pub furnace_output: Option<ItemStack>,
+    pub furnace_cook: f32,
+    pub furnace_burn: f32,
     /// Crafting cells owned by the App (2x2 uses cells 0..4, 3x3 all 9).
     pub craft_grid: &'a [Option<ItemStack>; 9],
     /// Stack currently held on the mouse cursor, drawn at the pointer.
@@ -4497,7 +4509,9 @@ impl GameMenu {
         let lang = self.effective_lang(state);
         let resources = InventoryResources {
             atlas: self.atlas_texture.id(),
-            container: if state.crafting_table {
+            container: if state.furnace {
+                self.container_sprites.furnace.as_ref()
+            } else if state.crafting_table {
                 self.container_sprites.crafting_table.as_ref()
             } else {
                 self.container_sprites.inventory.as_ref()
@@ -4624,7 +4638,8 @@ fn show_inventory_panel(
     let crafting_table = state.crafting_table;
     // Creative inventory: palette replaces doll/crafting/book/main rows
     // (the crafting-table screen keeps the survival layout, like vanilla).
-    let creative_palette = state.creative && !crafting_table;
+    let creative_palette = state.creative && !crafting_table && !state.furnace;
+    let furnace_mode = state.furnace;
     let screen = ctx.screen_rect();
     // Container panel (Java-style): native 176x166 texture px, drawn at up
     // to ~3x and clamped to the screen, or the procedural light-gray panel
@@ -4654,7 +4669,7 @@ fn show_inventory_panel(
             }
         }
 
-        if !crafting_table && !creative_palette {
+        if !crafting_table && !creative_palette && !furnace_mode {
             let held = state.inventory.slots[state.inventory.selected.min(35)];
             paint_player_preview(
                 ui.painter(),
@@ -4672,7 +4687,7 @@ fn show_inventory_panel(
         // 20x18, right of the panel content); crafting table keeps its
         // v0.9 position left of the 3x3 grid. Click toggles the recipe
         // panel beside the container.
-        if !creative_palette {
+        if !creative_palette && !furnace_mode {
         let (book_x, book_y) = if crafting_table {
             (8.0, 17.0)
         } else {
@@ -4699,6 +4714,9 @@ fn show_inventory_panel(
             if creative_palette
                 && !matches!(slot.kind, InvSlotKind::Inventory(0..=8))
             {
+                continue;
+            }
+            if furnace_mode && !matches!(slot.kind, InvSlotKind::Inventory(_)) {
                 continue;
             }
             let (frame, item) = slot_screen_rects(panel, scale, slot);
@@ -4764,7 +4782,7 @@ fn show_inventory_panel(
         // their arrows, so painting one over them would double it).
         let painter = ui.painter();
         let font = egui::FontId::proportional((8.0 * scale).clamp(7.0, 18.0));
-        if !crafting_table && !creative_palette {
+        if !crafting_table && !creative_palette && !furnace_mode {
             painter.text(
                 tex_rect(panel, scale, 98.0, 5.0, 0.0, 0.0).min,
                 Align2::LEFT_TOP,
@@ -4773,7 +4791,7 @@ fn show_inventory_panel(
                 Color32::from_rgb(64, 64, 64),
             );
         }
-        if bevel && !creative_palette {
+        if bevel && !creative_palette && !furnace_mode {
             let (shaft, head) = craft_arrow_geometry(crafting_table);
             // Mid gray, distinct from the 55 slot bevel so it stays
             // identifiable in tests.
@@ -4882,6 +4900,9 @@ fn creative_palette(tab: CreativeTab, query: &str, lang: Lang) -> Vec<ItemStack>
             Item::WoodenSword,
             Item::StoneSword,
             Item::Bow,
+            Item::IronPickaxe,
+            Item::IronAxe,
+            Item::IronSword,
         ] {
             push(item, &mut out);
         }
@@ -4895,6 +4916,70 @@ fn creative_palette(tab: CreativeTab, query: &str, lang: Lang) -> Vec<ItemStack>
 /// Creative inventory palette painted over the container panel's upper
 /// area (search + tabs + 9×5 grid); returns the picked stack for this
 /// frame's click, if any. The hotbar row below stays the normal slots.
+/// Furnace GUI slots (input top, fuel bottom-left, output right) plus
+/// flame/arrow progress fills. Returns the slot action for this frame.
+fn show_furnace_slots(
+    ui: &mut egui::Ui,
+    panel: Rect,
+    scale: f32,
+    res: &InventoryResources,
+    state: &MenuUiState,
+) -> Option<MenuAction> {
+    let painter = ui.painter().clone();
+    let bevel = res.container.is_none();
+    let cells: [(u8, f32, f32, Option<ItemStack>); 3] = [
+        (0, 56.0, 17.0, state.furnace_input),
+        (1, 56.0, 53.0, state.furnace_fuel),
+        (2, 116.0, 35.0, state.furnace_output),
+    ];
+    let mut action = None;
+    for (which, x, y, stack) in cells {
+        let frame = tex_rect(panel, scale, x - 1.0, y - 1.0, 18.0, 18.0);
+        let item = tex_rect(panel, scale, x, y, 16.0, 16.0);
+        if bevel {
+            painter.rect_filled(
+                frame,
+                egui::CornerRadius::ZERO,
+                Color32::from_rgb(139, 139, 139),
+            );
+            painter.rect_stroke(
+                frame,
+                egui::CornerRadius::ZERO,
+                Stroke::new(1.0, Color32::from_rgb(55, 55, 55)),
+                egui::StrokeKind::Inside,
+            );
+        }
+        if let Some(button) = pressed_slot_button(ui, item) {
+            action = Some(MenuAction::FurnaceSlotClick { which, button });
+        }
+        if let Some(stack) = stack {
+            paint_item_icon(&painter, res.atlas, item, stack, res.block_models);
+        }
+    }
+    // Flame under the input (burn fraction rises from the bottom) and
+    // the cook arrow filling left-to-right.
+    let flame_full = tex_rect(panel, scale, 62.0, 36.0, 14.0, 12.0);
+    let fh = 12.0 * scale * state.furnace_burn.clamp(0.0, 1.0);
+    if fh > 0.5 {
+        let r = Rect::from_min_max(
+            Pos2::new(flame_full.left(), flame_full.bottom() - fh),
+            Pos2::new(flame_full.right(), flame_full.bottom()),
+        );
+        painter.rect_filled(r, egui::CornerRadius::ZERO, Color32::from_rgb(255, 140, 0));
+    }
+    let arrow_full = tex_rect(panel, scale, 88.0, 35.0, 24.0, 17.0);
+    let aw = 24.0 * scale * state.furnace_cook.clamp(0.0, 1.0);
+    if aw > 0.5 {
+        let r = Rect::from_min_size(arrow_full.min, Vec2::new(aw, arrow_full.height()));
+        painter.rect_filled(
+            r,
+            egui::CornerRadius::ZERO,
+            Color32::from_rgb(150, 170, 200),
+        );
+    }
+    action
+}
+
 fn show_creative_palette(
     ui: &mut egui::Ui,
     panel: Rect,
@@ -5598,7 +5683,7 @@ struct RecipeBookEntry {
 }
 
 /// The game's 7 recipes in display form (see [`RecipeBookEntry`]).
-const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 9] = [
+const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 12] = [
     RecipeBookEntry { pattern: &["L"], result: Item::Block(Block::Planks), result_count: 4, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["P", "P"], result: Item::Stick, result_count: 4, tab: RecipeTab::Tools },
     RecipeBookEntry { pattern: &["PP", "PP"], result: Item::Block(Block::CraftingTable), result_count: 1, tab: RecipeTab::Blocks },
@@ -5608,6 +5693,9 @@ const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 9] = [
     RecipeBookEntry { pattern: &["CC", "CS", "_S"], result: Item::StoneAxe, result_count: 1, tab: RecipeTab::Tools },
     RecipeBookEntry { pattern: &["P", "P", "S"], result: Item::WoodenSword, result_count: 1, tab: RecipeTab::Tools },
     RecipeBookEntry { pattern: &["C", "C", "S"], result: Item::StoneSword, result_count: 1, tab: RecipeTab::Tools },
+    RecipeBookEntry { pattern: &["III", "_S_", "_S_"], result: Item::IronPickaxe, result_count: 1, tab: RecipeTab::Tools },
+    RecipeBookEntry { pattern: &["II", "IS", "_S"], result: Item::IronAxe, result_count: 1, tab: RecipeTab::Tools },
+    RecipeBookEntry { pattern: &["I", "I", "S"], result: Item::IronSword, result_count: 1, tab: RecipeTab::Tools },
 ];
 
 /// Item for one pattern character (`L` = log, the shapeless recipe's
@@ -5618,6 +5706,7 @@ fn recipe_legend_item(ch: char) -> Option<Item> {
         'C' => Some(Item::Block(Block::Cobblestone)),
         'S' => Some(Item::Stick),
         'L' => Some(Item::Block(Block::Log)),
+        'I' => Some(Item::IronIngot),
         _ => None,
     }
 }
@@ -6704,6 +6793,17 @@ fn item_name(lang: Lang, item: Item) -> &'static str {
         Item::RawBeef => t(lang, "Carne bovina crua", "Raw Beef"),
         Item::RawChicken => t(lang, "Frango cru", "Raw Chicken"),
         Item::RawMutton => t(lang, "Carneiro cru", "Raw Mutton"),
+        Item::IronIngot => t(lang, "Lingote de ferro", "Iron Ingot"),
+        Item::CopperIngot => t(lang, "Lingote de cobre", "Copper Ingot"),
+        Item::GoldIngot => t(lang, "Lingote de ouro", "Gold Ingot"),
+        Item::Charcoal => t(lang, "Carvão", "Charcoal"),
+        Item::IronPickaxe => t(lang, "Picareta de ferro", "Iron Pickaxe"),
+        Item::IronAxe => t(lang, "Machado de ferro", "Iron Axe"),
+        Item::IronSword => t(lang, "Espada de ferro", "Iron Sword"),
+        Item::CookedPorkchop => t(lang, "Carne de porco cozida", "Cooked Porkchop"),
+        Item::CookedBeef => t(lang, "Bife cozido", "Cooked Beef"),
+        Item::CookedChicken => t(lang, "Frango cozido", "Cooked Chicken"),
+        Item::CookedMutton => t(lang, "Carneiro cozido", "Cooked Mutton"),
     }
 }
 
@@ -6757,6 +6857,7 @@ fn block_name(lang: Lang, block: Block) -> &'static str {
         Block::SpruceLog => t(lang, "Tronco de abeto", "Spruce Log"),
         Block::SprucePlanks => t(lang, "Tábuas de abeto", "Spruce Planks"),
         Block::Ice => t(lang, "Gelo", "Ice"),
+        Block::Furnace => t(lang, "Fornalha", "Furnace"),
     }
 }
 
@@ -8088,7 +8189,7 @@ mod tests {
     fn recipe_book_entries_mirror_crafting() {
         // The panel lists the game's 7 recipes and every mirrored pattern
         // really matches through the real crafting matcher.
-        assert_eq!(RECIPE_BOOK_ENTRIES.len(), 9, "the game has 9 recipes");
+        assert_eq!(RECIPE_BOOK_ENTRIES.len(), 12, "the game has 12 recipes");
         for entry in &RECIPE_BOOK_ENTRIES {
             let grid = recipe_grid(entry.pattern);
             assert_eq!(
@@ -8103,13 +8204,13 @@ mod tests {
     #[test]
     fn creative_palette_tabs_and_search() {
         let all = creative_palette(CreativeTab::All, "", Lang::Pt);
-        assert_eq!(all.len(), 55, "46 blocks + 8 tools/stick/bow + apple");
+        assert_eq!(all.len(), 59, "47 blocks + 11 tools/stick/bow + apple");
         assert_eq!(all[0].item, Item::Block(Block::Grass));
         assert_eq!(all[0].count, 64);
         let blocks = creative_palette(CreativeTab::Blocks, "", Lang::Pt);
-        assert_eq!(blocks.len(), 46);
+        assert_eq!(blocks.len(), 47);
         let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
-        assert_eq!(tools.len(), 8);
+        assert_eq!(tools.len(), 11);
         assert_eq!(tools[0].item, Item::Stick);
         assert_eq!(tools[1].item, Item::WoodenPickaxe);
         assert_eq!(tools[1].count, 1, "tools are single stacks");
@@ -8128,7 +8229,7 @@ mod tests {
         // All tab, no query: every entry in book order.
         assert_eq!(
             recipe_book_visible(RecipeTab::All, "", false, Lang::Pt, &inventory, &grid),
-            vec![0, 1, 2, 3, 4, 5, 6, 7, 8]
+            vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
         );
         // Blocks tab: tábuas (0) + mesa de trabalho (2).
         assert_eq!(
@@ -8138,7 +8239,7 @@ mod tests {
         // Tools tab: graveto + picaretas + machados.
         assert_eq!(
             recipe_book_visible(RecipeTab::Tools, "", false, Lang::En, &inventory, &grid),
-            vec![1, 3, 4, 5, 6, 7, 8]
+            vec![1, 3, 4, 5, 6, 7, 8, 9, 10, 11]
         );
         // Tabs without recipes in this game show nothing.
         assert!(recipe_book_visible(
@@ -8344,6 +8445,12 @@ mod tests {
             in_world: true,
             difficulty: "normal".to_string(),
             crafting_table: false,
+            furnace: false,
+            furnace_input: None,
+            furnace_fuel: None,
+            furnace_output: None,
+            furnace_cook: 0.0,
+            furnace_burn: 0.0,
             craft_grid,
             cursor,
             packs: Vec::new(),

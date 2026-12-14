@@ -55,6 +55,26 @@ fn default_difficulty() -> String {
     "normal".to_string()
 }
 
+/// One furnace block's saved state (position key + slots + timers).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedFurnace {
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    #[serde(default)]
+    pub input: Option<SavedStack>,
+    #[serde(default)]
+    pub fuel: Option<SavedStack>,
+    #[serde(default)]
+    pub output: Option<SavedStack>,
+    #[serde(default)]
+    pub cook_time: f32,
+    #[serde(default)]
+    pub burn_time: f32,
+    #[serde(default)]
+    pub burn_max: f32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorldMeta {
     pub version: u32,
@@ -72,6 +92,8 @@ pub struct WorldMeta {
     /// Superflat world (v0.13+); old saves default to normal terrain.
     #[serde(default)]
     pub flat: bool,
+    #[serde(default)]
+    pub furnaces: Vec<SavedFurnace>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -319,6 +341,7 @@ mod tests {
             difficulty: "normal".to_string(),
             allow_cheats: false,
             flat: false,
+            furnaces: Vec::new(),
         }
     }
 

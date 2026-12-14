@@ -74,6 +74,7 @@ pub enum Block {
     SpruceLog,
     SprucePlanks,
     Ice,
+    Furnace,
 }
 
 impl Block {
@@ -127,6 +128,7 @@ impl Block {
             45 => Block::SpruceLog,
             46 => Block::SprucePlanks,
             47 => Block::Ice,
+            48 => Block::Furnace,
             _ => Block::Air,
         }
     }
@@ -181,6 +183,7 @@ impl Block {
             Block::SpruceLog => 45,
             Block::SprucePlanks => 46,
             Block::Ice => 47,
+            Block::Furnace => 48,
         }
     }
 
@@ -234,6 +237,7 @@ impl Block {
             Block::SpruceLog => "spruce_log",
             Block::SprucePlanks => "spruce_planks",
             Block::Ice => "ice",
+            Block::Furnace => "furnace",
         }
     }
 
@@ -289,6 +293,7 @@ impl Block {
             Block::SpruceLog => "minecraft:spruce_log",
             Block::SprucePlanks => "minecraft:spruce_planks",
             Block::Ice => "minecraft:ice",
+            Block::Furnace => "minecraft:furnace",
         }
     }
 
@@ -358,6 +363,7 @@ impl Block {
             Block::SpruceLog => 2.0,
             Block::SprucePlanks => 2.0,
             Block::Ice => 0.5,
+            Block::Furnace => 3.5,
         }
     }
 
@@ -482,6 +488,11 @@ impl Block {
             },
             Block::SprucePlanks => 78,
             Block::Ice => 79,
+            Block::Furnace => match face {
+                Face::Top | Face::Bottom => 95,
+                Face::South => 96,
+                _ => 94,
+            },
         }
     }
 
@@ -496,7 +507,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 46] = [
+pub const ALL_PLACEABLE: [Block; 47] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -543,6 +554,7 @@ pub const ALL_PLACEABLE: [Block; 46] = [
     Block::SpruceLog,
     Block::SprucePlanks,
     Block::Ice,
+    Block::Furnace,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -561,7 +573,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 48] = [
+    const ALL: [Block; 49] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -610,6 +622,7 @@ mod tests {
         Block::SpruceLog,
         Block::SprucePlanks,
         Block::Ice,
+        Block::Furnace,
     ];
 
     #[test]
@@ -618,7 +631,7 @@ mod tests {
             assert_eq!(b.id(), i as u8, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(48), Block::Air);
+        assert_eq!(Block::from_id(49), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 

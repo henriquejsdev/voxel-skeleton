@@ -28,14 +28,17 @@ use voxel_skeleton::entity::{
     build_entity_layer_mesh, build_entity_layer_mesh_posed, build_player_mesh_posed_offsets, pose_at,
     AnimState, EntityKind,
 };
-use voxel_skeleton::inventory::{break_drops, Inventory, Item, ItemStack};
+use voxel_skeleton::inventory::{
+    break_drops, fuel_seconds, smelt_result, Inventory, Item, ItemStack,
+};
 use voxel_skeleton::mesher::{build_chunk_mesh_with_models, dirty_chunks_for_edit, MeshData};
 use voxel_skeleton::model::{resolve_block_model, ResolvedModel};
 use voxel_skeleton::player::{block_cell_intersects_player, InputState, Player};
 use voxel_skeleton::raycast::raycast;
 use voxel_skeleton::save::{
     chunk_file_names, ensure_world_dir, list_worlds, load_chunk_into, load_meta, save_dirty_chunks,
-    save_meta, valid_world_name, worlds_root, GameMode, SavedPlayer, SavedStack, WorldMeta,
+    save_meta, valid_world_name, worlds_root, GameMode, SavedFurnace, SavedPlayer, SavedStack,
+    WorldMeta,
     SAVE_FORMAT_VERSION,
 };
 use voxel_skeleton::survival::{fall_damage_for, Difficulty, Survival};
@@ -43,7 +46,7 @@ use voxel_skeleton::resourcepack::{
     discover_resourcepacks, load_pack_models, order_and_filter_packs, read_pack_description,
 };
 use voxel_skeleton::texture::load_startup_atlas_and_packs_filtered;
-use voxel_skeleton::world::{Biome, World, CHUNK_Y, DEFAULT_SEED};
+use voxel_skeleton::world::{Biome, FurnaceState, World, CHUNK_Y, DEFAULT_SEED};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{
@@ -530,6 +533,26 @@ fn frame_fog(underwater: bool, sky: [f32; 4], render_distance: i32) -> ([f32; 4]
 /// slots too, so a hand-edited `minecraft:air` save never materializes a
 /// ghost stack. Counts/durability go through `Inventory::from_saved`
 /// (zero counts dropped, counts clamped to 64, tool durabilities clamped).
+fn stack_to_saved(stack: Option<ItemStack>) -> Option<SavedStack> {
+    stack.map(|s| SavedStack {
+        block: s.item.canonical_name().to_string(),
+        count: s.count,
+        durability: s.durability,
+    })
+}
+
+fn saved_to_stack(saved: Option<SavedStack>) -> Option<ItemStack> {
+    saved.and_then(|s| {
+        Item::from_canonical_name(&s.block).map(|item| {
+            let mut st = ItemStack::new(item, s.count);
+            if s.durability.is_some() {
+                st.durability = s.durability;
+            }
+            st
+        })
+    })
+}
+
 fn inventory_from_saved(stacks: &[Option<SavedStack>]) -> Inventory {
     let converted: Vec<Option<(Item, u8, Option<u16>)>> = stacks
         .iter()
@@ -625,15 +648,17 @@ fn try_eat(inventory: &mut Inventory, survival: &mut Survival) -> bool {
     if survival.food >= 20 {
         return false;
     }
-    if inventory.selected_stack().map(|stack| stack.item) != Some(Item::Apple) {
+    let Some(stack) = inventory.selected_stack() else {
+        return false;
+    };
+    let Some((hunger, saturation)) = stack.item.food_value() else {
+        return false;
+    };
+    if inventory.decrement_selected() != Some(stack.item) {
         return false;
     }
-    match inventory.decrement_selected() {
-        Some(Item::Apple) => {}
-        _ => return false,
-    }
-    survival.food = (survival.food + 4).min(20);
-    survival.saturation = (survival.saturation + 2.4).min(survival.food as f32);
+    survival.food = (survival.food + hunger).min(20);
+    survival.saturation = (survival.saturation + saturation).min(survival.food as f32);
     true
 }
 
@@ -3128,6 +3153,23 @@ fn load_world_from_inner(
     });
     let mut world = World::new(seed);
     world.set_flat(flat);
+    if let Some(m) = &meta {
+        for sf in &m.furnaces {
+            world.set_furnace(
+                sf.x,
+                sf.y,
+                sf.z,
+                FurnaceState {
+                    input: saved_to_stack(sf.input.clone()),
+                    fuel: saved_to_stack(sf.fuel.clone()),
+                    output: saved_to_stack(sf.output.clone()),
+                    cook_time: sf.cook_time,
+                    burn_time: sf.burn_time,
+                    burn_max: sf.burn_max,
+                },
+            );
+        }
+    }
     for (cx, cz) in chunk_file_names(dir) {
         load_chunk_into(&mut world, dir, cx, cz);
     }
@@ -3417,6 +3459,7 @@ struct App {
     craft_grid: [Option<ItemStack>; 9],
     /// True while the inventory is open in crafting-table mode (3x3).
     crafting_open: bool,
+    furnace_open_pos: Option<(i32, i32, i32)>,
     /// xorshift64* state for the leaves apple roll (time^pid seeded).
     rng_state: u64,
     menu: Option<GameMenu>,
@@ -3586,6 +3629,7 @@ impl App {
             cursor_stack: None,
             craft_grid: [None; 9],
             crafting_open: false,
+            furnace_open_pos: None,
             rng_state: random_seed(),
             menu: None,
             egui_ctx: egui::Context::default(),
@@ -3704,6 +3748,14 @@ impl App {
     }
 
     /// Opens the inventory in crafting-table mode (3x3 grid).
+    fn open_furnace(&mut self, pos: (i32, i32, i32)) {
+        self.reset_input();
+        self.release_cursor();
+        self.crafting_open = false;
+        self.furnace_open_pos = Some(pos);
+        self.set_screen(Some(Screen::Inventory));
+    }
+
     fn open_crafting_table(&mut self) {
         self.open_inventory_mode(true);
     }
@@ -3748,6 +3800,7 @@ impl App {
             }
         }
         self.crafting_open = false;
+        self.furnace_open_pos = None;
         self.reset_input();
         self.set_screen(None);
         self.release_cursor();
@@ -3760,7 +3813,11 @@ impl App {
         !self.is_creative()
             && self.rmb_held
             && self.survival.food < 20
-            && self.inventory.selected_stack().map(|stack| stack.item) == Some(Item::Apple)
+            && self
+                .inventory
+                .selected_stack()
+                .map(|stack| stack.item.food_value().is_some())
+                .unwrap_or(false)
     }
 
     /// Advances the held-RMB eating progress; at [`EAT_SECONDS`] the
@@ -4027,6 +4084,67 @@ impl App {
         });
         if !self.is_creative() {
             self.inventory.damage_selected_tool();
+        }
+    }
+
+    /// Furnace simulation: burn fuel, smelt input into output (10 s per
+    /// item, vanilla), light emission toggles mark the chunk light-dirty.
+    fn tick_furnaces(&mut self, dt: f32) {
+        let positions: Vec<(i32, i32, i32)> = self.world.furnaces().keys().copied().collect();
+        for (x, y, z) in positions {
+            if self.world.get_block(x, y, z) != Block::Furnace {
+                self.world.take_furnace(x, y, z);
+                continue;
+            }
+            let was_lit = self.world.furnace_lit(x, y, z);
+            {
+                let f = self.world.furnace_mut(x, y, z);
+                if f.burn_time > 0.0 {
+                    f.burn_time = (f.burn_time - dt).max(0.0);
+                }
+                let result = f.input.and_then(|s| smelt_result(s.item));
+                let can_smelt = result.is_some()
+                    && f.output
+                        .map(|o| o.item == result.unwrap() && o.count < 64)
+                        .unwrap_or(true);
+                if f.burn_time <= 0.0 && can_smelt {
+                    if let Some(fuel) = f.fuel {
+                        let secs = fuel_seconds(fuel.item);
+                        if secs > 0.0 {
+                            f.burn_time = secs;
+                            f.burn_max = secs;
+                            if fuel.count <= 1 {
+                                f.fuel = None;
+                            } else if let Some(s2) = f.fuel.as_mut() {
+                                s2.count -= 1;
+                            }
+                        }
+                    }
+                }
+                if f.burn_time > 0.0 && can_smelt {
+                    f.cook_time += dt;
+                    if f.cook_time >= 10.0 {
+                        f.cook_time = 0.0;
+                        let result = result.expect("can_smelt checked");
+                        if let Some(inp) = f.input.as_mut() {
+                            inp.count -= 1;
+                            if inp.count == 0 {
+                                f.input = None;
+                            }
+                        }
+                        if f.output.is_none() {
+                            f.output = Some(ItemStack::new(result, 1));
+                        } else if let Some(o) = f.output.as_mut() {
+                            o.count += 1;
+                        }
+                    }
+                } else {
+                    f.cook_time = 0.0;
+                }
+            }
+            if was_lit != self.world.furnace_lit(x, y, z) {
+                self.world.mark_light_dirty_at(x, y, z);
+            }
         }
     }
 
@@ -4468,6 +4586,7 @@ impl App {
         self.reset_input();
         self.release_cursor();
         if let Some(menu) = &mut self.menu {
+            self.furnace_open_pos = None;
             menu.clear_chat();
             let pt = self.options.lang == menu::Lang::Pt;
             menu.push_chat(
@@ -5166,7 +5285,8 @@ impl App {
             self.time_accumulator = 0.0;
             self.remote_player = None;
             if let Some(menu) = &mut self.menu {
-                menu.clear_chat();
+                self.furnace_open_pos = None;
+            menu.clear_chat();
             }
             let pt = self.options.lang == menu::Lang::Pt;
             self.chat_sys(
@@ -5189,6 +5309,24 @@ impl App {
             }
             MenuAction::ConnectLan(addr) => {
                 self.connect_lan(addr);
+            }
+            MenuAction::FurnaceSlotClick { which, button } => {
+                if let Some((x, y, z)) = self.furnace_open_pos {
+                    let egg = self.world.furnace_mut(x, y, z);
+                    let target = match which {
+                        0 => &mut egg.input,
+                        1 => &mut egg.fuel,
+                        _ => &mut egg.output,
+                    };
+                    match button {
+                        SlotButton::Left => {
+                            cursor_left_click(&mut self.cursor_stack, target)
+                        }
+                        SlotButton::Right => {
+                            cursor_right_click(&mut self.cursor_stack, target)
+                        }
+                    }
+                }
             }
             MenuAction::ChatSend(text) => {
                 self.handle_chat_send(text);
@@ -5456,6 +5594,22 @@ impl App {
             difficulty: self.difficulty.clone(),
             allow_cheats: self.allow_cheats,
             flat: self.world.is_flat(),
+            furnaces: self
+                .world
+                .furnaces()
+                .iter()
+                .map(|(&(x, y, z), f)| SavedFurnace {
+                    x,
+                    y,
+                    z,
+                    input: stack_to_saved(f.input),
+                    fuel: stack_to_saved(f.fuel),
+                    output: stack_to_saved(f.output),
+                    cook_time: f.cook_time,
+                    burn_time: f.burn_time,
+                    burn_max: f.burn_max,
+                })
+                .collect(),
             spawn: self.spawn_pos,
             time_of_day: self.time_of_day,
             player: SavedPlayer {
@@ -6025,6 +6179,19 @@ impl App {
                     self.survival.add_exhaustion(0.005);
                     self.xp = self.xp.saturating_add(ore_break_xp(block, held));
                     // Block-break debris in the block's own textures.
+                    if block == Block::Furnace {
+                        if let Some(state) =
+                            self.world.take_furnace(hit.block[0], hit.block[1], hit.block[2])
+                        {
+                            for stack in [state.input, state.fuel, state.output]
+                                .into_iter()
+                                .flatten()
+                            {
+                                let vel = drop_toss(&mut self.rng_state);
+                                self.spawn_dropped_item(stack.item, stack.count, centre, vel);
+                            }
+                        }
+                    }
                     spawn_block_break_particles(
                         &mut self.particles,
                         block,
@@ -6435,6 +6602,7 @@ impl App {
             self.update_breaking(dt);
             self.tick_item_entities(dt);
             self.tick_mobs(dt);
+            self.tick_furnaces(dt);
             self.poll_net();
             self.net_pos_acc += dt;
             if self.net_pos_acc >= 0.1 && self.net_writer.is_some() {
@@ -7055,6 +7223,29 @@ impl App {
                 "normal".to_string()
             },
             crafting_table: self.crafting_open,
+            furnace: self.furnace_open_pos.is_some(),
+            furnace_input: self
+                .furnace_open_pos
+                .and_then(|(x, y, z)| self.world.furnace_at(x, y, z))
+                .and_then(|f| f.input),
+            furnace_fuel: self
+                .furnace_open_pos
+                .and_then(|(x, y, z)| self.world.furnace_at(x, y, z))
+                .and_then(|f| f.fuel),
+            furnace_output: self
+                .furnace_open_pos
+                .and_then(|(x, y, z)| self.world.furnace_at(x, y, z))
+                .and_then(|f| f.output),
+            furnace_cook: self
+                .furnace_open_pos
+                .and_then(|(x, y, z)| self.world.furnace_at(x, y, z))
+                .map(|f| (f.cook_time / 10.0).clamp(0.0, 1.0))
+                .unwrap_or(0.0),
+            furnace_burn: self
+                .furnace_open_pos
+                .and_then(|(x, y, z)| self.world.furnace_at(x, y, z))
+                .map(|f| if f.burn_max > 0.0 { f.burn_time / f.burn_max } else { 0.0 })
+                .unwrap_or(0.0),
             craft_grid: &self.craft_grid,
             cursor: self.cursor_stack.as_ref(),
             packs: self.pack_infos.clone(),
@@ -7346,6 +7537,15 @@ impl ApplicationHandler for App {
                                 self.bow_charging = true;
                                 self.bow_charge = 0.0;
                             } else if !self.feed_mob() {
+                                let aiming_furnace = self.aim_hit().is_some_and(|hit| {
+                                    self.world.get_block(hit.block[0], hit.block[1], hit.block[2])
+                                        == Block::Furnace
+                                });
+                                if aiming_furnace {
+                                    let hit = self.aim_hit().expect("aimed furnace intact");
+                                    self.open_furnace((hit.block[0], hit.block[1], hit.block[2]));
+                                    return;
+                                }
                                 let aiming_table = self.aim_hit().is_some_and(|hit| {
                                     self.world.get_block(hit.block[0], hit.block[1], hit.block[2])
                                         == Block::CraftingTable

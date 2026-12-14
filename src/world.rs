@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::block::Block;
+use crate::inventory::ItemStack;
 use crate::noise::Noise2;
 
 /// World convention: x = east, y = up, z = south.
@@ -122,6 +123,19 @@ impl Default for Chunk {
     }
 }
 
+/// Per-block furnace state (input/fuel/output + burn/cook timers in
+/// seconds). Stored in the world map keyed by block position; saved
+/// with the world meta (see `save.rs`).
+#[derive(Clone, Debug, Default)]
+pub struct FurnaceState {
+    pub input: Option<ItemStack>,
+    pub fuel: Option<ItemStack>,
+    pub output: Option<ItemStack>,
+    pub cook_time: f32,
+    pub burn_time: f32,
+    pub burn_max: f32,
+}
+
 pub struct World {
     seed: u64,
     noise: Noise2,
@@ -135,6 +149,7 @@ pub struct World {
     light_dirty: HashSet<(i32, i32)>,
     /// Superflat generation (bedrock/dirt/dirt/grass everywhere).
     flat: bool,
+    furnaces: HashMap<(i32, i32, i32), FurnaceState>,
 }
 
 /// SplitMix64 finalizer (the mixer the original `tree_hash` inlined).
@@ -319,7 +334,40 @@ impl World {
             dirty: HashSet::new(),
             light_dirty: HashSet::new(),
             flat: false,
+            furnaces: HashMap::new(),
         }
+    }
+
+    pub fn furnace_at(&self, x: i32, y: i32, z: i32) -> Option<&FurnaceState> {
+        self.furnaces.get(&(x, y, z))
+    }
+
+    pub fn furnace_mut(&mut self, x: i32, y: i32, z: i32) -> &mut FurnaceState {
+        self.furnaces.entry((x, y, z)).or_default()
+    }
+
+    pub fn take_furnace(&mut self, x: i32, y: i32, z: i32) -> Option<FurnaceState> {
+        self.furnaces.remove(&(x, y, z))
+    }
+
+    pub fn furnaces(&self) -> &HashMap<(i32, i32, i32), FurnaceState> {
+        &self.furnaces
+    }
+
+    pub fn set_furnace(&mut self, x: i32, y: i32, z: i32, state: FurnaceState) {
+        self.furnaces.insert((x, y, z), state);
+    }
+
+    pub fn furnace_lit(&self, x: i32, y: i32, z: i32) -> bool {
+        self.furnaces
+            .get(&(x, y, z))
+            .is_some_and(|f| f.burn_time > 0.0)
+    }
+
+    pub fn mark_light_dirty_at(&mut self, x: i32, y: i32, z: i32) {
+        let cx = x.div_euclid(CHUNK_X as i32);
+        let cz = z.div_euclid(CHUNK_Z as i32);
+        self.mark_light_dirty_neighborhood(cx, cz);
     }
 
     pub fn set_flat(&mut self, flat: bool) {
@@ -694,7 +742,20 @@ impl World {
             for lx in 0..CHUNK_X {
                 for lz in 0..CHUNK_Z {
                     for y in 0..CHUNK_Y {
-                        let e = chunk.get(lx, y, lz).light_emission();
+                        let cell_block = chunk.get(lx, y, lz);
+                        let mut e = cell_block.light_emission();
+                        if cell_block == Block::Furnace
+                            && self
+                                .furnaces
+                                .get(&(
+                                    base_x.wrapping_add(lx as i32),
+                                    y as i32,
+                                    base_z.wrapping_add(lz as i32),
+                                ))
+                                .is_some_and(|f| f.burn_time > 0.0)
+                        {
+                            e = 13;
+                        }
                         if e > 0 {
                             block[chunk.index(lx, y, lz)] = e;
                             bqueue.push_back((

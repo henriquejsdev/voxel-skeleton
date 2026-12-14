@@ -34,13 +34,13 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.18.0-creeper-bow` (ver
-`versions/v0.18.0-creeper-bow/manifest.json`) — **creeper que explode**
-(terreno, dano por distância, funde com inchaço), **aranha** rápida e
-neutra de dia, e **arco e flechas** de verdade (segurar pra carregar,
-esqueletos atirando de volta). Antes: meshing paralelo, zumbis/esqueletos,
-LAN local, chat com comandos, 23 blocos novos com luz real, criativo
-completo e mundo Plano. A jornada continua: fornalha/ferro e a 1.0.
+Versão atual do snapshot: `v0.19.0-furnace` (ver
+`versions/v0.19.0-furnace/manifest.json`) — **fornalha funcional** (tela
+própria, queima/funde com tempos vanilla, luz quando acesa, estado
+salvo) e o **tier de ferro** completo (lingotes fundidos, ferramentas e
+espada de ferro, comida cozida). Antes: creeper que explode, aranha
+neutra de dia, arco e flechas, meshing paralelo, LAN local e chat.
+A jornada continua: formas não-cubo e as fundações da 1.0 (worldgen).
 
 **Clean-room:** todo o código e todos os assets visuais deste repositório
 foram escritos do zero para este projeto. Nenhum código ou asset da Mojang
