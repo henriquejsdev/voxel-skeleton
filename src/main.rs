@@ -1,4 +1,5 @@
 mod menu;
+mod net;
 mod render;
 
 use std::collections::{HashMap, VecDeque};
@@ -1891,6 +1892,76 @@ fn camera_to_world(eye: [f32; 3], right: [f32; 3], up: [f32; 3], back: [f32; 3])
     ]
 }
 
+/// Events from the LAN reader thread (single peer).
+enum NetEvent {
+    AcceptedWithWriter(std::sync::Arc<std::sync::Mutex<std::net::TcpStream>>),
+    Hello(Box<net::NetMsg>),
+    Pos { pos: [f32; 3], yaw: f32, pitch: f32 },
+    Block { x: i32, y: i32, z: i32, block: u8 },
+    Chat { from_player: bool, text: String },
+    Gone,
+    ConnectFailed(String),
+}
+
+/// Remote peer pose for the third-person stand-in model.
+struct RemotePose {
+    pos: [f32; 3],
+    yaw: f32,
+    pitch: f32,
+}
+
+/// Reader thread: frames from `stream` become NetEvents until EOF/error.
+fn spawn_reader(stream: std::net::TcpStream, tx: std::sync::mpsc::Sender<NetEvent>) {
+    use std::io::Read as _;
+    std::thread::spawn(move || {
+        let mut reader = stream;
+        let mut frames = net::FrameReader::new();
+        let mut buf = [0u8; 8192];
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) | Err(_) => {
+                    let _ = tx.send(NetEvent::Gone);
+                    break;
+                }
+                Ok(n) => {
+                    for msg in frames.push(&buf[..n]) {
+                        let ev = match msg {
+                            net::NetMsg::Hello { .. } => NetEvent::Hello(Box::new(msg)),
+                            net::NetMsg::Pos { pos, yaw, pitch } => {
+                                NetEvent::Pos { pos, yaw, pitch }
+                            }
+                            net::NetMsg::Block { x, y, z, block } => {
+                                NetEvent::Block { x, y, z, block }
+                            }
+                            net::NetMsg::Chat { from_player, text } => {
+                                NetEvent::Chat { from_player, text }
+                            }
+                            net::NetMsg::Bye => NetEvent::Gone,
+                        };
+                        if tx.send(ev).is_err() {
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+/// Client address normalization: bare host gets the LAN port appended.
+fn normalize_lan_addr(s: &str) -> String {
+    let s = s.trim();
+    if s.contains(':')
+        && s.rsplit(':')
+            .next()
+            .is_some_and(|p| p.parse::<u16>().is_ok())
+    {
+        s.to_string()
+    } else {
+        format!("{s}:{}", net::LAN_PORT)
+    }
+}
+
 /// `/tp` arguments: three absolute floats or `~`/`~n` relative to `pos`.
 fn parse_tp_args(args: &[&str], pos: [f32; 3]) -> Option<[f32; 3]> {
     if args.len() != 3 {
@@ -3083,6 +3154,13 @@ struct App {
     player_age: f32,
     /// Previous frame's chat-open state (cursor regrab edges).
     chat_open_prev: bool,
+    /// LAN v1 (Rust<->Rust): writer to the single peer + event channel.
+    net_writer: Option<std::sync::Arc<std::sync::Mutex<std::net::TcpStream>>>,
+    net_rx: Option<std::sync::mpsc::Receiver<NetEvent>>,
+    is_lan_client: bool,
+    lan_hosting: bool,
+    remote_player: Option<RemotePose>,
+    net_pos_acc: f32,
     /// Lagged body yaw (degrees, player-yaw convention) for the
     /// third-person model: chases the look yaw per §2.2. `None` until the
     /// first world tick (snaps to the look yaw then).
@@ -3213,6 +3291,12 @@ impl App {
             player_anim_speed: 0.0,
             player_age: 0.0,
             chat_open_prev: false,
+            net_writer: None,
+            net_rx: None,
+            is_lan_client: false,
+            lan_hosting: false,
+            remote_player: None,
+            net_pos_acc: 0.0,
             body_yaw_deg: None,
             body_tick_acc: 0.0,
             entity_texture_sizes: HashMap::new(),
@@ -4101,8 +4185,12 @@ impl App {
                 format!("<Player> {trimmed}")
             };
             if let Some(menu) = &mut self.menu {
-                menu.push_chat(line, ChatKind::Player);
+                menu.push_chat(line.clone(), ChatKind::Player);
             }
+            self.net_send(net::NetMsg::Chat {
+                from_player: true,
+                text: line,
+            });
             return;
         }
         let mut parts = trimmed[1..].split_whitespace();
@@ -4275,8 +4363,285 @@ impl App {
         }
     }
 
+    fn net_send(&mut self, msg: net::NetMsg) {
+        use std::io::Write as _;
+        if let Some(w) = &self.net_writer {
+            if let Ok(mut s) = w.lock() {
+                let _ = s.write_all(&net::encode_frame(&msg));
+            }
+        }
+    }
+
+    /// Opens the LAN listener (one peer). The Hello goes out on accept.
+    fn start_lan_host(&mut self) {
+        if self.lan_hosting || self.is_lan_client || self.net_writer.is_some() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel::<NetEvent>();
+        let tx2 = tx.clone();
+        std::thread::spawn(move || {
+            let listener = match std::net::TcpListener::bind(("0.0.0.0", net::LAN_PORT)) {
+                Ok(l) => l,
+                Err(e) => {
+                    let _ = tx.send(NetEvent::ConnectFailed(format!("bind: {e}")));
+                    return;
+                }
+            };
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    let _ = stream.set_nodelay(true);
+                    let writer = std::sync::Arc::new(std::sync::Mutex::new(
+                        stream.try_clone().expect("clone peer stream"),
+                    ));
+                    let _ = tx2.send(NetEvent::AcceptedWithWriter(writer));
+                    spawn_reader(stream, tx2);
+                }
+                Err(e) => {
+                    let _ = tx.send(NetEvent::ConnectFailed(format!("accept: {e}")));
+                }
+            }
+        });
+        self.net_rx = Some(rx);
+        self.lan_hosting = true;
+        let pt = self.options.lang == menu::Lang::Pt;
+        self.chat_sys(
+            if pt {
+                format!("LAN aberta na porta {} — aguardando jogador...", net::LAN_PORT)
+            } else {
+                format!("LAN open on port {} — waiting for a player...", net::LAN_PORT)
+            },
+        );
+    }
+
+    /// Connects to a LAN host (address with optional port).
+    fn connect_lan(&mut self, addr: String) {
+        if self.is_lan_client || self.lan_hosting {
+            return;
+        }
+        let addr = normalize_lan_addr(&addr);
+        let (tx, rx) = std::sync::mpsc::channel::<NetEvent>();
+        let tx2 = tx.clone();
+        std::thread::spawn(move || match std::net::TcpStream::connect(&addr) {
+            Ok(stream) => {
+                let _ = stream.set_nodelay(true);
+                let writer = std::sync::Arc::new(std::sync::Mutex::new(
+                    stream.try_clone().expect("clone peer stream"),
+                ));
+                let _ = tx2.send(NetEvent::AcceptedWithWriter(writer));
+                spawn_reader(stream, tx2);
+            }
+            Err(e) => {
+                let _ = tx.send(NetEvent::ConnectFailed(format!("{e}")));
+            }
+        });
+        self.net_rx = Some(rx);
+        if let Some(menu) = &mut self.menu {
+            menu.set_mp_status("Conectando...".to_string());
+        }
+    }
+
+    /// Drains the LAN event channel: hello application (client), remote
+    /// pose/blocks/chat, disconnect handling (client falls back to the
+    /// ephemeral title backdrop; the host just loses its peer).
+    fn poll_net(&mut self) {
+        let events: Vec<NetEvent> = match &self.net_rx {
+            Some(rx) => {
+                let mut v = Vec::new();
+                while let Ok(ev) = rx.try_recv() {
+                    v.push(ev);
+                }
+                v
+            }
+            None => return,
+        };
+        for ev in events {
+            match ev {
+                NetEvent::AcceptedWithWriter(w) => {
+                    self.net_writer = Some(w);
+                    if self.lan_hosting {
+                        let hello = net::NetMsg::Hello {
+                            protocol: net::LAN_PROTOCOL,
+                            name: self.world_name.clone(),
+                            seed: self.seed,
+                            flat: self.world.is_flat(),
+                            game_mode: match self.game_mode {
+                                GameMode::Creative => "creative".to_string(),
+                                GameMode::Survival => "survival".to_string(),
+                            },
+                            difficulty: self.difficulty.clone(),
+                            time_of_day: self.time_of_day,
+                            spawn: self.spawn_pos,
+                            pos: self.player.pos,
+                            yaw: self.player.yaw,
+                            pitch: self.player.pitch,
+                        };
+                        self.net_send(hello);
+                        let pt = self.options.lang == menu::Lang::Pt;
+                        self.chat_sys(
+                            if pt {
+                                "Jogador conectado à LAN".to_string()
+                            } else {
+                                "Player joined the LAN".to_string()
+                            },
+                        );
+                    }
+                }
+                NetEvent::Hello(msg) => self.apply_lan_hello(*msg),
+                NetEvent::Pos { pos, yaw, pitch } => {
+                    self.remote_player = Some(RemotePose { pos, yaw, pitch });
+                }
+                NetEvent::Block { x, y, z, block } => {
+                    let b = Block::from_id(block);
+                    if self.world.get_block(x, y, z) != b && self.world.set_block(x, y, z, b) {
+                        self.remesh_dirty(x, z);
+                    }
+                }
+                NetEvent::Chat { from_player, text } => {
+                    if let Some(menu) = &mut self.menu {
+                        menu.push_chat(
+                            text,
+                            if from_player {
+                                ChatKind::Player
+                            } else {
+                                ChatKind::System
+                            },
+                        );
+                    }
+                }
+                NetEvent::Gone => {
+                    self.net_writer = None;
+                    self.net_rx = None;
+                    self.remote_player = None;
+                    if self.is_lan_client {
+                        self.is_lan_client = false;
+                        self.load_ephemeral_backdrop();
+                        self.set_screen(Some(Screen::Title));
+                        let pt = self.options.lang == menu::Lang::Pt;
+                        self.chat_sys(
+                            if pt {
+                                "Desconectado do servidor LAN"
+                            } else {
+                                "Disconnected from the LAN server"
+                            }
+                            .to_string(),
+                        );
+                    } else if self.lan_hosting {
+                        self.lan_hosting = false;
+                        let pt = self.options.lang == menu::Lang::Pt;
+                        self.chat_sys(
+                            if pt {
+                                "Jogador desconectou da LAN"
+                            } else {
+                                "Player left the LAN"
+                            }
+                            .to_string(),
+                        );
+                    }
+                    return;
+                }
+                NetEvent::ConnectFailed(e) => {
+                    self.lan_hosting = false;
+                    self.net_rx = None;
+                    if let Some(menu) = &mut self.menu {
+                        menu.set_mp_status(format!("Falha: {e}"));
+                    }
+                    let pt = self.options.lang == menu::Lang::Pt;
+                    self.chat_sys(format!(
+                        "{}: {e}",
+                        if pt { "LAN falhou" } else { "LAN failed" }
+                    ));
+                    return;
+                }
+            }
+        }
+    }
+
+    /// Client side: adopt the host's world identity (same seed generates
+    /// the same terrain; only live edits sync in v1).
+    fn apply_lan_hello(&mut self, msg: net::NetMsg) {
+        if self.lan_hosting || self.is_lan_client {
+            return;
+        }
+        if let net::NetMsg::Hello {
+            protocol,
+            name,
+            seed,
+            flat,
+            game_mode,
+            difficulty,
+            time_of_day,
+            spawn,
+            pos,
+            yaw,
+            pitch,
+        } = msg
+        {
+            if protocol != net::LAN_PROTOCOL {
+                let pt = self.options.lang == menu::Lang::Pt;
+                self.chat_sys(
+                    if pt {
+                        "Protocolo incompatível com o host"
+                    } else {
+                        "Incompatible protocol with host"
+                    }
+                    .to_string(),
+                );
+                return;
+            }
+            let mut world = World::new(seed);
+            world.set_flat(flat);
+            let (scx, scz) = player_chunk(spawn);
+            world.ensure_area(scx, scz, self.load_radius());
+            self.world = world;
+            self.player = Player::new(pos);
+            self.player.yaw = yaw;
+            self.player.pitch = pitch;
+            self.survival = Survival::new();
+            self.survival
+                .set_difficulty(difficulty_from_canonical(&difficulty));
+            self.inventory = Inventory::new();
+            self.xp = 0;
+            self.spawn_pos = spawn;
+            self.time_of_day = time_of_day;
+            self.seed = seed;
+            self.world_name = name;
+            self.game_mode = game_mode_from_canonical(&game_mode);
+            self.difficulty = difficulty;
+            self.allow_cheats = false;
+            self.current_world_dir = None;
+            self.is_lan_client = true;
+            self.item_entities.clear();
+            self.mobs.clear();
+            self.particles.clear();
+            self.clear_renderer_meshes();
+            self.loading_center = Some(player_chunk(spawn));
+            self.time_accumulator = 0.0;
+            self.remote_player = None;
+            if let Some(menu) = &mut self.menu {
+                menu.clear_chat();
+            }
+            let pt = self.options.lang == menu::Lang::Pt;
+            self.chat_sys(
+                if pt {
+                    "Conectado ao mundo LAN"
+                } else {
+                    "Connected to the LAN world"
+                }
+                .to_string(),
+            );
+            self.set_screen(None);
+            self.grab_cursor();
+        }
+    }
+
     fn handle_menu_action(&mut self, action: MenuAction) {
         match action {
+            MenuAction::OpenLan => {
+                self.start_lan_host();
+            }
+            MenuAction::ConnectLan(addr) => {
+                self.connect_lan(addr);
+            }
             MenuAction::ChatSend(text) => {
                 self.handle_chat_send(text);
             }
@@ -4578,6 +4943,9 @@ impl App {
     /// `last_successful_save` (toast); a meta-only success stamps only
     /// the clock, so a failed chunk write never toasts as saved.
     fn save_all(&mut self) -> bool {
+        if self.is_lan_client {
+            return true; // client worlds are ephemeral: never write them
+        }
         let Some(dir) = self.current_world_dir.clone() else {
             return false;
         };
@@ -5070,6 +5438,12 @@ impl App {
                         self.rng_state.wrapping_add(0xB10C),
                     );
                 }
+                self.net_send(net::NetMsg::Block {
+                    x: hit.block[0],
+                    y: hit.block[1],
+                    z: hit.block[2],
+                    block: Block::Air.id(),
+                });
             }
             self.reset_breaking();
             return;
@@ -5117,6 +5491,12 @@ impl App {
             };
             if self.world.set_block(target[0], target[1], target[2], block) {
                 self.remesh_dirty(target[0], target[2]);
+                self.net_send(net::NetMsg::Block {
+                    x: target[0],
+                    y: target[1],
+                    z: target[2],
+                    block: block.id(),
+                });
             }
             return;
         }
@@ -5139,6 +5519,12 @@ impl App {
         }
         if self.world.set_block(target[0], target[1], target[2], block) {
             self.remesh_dirty(target[0], target[2]);
+            self.net_send(net::NetMsg::Block {
+                x: target[0],
+                y: target[1],
+                z: target[2],
+                block: block.id(),
+            });
         } else {
             let leftover = self.inventory.add_item(Item::Block(block), 1);
             if leftover > 0 {
@@ -5452,6 +5838,17 @@ impl App {
             self.update_breaking(dt);
             self.tick_item_entities(dt);
             self.tick_mobs(dt);
+            self.poll_net();
+            self.net_pos_acc += dt;
+            if self.net_pos_acc >= 0.1 && self.net_writer.is_some() {
+                self.net_pos_acc = 0.0;
+                let msg = net::NetMsg::Pos {
+                    pos: self.player.pos,
+                    yaw: self.player.yaw,
+                    pitch: self.player.pitch,
+                };
+                self.net_send(msg);
+            }
             update_particles(&mut self.particles, dt);
             self.swing_timer = (self.swing_timer - dt).max(0.0);
             // Holding attack keeps swinging like vanilla: the swing
@@ -5736,6 +6133,32 @@ impl App {
                 }
                 entity_preview.push((m.kind, base, wool));
             }
+        }
+        // Remote LAN peer: same player geometry/texture at their last
+        // broadcast pose (static anim in v1).
+        if let Some(rp) = &self.remote_player {
+            let cell = entity_light_cell(rp.pos, mob_height(EntityKind::PlayerWide));
+            let light = [
+                self.world.light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
+                self.world.block_light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
+            ];
+            let real_size = self
+                .entity_texture_sizes
+                .get(&(EntityKind::PlayerWide, false))
+                .map(|&(w, h)| (w as u16, h as u16))
+                .unwrap_or_else(|| EntityKind::PlayerWide.texture_size());
+            let pose = pose_at(EntityKind::PlayerWide, &AnimState::default());
+            let offsets = voxel_skeleton::entity::player_crouch_offsets(0.0);
+            let verts = build_player_mesh_posed_offsets(
+                false,
+                &pose,
+                &offsets,
+                rp.pos,
+                rp.yaw.to_degrees(),
+                light,
+                real_size,
+            );
+            entity_preview.push((EntityKind::PlayerWide, verts, None));
         }
         // Third-person player model (§5 geometry, skin texture from the
         // entity cache): posed at the player's feet with body yaw = look
@@ -8152,6 +8575,13 @@ mod tests {
                 "arm {arm_part}: item centre {centre:?} vs wrist {wrist:?} (d={d:.3})"
             );
         }
+    }
+
+    #[test]
+    fn lan_addr_normalization_appends_default_port() {
+        assert_eq!(normalize_lan_addr("127.0.0.1"), "127.0.0.1:25565");
+        assert_eq!(normalize_lan_addr(" 192.168.0.2:25566 "), "192.168.0.2:25566");
+        assert_eq!(normalize_lan_addr("meu-pc"), "meu-pc:25565");
     }
 
     #[test]

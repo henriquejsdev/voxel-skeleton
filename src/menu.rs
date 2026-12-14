@@ -1000,6 +1000,7 @@ pub enum Screen {
     Paused,
     Inventory,
     Dead,
+    Multiplayer,
 }
 
 /// Tabs of the Create New World screen (vanilla Jogo/Mundo/Mais).
@@ -1058,6 +1059,10 @@ pub enum MenuAction {
     InventorySlotClick { slot: usize, button: SlotButton },
     /// Chat line submitted by the player (plain text or `/command`).
     ChatSend(String),
+    /// Pause menu: open the LAN listener for one peer.
+    OpenLan,
+    /// Multiplayer screen: connect to a LAN host at this address.
+    ConnectLan(String),
     /// Creative palette pick: put this stack on the cursor (infinite
     /// source, nothing is decremented).
     CreativePick(ItemStack),
@@ -1513,6 +1518,9 @@ pub struct GameMenu {
     chat_clock: f32,
     chat_open: bool,
     chat_draft: String,
+    /// Multiplayer screen state: typed server address + status line.
+    mp_address: String,
+    mp_status: String,
 }
 
 impl GameMenu {
@@ -1592,6 +1600,8 @@ impl GameMenu {
             chat_clock: 0.0,
             chat_open: false,
             chat_draft: String::new(),
+            mp_address: String::new(),
+            mp_status: String::new(),
         }
     }
 
@@ -2568,6 +2578,7 @@ impl GameMenu {
             Screen::Title if !self.show_options => return self.show_title_screen(ctx, state),
             Screen::SelectWorld => return self.show_select_world_screen(ctx, state),
             Screen::CreateWorld => return self.show_create_world_screen(ctx, state),
+            Screen::Multiplayer => return self.show_multiplayer_screen(ctx, state),
             _ => {}
         }
 
@@ -2618,6 +2629,7 @@ impl GameMenu {
                         // handled before this centered window.
                         Screen::SelectWorld | Screen::CreateWorld => MenuAction::None,
                         Screen::Loading => MenuAction::None,
+                        Screen::Multiplayer => MenuAction::None,
                         Screen::Paused => self.show_paused_ui(ui, state),
                         Screen::Inventory => self.show_inventory_ui(ui, ctx, state),
                         Screen::Dead => self.show_dead_ui(ui, state),
@@ -2802,17 +2814,12 @@ impl GameMenu {
                     self.goto(Screen::SelectWorld);
                 }
             }
-            self.mc_button_sized(
-                ui,
-                t(lang, "Multijogador", "Multiplayer"),
-                false,
-                Vec2::new(340.0, 28.0),
-            )
-            .on_hover_text(t(
-                lang,
-                "Chega na etapa de protocolo",
-                "Coming in the protocol stage",
-            ));
+            if self
+                .mc_button_sized(ui, t(lang, "Multijogador", "Multiplayer"), true, Vec2::new(340.0, 28.0))
+                .clicked()
+            {
+                self.goto(Screen::Multiplayer);
+            }
             self.mc_button_sized(ui, t(lang, "Mods", "Mods"), false, Vec2::new(340.0, 28.0))
                 .on_hover_text(t(
                     lang,
@@ -3391,6 +3398,61 @@ impl GameMenu {
     /// vanilla buttons, and Create New World + Cancel at the bottom. All
     /// prior behavior is kept (slug preview, seed parsing, cheats,
     /// mode/difficulty logic).
+    fn show_multiplayer_screen(&mut self, ctx: &Context, state: &MenuUiState) -> MenuAction {
+        let lang = self.effective_lang(state);
+        let mut action = MenuAction::None;
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ctx, |ui| {
+                let scr = ctx.screen_rect();
+                let s = menu_ui_scale(scr);
+                self.paint_menu_dirt(ui.painter(), scr);
+                ui.add_space(60.0 * s);
+                self.mc_options_title(ui, t(lang, "Multijogador", "Multiplayer"));
+                ui.add_space(18.0 * s);
+                ui.vertical_centered(|ui| {
+                    ui.label(t(lang, "Endereço do servidor LAN", "LAN server address"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.mp_address)
+                            .desired_width(320.0 * s)
+                            .hint_text("127.0.0.1:25565"),
+                    );
+                    ui.add_space(8.0 * s);
+                    let addr = self.mp_address.trim().to_string();
+                    if self
+                        .mc_button_sized(
+                            ui,
+                            t(lang, "Conectar", "Connect"),
+                            !addr.is_empty(),
+                            Vec2::new(200.0, 28.0),
+                        )
+                        .clicked()
+                    {
+                        self.mp_status = t(lang, "Conectando...", "Connecting...").to_string();
+                        action = MenuAction::ConnectLan(addr);
+                    }
+                    if !self.mp_status.is_empty() {
+                        let failed = self.mp_status.starts_with("Falha");
+                        ui.label(
+                            egui::RichText::new(&self.mp_status).color(if failed {
+                                Color32::LIGHT_RED
+                            } else {
+                                Color32::LIGHT_GRAY
+                            }),
+                        );
+                    }
+                    ui.add_space(10.0 * s);
+                    if self
+                        .mc_button_sized(ui, t(lang, "Voltar", "Back"), true, Vec2::new(200.0, 28.0))
+                        .clicked()
+                    {
+                        self.goto(Screen::Title);
+                    }
+                });
+            });
+        action
+    }
+
     fn show_create_world_screen(
         &mut self,
         ctx: &Context,
@@ -4232,6 +4294,10 @@ impl GameMenu {
     }
 
     /// Appends a chat line (main pushes system/player messages here).
+    pub fn set_mp_status(&mut self, status: String) {
+        self.mp_status = status;
+    }
+
     pub fn push_chat(&mut self, text: String, kind: ChatKind) {
         self.chat.push(ChatMessage {
             text,
@@ -4360,12 +4426,12 @@ impl GameMenu {
             {
                 self.open_options(Screen::Paused, OptionsPage::Main, state);
             }
-            self.mc_button_sized(ui, t(lang, "Abrir em LAN", "Open to LAN"), false, Vec2::new(pair_w, 26.0))
-                .on_hover_text(t(
-                    lang,
-                    "Chega na etapa de protocolo",
-                    "Coming in the protocol stage",
-                ));
+            if self
+                .mc_button_sized(ui, t(lang, "Abrir em LAN", "Open to LAN"), true, Vec2::new(pair_w, 26.0))
+                .clicked()
+            {
+                action = MenuAction::OpenLan;
+            }
         });
         self.mc_button(ui, t(lang, "Mods", "Mods"), false).on_hover_text(t(
             lang,

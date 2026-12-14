@@ -34,13 +34,13 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.14.0-chat` (ver
-`versions/v0.14.0-chat/manifest.json`) — chat completo (T abre, histórico
-com fade, comandos `/gamemode` `/tp` `/time` `/give` `/kill` `/seed`
-`/help` com permissão). Antes: 23 blocos novos com atlas 16×5, luz de
-bloco real (glowstone), inventário criativo completo com pick do botão
-do meio e mundo **Plano** (superflat). A jornada continua: LAN local,
-hostis/combate, otimização e a 1.0 (worldgen idêntico ao Java 1.21.11).
+Versão atual do snapshot: `v0.15.0-lan` (ver
+`versions/v0.15.0-lan/manifest.json`) — **LAN local Rust↔Rust**: host em
+*Abrir em LAN* (porta 25565) e cliente em *Multijogador*, com blocos,
+poses e chat sincronizados ao vivo sobre protocolo próprio testado.
+Antes: chat completo com comandos, 23 blocos novos (atlas 16×5), luz de
+bloco real, criativo completo com pick do meio e mundo Plano. A jornada
+continua: hostis/combate, otimização e a 1.0 (worldgen idêntico ao Java).
 
 **Clean-room:** todo o código e todos os assets visuais deste repositório
 foram escritos do zero para este projeto. Nenhum código ou asset da Mojang

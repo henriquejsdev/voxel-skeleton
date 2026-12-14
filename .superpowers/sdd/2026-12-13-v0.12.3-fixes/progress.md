@@ -31,3 +31,8 @@ Base: v0.12.2-fixes (9380F0F7…).
 - 23 blocos (ids 25-47), atlas 80 tiles, glowstone emite luz (BFS de bloco), inventario criativo (paleta+busca+abas+pick meio), mundo plano persistido no meta.
 - Suites: 315 lib + 137 bin (452). Snapshot E21204EE…, 29552702 bytes.
 - Plano de worldgen 1.0 recebido do subagente (P0 RNG → P1 noise → P2 densidade → P3 prova de biomas → P4 altura 384/save v2).
+
+## 0.14.0-chat + 0.15.0-lan (2026-12-14)
+- Chat T/Enter/Esc com fade vanilla + comandos /help /seed /gamemode /tp /time /give /kill (SUITES 315+139). Snapshot D97BC18F….
+- LAN v1 Rust<->Rust: protocolo JSON prefixado (src/net.rs) com smoke de socket real; host 25565 / cliente por endereco; sincroniza blocos/poses/chat; cliente efemero (nunca salva). Snapshot 41B3628D… (315+143).
+- Proximo: hostis + espadas + drops; depois otimizacao; 1.0 por ultimo (Java<->Rust so no fim).

@@ -1,0 +1,48 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.15.0-lan",
+    "previous_version": "0.14.0-chat",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "41B3628DF18E9C0B55AE28BE13453CD1E153CD2A56E3383E4370184ABA7D709A",
+        "bytes": 29720601,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "LAN local Rust<->Rust v1 (v0.15.0): pausa > Abrir em LAN hospeda na porta 25565 (um jogador); titulo > Multijogador > endereco (+porta opcional) conecta. Protocolo proprio: frames JSON com prefixo de tamanho (src/net.rs), Hello com seed/flat/modo/spawn, mesmo terreno regenerado dos dois lados",
+        "sincronizacao ao vivo: colocar/quebrar blocos nos dois modos, pose a cada 100ms (modelo remoto estatico em v1), chat de jogador nos dois sentidos. Cliente nunca salva o mundo (efemero); desconectar volta a tela-titulo",
+        "testes do protocolo: roundtrip de todas as variantes, frames parciais bufferizados e smoke com socket TCP real em loopback",
+        "base v0.14.0 (chat + comandos): versions/v0.14.0-chat/manifest.json"
+    ],
+    "tests": {
+        "lib": 315,
+        "bin": 143,
+        "total": 458
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; LAN: host abre em LAN na pausa; cliente em Multijogador digita o IP do host."
+    },
+    "scope_notes": [
+        "Fundacao de rede propria Rust<->Rust; o protocolo Java<->Rust (1.21.11) vem por ultimo, depois da base completa.",
+        "Clean-room mantido."
+    ],
+    "known_limitations": [
+        "um unico convidado por hospedeiro; edits feitos antes do cliente entrar nao sao replicados (sem replay de historico)",
+        "modelo remoto sem animacao de andar/cabeca (pose estatica); comandos nao executam remotamente; mobs/itens nao sincronizam",
+        "sem autenticacao/criptografia (LAN local confiavel apenas)"
+    ],
+    "roadmap": [
+        "0.16.x: hostis (zumbi/esqueleto) + espadas + drops de mob (carne/osso/flecha)",
+        "0.17.x: otimizacao medida (meshing/render), mais familias de blocos (escadas/lajes/portas/cercas)",
+        "1.0: worldgen identico por seed ao Java 1.21.11; Java<->Rust por ultimo"
+    ]
+}
