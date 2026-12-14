@@ -79,6 +79,16 @@ pub struct SavedFurnace {
     pub burn_max: f32,
 }
 
+/// One chest block's saved state (position key + 27 slots).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedChest {
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    #[serde(default)]
+    pub items: Vec<Option<SavedStack>>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorldMeta {
     pub version: u32,
@@ -98,6 +108,9 @@ pub struct WorldMeta {
     pub flat: bool,
     #[serde(default)]
     pub furnaces: Vec<SavedFurnace>,
+    /// Chest contents (v0.35); old saves default to none.
+    #[serde(default)]
+    pub chests: Vec<SavedChest>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -376,6 +389,7 @@ mod tests {
             allow_cheats: false,
             flat: false,
             furnaces: Vec::new(),
+            chests: Vec::new(),
         }
     }
 
@@ -501,6 +515,39 @@ mod tests {
         let worlds = list_worlds(root.path());
         assert_eq!(worlds.len(), 1);
         assert_eq!(worlds[0].version, 1, "summary must flag the old version");
+    }
+
+    #[test]
+    fn meta_roundtrip_preserves_chests_and_old_meta_without_field_loads() {
+        let root = TempDir::new("meta-chests");
+        let dir = ensure_world_dir(root.path(), "chestworld").unwrap();
+        let mut meta = sample_meta("chestworld", 42);
+        let mut items: Vec<Option<SavedStack>> = vec![None; 27];
+        items[0] = Some(SavedStack {
+            block: "minecraft:diamond".to_string(),
+            count: 3,
+            durability: None,
+        });
+        items[26] = Some(SavedStack {
+            block: "minecraft:chest".to_string(),
+            count: 1,
+            durability: None,
+        });
+        meta.chests = vec![SavedChest {
+            x: 5,
+            y: 70,
+            z: -9,
+            items,
+        }];
+        save_meta(&dir, &meta).expect("save meta with chest");
+        let loaded = load_meta(&dir).expect("load meta with chest");
+        assert_eq!(loaded.chests, meta.chests);
+        // Pre-chest metas (no `chests` key at all) still load, empty.
+        let mut legacy = serde_json::to_value(&sample_meta("chestworld", 42)).unwrap();
+        legacy.as_object_mut().unwrap().remove("chests");
+        std::fs::write(dir.join("meta.json"), legacy.to_string()).unwrap();
+        let loaded = load_meta(&dir).expect("legacy meta without chests loads");
+        assert!(loaded.chests.is_empty());
     }
 
     #[test]

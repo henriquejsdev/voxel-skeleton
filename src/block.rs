@@ -173,6 +173,13 @@ pub enum Block {
     RepeaterWestOn,
     RepeaterEast,
     RepeaterEastOn,
+    // v0.35 chests (ids 133..=136): variant = the direction the front
+    // (latch side) faces, like stairs. Contents live in World chests
+    // map (see world.rs), not in the block id.
+    ChestNorth,
+    ChestSouth,
+    ChestWest,
+    ChestEast,
 }
 
 impl Block {
@@ -311,6 +318,10 @@ impl Block {
             130 => Block::RepeaterWestOn,
             131 => Block::RepeaterEast,
             132 => Block::RepeaterEastOn,
+            133 => Block::ChestNorth,
+            134 => Block::ChestSouth,
+            135 => Block::ChestWest,
+            136 => Block::ChestEast,
             _ => Block::Air,
         }
     }
@@ -450,6 +461,10 @@ impl Block {
             Block::RepeaterWestOn => 130,
             Block::RepeaterEast => 131,
             Block::RepeaterEastOn => 132,
+            Block::ChestNorth => 133,
+            Block::ChestSouth => 134,
+            Block::ChestWest => 135,
+            Block::ChestEast => 136,
         }
     }
 
@@ -588,6 +603,10 @@ impl Block {
             Block::RepeaterWestOn => "repeater_west_on",
             Block::RepeaterEast => "repeater_east",
             Block::RepeaterEastOn => "repeater_east_on",
+            Block::ChestNorth => "chest_north",
+            Block::ChestSouth => "chest_south",
+            Block::ChestWest => "chest_west",
+            Block::ChestEast => "chest_east",
         }
     }
 
@@ -722,6 +741,9 @@ impl Block {
             | Block::RepeaterWestOn
             | Block::RepeaterEast
             | Block::RepeaterEastOn => "minecraft:repeater",
+            Block::ChestNorth | Block::ChestSouth | Block::ChestWest | Block::ChestEast => {
+                "minecraft:chest"
+            }
         }
     }
 
@@ -792,6 +814,11 @@ impl Block {
                 | Block::RepeaterWestOn
                 | Block::RepeaterEast
                 | Block::RepeaterEastOn
+                // Vanilla chests are non-occluding (inset body).
+                | Block::ChestNorth
+                | Block::ChestSouth
+                | Block::ChestWest
+                | Block::ChestEast
         )
     }
 
@@ -1053,8 +1080,53 @@ impl Block {
         }
     }
 
+    /// Chest family (v0.35): single chests only for now (no double
+    /// chest merging / trapped / ender variants yet).
+    pub fn is_chest(self) -> bool {
+        matches!(
+            self,
+            Block::ChestNorth | Block::ChestSouth | Block::ChestWest | Block::ChestEast
+        )
+    }
+
+    /// Direction the chest front (latch side) faces.
+    pub fn chest_facing(self) -> Option<[i32; 3]> {
+        match self {
+            Block::ChestNorth => Some([0, 0, -1]),
+            Block::ChestSouth => Some([0, 0, 1]),
+            Block::ChestWest => Some([-1, 0, 0]),
+            Block::ChestEast => Some([1, 0, 0]),
+            _ => None,
+        }
+    }
+
+    /// Chest variant whose front faces `front` (placement: the front
+    /// faces the player, i.e. opposite their look direction — vanilla
+    /// `ChestBlock.getStateForPlacement` sets FACING to the player's
+    /// horizontal direction's opposite).
+    pub fn chest_variant(front: [i32; 3]) -> Block {
+        match front {
+            [0, 0, -1] => Block::ChestNorth,
+            [0, 0, 1] => Block::ChestSouth,
+            [-1, 0, 0] => Block::ChestWest,
+            _ => Block::ChestEast,
+        }
+    }
+
+    /// Canonical chest item representative (all facings are the same
+    /// `minecraft:chest` item stack; crafting/drops/pick use this).
+    pub fn chest_item(self) -> Option<Block> {
+        if self.is_chest() {
+            Some(Block::ChestSouth)
+        } else {
+            None
+        }
+    }
+
     /// Can a piston push this block? (Vanilla movability subset: no
-    /// bedrock/obsidian, no piston parts; air/water handled by caller.)
+    /// bedrock/obsidian, no piston parts; air/water handled by caller.
+    /// Chests ARE pushable in vanilla and their contents travel with
+    /// them — main migrates the chest state on piston moves.)
     pub fn is_pushable(self) -> bool {
         !matches!(
             self,
@@ -1153,6 +1225,10 @@ impl Block {
                     | Block::PistonHeadEast
                     | Block::PistonHeadUp
                     | Block::PistonHeadDown
+                    | Block::ChestNorth
+                    | Block::ChestSouth
+                    | Block::ChestWest
+                    | Block::ChestEast
             )
     }
 
@@ -1223,6 +1299,10 @@ impl Block {
                 | Block::RepeaterWestOn
                 | Block::RepeaterEast
                 | Block::RepeaterEastOn
+                | Block::ChestNorth
+                | Block::ChestSouth
+                | Block::ChestWest
+                | Block::ChestEast
         )
     }
 
@@ -1361,6 +1441,8 @@ impl Block {
             | Block::RepeaterWestOn
             | Block::RepeaterEast
             | Block::RepeaterEastOn => 0.5,
+            // Vanilla chest hardness 2.5 (axe is the efficient tool).
+            Block::ChestNorth | Block::ChestSouth | Block::ChestWest | Block::ChestEast => 2.5,
         }
     }
 
@@ -1573,6 +1655,27 @@ impl Block {
             | Block::RepeaterWestOn
             | Block::RepeaterEast
             | Block::RepeaterEastOn => 3,
+            // v0.35 chest tiles (116 top, 117 side, 118 front, 119 lid front).
+            Block::ChestNorth => match face {
+                Face::Top => 116,
+                Face::North => 118,
+                _ => 117,
+            },
+            Block::ChestSouth => match face {
+                Face::Top => 116,
+                Face::South => 118,
+                _ => 117,
+            },
+            Block::ChestWest => match face {
+                Face::Top => 116,
+                Face::West => 118,
+                _ => 117,
+            },
+            Block::ChestEast => match face {
+                Face::Top => 116,
+                Face::East => 118,
+                _ => 117,
+            },
         }
     }
 
@@ -1590,7 +1693,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 82] = [
+pub const ALL_PLACEABLE: [Block; 83] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -1673,6 +1776,7 @@ pub const ALL_PLACEABLE: [Block; 82] = [
     Block::PistonNorth,
     Block::StickyPistonNorth,
     Block::RepeaterNorth,
+    Block::ChestSouth,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -1691,7 +1795,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 133] = [
+    const ALL: [Block; 137] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -1825,6 +1929,10 @@ mod tests {
         Block::RepeaterWestOn,
         Block::RepeaterEast,
         Block::RepeaterEastOn,
+        Block::ChestNorth,
+        Block::ChestSouth,
+        Block::ChestWest,
+        Block::ChestEast,
     ];
 
     #[test]
@@ -1833,8 +1941,32 @@ mod tests {
             assert_eq!(b.id(), i as u8, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(133), Block::Air);
+        assert_eq!(Block::from_id(137), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
+    }
+
+    #[test]
+    fn chest_family_facing_tiles_and_flags() {
+        // Vanilla: hardness 2.5, solid cube collision, front = FACING.
+        for (block, front) in [
+            (Block::ChestNorth, Face::North),
+            (Block::ChestSouth, Face::South),
+            (Block::ChestWest, Face::West),
+            (Block::ChestEast, Face::East),
+        ] {
+            assert!(block.is_chest());
+            assert_eq!(block.hardness(), 2.5);
+            assert!(block.is_solid());
+            assert!(!block.is_opaque());
+            assert!(block.is_transparent());
+            assert_eq!(block.tile(Face::Top), 116);
+            assert_eq!(block.tile(front), 118);
+            assert_eq!(block.chest_item(), Some(Block::ChestSouth));
+            assert_eq!(block.canonical_name(), "minecraft:chest");
+            assert_eq!(Block::chest_variant(block.chest_facing().unwrap()), block);
+        }
+        assert!(!Block::Furnace.is_chest());
+        assert_eq!(Block::chest_variant([9, 9, 9]), Block::ChestEast);
     }
 
     #[test]

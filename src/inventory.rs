@@ -5,6 +5,8 @@ use crate::block::{Block, Face};
 pub const MAX_STACK: u8 = 64;
 pub const HOTBAR_SLOTS: usize = 9;
 pub const INV_SLOTS: usize = 36;
+/// Slots in a single chest (vanilla `ChestMenu` with 3 rows × 9).
+pub const CHEST_SLOTS: usize = 27;
 
 /// Anything that can sit in a slot: a block, or one of the non-block items.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -222,6 +224,7 @@ impl Item {
             "minecraft:sticky_piston" => Some(Item::Block(Block::StickyPistonNorth)),
             "minecraft:slime_ball" => Some(Item::SlimeBall),
             "minecraft:repeater" => Some(Item::Block(Block::RepeaterNorth)),
+            "minecraft:chest" => Some(Item::Block(Block::ChestSouth)),
             _ => None,
         }
     }
@@ -417,15 +420,36 @@ impl Item {
             ) => 4,
             (
                 Item::WoodenAxe,
-                Block::Log | Block::Planks | Block::CraftingTable | Block::Bookshelf,
+                Block::Log
+                | Block::Planks
+                | Block::CraftingTable
+                | Block::Bookshelf
+                | Block::ChestNorth
+                | Block::ChestSouth
+                | Block::ChestWest
+                | Block::ChestEast,
             ) => 2,
             (
                 Item::StoneAxe,
-                Block::Log | Block::Planks | Block::CraftingTable | Block::Bookshelf,
+                Block::Log
+                | Block::Planks
+                | Block::CraftingTable
+                | Block::Bookshelf
+                | Block::ChestNorth
+                | Block::ChestSouth
+                | Block::ChestWest
+                | Block::ChestEast,
             ) => 4,
             (
                 Item::IronAxe,
-                Block::Log | Block::Planks | Block::CraftingTable | Block::Bookshelf,
+                Block::Log
+                | Block::Planks
+                | Block::CraftingTable
+                | Block::Bookshelf
+                | Block::ChestNorth
+                | Block::ChestSouth
+                | Block::ChestWest
+                | Block::ChestEast,
             ) => 6,
             _ => 1,
         }
@@ -485,6 +509,10 @@ impl Item {
                 | Block::Planks
                 | Block::CraftingTable
                 | Block::Bookshelf
+                | Block::ChestNorth
+                | Block::ChestSouth
+                | Block::ChestWest
+                | Block::ChestEast
                 | Block::OakStairsNorth
                 | Block::OakStairsSouth
                 | Block::OakStairsWest
@@ -694,6 +722,11 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::StickyPistonEast
         | Block::StickyPistonUp
         | Block::StickyPistonDown => vec![Item::Block(block)],
+        // Chests drop the canonical item regardless of facing (the
+        // contents spill separately in main, like the furnace's).
+        Block::ChestNorth | Block::ChestSouth | Block::ChestWest | Block::ChestEast => {
+            vec![Item::Block(Block::ChestSouth)]
+        }
         // Repeaters drop their OFF variant (placement re-faces anyway).
         Block::RepeaterNorth | Block::RepeaterNorthOn => {
             vec![Item::Block(Block::RepeaterNorth)]

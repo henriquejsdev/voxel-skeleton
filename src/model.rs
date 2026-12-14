@@ -716,6 +716,39 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
         | Block::PistonHeadEast
         | Block::PistonHeadUp
         | Block::PistonHeadDown => piston_head_elements(block),
+        // v0.35 chest: inset base box + lid box (vanilla ChestModel
+        // proportions: 14 wide, 1px inset, lid 5/16 at the top). The
+        // latch face follows the variant's facing; lid bottom and
+        // base top are hidden inside the closed chest.
+        Block::ChestNorth | Block::ChestSouth | Block::ChestWest | Block::ChestEast => {
+            let side = tile_path(117, "block/chest_side");
+            let top = tile_path(116, "block/chest_top");
+            let front_idx = match block {
+                Block::ChestNorth => 2,
+                Block::ChestSouth => 3,
+                Block::ChestWest => 4,
+                _ => 5,
+            };
+            let mut texs = [side; 6];
+            texs[1] = top;
+            let mut base = cube_element(texs);
+            base.faces[0] = Some(std_face(ModelDir::Down, side));
+            base.faces[front_idx] = Some(std_face(
+                ModelDir::ALL[front_idx],
+                tile_path(118, "block/chest_front"),
+            ));
+            base.from = [1.0, 0.0, 1.0];
+            base.to = [15.0, 10.0, 15.0];
+            let mut lid = cube_element(texs);
+            lid.faces[0] = None;
+            lid.faces[front_idx] = Some(std_face(
+                ModelDir::ALL[front_idx],
+                tile_path(119, "block/chest_lid_front"),
+            ));
+            lid.from = [1.0, 10.0, 1.0];
+            lid.to = [15.0, 15.0, 15.0];
+            vec![base, lid]
+        }
         // v0.29 repeater: stone slab + center emitter (red when on).
         Block::RepeaterNorth
         | Block::RepeaterSouth

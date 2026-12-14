@@ -440,6 +440,10 @@ pub struct ContainerSprites {
     pub inventory: Option<egui::TextureHandle>,
     pub crafting_table: Option<egui::TextureHandle>,
     pub furnace: Option<egui::TextureHandle>,
+    /// Chest panel texture (v0.35): `generic_3x9.png` when the pack
+    /// ships it, else a 176x166 3-row panel composed from the 26.x
+    /// `generic_54.png` sheet (see `chest_panel_from_generic54`).
+    pub chest: Option<egui::TextureHandle>,
     /// Recipe-book button texture (first present candidate of
     /// `voxel_skeleton::resourcepack::RECIPE_BOOK_TEXTURE_KEYS`).
     pub recipe_book: Option<egui::TextureHandle>,
@@ -490,6 +494,31 @@ pub struct ContainerSprites {
     pub creative_tab_bottom_unselected: [Option<egui::TextureHandle>; 7],
 }
 
+/// Composes the 176x166 three-row chest panel from the 26.x merged
+/// generic-container sheet (`generic_54.png`, verified against the jar
+/// pixels: slot-frame top edges at y=17,35,53,... for the six chest
+/// rows, player backpack frames at y=139,157,175, hotbar frame at
+/// y=197, panel bottom at y=222). The three-row panel is rows
+/// 0..72 (title + first three chest rows) stacked over rows
+/// 128..222 (player label zone, backpack, hotbar, bottom border):
+/// backpack item rows land at y=84,102,120 and the hotbar at y=142,
+/// exactly the survival inventory geometry this panel reuses.
+/// Returns `None` for sheets smaller than the six-row panel.
+pub fn chest_panel_from_generic54(
+    img: &image::DynamicImage,
+) -> Option<image::DynamicImage> {
+    use image::GenericImage;
+    if img.width() < 176 || img.height() < 222 {
+        return None;
+    }
+    let mut panel = image::DynamicImage::new_rgba8(176, 166);
+    panel.copy_from(&img.crop_imm(0, 0, 176, 72), 0, 0).ok()?;
+    panel
+        .copy_from(&img.crop_imm(0, 128, 176, 222 - 128), 0, 72)
+        .ok()?;
+    Some(panel)
+}
+
 /// Builds the container-sprite handles from a pack-texture map, looking up
 /// `gui/container/inventory.png`, `gui/container/crafting_table.png` and
 /// the recipe-book button candidates
@@ -517,10 +546,31 @@ pub fn container_sprites_from_pack(
         Some(ctx.load_texture(key, image, egui::TextureOptions::NEAREST))
     }
 
+    /// Chest panel: dedicated `generic_3x9.png` when present, else the
+    /// three-row panel composed from the merged `generic_54.png`.
+    fn load_chest_panel(
+        ctx: &egui::Context,
+        textures: &std::collections::HashMap<String, image::DynamicImage>,
+    ) -> Option<egui::TextureHandle> {
+        if let Some(tex) = load(ctx, textures, "gui/container/generic_3x9.png") {
+            return Some(tex);
+        }
+        let panel = chest_panel_from_generic54(textures.get("gui/container/generic_54.png")?)?;
+        let rgba = panel.to_rgba8();
+        let (w, h) = rgba.dimensions();
+        if w == 0 || h == 0 {
+            return None;
+        }
+        let image =
+            egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], rgba.as_raw());
+        Some(ctx.load_texture("gui/container/chest.png", image, egui::TextureOptions::NEAREST))
+    }
+
     ContainerSprites {
         inventory: load(ctx, textures, "gui/container/inventory.png"),
         crafting_table: load(ctx, textures, "gui/container/crafting_table.png"),
         furnace: load(ctx, textures, "gui/container/furnace.png"),
+        chest: load_chest_panel(ctx, textures),
         recipe_book: voxel_skeleton::resourcepack::RECIPE_BOOK_TEXTURE_KEYS
             .iter()
             .find_map(|key| load(ctx, textures, key)),
@@ -1300,6 +1350,8 @@ pub enum MenuAction {
     ChatSend(String),
     /// Furnace slot press (0=input, 1=fuel, 2=output).
     FurnaceSlotClick { which: u8, button: SlotButton },
+    /// Chest slot press (0..27, left-to-right, top-to-bottom).
+    ChestSlotClick { slot: usize, button: SlotButton },
     /// Pause menu: open the LAN listener for one peer.
     OpenLan,
     /// Multiplayer screen: connect to a LAN host at this address.
@@ -1365,6 +1417,10 @@ pub struct MenuUiState<'a> {
     /// Furnace GUI open (inventory screen shows furnace slots instead of
     /// the crafting grid); stacks/progress are copies for painting.
     pub furnace: bool,
+    /// Chest GUI open (v0.35): the 27 chest slots when a chest screen
+    /// is up (`Some`), else `None`. Live reference into the world's
+    /// chest state; clicks come back as `ChestSlotClick` actions.
+    pub chest: Option<&'a [Option<ItemStack>; voxel_skeleton::inventory::CHEST_SLOTS]>,
     pub furnace_input: Option<ItemStack>,
     pub furnace_fuel: Option<ItemStack>,
     pub furnace_output: Option<ItemStack>,
@@ -5268,7 +5324,9 @@ impl GameMenu {
         let lang = self.effective_lang(state);
         let resources = InventoryResources {
             atlas: self.atlas_texture.id(),
-            container: if state.furnace {
+            container: if state.chest.is_some() {
+                self.container_sprites.chest.as_ref()
+            } else if state.furnace {
                 self.container_sprites.furnace.as_ref()
             } else if state.crafting_table {
                 self.container_sprites.crafting_table.as_ref()
@@ -5443,7 +5501,8 @@ fn show_inventory_panel(
     let crafting_table = state.crafting_table;
     // Creative inventory: palette replaces doll/crafting/book/main rows
     // (the crafting-table screen keeps the survival layout, like vanilla).
-    let creative_palette = state.creative && !crafting_table && !state.furnace;
+    let chest_mode = state.chest.is_some();
+    let creative_palette = state.creative && !crafting_table && !state.furnace && !chest_mode;
     let furnace_mode = state.furnace;
     let screen = ctx.screen_rect();
     // Container panel (Java-style): native 176x166 texture px, drawn at up
@@ -5503,7 +5562,7 @@ fn show_inventory_panel(
             }
         }
 
-        if !crafting_table && !creative_palette && !furnace_mode {
+        if !crafting_table && !creative_palette && !furnace_mode && !chest_mode {
             let held = state.inventory.slots[state.inventory.selected.min(35)];
             paint_player_preview(
                 ui.painter(),
@@ -5521,7 +5580,7 @@ fn show_inventory_panel(
         // 20x18, right of the panel content); crafting table keeps its
         // v0.9 position left of the 3x3 grid. Click toggles the recipe
         // panel beside the container.
-        if !creative_palette && !furnace_mode {
+        if !creative_palette && !furnace_mode && !chest_mode {
         let (book_x, book_y) = if crafting_table {
             (8.0, 17.0)
         } else {
@@ -5550,7 +5609,7 @@ fn show_inventory_panel(
             {
                 continue;
             }
-            if furnace_mode && !matches!(slot.kind, InvSlotKind::Inventory(_)) {
+            if (furnace_mode || chest_mode) && !matches!(slot.kind, InvSlotKind::Inventory(_)) {
                 continue;
             }
             // In the creative panel the hotbar row is the baked row at
@@ -5646,6 +5705,16 @@ fn show_inventory_panel(
             }
         }
 
+        // Chest slots (27-cell grid above the player inventory); the
+        // inventory rows above stay interactive in chest mode too.
+        if chest_mode {
+            if let Some(chest_action) = show_chest_slots(ui, panel, scale, res, state) {
+                if action == MenuAction::None {
+                    action = chest_action;
+                }
+            }
+        }
+
         // Labels vanilla paints over the slots (`renderLabels`): the
         // "Crafting" title above the 2x2 grid and, only on the procedural
         // fallback panel, the arrow between the grid and the result slot
@@ -5653,7 +5722,7 @@ fn show_inventory_panel(
         // their arrows, so painting one over them would double it).
         let painter = ui.painter();
         let font = egui::FontId::proportional((8.0 * scale).clamp(7.0, 18.0));
-        if !crafting_table && !creative_palette && !furnace_mode {
+        if !crafting_table && !creative_palette && !furnace_mode && !chest_mode {
             painter.text(
                 tex_rect(panel, scale, 98.0, 5.0, 0.0, 0.0).min,
                 Align2::LEFT_TOP,
@@ -5664,7 +5733,9 @@ fn show_inventory_panel(
         }
         // Container titles vanilla paints at (8,6) for block containers:
         // the crafting table and the furnace show their block name.
-        let container_title = if furnace_mode {
+        let container_title = if chest_mode {
+            Some(block_name(res.lang, Block::ChestSouth))
+        } else if furnace_mode {
             Some(block_name(res.lang, Block::Furnace))
         } else if crafting_table {
             Some(block_name(res.lang, Block::CraftingTable))
@@ -5680,7 +5751,19 @@ fn show_inventory_panel(
                 Color32::from_rgb(64, 64, 64),
             );
         }
-        if bevel && !creative_palette && !furnace_mode {
+        // Vanilla chest screen also labels the player section
+        // (`playerInventoryTitle` at (8, imageHeight-97) = y=71 for
+        // the 3-row panel, just above the backpack rows at y=84).
+        if chest_mode {
+            painter.text(
+                tex_rect(panel, scale, 8.0, 73.0, 0.0, 0.0).min,
+                Align2::LEFT_TOP,
+                t(res.lang, "Inventário", "Inventory"),
+                egui::FontId::proportional((8.0 * scale).clamp(7.0, 18.0)),
+                Color32::from_rgb(64, 64, 64),
+            );
+        }
+        if bevel && !creative_palette && !furnace_mode && !chest_mode {
             let (shaft, head) = craft_arrow_geometry(crafting_table);
             // Mid gray, distinct from the 55 slot bevel so it stays
             // identifiable in tests.
@@ -5792,6 +5875,48 @@ fn creative_palette(tab: CreativeTab, query: &str, lang: Lang) -> Vec<ItemStack>
         push(Item::Apple, &mut out);
     }
     out
+}
+
+/// Chest GUI slots (v0.35): the 3x9 grid at item (8+18c, 18+18r) —
+/// vanilla `ChestMenu` slot coordinates inside the 176x166 panel
+/// (title at (8,6), player backpack rows at y=84 like every other
+/// container). Returns the slot action for this frame.
+fn show_chest_slots(
+    ui: &mut egui::Ui,
+    panel: Rect,
+    scale: f32,
+    res: &InventoryResources,
+    state: &MenuUiState,
+) -> Option<MenuAction> {
+    let Some(chest) = state.chest else {
+        return None;
+    };
+    let painter = ui.painter().clone();
+    let bevel = res.container.is_none();
+    let mut action = None;
+    for slot in 0..voxel_skeleton::inventory::CHEST_SLOTS {
+        let col = (slot % 9) as f32;
+        let row = (slot / 9) as f32;
+        let x = 8.0 + CONTAINER_SLOT * col;
+        let y = 18.0 + CONTAINER_SLOT * row;
+        let frame = tex_rect(panel, scale, x - 1.0, y - 1.0, 18.0, 18.0);
+        let item = tex_rect(panel, scale, x, y, 16.0, 16.0);
+        if bevel {
+            paint_beveled_slot(&painter, frame, scale);
+        }
+        let response = ui.interact(
+            item,
+            egui::Id::new(("chest-cell", slot)),
+            egui::Sense::click(),
+        );
+        paint_slot_hover(&painter, item, pointer_over(ui, item));
+        paint_slot_stack(&painter, item, res.atlas, chest[slot], res.block_models);
+        paint_stack_hover(&response, res.lang, chest[slot]);
+        if let Some(button) = pressed_slot_button(ui, item) {
+            action = Some(MenuAction::ChestSlotClick { slot, button });
+        }
+    }
+    action
 }
 
 /// Furnace GUI slots (input top, fuel bottom-left, output right) plus
@@ -6891,7 +7016,7 @@ struct RecipeBookEntry {
 }
 
 /// The game's 7 recipes in display form (see [`RecipeBookEntry`]).
-const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 37] = [
+const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 38] = [
     RecipeBookEntry { pattern: &["L"], result: Item::Block(Block::Planks), result_count: 4, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["P", "P"], result: Item::Stick, result_count: 4, tab: RecipeTab::Tools },
     RecipeBookEntry { pattern: &["PP", "PP"], result: Item::Block(Block::CraftingTable), result_count: 1, tab: RecipeTab::Blocks },
@@ -6929,6 +7054,7 @@ const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 37] = [
     RecipeBookEntry { pattern: &["III", "CRC", "CCC"], result: Item::Block(Block::PistonNorth), result_count: 1, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["Q", "X"], result: Item::Block(Block::StickyPistonNorth), result_count: 1, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["RGR", "_c_", "_S_"], result: Item::Block(Block::RepeaterNorth), result_count: 1, tab: RecipeTab::Blocks },
+    RecipeBookEntry { pattern: &["PPP", "P_P", "PPP"], result: Item::Block(Block::ChestSouth), result_count: 1, tab: RecipeTab::Blocks },
 ];
 
 /// Item for one pattern character (`L` = log, the shapeless recipe's
@@ -8144,6 +8270,7 @@ fn block_name(lang: Lang, block: Block) -> &'static str {
         Block::StickyPistonNorth | Block::StickyPistonSouth | Block::StickyPistonWest | Block::StickyPistonEast | Block::StickyPistonUp | Block::StickyPistonDown => t(lang, "Pistão grudento", "Sticky Piston"),
         Block::PistonHeadNorth | Block::PistonHeadSouth | Block::PistonHeadWest | Block::PistonHeadEast | Block::PistonHeadUp | Block::PistonHeadDown => t(lang, "Cabeça de pistão", "Piston Head"),
         Block::RepeaterNorth | Block::RepeaterNorthOn | Block::RepeaterSouth | Block::RepeaterSouthOn | Block::RepeaterWest | Block::RepeaterWestOn | Block::RepeaterEast | Block::RepeaterEastOn => t(lang, "Repetidor de redstone", "Redstone Repeater"),
+        Block::ChestNorth | Block::ChestSouth | Block::ChestWest | Block::ChestEast => t(lang, "Baú", "Chest"),
     }
 }
 
@@ -8544,6 +8671,33 @@ mod tests {
             assert!((rect.center().y - 720.0 * 0.40).abs() < 0.01, "width {width}");
             assert!((rect.height() - expect_w * 0.25).abs() < 0.01);
         }
+    }
+
+    #[test]
+    fn chest_panel_composites_generic54_at_verified_offsets() {
+        // Synthetic sheet whose red channel encodes the source row:
+        // the composed 176x166 panel must be rows 0..72 over
+        // 128..222 of the sheet (jar pixel-verified offsets).
+        use image::{GenericImage as _, GenericImageView as _};
+        let mut img = image::DynamicImage::new_rgba8(256, 256);
+        for y in 0..256u32 {
+            for x in 0..256u32 {
+                img.put_pixel(x, y, image::Rgba([y as u8, x as u8, 0, 255]));
+            }
+        }
+        let panel = chest_panel_from_generic54(&img).expect("256px sheet composes");
+        assert_eq!((panel.width(), panel.height()), (176, 166));
+        let row = |y: u32| panel.get_pixel(3, y)[0] as u32;
+        assert_eq!(row(0), 0);
+        assert_eq!(row(71), 71);
+        assert_eq!(row(72), 128);
+        assert_eq!(row(165), 221);
+        // Backpack item row 84 and hotbar 142 in the panel come from
+        // sheet rows 140 and 198 (the jar's own slot rows).
+        assert_eq!(row(84), 140);
+        assert_eq!(row(142), 198);
+        let small = image::DynamicImage::new_rgba8(64, 64);
+        assert!(chest_panel_from_generic54(&small).is_none());
     }
 
     #[test]
@@ -9559,7 +9713,7 @@ mod tests {
     fn recipe_book_entries_mirror_crafting() {
         // The panel lists the game's 7 recipes and every mirrored pattern
         // really matches through the real crafting matcher.
-        assert_eq!(RECIPE_BOOK_ENTRIES.len(), 37, "the game has 37 recipes");
+        assert_eq!(RECIPE_BOOK_ENTRIES.len(), 38, "the game has 38 recipes");
         for entry in &RECIPE_BOOK_ENTRIES {
             let grid = recipe_grid(entry.pattern);
             assert_eq!(
@@ -9574,11 +9728,11 @@ mod tests {
     #[test]
     fn creative_palette_tabs_and_search() {
         let all = creative_palette(CreativeTab::All, "", Lang::Pt);
-        assert_eq!(all.len(), 94, "82 blocks + 11 tools/stick/bow + apple");
+        assert_eq!(all.len(), 95, "83 blocks + 11 tools/stick/bow + apple");
         assert_eq!(all[0].item, Item::Block(Block::Grass));
         assert_eq!(all[0].count, 64);
         let blocks = creative_palette(CreativeTab::Blocks, "", Lang::Pt);
-        assert_eq!(blocks.len(), 82);
+        assert_eq!(blocks.len(), 83);
         let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
         assert_eq!(tools.len(), 11);
         assert_eq!(tools[0].item, Item::Stick);
@@ -9629,12 +9783,12 @@ mod tests {
         // All tab, no query: every entry in book order.
         assert_eq!(
             recipe_book_visible(RecipeTab::All, "", false, Lang::Pt, &inventory, &grid),
-            vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]
+            vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37]
         );
         // Blocks tab: tábuas (0) + mesa de trabalho (2) + v0.22.. blocks.
         assert_eq!(
             recipe_book_visible(RecipeTab::Blocks, "", false, Lang::Pt, &inventory, &grid),
-            vec![0, 2, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]
+            vec![0, 2, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37]
         );
         // Tools tab: graveto + picaretas + machados.
         assert_eq!(
@@ -9843,6 +9997,7 @@ mod tests {
             options: GameOptions::default(),
             loading: None,
             boot_fade_alpha: 0.0,
+            chest: None,
             creative: false,
             show_autosave_toast: false,
             in_world: true,
@@ -10128,6 +10283,42 @@ mod tests {
                 slot: 20,
                 button: SlotButton::Left
             }
+        );
+    }
+
+    #[test]
+    fn chest_slots_route_clicks_at_vanilla_coordinates() {
+        let mut harness = ContainerHarness::new();
+        let inventory = Inventory::new();
+        let grid = [None; 9];
+        let mut chest = [None; voxel_skeleton::inventory::CHEST_SLOTS];
+        chest[10] = Some(ItemStack::new(Item::Block(Block::Dirt), 7));
+        chest[26] = Some(ItemStack::new(Item::Apple, 2));
+        let mut state = container_state(&inventory, &grid, None);
+        state.chest = Some(&chest);
+        let shapes = harness.pass(Vec::new(), &state).1;
+        let panel = container_panel_rect(&shapes);
+        let scale = container_panel_scale(harness.screen);
+        // Slot 10 = row 1, col 1 -> item (26, 36); slot 26 = row 2,
+        // col 8 -> item (152, 54). Presses land on the item-center.
+        let center = |slot: usize| {
+            let x = 8.0 + CONTAINER_SLOT * (slot % 9) as f32 + 8.0;
+            let y = 18.0 + CONTAINER_SLOT * (slot / 9) as f32 + 8.0;
+            tex_rect(panel, scale, x, y, 0.0, 0.0).min
+        };
+        assert_eq!(
+            harness.press(center(10), egui::PointerButton::Primary, &state),
+            MenuAction::ChestSlotClick { slot: 10, button: SlotButton::Left }
+        );
+        assert_eq!(
+            harness.press(center(26), egui::PointerButton::Secondary, &state),
+            MenuAction::ChestSlotClick { slot: 26, button: SlotButton::Right }
+        );
+        // Player inventory rows stay interactive under the chest grid.
+        let pos = slot_center(panel, scale, InvSlotKind::Inventory(20), false);
+        assert_eq!(
+            harness.press(pos, egui::PointerButton::Primary, &state),
+            MenuAction::InventorySlotClick { slot: 20, button: SlotButton::Left }
         );
     }
 

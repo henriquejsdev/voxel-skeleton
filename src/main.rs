@@ -37,7 +37,8 @@ use voxel_skeleton::player::{block_cell_intersects_player, InputState, Player};
 use voxel_skeleton::raycast::raycast;
 use voxel_skeleton::save::{
     chunk_file_names, ensure_world_dir, list_worlds, load_chunk_into, load_meta, save_dirty_chunks,
-    save_meta, valid_world_name, worlds_root, GameMode, SavedFurnace, SavedPlayer, SavedStack,
+    save_meta, valid_world_name, worlds_root, GameMode, SavedChest, SavedFurnace, SavedPlayer,
+    SavedStack,
     WorldMeta,
     SAVE_FORMAT_VERSION,
 };
@@ -46,7 +47,7 @@ use voxel_skeleton::resourcepack::{
     discover_resourcepacks, load_pack_models, order_and_filter_packs, read_pack_description,
 };
 use voxel_skeleton::texture::load_startup_atlas_and_packs_filtered;
-use voxel_skeleton::world::{Biome, FurnaceState, World, CHUNK_Y, DEFAULT_SEED};
+use voxel_skeleton::world::{Biome, ChestState, FurnaceState, World, CHUNK_Y, DEFAULT_SEED};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{
@@ -3745,6 +3746,13 @@ fn load_world_from_inner(
                 },
             );
         }
+        for sc in &m.chests {
+            let mut state = ChestState::default();
+            for (slot, saved) in state.slots.iter_mut().zip(sc.items.iter()) {
+                *slot = saved_to_stack(saved.clone());
+            }
+            world.set_chest(sc.x, sc.y, sc.z, state);
+        }
     }
     for (cx, cz) in chunk_file_names(dir) {
         load_chunk_into(&mut world, dir, cx, cz);
@@ -4061,6 +4069,8 @@ struct App {
     /// True while the inventory is open in crafting-table mode (3x3).
     crafting_open: bool,
     furnace_open_pos: Option<(i32, i32, i32)>,
+    /// Chest block whose 27-slot screen is open (v0.35), if any.
+    chest_open_pos: Option<(i32, i32, i32)>,
     /// xorshift64* state for the leaves apple roll (time^pid seeded).
     rng_state: u64,
     menu: Option<GameMenu>,
@@ -4271,6 +4281,7 @@ impl App {
             craft_grid: [None; 9],
             crafting_open: false,
             furnace_open_pos: None,
+            chest_open_pos: None,
             rng_state: random_seed(),
             menu: None,
             egui_ctx: egui::Context::default(),
@@ -4416,7 +4427,32 @@ impl App {
         self.reset_input();
         self.release_cursor();
         self.crafting_open = false;
+        self.chest_open_pos = None;
         self.furnace_open_pos = Some(pos);
+        self.set_screen(Some(Screen::Inventory));
+    }
+
+    /// Vanilla chest opening rule: a chest cannot be opened when the
+    /// block above it occludes (full opaque cube or another chest) —
+    /// `ChestBlock` checks `canOcclude` on the cell above and refuses
+    /// the GUI. Returns whether the screen opened.
+    fn can_open_chest(&self, pos: (i32, i32, i32)) -> bool {
+        let above = self.world.get_block(pos.0, pos.1 + 1, pos.2);
+        !(above.is_opaque() || above.is_chest())
+    }
+
+    fn open_chest(&mut self, pos: (i32, i32, i32)) {
+        if !self.can_open_chest(pos) {
+            return;
+        }
+        self.reset_input();
+        self.release_cursor();
+        self.crafting_open = false;
+        self.furnace_open_pos = None;
+        self.chest_open_pos = Some(pos);
+        // Materialize the (possibly fresh) chest state so the screen
+        // always has its 27 slots to paint against.
+        self.world.chest_mut(pos.0, pos.1, pos.2);
         self.set_screen(Some(Screen::Inventory));
     }
 
@@ -4465,6 +4501,7 @@ impl App {
         }
         self.crafting_open = false;
         self.furnace_open_pos = None;
+        self.chest_open_pos = None;
         self.reset_input();
         self.set_screen(None);
         self.release_cursor();
@@ -4697,6 +4734,15 @@ impl App {
                         continue;
                     }
                     if self.world.set_block(x, y, z, Block::Air) {
+                        // Destroyed containers drop their stored state
+                        // with the block (no orphan contents left for a
+                        // future block at this position to inherit).
+                        if b.is_chest() {
+                            self.world.take_chest(x, y, z);
+                        }
+                        if b == Block::Furnace {
+                            self.world.take_furnace(x, y, z);
+                        }
                         if destroyed_tiles.len() < 24 {
                             destroyed_tiles.push(b);
                         }
@@ -5148,6 +5194,8 @@ impl App {
         if block == Block::Air || block == Block::Water {
             return;
         }
+        // Chest facings are one item in vanilla (no facing on the stack).
+        let block = block.chest_item().unwrap_or(block);
         let want = Item::Block(block);
         if self.game_mode == GameMode::Creative {
             let sel = self.inventory.selected;
@@ -5585,6 +5633,7 @@ impl App {
         self.release_cursor();
         if let Some(menu) = &mut self.menu {
             self.furnace_open_pos = None;
+            self.chest_open_pos = None;
             menu.clear_chat();
             let pt = self.options.lang == menu::Lang::Pt;
             menu.push_chat(
@@ -6418,6 +6467,16 @@ impl App {
                 }
                 NetEvent::Block { x, y, z, block } => {
                     let b = Block::from_id(block);
+                    // A remote edit replacing a container removes its
+                    // stored state too (contents are not LAN-synced;
+                    // the block itself is).
+                    let old = self.world.get_block(x, y, z);
+                    if old.is_chest() && !b.is_chest() {
+                        self.world.take_chest(x, y, z);
+                    }
+                    if old == Block::Furnace && b != Block::Furnace {
+                        self.world.take_furnace(x, y, z);
+                    }
                     if self.world.get_block(x, y, z) != b && self.world.set_block(x, y, z, b) {
                         self.remesh_dirty(x, z);
                         if b.is_repeater() {
@@ -6582,6 +6641,7 @@ impl App {
             });
             if let Some(menu) = &mut self.menu {
                 self.furnace_open_pos = None;
+                self.chest_open_pos = None;
             menu.clear_chat();
             }
             let pt = self.options.lang == menu::Lang::Pt;
@@ -6625,6 +6685,22 @@ impl App {
                         }
                         SlotButton::Right => {
                             cursor_right_click(&mut self.cursor_stack, target)
+                        }
+                    }
+                }
+            }
+            MenuAction::ChestSlotClick { slot, button } => {
+                if let Some((x, y, z)) = self.chest_open_pos {
+                    if slot < voxel_skeleton::inventory::CHEST_SLOTS {
+                        let chest = self.world.chest_mut(x, y, z);
+                        let target = &mut chest.slots[slot];
+                        match button {
+                            SlotButton::Left => {
+                                cursor_left_click(&mut self.cursor_stack, target)
+                            }
+                            SlotButton::Right => {
+                                cursor_right_click(&mut self.cursor_stack, target)
+                            }
                         }
                     }
                 }
@@ -6909,6 +6985,21 @@ impl App {
                     cook_time: f.cook_time,
                     burn_time: f.burn_time,
                     burn_max: f.burn_max,
+                })
+                .collect(),
+            chests: self
+                .world
+                .chests()
+                .iter()
+                .map(|(&(x, y, z), c)| SavedChest {
+                    x,
+                    y,
+                    z,
+                    items: c
+                        .slots
+                        .iter()
+                        .map(|slot| stack_to_saved(*slot))
+                        .collect(),
                 })
                 .collect(),
             spawn: self.spawn_pos,
@@ -7498,6 +7589,13 @@ impl App {
                 }
                 // v0.25: breaking a power source closes its doors.
                 self.refresh_powered_around(hit.block[0], hit.block[1], hit.block[2]);
+                // v0.35: creative break removes the chest state with
+                // the block (contents vanish, like vanilla creative);
+                // survival spill happens below with the other drops.
+                if self.is_creative() && block.is_chest() {
+                    self.world
+                        .take_chest(hit.block[0], hit.block[1], hit.block[2]);
+                }
                 if !self.is_creative() {
                     // Vanilla: the broken block's drops pop out as item
                     // entities at the block (never straight into the
@@ -7528,6 +7626,18 @@ impl App {
                                 .into_iter()
                                 .flatten()
                             {
+                                let vel = drop_toss(&mut self.rng_state);
+                                self.spawn_dropped_item(stack.item, stack.count, centre, vel);
+                            }
+                        }
+                    }
+                    // v0.35: a broken chest spills its contents (the
+                    // chest item itself already dropped via break_drops).
+                    if block.is_chest() {
+                        if let Some(state) =
+                            self.world.take_chest(hit.block[0], hit.block[1], hit.block[2])
+                        {
+                            for stack in state.slots.into_iter().flatten() {
                                 let vel = drop_toss(&mut self.rng_state);
                                 self.spawn_dropped_item(stack.item, stack.count, centre, vel);
                             }
@@ -7569,6 +7679,19 @@ impl App {
     /// Placement variant for stairs/slabs: stairs take the player's
     /// horizontal facing; slabs become top-half on a bottom-face click.
     fn placed_block_variant(block: Block, player: &Player, normal: [i32; 3]) -> Block {
+        // v0.35 chest: front (latch) faces the player — opposite the
+        // dominant horizontal look direction (vanilla FACING rule).
+        if block.is_chest() {
+            let look = player.look_dir();
+            let front = if look[0].abs() > look[2].abs() {
+                if look[0] > 0.0 { [-1, 0, 0] } else { [1, 0, 0] }
+            } else if look[2] > 0.0 {
+                [0, 0, -1]
+            } else {
+                [0, 0, 1]
+            };
+            return Block::chest_variant(front);
+        }
         // v0.29 repeaters output away from the player (horizontal).
         if block.is_repeater() {
             let look = player.look_dir();
@@ -7995,6 +8118,27 @@ impl App {
         }
     }
 
+    /// Migrates a container block's stored state with the block when a
+    /// piston moves it (v0.35 chest; furnace gets the same treatment).
+    fn migrate_container_state(&mut self, from: [i32; 3], to: [i32; 3], block: Block) {
+        if block.is_chest() {
+            if let Some(state) = self.world.take_chest(from[0], from[1], from[2]) {
+                self.world.set_chest(to[0], to[1], to[2], state);
+            }
+            if self.chest_open_pos == Some((from[0], from[1], from[2])) {
+                self.chest_open_pos = Some((to[0], to[1], to[2]));
+            }
+        }
+        if block == Block::Furnace {
+            if let Some(state) = self.world.take_furnace(from[0], from[1], from[2]) {
+                self.world.set_furnace(to[0], to[1], to[2], state);
+            }
+            if self.furnace_open_pos == Some((from[0], from[1], from[2])) {
+                self.furnace_open_pos = Some((to[0], to[1], to[2]));
+            }
+        }
+    }
+
     /// Piston extension: pushes the contiguous pushable run (≤12) in
     /// front of the base one step, head into the vacated front cell.
     /// Aborts cleanly (no changes) on an unpushable/endless/out-of-
@@ -8026,6 +8170,7 @@ impl App {
         let _ = p;
         for (c, b) in chain.iter().rev() {
             let dest = [c[0] + dir[0], c[1] + dir[1], c[2] + dir[2]];
+            self.migrate_container_state(*c, dest, *b);
             self.set_block_synced(dest[0], dest[1], dest[2], *b);
         }
         self.set_block_synced(front[0], front[1], front[2], Block::piston_head_variant(dir))
@@ -8038,6 +8183,7 @@ impl App {
             let beyond = [front[0] + dir[0], front[1] + dir[1], front[2] + dir[2]];
             let b = self.world.get_block(beyond[0], beyond[1], beyond[2]);
             if b.is_pushable() && !block_cell_intersects_player(&self.player, front) {
+                self.migrate_container_state(beyond, front, b);
                 if self.set_block_synced(front[0], front[1], front[2], b) {
                     self.set_block_synced(beyond[0], beyond[1], beyond[2], Block::Air);
                     return true;
@@ -9798,6 +9944,15 @@ impl App {
                 .and_then(|(x, y, z)| self.world.furnace_at(x, y, z))
                 .map(|f| if f.burn_max > 0.0 { f.burn_time / f.burn_max } else { 0.0 })
                 .unwrap_or(0.0),
+            chest: self.chest_open_pos.and_then(|(x, y, z)| {
+                // Only while the block there is still a chest (a LAN
+                // peer / explosion may have removed it mid-screen).
+                if self.world.get_block(x, y, z).is_chest() {
+                    self.world.chest_at(x, y, z).map(|c| &c.slots)
+                } else {
+                    None
+                }
+            }),
             craft_grid: &self.craft_grid,
             cursor: self.cursor_stack.as_ref(),
             packs: self.pack_infos.clone(),
@@ -10069,6 +10224,24 @@ impl ApplicationHandler for App {
                                 self.bow_charging = true;
                                 self.bow_charge = 0.0;
                             } else if !self.feed_mob() {
+                                // Chest first (v0.35): sneaking places a
+                                // block instead of opening, like vanilla
+                                // container interaction.
+                                let aiming_chest = !self.input.sneak
+                                    && self.aim_hit().is_some_and(|hit| {
+                                        self.world
+                                            .get_block(hit.block[0], hit.block[1], hit.block[2])
+                                            .is_chest()
+                                    });
+                                if aiming_chest {
+                                    let hit = self.aim_hit().expect("aimed chest intact");
+                                    self.open_chest((hit.block[0], hit.block[1], hit.block[2]));
+                                    if self.screen() == Some(Screen::Inventory) {
+                                        return;
+                                    }
+                                    // Blocked by the cell above: fall
+                                    // through to normal use/placement.
+                                }
                                 let aiming_furnace = self.aim_hit().is_some_and(|hit| {
                                     self.world.get_block(hit.block[0], hit.block[1], hit.block[2])
                                         == Block::Furnace

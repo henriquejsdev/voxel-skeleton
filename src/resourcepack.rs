@@ -246,10 +246,16 @@ const HUD_TEXTURE_KEYS: [&'static str; 17] = [
 
 /// Container panel texture keys consumed by the menu's inventory /
 /// crafting-table screens (`container_sprites_from_pack` in menu.rs).
-const CONTAINER_TEXTURE_KEYS: [&'static str; 10] = [
+const CONTAINER_TEXTURE_KEYS: [&'static str; 12] = [
     "gui/container/inventory.png",
     "gui/container/crafting_table.png",
     "gui/container/furnace.png",
+    // Chest panel: pre-26.x packs ship `generic_3x9.png` (176x168);
+    // the 26.x jar merges all generic containers into
+    // `generic_54.png` (256x256 sheet, 176x222 six-row panel at the
+    // top-left) — menu.rs composites a 3-row panel from it.
+    "gui/container/generic_3x9.png",
+    "gui/container/generic_54.png",
     // Furnace progress sprites (jar `gui/sprites/container/furnace/`:
     // lit flame 14x14, burn arrow 24x16).
     "gui/sprites/container/furnace/lit_progress.png",

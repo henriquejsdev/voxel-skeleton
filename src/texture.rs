@@ -232,15 +232,19 @@ pub const TILE_PATHS: [Option<&'static str>; 128] = [
     Some("block/oak_door_bottom.png"),
     Some("block/oak_door_top.png"),
     Some("item/honeycomb.png"),
-    // v0.28 pistons + slime ball (tiles 112-115; 116-127 spare).
+    // v0.28 pistons + slime ball (tiles 112-115).
     Some("block/piston_side.png"),
     Some("block/piston_front.png"),
     Some("block/piston_top.png"),
     Some("item/slime_ball.png"),
-    None,
-    None,
-    None,
-    None,
+    // v0.35 chest (tiles 116-119; 120-127 spare). Vanilla chests use
+    // the entity sheet (entity/chest/normal.png), which the block
+    // atlas cannot cut per-face, so these are procedural tiles with
+    // pack-override keys for packs that ship block-level chest tiles.
+    Some("block/chest_top.png"),
+    Some("block/chest_side.png"),
+    Some("block/chest_front.png"),
+    Some("block/chest_lid_front.png"),
     None,
     None,
     None,
@@ -1383,6 +1387,30 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
                 [0, 0, 0, 0]
             }
         }
+        116 | 117 | 118 | 119 => {
+            // Chest procedural tiles (v0.35): oak-brown boards with a
+            // darker rim; 116 lid top, 117 side, 118 base front and
+            // 119 lid front carry the two halves of the grey latch
+            // (top-center of 118, bottom-center of 119), matching the
+            // vanilla chest's latch straddling the lid seam.
+            let d = jitter(n, 9);
+            let board = (y / 4) % 2 == 0;
+            let mut col = (168 + d + if board { 5 } else { -5 }, 120 + d, 62 + d);
+            let rim = x == 0 || x == 15 || y == 0 || y == 15;
+            if rim {
+                col = (col.0 - 34, col.1 - 26, col.2 - 14);
+            }
+            if y % 4 == 3 {
+                col = (col.0 - 18, col.1 - 14, col.2 - 8);
+            }
+            let latch_x = (7..=8).contains(&x);
+            match tile {
+                118 if latch_x && y <= 3 => col = (96 + d, 92 + d, 88 + d),
+                119 if latch_x && y >= 12 => col = (96 + d, 92 + d, 88 + d),
+                _ => {}
+            }
+            rgb(col.0, col.1, col.2, 255)
+        }
         111 => {
             // Honeycomb icon: amber hexagon-ish blob on transparency.
             let dx = x as f32 - 7.5;
@@ -2386,10 +2414,10 @@ mod tests {
             Some("block/piston_front.png"),
             Some("block/piston_top.png"),
             Some("item/slime_ball.png"),
-            None,
-            None,
-            None,
-            None,
+            Some("block/chest_top.png"),
+            Some("block/chest_side.png"),
+            Some("block/chest_front.png"),
+            Some("block/chest_lid_front.png"),
             None,
             None,
             None,

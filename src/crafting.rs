@@ -122,6 +122,42 @@ fn find(grid: &[Option<ItemStack>], width: usize) -> Option<Matched> {
         });
     }
 
+    // Chest (jar recipe `chest.json`): the `###` / `# #` / `###` ring
+    // over the `#minecraft:planks` TAG — any planks type, mixed, is
+    // accepted, which the per-letter legend below cannot express.
+    if height == 3 && trimmed_width == 3 {
+        let is_planks = |item: Option<Item>| {
+            matches!(
+                item,
+                Some(Item::Block(Block::Planks | Block::BirchPlanks | Block::SprucePlanks))
+            )
+        };
+        let ring = trimmed.iter().enumerate().all(|(r, row)| {
+            row.iter().enumerate().all(|(c, cell)| {
+                if r == 1 && c == 1 {
+                    cell.is_none()
+                } else {
+                    is_planks(*cell)
+                }
+            })
+        });
+        if ring {
+            let mut consumed = Vec::new();
+            for pr in 0..3 {
+                for pc in 0..3 {
+                    if pr == 1 && pc == 1 {
+                        continue;
+                    }
+                    consumed.push((min_r + pr) * width + min_c + pc);
+                }
+            }
+            return Some(Matched {
+                result: ItemStack::new(Item::Block(Block::ChestSouth), 1),
+                consumed,
+            });
+        }
+    }
+
     // Shaped: exact trimmed-pattern comparison, plus horizontal mirror.
     for &(pattern, item, count) in SHAPED {
         let pattern_height = pattern.len();
@@ -660,6 +696,39 @@ mod tests {
             match_recipe(&grid, 3),
             Some(ItemStack::new(Item::Block(Block::RepeaterNorth), 1))
         );
+    }
+
+    #[test]
+    fn chest_ring_any_planks_mixed() {
+        let birch = |c: u8| s(Item::Block(Block::BirchPlanks), c);
+        let spruce = |c: u8| s(Item::Block(Block::SprucePlanks), c);
+        // Jar `chest.json`: ring of #minecraft:planks, mixed woods OK.
+        let grid = [
+            planks(1), birch(1), spruce(1),
+            planks(1), None, birch(1),
+            spruce(1), planks(1), birch(1),
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Block(Block::ChestSouth), 1))
+        );
+        // Center filled (solid 3x3) is not the chest pattern.
+        let mut solid = grid.clone();
+        solid[4] = planks(1);
+        assert_eq!(match_recipe(&solid, 3), None);
+        // A missing ring cell is not a chest either.
+        let mut gap = grid.clone();
+        gap[0] = None;
+        assert_eq!(match_recipe(&gap, 3), None);
+        // Consume decrements exactly the 8 ring cells.
+        let mut grid = [
+            planks(2), birch(2), spruce(2),
+            planks(2), None, birch(2),
+            spruce(2), planks(2), birch(2),
+        ];
+        let result = consume_recipe(&mut grid, 3).expect("mixed ring crafts a chest");
+        assert_eq!(result.item, Item::Block(Block::ChestSouth));
+        assert!(grid.iter().filter(|c| c.is_some()).all(|c| c.as_ref().unwrap().count == 1));
     }
 
     #[test]

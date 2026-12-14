@@ -1,0 +1,56 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.35.0-chest",
+    "previous_version": "0.34.1-panorama-fade",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "C16D8A425247B12C97BD03C77849616F84A3301FB9D6F065A6687E89F137609F",
+        "bytes": 30390314,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "bau (v0.35.0): bloco novo em 4 facings (ids 133-136, frente/tranca na direcao do FACING; colocacao volta a frente para o jogador como no ChestBlock do jar), hardness 2.5 com machado eficiente (velocidade e correct-tool), solido nao-occludente como o vanilla (noOcclusion), modelo em duas caixas insetadas base+tampa nas proporcoes do ChestModel (14 de largura, 1px de inset, tampa 5/16) com tiles procedurais 116-119 (topo/lado/frente/tranca bipartida na costura da tampa) e override por pack via block/chest_*.png quando o pack os traz.",
+        "GUI do bau: painel container 176x166 com grade 3x9 nas coords do ChestMenu (slots item (8+18c, 18+18r), titulo (8,6), rotulo Inventory em y=73), inventário do jogador embaixo interativo, mesma semantica de cursor LMB/RMB da fornalha (acoes proprias ChestSlotClick). Textura do painel: gui/container/generic_3x9.png quando o pack traz; no jar 26.x a folha generica virou generic_54.png (256x256, painel 6-fileiras 176x222) — o painel 3-fileiras e COMPOSTO dela (linhas 0..72 + 128..222), verificado por pixels do jar (bordas de slot em y=17,35,53..; backpack em 139,157,175; hotbar em 197) e coberto por teste.",
+        "receita do jar (data/minecraft/recipe/chest.json): anel ###/# #/### sobre a TAG #minecraft:planks — qualquer tabua, misturada, aceita (caso especial no matcher, nao so carvalho); entra tambem no livro de receitas (38a entrada) e na paleta criativa.",
+        "conteudo persistido: estado por posicao no World (mapa de 27 slots, mesmo padrao da fornalha), salvo no meta como SavedChest (serde default: metas antigas sem o campo carregam vazias; sem bump de versao de save). Quebrar derrama o item do bau + todo o conteudo como entidades dropadas (survival; criativo remove estado sem drops); explosao e edicao remota via LAN removem o estado junto (sem conteudo orfao); pistao empurra o bau E migra o conteudo (push e pull grudento; fornalha ganhou a mesma migracao). Nao abre com bloco ocludente (ou outro bau) em cima, regra canOpen do jar; sneaking nao abre (coloca bloco).",
+        "pick-block (botao do meio) normaliza qualquer facing para o item unico minecraft:chest; drops de todas as facings sao o item canonico."
+    ],
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas. Novos tiles de bau tem chaves block/chest_*.png no mapa de texturas do pack (override se presentes)."
+    ],
+    "tests": {
+        "lib": 356,
+        "bin": 169,
+        "total": 525
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "exe release pos-limpeza lancado pelo shell: log de packs + `boot: panorama meshed 169/169 chunks, presented behind splash; fading out` aos ~7,8s, processo vivo no Title (sem panic de boot/atlas/modelos novos). Tela do bau e mesh do bau nao foram verificados por screenshot nesta rodada (operador nao pode testar agora); roteamento de clique, composicao do painel, receita, save/load e ids/facings cobertos por testes unitarios/headless."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room mantido: receita/PNG do jar usados como referencia de medicao (offsets de pixel, padrao da receita), nenhum asset ou codigo Mojang embutido; tiles do bau sao procedurais."
+    ],
+    "known_limitations": [
+        "bau duplo (dois baus lado a lado fundindo em 54 slots), bau armadilha, bau do fim e animacao de abertura da tampa nao implementados nesta fatia",
+        "conteudo de bau/fornalha nao sincroniza via LAN (o bloco sincroniza; cada peer tem seu estado) — sync de containers entra junto do servidor integrado da 1.0",
+        "shift-clique (quick-move) entre bau e inventario nao implementado (mesma limitacao da fornalha)",
+        "textura vanilla do bau e a folha entity/chest/normal.png; packs vanilla nao alimentam os tiles de bloco do bau (override so via block/chest_*.png de packs customizados) — tiles procedurais cobrem o fallback",
+        "LAN simetrica com host autoritativo de mobs (nao e o servidor integrado do Java); Java<->Rust segue pra 1.0",
+        "base do jogo ainda incompleta (camas, comparadores etc.); 1.0 so comeca quando a base estiver fiel"
+    ],
+    "roadmap": [
+        "camas (durmir, spawn, explodir fora da dimensao) a partir do jar; comparadores (leem fornalha/bau); bau duplo+tampa animada",
+        "1.0 (worldgen identica por seed + multiplayer Java<->Rust) somente apos a base estar completa/fiel"
+    ]
+}

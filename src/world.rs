@@ -204,6 +204,23 @@ pub struct FurnaceState {
     pub burn_max: f32,
 }
 
+/// Per-block chest state (27 slots, vanilla single chest). Stored in
+/// the world map keyed by block position like `FurnaceState` and saved
+/// with the world meta (see `save.rs`); contents spill as dropped
+/// items when the chest block is broken.
+#[derive(Clone, Debug)]
+pub struct ChestState {
+    pub slots: [Option<ItemStack>; crate::inventory::CHEST_SLOTS],
+}
+
+impl Default for ChestState {
+    fn default() -> Self {
+        Self {
+            slots: [None; crate::inventory::CHEST_SLOTS],
+        }
+    }
+}
+
 pub struct World {
     seed: u64,
     noise: Noise2,
@@ -222,6 +239,7 @@ pub struct World {
     /// Superflat generation (bedrock/dirt/dirt/grass everywhere).
     flat: bool,
     furnaces: FxMap<(i32, i32, i32), FurnaceState>,
+    chests: FxMap<(i32, i32, i32), ChestState>,
     /// Redstone dust power per cell (v0.26; 0 = unpowered/absent).
     /// Derived state like sky light: recomputed from sources on power
     /// edits (`recompute_dust_around`), never serialized — loaded
@@ -426,6 +444,7 @@ impl World {
             light_dirty: FxSet::default(),
             flat: false,
             furnaces: FxMap::default(),
+            chests: FxMap::default(),
             dust_power: FxMap::default(),
             repeater_delay: FxMap::default(),
         }
@@ -521,6 +540,26 @@ impl World {
 
     pub fn set_furnace(&mut self, x: i32, y: i32, z: i32, state: FurnaceState) {
         self.furnaces.insert((x, y, z), state);
+    }
+
+    pub fn chest_at(&self, x: i32, y: i32, z: i32) -> Option<&ChestState> {
+        self.chests.get(&(x, y, z))
+    }
+
+    pub fn chest_mut(&mut self, x: i32, y: i32, z: i32) -> &mut ChestState {
+        self.chests.entry((x, y, z)).or_default()
+    }
+
+    pub fn take_chest(&mut self, x: i32, y: i32, z: i32) -> Option<ChestState> {
+        self.chests.remove(&(x, y, z))
+    }
+
+    pub fn chests(&self) -> &FxMap<(i32, i32, i32), ChestState> {
+        &self.chests
+    }
+
+    pub fn set_chest(&mut self, x: i32, y: i32, z: i32, state: ChestState) {
+        self.chests.insert((x, y, z), state);
     }
 
     pub fn furnace_lit(&self, x: i32, y: i32, z: i32) -> bool {
