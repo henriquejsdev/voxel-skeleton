@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use image::imageops::FilterType;
 use image::DynamicImage;
 
-pub const ATLAS_TILES: u32 = 80;
+pub const ATLAS_TILES: u32 = 96;
 pub const TILE_PX: u32 = 16;
 pub const ATLAS_W: u32 = 256;
-pub const ATLAS_H: u32 = 80;
+pub const ATLAS_H: u32 = 96;
 
 /// Plains biome tints applied to pack-sourced grayscale grass/leaves tiles
 /// at compose time (real packs ship those textures grayscale).
@@ -115,7 +115,7 @@ pub struct AuxTextures {
 /// icons and the crafting-table faces in row 1 of the atlas; then the
 /// v0.6 block tiles 22..=35 in row 1/2 of the 16x3 atlas; then the ore item
 /// icons 36..=43 on row 2; then the v0.8 face tiles 44..=47 on row 2).
-pub const TILE_PATHS: [Option<&'static str>; 80] = [
+pub const TILE_PATHS: [Option<&'static str>; 96] = [
     Some("block/grass_block_top.png"),
     Some("block/grass_block_side.png"),
     Some("block/dirt.png"),
@@ -197,6 +197,23 @@ pub const TILE_PATHS: [Option<&'static str>; 80] = [
     Some("block/spruce_log_top.png"),
     Some("block/spruce_planks.png"),
     Some("block/ice.png"),
+    // v0.16 item icons (tiles 80..=93; 94-95 spare).
+    Some("item/wooden_sword.png"),
+    Some("item/stone_sword.png"),
+    Some("item/rotten_flesh.png"),
+    Some("item/bone.png"),
+    Some("item/arrow.png"),
+    Some("item/bow.png"),
+    Some("item/string.png"),
+    Some("item/gunpowder.png"),
+    Some("item/leather.png"),
+    Some("item/feather.png"),
+    Some("item/porkchop.png"),
+    Some("item/beef.png"),
+    Some("item/chicken.png"),
+    Some("item/mutton.png"),
+    None,
+    None,
 ];
 
 /// Deterministic per-pixel hash (xorshift/multiply avalanche, no external RNG).
@@ -1074,6 +1091,147 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
                 rgb(168 + d, 206 + d, 232 + d, 190)
             }
         }
+        80 | 81 => {
+            // Swords: diagonal blade (top-right), crossguard, handle.
+            let blade = [176, 142, 92];
+            let blade = if tile == 81 { [128, 128, 128] } else { blade };
+            let d = jitter(n, 8);
+            let sum = x + y;
+            if sum >= 10 && sum <= 12 && x >= 4 {
+                rgb(blade[0] + d, blade[1] + d, blade[2] + d, 255) // blade band
+            } else if sum == 10 && x < 5 {
+                rgb(90 + d, 66 + d, 40 + d, 255) // crossguard
+            } else if x <= 4 && y >= 11 {
+                rgb(80 + d, 56 + d, 32 + d, 255) // handle
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
+        82 => {
+            // Rotten flesh: mottled brown-red lump.
+            let dx = x as f32 - 7.5;
+            let dy = y as f32 - 7.5;
+            let dist = (dx * dx + dy * dy).sqrt();
+            let mut d = jitter(n, 14);
+            if dist > 6.5 {
+                [0, 0, 0, 0]
+            } else {
+                if n % 5 == 0 {
+                    d -= 42;
+                }
+                rgb(140 + d, 72 + d, 52 + d, 255)
+            }
+        }
+        83 => {
+            // Bone: diagonal shaft with knob ends.
+            let d = jitter(n, 8);
+            let on_shaft = (x as i32 - y as i32).abs() <= 1 && (3..=12).contains(&x);
+            let knob = ((x as f32 - 3.0).powi(2) + (y as f32 - 12.0).powi(2) <= 4.5)
+                || ((x as f32 - 12.0).powi(2) + (y as f32 - 3.0).powi(2) <= 4.5);
+            if on_shaft || knob {
+                rgb(232 + d, 228 + d, 210 + d, 255)
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
+        84 => {
+            // Arrow: diagonal shaft, head top-right, fletching bottom-left.
+            let d = jitter(n, 8);
+            let shaft = (x as i32 - y as i32).abs() <= 0 && (2..=13).contains(&x);
+            let head = x >= 11 && y <= 4 && x + y >= 13;
+            let fletch = x <= 3 && y >= 12;
+            if head {
+                rgb(170 + d, 170 + d, 175 + d, 255)
+            } else if fletch {
+                rgb(196 + d, 60 + d, 48 + d, 255)
+            } else if shaft {
+                rgb(140 + d, 108 + d, 64 + d, 255)
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
+        85 => {
+            // Bow: curved limb arc + string.
+            let dx = x as f32 - 3.0;
+            let dy = y as f32 - 7.5;
+            let dist = (dx * dx + dy * dy).sqrt();
+            let d = jitter(n, 8);
+            let limb = dist > 6.0 && dist < 8.2 && x <= 10;
+            if limb {
+                rgb(150 + d, 104 + d, 52 + d, 255)
+            } else if x == 10 && (2..=13).contains(&y) {
+                rgb(230 + d, 230 + d, 230 + d, 255)
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
+        86 => {
+            // String: two wavy white strands on transparency.
+            let d = jitter(n, 8);
+            let y1 = 6 + (x % 4 < 2) as u32;
+            let y2 = 10 + (x % 4 >= 2) as u32;
+            if y == y1 || y == y2 {
+                rgb(238 + d, 238 + d, 238 + d, 255)
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
+        87 => {
+            // Gunpowder: dark grey pile dots.
+            let d = jitter(n, 10);
+            if y >= 8 && n % 3 == 0 {
+                rgb(70 + d, 70 + d, 74 + d, 255)
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
+        88 => {
+            // Leather: brown rounded hide blob.
+            let dx = x as f32 - 7.5;
+            let dy = y as f32 - 7.5;
+            let dist = (dx * dx + dy * dy).sqrt();
+            let d = jitter(n, 10);
+            if dist <= 6.0 {
+                rgb(164 + d, 104 + d, 64 + d, 255)
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
+        89 => {
+            // Feather: white diagonal plume + shaft.
+            let d = jitter(n, 8);
+            let diag = (x as i32 - y as i32).abs() <= 2 && (2..=13).contains(&x);
+            if diag {
+                if (x as i32 - y as i32).abs() == 0 {
+                    rgb(180 + d, 176 + d, 168 + d, 255)
+                } else {
+                    rgb(240 + d, 240 + d, 236 + d, 255)
+                }
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
+        90 | 91 | 92 | 93 => {
+            // Raw meats: colored chop blob + white bone knob.
+            let (r0, g0, b0) = match tile {
+                90 => (232, 132, 130),
+                91 => (178, 62, 58),
+                92 => (238, 170, 158),
+                _ => (190, 74, 66),
+            };
+            let dx = x as f32 - 7.0;
+            let dy = y as f32 - 7.0;
+            let dist = (dx * dx + dy * dy).sqrt();
+            let d = jitter(n, 12);
+            let bone = (x as f32 - 11.0).powi(2) + (y as f32 - 10.0).powi(2) <= 6.0;
+            if bone {
+                rgb(238 + d, 232 + d, 220 + d, 255)
+            } else if dist <= 5.5 {
+                rgb(r0 + d, g0 + d, b0 + d, 255)
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
         _ => [255, 0, 255, 255],
     }
 }
@@ -1268,7 +1426,7 @@ fn celestial_disc(size: u32, core: [u8; 3], crater: [u8; 3], craters: &[(u32, u3
             let dx = x as f32 - centre;
             let dy = y as f32 - centre;
             let dist = (dx * dx + dy * dy).sqrt();
-            let alpha = ((radius - dist) * 80.0).clamp(0.0, 255.0) as u8;
+            let alpha = ((radius - dist) * 96.0).clamp(0.0, 255.0) as u8;
             if alpha == 0 {
                 continue;
             }
@@ -1643,14 +1801,14 @@ mod tests {
     fn generated_atlas_has_expected_dimensions() {
         let atlas = generate_atlas(1337);
         assert_eq!(atlas.width, 256);
-        assert_eq!(atlas.height, 80);
+        assert_eq!(atlas.height, 96);
         assert_eq!(atlas.width, ATLAS_W);
         assert_eq!(atlas.height, ATLAS_H);
-        assert_eq!(ATLAS_TILES, 80);
-        assert_eq!(ATLAS_H, 80);
+        assert_eq!(ATLAS_TILES, 96);
+        assert_eq!(ATLAS_H, 96);
         assert_eq!(ATLAS_W, 256);
         assert_eq!(TILE_PX, 16);
-        assert_eq!(atlas.rgba.len(), 256 * 80 * 4);
+        assert_eq!(atlas.rgba.len(), 256 * 96 * 4);
     }
 
     #[test]
@@ -1690,8 +1848,8 @@ mod tests {
         // Half-texel inset: tile 1 spans x in [16, 32) of a 256-wide atlas.
         assert!((u0 - 16.5 / 256.0).abs() < 1e-6, "u0={u0}");
         assert!((u1 - 31.5 / 256.0).abs() < 1e-6, "u1={u1}");
-        assert!((v0 - 0.5 / 80.0).abs() < 1e-6, "v0={v0}");
-        assert!((v1 - 15.5 / 80.0).abs() < 1e-6, "v1={v1}");
+        assert!((v0 - 0.5 / 96.0).abs() < 1e-6, "v0={v0}");
+        assert!((v1 - 15.5 / 96.0).abs() < 1e-6, "v1={v1}");
         let (last_u0, _, last_u1, _) = atlas_uv(47);
         assert!(last_u0 < 1.0 && last_u1 <= 1.0 && last_u1 > last_u0);
     }
@@ -1706,19 +1864,19 @@ mod tests {
             let t = tile as f32;
             assert!((u0 - (t * 16.0 + 0.5) / 256.0).abs() < 1e-6, "tile {tile} u0={u0}");
             assert!((u1 - ((t + 1.0) * 16.0 - 0.5) / 256.0).abs() < 1e-6, "tile {tile} u1={u1}");
-            assert!((v0 - 0.5 / 80.0).abs() < 1e-6, "tile {tile} v0={v0}");
-            assert!((v1 - 15.5 / 80.0).abs() < 1e-6, "tile {tile} v1={v1}");
-            assert!(v1 < 1.0 / 5.0, "tile {tile} must be in row 0");
+            assert!((v0 - 0.5 / 96.0).abs() < 1e-6, "tile {tile} v0={v0}");
+            assert!((v1 - 15.5 / 96.0).abs() < 1e-6, "tile {tile} v1={v1}");
+            assert!(v1 < 1.0 / 6.0, "tile {tile} must be in row 0");
         }
     }
 
     #[test]
     fn atlas_uv_row_major_second_row() {
         let (u0_16, v0_16, u1_16, v1_16) = atlas_uv(16);
-        assert!(v0_16 >= 1.0 / 5.0, "tile 16 must fall in row 1, v0={v0_16}");
-        assert!(v1_16 < 2.0 / 5.0, "tile 16 must stay in row 1, v1={v1_16}");
-        assert!((v0_16 - 16.5 / 80.0).abs() < 1e-6, "v0_16={v0_16}");
-        assert!((v1_16 - 31.5 / 80.0).abs() < 1e-6, "v1_16={v1_16}");
+        assert!(v0_16 >= 1.0 / 6.0, "tile 16 must fall in row 1, v0={v0_16}");
+        assert!(v1_16 < 2.0 / 6.0, "tile 16 must stay in row 1, v1={v1_16}");
+        assert!((v0_16 - 16.5 / 96.0).abs() < 1e-6, "v0_16={v0_16}");
+        assert!((v1_16 - 31.5 / 96.0).abs() < 1e-6, "v1_16={v1_16}");
         assert!((u0_16 - 0.5 / 256.0).abs() < 1e-6, "u0_16={u0_16}");
         assert!((u1_16 - 15.5 / 256.0).abs() < 1e-6, "u1_16={u1_16}");
         let (u0_17, v0_17, u1_17, v1_17) = atlas_uv(17);
@@ -1731,21 +1889,21 @@ mod tests {
     fn atlas_uv_third_row_and_tile0_texel_equivalence() {
         // Tile 32 is the first tile of row 2 in the 16x3 grid.
         let (u0, v0, u1, v1) = atlas_uv(32);
-        assert!(v0 >= 2.0 / 5.0, "tile 32 must fall in row 2, v0={v0}");
+        assert!(v0 >= 2.0 / 6.0, "tile 32 must fall in row 2, v0={v0}");
         assert!((u0 - 0.5 / 256.0).abs() < 1e-6, "u0={u0}");
         assert!((u1 - 15.5 / 256.0).abs() < 1e-6, "u1={u1}");
-        assert!((v0 - 32.5 / 80.0).abs() < 1e-6, "v0={v0}");
-        assert!((v1 - 47.5 / 80.0).abs() < 1e-6, "v1={v1}");
+        assert!((v0 - 32.5 / 96.0).abs() < 1e-6, "v0={v0}");
+        assert!((v1 - 47.5 / 96.0).abs() < 1e-6, "v1={v1}");
         // Tile 0 keeps the same texel-space spans as the old 256x32 atlas:
         // u in [0.5, 15.5] texels, v in [0.5, 15.5] texels (denominator now 48).
         let (u0, v0, u1, v1) = atlas_uv(0);
         assert!((u0 * 256.0 - 0.5).abs() < 1e-4, "tile0 u0 texel={}", u0 * 256.0);
         assert!((u1 * 256.0 - 15.5).abs() < 1e-4, "tile0 u1 texel={}", u1 * 256.0);
-        assert!((v0 * 80.0 - 0.5).abs() < 1e-4, "tile0 v0 texel={}", v0 * 80.0);
-        assert!((v1 * 80.0 - 15.5).abs() < 1e-4, "tile0 v1 texel={}", v1 * 80.0);
+        assert!((v0 * 96.0 - 0.5).abs() < 1e-4, "tile0 v0 texel={}", v0 * 96.0);
+        assert!((v1 * 96.0 - 15.5).abs() < 1e-4, "tile0 v1 texel={}", v1 * 96.0);
         // Out-of-range tiles clamp to the last tile (79).
-        assert_eq!(atlas_uv(80), atlas_uv(79));
-        assert_eq!(atlas_uv(u16::MAX), atlas_uv(79));
+        assert_eq!(atlas_uv(96), atlas_uv(95));
+        assert_eq!(atlas_uv(u16::MAX), atlas_uv(95));
     }
 
     #[test]
@@ -2016,6 +2174,22 @@ mod tests {
             Some("block/spruce_log_top.png"),
             Some("block/spruce_planks.png"),
             Some("block/ice.png"),
+            Some("item/wooden_sword.png"),
+            Some("item/stone_sword.png"),
+            Some("item/rotten_flesh.png"),
+            Some("item/bone.png"),
+            Some("item/arrow.png"),
+            Some("item/bow.png"),
+            Some("item/string.png"),
+            Some("item/gunpowder.png"),
+            Some("item/leather.png"),
+            Some("item/feather.png"),
+            Some("item/porkchop.png"),
+            Some("item/beef.png"),
+            Some("item/chicken.png"),
+            Some("item/mutton.png"),
+            None,
+            None,
         ];
         assert_eq!(TILE_PATHS, expected);
         // Ore item icons (tiles 36..=43) pinned individually too.
@@ -2076,8 +2250,8 @@ mod tests {
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let loaded = loaded.expect("override atlas should load");
         assert_eq!(loaded.width, 256);
-        assert_eq!(loaded.height, 80);
-        assert_eq!(loaded.rgba.len(), 256 * 80 * 4);
+        assert_eq!(loaded.height, 96);
+        assert_eq!(loaded.rgba.len(), 256 * 96 * 4);
         assert_eq!(loaded.rgba, atlas.rgba);
 
         // A smaller atlas.png is resized (nearest) to 256x48. An old
@@ -2091,7 +2265,7 @@ mod tests {
         let resized = load_atlas_override();
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let resized = resized.expect("small override should load and resize");
-        assert_eq!((resized.width, resized.height), (256, 80));
+        assert_eq!((resized.width, resized.height), (256, 96));
 
         // Nonexistent override dir => None, no panic (and no exe-side atlas in tests).
         std::env::set_var(
@@ -2119,7 +2293,7 @@ mod tests {
             solid_image(16, 64, [0, 0, 255, 255]),
         );
         let atlas = compose_atlas(1337, &map);
-        assert_eq!((atlas.width, atlas.height), (256, 80));
+        assert_eq!((atlas.width, atlas.height), (256, 96));
         for y in 0..16 {
             for x in 0..16 {
                 assert_eq!(tile_pixel(&atlas, 2, x, y), [255, 0, 0, 255], "dirt tile");
@@ -2464,7 +2638,7 @@ mod tests {
         let _lock = env_lock();
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let atlas = load_startup_atlas();
-        assert_eq!((atlas.width, atlas.height), (256, 80));
-        assert_eq!(atlas.rgba.len(), 256 * 80 * 4);
+        assert_eq!((atlas.width, atlas.height), (256, 96));
+        assert_eq!(atlas.rgba.len(), 256 * 96 * 4);
     }
 }

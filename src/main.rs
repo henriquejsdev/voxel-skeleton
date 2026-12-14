@@ -97,15 +97,17 @@ fn fps_average(frames: u32, window_secs: f32) -> f32 {
     }
 }
 
-/// F6 entity-preview cycle: off -> Pig -> Cow -> Sheep -> Chicken -> off.
-/// Pure so the cycle order is testable without a window.
+/// F6 entity-preview cycle: off -> Pig -> Cow -> Sheep -> Chicken ->
+/// Zombie -> Skeleton -> off. Pure so the cycle order is testable.
 fn next_entity_preview(current: Option<EntityKind>) -> Option<EntityKind> {
     match current {
         None => Some(EntityKind::Pig),
         Some(EntityKind::Pig) => Some(EntityKind::Cow),
         Some(EntityKind::Cow) => Some(EntityKind::Sheep),
         Some(EntityKind::Sheep) => Some(EntityKind::Chicken),
-        Some(EntityKind::Chicken) => None,
+        Some(EntityKind::Chicken) => Some(EntityKind::Zombie),
+        Some(EntityKind::Zombie) => Some(EntityKind::Skeleton),
+        Some(EntityKind::Skeleton) => None,
         // The F6 preview never yields the player model; keep off.
         Some(EntityKind::PlayerWide) => None,
     }
@@ -1130,6 +1132,8 @@ struct Mob {
     /// Leftover fraction of a physics tick carried between frames (the
     /// 20 Hz fixed-tick accumulator, same model as the player).
     tick_accumulator: f32,
+    /// Hostile melee cooldown in seconds (0 = ready to hit).
+    attack_cooldown: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1139,6 +1143,7 @@ enum MobState {
     Graze,
     Flee,
     Follow,
+    Chase,
 }
 
 const MOB_CAP: usize = 12;
@@ -1219,6 +1224,8 @@ fn mob_height(kind: EntityKind) -> f32 {
         EntityKind::Sheep => 1.3,
         EntityKind::Chicken => 0.7,
         EntityKind::PlayerWide => 1.8,
+        EntityKind::Zombie => 1.95,
+        EntityKind::Skeleton => 1.99,
     }
 }
 
@@ -1250,6 +1257,7 @@ fn mob_max_health(kind: EntityKind) -> f32 {
         EntityKind::Sheep => 8.0,
         EntityKind::Chicken => 4.0,
         EntityKind::PlayerWide => 20.0,
+        EntityKind::Zombie | EntityKind::Skeleton => 20.0,
     }
 }
 
@@ -1289,7 +1297,36 @@ fn mob_rand_f32(state: &mut u64) -> f32 {
 fn mob_xp(kind: EntityKind, roll: u64) -> u32 {
     match kind {
         EntityKind::Chicken => 1,
+        EntityKind::Zombie | EntityKind::Skeleton => 5,
         _ => 1 + (roll % 3) as u32,
+    }
+}
+
+/// Drops on death (`(item, count)` stacks spawned as one entity each);
+/// zero counts are filtered. Vanilla ranges, simplified rolls.
+fn mob_drops(kind: EntityKind, roll: u64) -> Vec<(Item, u8)> {
+    let at = |shift: u32, n: u64| ((roll >> shift) % n) as u8;
+    let nz = |v: Vec<(Item, u8)>| v.into_iter().filter(|(_, c)| *c > 0).collect();
+    match kind {
+        EntityKind::Pig => vec![(Item::RawPorkchop, 1 + at(0, 3))],
+        EntityKind::Cow => nz(vec![
+            (Item::RawBeef, 1 + at(0, 3)),
+            (Item::Leather, at(8, 3)),
+        ]),
+        EntityKind::Sheep => vec![
+            (Item::RawMutton, 1 + at(0, 2)),
+            (Item::Block(Block::WhiteWool), 1),
+        ],
+        EntityKind::Chicken => vec![
+            (Item::RawChicken, 1),
+            (Item::Feather, 1 + at(0, 2)),
+        ],
+        EntityKind::Zombie => nz(vec![(Item::RottenFlesh, at(0, 3))]),
+        EntityKind::Skeleton => nz(vec![
+            (Item::Bone, at(0, 3)),
+            (Item::Arrow, at(8, 3)),
+        ]),
+        EntityKind::PlayerWide => Vec::new(),
     }
 }
 
@@ -1419,6 +1456,14 @@ fn mob_tick(world: &World, mob: &mut Mob) {
         MobState::Wander => MOB_WALK_PER_TICK,
         MobState::Follow => MOB_FOLLOW_PER_TICK,
         MobState::Flee => MOB_FLEE_PER_TICK,
+        // Vanilla ground speeds: zombie ~2.3 m/s, skeleton ~2.5 m/s.
+        MobState::Chase => {
+            if mob.kind == EntityKind::Skeleton {
+                0.125
+            } else {
+                0.115
+            }
+        }
         MobState::Idle | MobState::Graze => 0.0,
     };
     let has_input = speed > 0.0;
@@ -1504,7 +1549,8 @@ fn update_mobs(
     holding_apple: bool,
     dt: f32,
     rng: &mut u64,
-) {
+) -> Vec<([f32; 3], f32)> {
+    let mut hits: Vec<([f32; 3], f32)> = Vec::new();
     let dt = dt.clamp(0.0, MAX_DT);
     let lerp = 1.0 - 0.6f32.powf(dt * MOB_TICK_HZ); // 0.4/tick approach
     for m in mobs.iter_mut() {
@@ -1520,8 +1566,36 @@ fn update_mobs(
         let dz = player_pos[2] - m.pos[2];
         let dist = (dx * dx + dz * dz).sqrt();
 
+        // Hostile AI: chase within 16 blocks, melee on a 1 s cooldown
+        // (zombie 3 dmg, skeleton 2 dmg — arrows deferred).
+        if m.kind.is_hostile() && m.death_timer <= 0.0 {
+            if dist < 16.0 {
+                if m.state != MobState::Chase {
+                    m.state = MobState::Chase;
+                }
+                if dist > 1.0 {
+                    m.target_yaw = dx.atan2(dz).to_degrees();
+                }
+                m.attack_cooldown -= dt;
+                if dist <= 1.4 && m.attack_cooldown <= 0.0 {
+                    hits.push((
+                        m.pos,
+                        if m.kind == EntityKind::Zombie {
+                            3.0
+                        } else {
+                            2.0
+                        },
+                    ));
+                    m.attack_cooldown = 1.0;
+                }
+            } else if m.state == MobState::Chase {
+                m.state = MobState::Idle;
+                m.state_timer = 0.0;
+            }
+        }
+
         // Tempting item overrides idle/wander/graze (not fleeing).
-        if holding_apple && dist < 8.0 && m.state != MobState::Flee {
+        if holding_apple && !m.kind.is_hostile() && dist < 8.0 && m.state != MobState::Flee {
             if m.state != MobState::Follow {
                 m.state = MobState::Follow;
                 m.state_timer = 1.0;
@@ -1537,6 +1611,9 @@ fn update_mobs(
         m.state_timer -= dt;
         if m.state_timer <= 0.0 {
             match m.state {
+                MobState::Chase => {
+                    m.state_timer = 0.5;
+                }
                 MobState::Flee => {
                     m.state = MobState::Idle;
                     m.state_timer = 2.0;
@@ -1563,7 +1640,10 @@ fn update_mobs(
         }
 
         // Turn smoothly toward the target yaw while moving.
-        if matches!(m.state, MobState::Wander | MobState::Follow | MobState::Flee) {
+        if matches!(
+            m.state,
+            MobState::Wander | MobState::Follow | MobState::Flee | MobState::Chase
+        ) {
             m.yaw = wrap_yaw(m.yaw + yaw_delta(m.yaw, m.target_yaw) * lerp * 4.0);
         }
         if m.graze_tick > 0.0 {
@@ -1600,6 +1680,7 @@ fn update_mobs(
         let dz = m.pos[2] - player_pos[2];
         dx * dx + dz * dz <= limit_sq
     });
+    hits
 }
 
 /// Spawn attempt: keep up to [`MOB_CAP`] mobs alive in a ring around the
@@ -1647,6 +1728,62 @@ fn try_spawn_mob(
         graze_tick: 0.0,
         on_ground: false,
         tick_accumulator: 0.0,
+        attack_cooldown: 0.0,
+    })
+}
+
+/// Hostile spawn attempt (night only, caller gates on time): ring
+/// 18-32 blocks, dark cell (sky light <= 7), air at feet + headroom.
+/// Zombies and skeletons only, capped at 6 alive.
+fn try_spawn_hostile(
+    world: &World,
+    mobs: &[Mob],
+    player_pos: [f32; 3],
+    rng: &mut u64,
+) -> Option<Mob> {
+    if mobs.iter().filter(|m| m.kind.is_hostile()).count() >= 6 {
+        return None;
+    }
+    let angle = mob_rand_f32(rng) * std::f32::consts::TAU;
+    let r = 18.0 + mob_rand_f32(rng) * 14.0;
+    let x = player_pos[0] + angle.cos() * r;
+    let z = player_pos[2] + angle.sin() * r;
+    let kind = if mob_rand_f32(rng) < 0.5 {
+        EntityKind::Zombie
+    } else {
+        EntityKind::Skeleton
+    };
+    let top = mob_ground_top(world, x, z, CHUNK_Y as i32 - 1)?;
+    let (bx, by, bz) = (x.floor() as i32, top as i32, z.floor() as i32);
+    if world.light_at(bx, by, bz) > 7 {
+        return None;
+    }
+    if world.get_block(bx, by, bz) != Block::Air {
+        return None;
+    }
+    if world.get_block(bx, by + 1, bz).is_solid() {
+        return None;
+    }
+    Some(Mob {
+        kind,
+        pos: [x, top, z],
+        vel: [0.0; 3],
+        yaw: mob_rand_f32(rng) * 360.0,
+        target_yaw: 0.0,
+        state: MobState::Idle,
+        state_timer: 1.0,
+        health: mob_max_health(kind),
+        hurt_timer: 0.0,
+        death_timer: 0.0,
+        age: 0.0,
+        anim_pos: 0.0,
+        anim_speed: 0.0,
+        flap: 0.0,
+        flap_speed: 0.0,
+        graze_tick: 0.0,
+        on_ground: false,
+        tick_accumulator: 0.0,
+        attack_cooldown: 0.0,
     })
 }
 
@@ -3539,7 +3676,7 @@ impl App {
             self.inventory.selected_stack().map(|s| s.item),
             Some(Item::Apple)
         );
-        update_mobs(
+        let hits = update_mobs(
             &self.world,
             &mut self.mobs,
             self.player.pos,
@@ -3547,6 +3684,17 @@ impl App {
             dt,
             &mut self.mob_rng,
         );
+        if !self.is_creative() {
+            for (from, dmg) in hits {
+                self.survival.damage(dmg);
+                let dx = self.player.pos[0] - from[0];
+                let dz = self.player.pos[2] - from[2];
+                let len = (dx * dx + dz * dz).sqrt().max(1e-3);
+                self.player.vel[0] += dx / len * MOB_KNOCKBACK * 0.5;
+                self.player.vel[2] += dz / len * MOB_KNOCKBACK * 0.5;
+                self.player.vel[1] = (self.player.vel[1] + MOB_KNOCKBACK).min(0.4);
+            }
+        }
         self.mob_spawn_timer -= dt;
         if self.mob_spawn_timer <= 0.0 {
             self.mob_spawn_timer = MOB_SPAWN_PERIOD;
@@ -3557,6 +3705,17 @@ impl App {
                 &mut self.mob_rng,
             ) {
                 self.mobs.push(mob);
+            }
+            // Night: hostile spawn attempt on dark cells.
+            if (13000..23000).contains(&self.time_of_day) {
+                if let Some(mob) = try_spawn_hostile(
+                    &self.world,
+                    &self.mobs,
+                    self.player.pos,
+                    &mut self.mob_rng,
+                ) {
+                    self.mobs.push(mob);
+                }
             }
         }
     }
@@ -3637,10 +3796,19 @@ impl App {
         let dx = self.mobs[i].pos[0] - self.player.pos[0];
         let dz = self.mobs[i].pos[2] - self.player.pos[2];
         let len = (dx * dx + dz * dz).sqrt().max(1e-3);
+        let damage = self
+            .inventory
+            .selected_stack()
+            .map(|s| s.item.attack_damage())
+            .unwrap_or(1.0);
         let mob = &mut self.mobs[i];
-        mob.health -= 1.0;
+        mob.health -= damage;
         mob.hurt_timer = MOB_HURT_TIME;
-        mob.state = MobState::Flee;
+        if mob.kind.is_hostile() {
+            mob.state = MobState::Chase;
+        } else {
+            mob.state = MobState::Flee;
+        }
         mob.state_timer = 3.0;
         mob.target_yaw = (mob.pos[0] - self.player.pos[0])
             .atan2(mob.pos[2] - self.player.pos[2])
@@ -3674,6 +3842,12 @@ impl App {
                     pos,
                     seed.wrapping_add(k),
                 );
+            }
+            if !creative {
+                for (item, count) in mob_drops(kind, roll) {
+                    let vel = drop_toss(&mut self.rng_state);
+                    self.spawn_dropped_item(item, count, pos, vel);
+                }
             }
         }
     }
@@ -6824,7 +6998,7 @@ mod tests {
     }
 
     #[test]
-    fn entity_preview_cycle_order_is_off_pig_cow_sheep_chicken_off() {
+    fn entity_preview_cycle_order_is_off_pig_cow_sheep_chicken_zombie_skeleton_off() {
         assert_eq!(next_entity_preview(None), Some(EntityKind::Pig));
         assert_eq!(
             next_entity_preview(Some(EntityKind::Pig)),
@@ -6838,7 +7012,15 @@ mod tests {
             next_entity_preview(Some(EntityKind::Sheep)),
             Some(EntityKind::Chicken)
         );
-        assert_eq!(next_entity_preview(Some(EntityKind::Chicken)), None);
+        assert_eq!(
+            next_entity_preview(Some(EntityKind::Chicken)),
+            Some(EntityKind::Zombie)
+        );
+        assert_eq!(
+            next_entity_preview(Some(EntityKind::Zombie)),
+            Some(EntityKind::Skeleton)
+        );
+        assert_eq!(next_entity_preview(Some(EntityKind::Skeleton)), None);
     }
 
     #[test]
@@ -7308,6 +7490,30 @@ mod tests {
         // Non-ores never grant XP, whatever the tool.
         assert_eq!(ore_break_xp(Block::Stone, pick), 0);
         assert_eq!(ore_break_xp(Block::Dirt, None), 0);
+    }
+
+    #[test]
+    fn mob_drops_match_species_tables() {
+        for roll in [0u64, 1, 7, 12345, u64::MAX] {
+            let zombie = mob_drops(EntityKind::Zombie, roll);
+            assert!(zombie.iter().all(|(i, c)| *i == Item::RottenFlesh && *c <= 2));
+            let skel = mob_drops(EntityKind::Skeleton, roll);
+            assert!(skel
+                .iter()
+                .all(|(i, c)| matches!(i, Item::Bone | Item::Arrow) && *c <= 2));
+            let pig = mob_drops(EntityKind::Pig, roll);
+            assert_eq!(pig.len(), 1);
+            assert_eq!(pig[0].0, Item::RawPorkchop);
+            assert!((1..=3).contains(&pig[0].1));
+            let sheep = mob_drops(EntityKind::Sheep, roll);
+            assert!(sheep
+                .iter()
+                .any(|(i, c)| *i == Item::Block(Block::WhiteWool) && *c == 1));
+            assert!(EntityKind::Zombie.is_hostile() && EntityKind::Skeleton.is_hostile());
+            assert!(!EntityKind::Pig.is_hostile());
+        }
+        assert_eq!(mob_xp(EntityKind::Zombie, 0), 5);
+        assert_eq!(mob_xp(EntityKind::Skeleton, 999), 5);
     }
 
     #[test]
@@ -8721,6 +8927,7 @@ mod tests {
             graze_tick: 0.0,
             on_ground: false,
             tick_accumulator: 0.0,
+            attack_cooldown: 0.0,
         }
     }
 

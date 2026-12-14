@@ -4879,6 +4879,9 @@ fn creative_palette(tab: CreativeTab, query: &str, lang: Lang) -> Vec<ItemStack>
             Item::StonePickaxe,
             Item::WoodenAxe,
             Item::StoneAxe,
+            Item::WoodenSword,
+            Item::StoneSword,
+            Item::Bow,
         ] {
             push(item, &mut out);
         }
@@ -5595,7 +5598,7 @@ struct RecipeBookEntry {
 }
 
 /// The game's 7 recipes in display form (see [`RecipeBookEntry`]).
-const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 7] = [
+const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 9] = [
     RecipeBookEntry { pattern: &["L"], result: Item::Block(Block::Planks), result_count: 4, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["P", "P"], result: Item::Stick, result_count: 4, tab: RecipeTab::Tools },
     RecipeBookEntry { pattern: &["PP", "PP"], result: Item::Block(Block::CraftingTable), result_count: 1, tab: RecipeTab::Blocks },
@@ -5603,6 +5606,8 @@ const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 7] = [
     RecipeBookEntry { pattern: &["CCC", "_S_", "_S_"], result: Item::StonePickaxe, result_count: 1, tab: RecipeTab::Tools },
     RecipeBookEntry { pattern: &["PP", "PS", "_S"], result: Item::WoodenAxe, result_count: 1, tab: RecipeTab::Tools },
     RecipeBookEntry { pattern: &["CC", "CS", "_S"], result: Item::StoneAxe, result_count: 1, tab: RecipeTab::Tools },
+    RecipeBookEntry { pattern: &["P", "P", "S"], result: Item::WoodenSword, result_count: 1, tab: RecipeTab::Tools },
+    RecipeBookEntry { pattern: &["C", "C", "S"], result: Item::StoneSword, result_count: 1, tab: RecipeTab::Tools },
 ];
 
 /// Item for one pattern character (`L` = log, the shapeless recipe's
@@ -6685,6 +6690,20 @@ fn item_name(lang: Lang, item: Item) -> &'static str {
         Item::Lapis => t(lang, "Lápis-lazúli", "Lapis Lazuli"),
         Item::Diamond => t(lang, "Diamante", "Diamond"),
         Item::Emerald => t(lang, "Esmeralda", "Emerald"),
+        Item::WoodenSword => t(lang, "Espada de madeira", "Wooden Sword"),
+        Item::StoneSword => t(lang, "Espada de pedra", "Stone Sword"),
+        Item::Bow => t(lang, "Arco", "Bow"),
+        Item::Arrow => t(lang, "Flecha", "Arrow"),
+        Item::RottenFlesh => t(lang, "Carne podre", "Rotten Flesh"),
+        Item::Bone => t(lang, "Osso", "Bone"),
+        Item::StringItem => t(lang, "Barbante", "String"),
+        Item::Gunpowder => t(lang, "Pólvora", "Gunpowder"),
+        Item::Leather => t(lang, "Couro", "Leather"),
+        Item::Feather => t(lang, "Pena", "Feather"),
+        Item::RawPorkchop => t(lang, "Carne de porco crua", "Raw Porkchop"),
+        Item::RawBeef => t(lang, "Carne bovina crua", "Raw Beef"),
+        Item::RawChicken => t(lang, "Frango cru", "Raw Chicken"),
+        Item::RawMutton => t(lang, "Carneiro cru", "Raw Mutton"),
     }
 }
 
@@ -8069,7 +8088,7 @@ mod tests {
     fn recipe_book_entries_mirror_crafting() {
         // The panel lists the game's 7 recipes and every mirrored pattern
         // really matches through the real crafting matcher.
-        assert_eq!(RECIPE_BOOK_ENTRIES.len(), 7, "the game has 7 recipes");
+        assert_eq!(RECIPE_BOOK_ENTRIES.len(), 9, "the game has 9 recipes");
         for entry in &RECIPE_BOOK_ENTRIES {
             let grid = recipe_grid(entry.pattern);
             assert_eq!(
@@ -8084,13 +8103,13 @@ mod tests {
     #[test]
     fn creative_palette_tabs_and_search() {
         let all = creative_palette(CreativeTab::All, "", Lang::Pt);
-        assert_eq!(all.len(), 52, "46 blocks + 5 tools/stick + apple");
+        assert_eq!(all.len(), 55, "46 blocks + 8 tools/stick/bow + apple");
         assert_eq!(all[0].item, Item::Block(Block::Grass));
         assert_eq!(all[0].count, 64);
         let blocks = creative_palette(CreativeTab::Blocks, "", Lang::Pt);
         assert_eq!(blocks.len(), 46);
         let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
-        assert_eq!(tools.len(), 5);
+        assert_eq!(tools.len(), 8);
         assert_eq!(tools[0].item, Item::Stick);
         assert_eq!(tools[1].item, Item::WoodenPickaxe);
         assert_eq!(tools[1].count, 1, "tools are single stacks");
@@ -8109,7 +8128,7 @@ mod tests {
         // All tab, no query: every entry in book order.
         assert_eq!(
             recipe_book_visible(RecipeTab::All, "", false, Lang::Pt, &inventory, &grid),
-            vec![0, 1, 2, 3, 4, 5, 6]
+            vec![0, 1, 2, 3, 4, 5, 6, 7, 8]
         );
         // Blocks tab: tábuas (0) + mesa de trabalho (2).
         assert_eq!(
@@ -8119,7 +8138,7 @@ mod tests {
         // Tools tab: graveto + picaretas + machados.
         assert_eq!(
             recipe_book_visible(RecipeTab::Tools, "", false, Lang::En, &inventory, &grid),
-            vec![1, 3, 4, 5, 6]
+            vec![1, 3, 4, 5, 6, 7, 8]
         );
         // Tabs without recipes in this game show nothing.
         assert!(recipe_book_visible(

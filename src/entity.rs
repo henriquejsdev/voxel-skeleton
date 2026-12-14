@@ -75,6 +75,8 @@ pub enum EntityKind {
     Sheep,
     Chicken,
     PlayerWide,
+    Zombie,
+    Skeleton,
 }
 
 impl EntityKind {
@@ -85,11 +87,23 @@ impl EntityKind {
         EntityKind::Chicken,
     ];
 
+    /// Hostile species (night spawns, chase AI). Kept out of [`Self::ALL`]
+    /// so passive spawn pools never pick them.
+    pub const HOSTILE: [EntityKind; 2] = [EntityKind::Zombie, EntityKind::Skeleton];
+
+    pub fn is_hostile(self) -> bool {
+        matches!(self, EntityKind::Zombie | EntityKind::Skeleton)
+    }
+
     /// Jar `LayerDefinition.create(mesh, W, H)` texture size (research §2.1):
     /// pig/cow 64x64, sheep/chicken 64x32.
     pub fn texture_size(self) -> (u16, u16) {
         match self {
-            EntityKind::Pig | EntityKind::Cow | EntityKind::PlayerWide => (64, 64),
+            EntityKind::Pig
+            | EntityKind::Cow
+            | EntityKind::PlayerWide
+            | EntityKind::Zombie
+            | EntityKind::Skeleton => (64, 64),
             EntityKind::Sheep | EntityKind::Chicken => (64, 32),
         }
     }
@@ -117,6 +131,8 @@ impl EntityKind {
             // variants, then a loose `skin.png`) before its procedural
             // fallback, so this list is documentation, not the resolver.
             EntityKind::PlayerWide => &["entity/player/wide/steve.png"],
+            EntityKind::Zombie => &["entity/zombie/zombie.png"],
+            EntityKind::Skeleton => &["entity/skeleton/skeleton.png"],
         }
     }
 
@@ -134,6 +150,8 @@ impl EntityKind {
             // Steve shirt teal; the world fallback in `main.rs` builds a
             // coarse region-tinted 64x64 skin instead of this solid.
             (EntityKind::PlayerWide, _) => [0, 170, 170, 255],
+            (EntityKind::Zombie, _) => [76, 105, 70, 255],
+            (EntityKind::Skeleton, _) => [192, 192, 192, 255],
         }
     }
 }
@@ -311,6 +329,9 @@ pub fn model_for(kind: EntityKind) -> EntityModel {
         EntityKind::Sheep => sheep_model(),
         EntityKind::Chicken => chicken_model(),
         EntityKind::PlayerWide => player_model(false),
+        // Zombies/skeletons use the humanoid player geometry with their
+        // own 64x64 textures (same UV layout, vanilla HumanoidModel).
+        EntityKind::Zombie | EntityKind::Skeleton => player_model(false),
     }
 }
 
@@ -419,7 +440,7 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
         0.0,
     ];
     match kind {
-        EntityKind::PlayerWide => {
+        EntityKind::PlayerWide | EntityKind::Zombie | EntityKind::Skeleton => {
             // Order: head, hat, body, jacket, right_arm, right_sleeve,
             // left_arm, left_sleeve, right_leg, right_pants, left_leg,
             // left_pants.

@@ -34,13 +34,13 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.15.0-lan` (ver
-`versions/v0.15.0-lan/manifest.json`) — **LAN local Rust↔Rust**: host em
-*Abrir em LAN* (porta 25565) e cliente em *Multijogador*, com blocos,
-poses e chat sincronizados ao vivo sobre protocolo próprio testado.
-Antes: chat completo com comandos, 23 blocos novos (atlas 16×5), luz de
-bloco real, criativo completo com pick do meio e mundo Plano. A jornada
-continua: hostis/combate, otimização e a 1.0 (worldgen idêntico ao Java).
+Versão atual do snapshot: `v0.16.0-hostiles` (ver
+`versions/v0.16.0-hostiles/manifest.json`) — **zumbis e esqueletos** à
+noite (perseguição, golpes com knockback), **espadas** de madeira/pedra
+com dano e durabilidade por item, e **drops completos** de todos os mobs.
+Antes: LAN local Rust↔Rust sincronizando blocos/poses/chat, chat com
+comandos, 23 blocos novos, luz de bloco real, criativo completo e mundo
+Plano. A jornada continua: mais hostis/arco, fornalha, otimização e a 1.0.
 
 **Clean-room:** todo o código e todos os assets visuais deste repositório
 foram escritos do zero para este projeto. Nenhum código ou asset da Mojang

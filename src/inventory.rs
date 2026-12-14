@@ -24,6 +24,21 @@ pub enum Item {
     Lapis,
     Diamond,
     Emerald,
+    // v0.16 combat/food/drops batch.
+    WoodenSword,
+    StoneSword,
+    Bow,
+    Arrow,
+    RottenFlesh,
+    Bone,
+    StringItem,
+    Gunpowder,
+    Leather,
+    Feather,
+    RawPorkchop,
+    RawBeef,
+    RawChicken,
+    RawMutton,
 }
 
 impl Item {
@@ -44,6 +59,20 @@ impl Item {
             Item::Lapis => "minecraft:lapis_lazuli",
             Item::Diamond => "minecraft:diamond",
             Item::Emerald => "minecraft:emerald",
+            Item::WoodenSword => "minecraft:wooden_sword",
+            Item::StoneSword => "minecraft:stone_sword",
+            Item::Bow => "minecraft:bow",
+            Item::Arrow => "minecraft:arrow",
+            Item::RottenFlesh => "minecraft:rotten_flesh",
+            Item::Bone => "minecraft:bone",
+            Item::StringItem => "minecraft:string",
+            Item::Gunpowder => "minecraft:gunpowder",
+            Item::Leather => "minecraft:leather",
+            Item::Feather => "minecraft:feather",
+            Item::RawPorkchop => "minecraft:porkchop",
+            Item::RawBeef => "minecraft:beef",
+            Item::RawChicken => "minecraft:chicken",
+            Item::RawMutton => "minecraft:mutton",
         }
     }
 
@@ -111,6 +140,20 @@ impl Item {
             "minecraft:spruce_log" => Some(Item::Block(Block::SpruceLog)),
             "minecraft:spruce_planks" => Some(Item::Block(Block::SprucePlanks)),
             "minecraft:ice" => Some(Item::Block(Block::Ice)),
+            "minecraft:wooden_sword" => Some(Item::WoodenSword),
+            "minecraft:stone_sword" => Some(Item::StoneSword),
+            "minecraft:bow" => Some(Item::Bow),
+            "minecraft:arrow" => Some(Item::Arrow),
+            "minecraft:rotten_flesh" => Some(Item::RottenFlesh),
+            "minecraft:bone" => Some(Item::Bone),
+            "minecraft:string" => Some(Item::StringItem),
+            "minecraft:gunpowder" => Some(Item::Gunpowder),
+            "minecraft:leather" => Some(Item::Leather),
+            "minecraft:feather" => Some(Item::Feather),
+            "minecraft:porkchop" => Some(Item::RawPorkchop),
+            "minecraft:beef" => Some(Item::RawBeef),
+            "minecraft:chicken" => Some(Item::RawChicken),
+            "minecraft:mutton" => Some(Item::RawMutton),
             _ => None,
         }
     }
@@ -134,13 +177,28 @@ impl Item {
             Item::Lapis => 41,
             Item::Diamond => 42,
             Item::Emerald => 43,
+            Item::WoodenSword => 80,
+            Item::StoneSword => 81,
+            Item::RottenFlesh => 82,
+            Item::Bone => 83,
+            Item::Arrow => 84,
+            Item::Bow => 85,
+            Item::StringItem => 86,
+            Item::Gunpowder => 87,
+            Item::Leather => 88,
+            Item::Feather => 89,
+            Item::RawPorkchop => 90,
+            Item::RawBeef => 91,
+            Item::RawChicken => 92,
+            Item::RawMutton => 93,
         }
     }
 
     pub fn max_durability(&self) -> Option<u16> {
         match self {
-            Item::WoodenPickaxe | Item::WoodenAxe => Some(59),
-            Item::StonePickaxe | Item::StoneAxe => Some(131),
+            Item::WoodenPickaxe | Item::WoodenAxe | Item::WoodenSword => Some(59),
+            Item::StonePickaxe | Item::StoneAxe | Item::StoneSword => Some(131),
+            Item::Bow => Some(384),
             _ => None,
         }
     }
@@ -148,8 +206,28 @@ impl Item {
     pub fn is_tool(&self) -> bool {
         matches!(
             self,
-            Item::WoodenPickaxe | Item::StonePickaxe | Item::WoodenAxe | Item::StoneAxe
+            Item::WoodenPickaxe
+                | Item::StonePickaxe
+                | Item::WoodenAxe
+                | Item::StoneAxe
+                | Item::WoodenSword
+                | Item::StoneSword
+                | Item::Bow
         )
+    }
+
+    /// Melee damage when held (vanilla attack damage; bare fist = 1,
+    /// applied by the caller).
+    pub fn attack_damage(&self) -> f32 {
+        match self {
+            Item::WoodenSword => 4.0,
+            Item::StoneSword => 5.0,
+            Item::WoodenPickaxe => 2.0,
+            Item::StonePickaxe => 3.0,
+            Item::WoodenAxe => 7.0,
+            Item::StoneAxe => 9.0,
+            _ => 1.0,
+        }
     }
 
     pub fn tool_speed_for(&self, block: Block) -> u32 {
@@ -167,7 +245,11 @@ impl Item {
                 | Block::RedstoneOre
                 | Block::LapisOre
                 | Block::DiamondOre
-                | Block::EmeraldOre,
+                | Block::EmeraldOre
+                | Block::StoneBricks
+                | Block::EndStone
+                | Block::Obsidian
+                | Block::QuartzBlock,
             ) => 2,
             (
                 Item::StonePickaxe,
@@ -182,7 +264,11 @@ impl Item {
                 | Block::RedstoneOre
                 | Block::LapisOre
                 | Block::DiamondOre
-                | Block::EmeraldOre,
+                | Block::EmeraldOre
+                | Block::StoneBricks
+                | Block::EndStone
+                | Block::Obsidian
+                | Block::QuartzBlock,
             ) => 4,
             (Item::WoodenAxe, Block::Log | Block::Planks | Block::CraftingTable) => 2,
             (Item::StoneAxe, Block::Log | Block::Planks | Block::CraftingTable) => 4,
@@ -205,7 +291,11 @@ impl Item {
                 | Block::RedstoneOre
                 | Block::LapisOre
                 | Block::DiamondOre
-                | Block::EmeraldOre,
+                | Block::EmeraldOre
+                | Block::StoneBricks
+                | Block::EndStone
+                | Block::Obsidian
+                | Block::QuartzBlock,
             ) => true,
             (
                 Item::WoodenAxe | Item::StoneAxe,

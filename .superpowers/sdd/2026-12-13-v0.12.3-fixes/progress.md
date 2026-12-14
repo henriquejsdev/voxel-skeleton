@@ -36,3 +36,8 @@ Base: v0.12.2-fixes (9380F0F7…).
 - Chat T/Enter/Esc com fade vanilla + comandos /help /seed /gamemode /tp /time /give /kill (SUITES 315+139). Snapshot D97BC18F….
 - LAN v1 Rust<->Rust: protocolo JSON prefixado (src/net.rs) com smoke de socket real; host 25565 / cliente por endereco; sincroniza blocos/poses/chat; cliente efemero (nunca salva). Snapshot 41B3628D… (315+143).
 - Proximo: hostis + espadas + drops; depois otimizacao; 1.0 por ultimo (Java<->Rust so no fim).
+
+## 0.16.0-hostiles (2026-12-14)
+- Zumbi/esqueleto (texturas do pack, geometria humanoide), IA de perseguicao + melee com cooldown, spawn noturno escuro cap 6.
+- Espadas madeira/pedra (dano 4/5, durabilidade, receita+livro) e dano por item no ataque (machados 7/9, picaretas 2/3).
+- Drops de mob completos (porco/vaca/ovelha/galinha/zumbi/esqueleto); atlas 96 tiles. Suites 315+144. Snapshot 5ABB31EF….

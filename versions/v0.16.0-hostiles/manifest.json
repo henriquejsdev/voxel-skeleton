@@ -1,0 +1,49 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.16.0-hostiles",
+    "previous_version": "0.15.0-lan",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "5ABB31EF8632CEB4618F7AAA758780C58E82A3B65677656EF2694A50A4FB75F2",
+        "bytes": 29750693,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "zumbi e esqueleto (v0.16.0): EntityKind novos com textura do pack (entity/zombie/zombie.png, entity/skeleton/skeleton.png) sobre a geometria/mesh humanoides do jogador; vida 20, hitboxes vanilla (0.6 x 1.95/1.99)",
+        "IA hostil: perseguicao ate 16 blocos (zumbi ~2.3 m/s, esqueleto ~2.5), golpe corpo-a-corpo a cada 1s (zumbi 3, esqueleto 2) com knockback no jogador; nao fogem ao apanhar; spawn noturno (13000-23000) em celulas escuras (<=7), ate 6 vivos",
+        "combate com itens (v0.16.0): dano por item segurado — espada de madeira 4, de pedra 5, machados 7/9, picaretas 2/3, punho 1; espadas com durabilidade (59/131) e receitas novas no livro (padrao vertical material+graveto)",
+        "drops de mob completos (v0.16.0): porco→porco cru, vaca→bife+couro, ovelha→carneiro+lã, galinha→frango+pena, zumbi→carne podre 0-2, esqueleto→osso/flecha 0-2; XP hostil = 5. Atlas cresce pra 96 tiles com os icones novos",
+        "base v0.15.0 (LAN local Rust<->Rust): versions/v0.15.0-lan/manifest.json"
+    ],
+    "tests": {
+        "lib": 315,
+        "bin": 144,
+        "total": 459
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; sobreviva a noite (zumbis/esqueletos) e crafte uma espada."
+    },
+    "scope_notes": [
+        "Esqueletos ainda lutam corpo-a-corpo (arco/flechas disparaveis na proxima fatia); spiders/creepers/aranhas ficam pro lote seguinte.",
+        "Clean-room mantido."
+    ],
+    "known_limitations": [
+        "sem arco disparavel (item existe, sem flechas atiradas), sem armaduras/escudo",
+        "spawn hostil so no gate noturno (cavernas escuras de dia ficam pra quando houver cavernas)",
+        "mobs seguem runtime-only (nao persistem no save)"
+    ],
+    "roadmap": [
+        "0.17.x: creeper + aranha + flechas do esqueleto, escadas/lajes/cercas/portas, fornalha (ferro!)",
+        "0.18.x: otimizacao medida (meshing threads, presets), mais biomas",
+        "1.0: worldgen identico por seed ao Java 1.21.11; Java<->Rust por ultimo"
+    ]
+}

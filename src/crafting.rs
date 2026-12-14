@@ -12,6 +12,8 @@ const SHAPED: &[(&[&str], Item, u8)] = &[
     (&["CCC", "_S_", "_S_"], Item::StonePickaxe, 1),
     (&["PP", "PS", "_S"], Item::WoodenAxe, 1),
     (&["CC", "CS", "_S"], Item::StoneAxe, 1),
+    (&["P", "P", "S"], Item::WoodenSword, 1),
+    (&["C", "C", "S"], Item::StoneSword, 1),
 ];
 
 /// A matched recipe: the result stack plus the original grid indices of
