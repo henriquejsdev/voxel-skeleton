@@ -20,3 +20,10 @@ Base: snapshot v0.12.1-visual-parity (7CF446BF…). Depois deste patch, 1.0 come
 ## Pendente
 - Suíte completa + build release + snapshot v0.12.2 + manifesto/README + commit/push + release GitHub.
 - Conferência visual do operador (mão mais baixa, item 3ª pessoa, livro).
+
+## Fechamento (2026-12-13)
+- Suites: jogo 312 lib + 134 bin (446), launcher 64 — verdes.
+- Snapshot v0.12.2-fixes: sha256 9380F0F777DCB6421F67E5DB7A3C04CFCDE09C394D995CFEF3C3CA7B2BA5D9C4, 29508744 bytes; manifesto verificado (JSON+hash).
+- GitHub: commit 773dd6c pushado; release v0.12.2-fixes publicada com exe+SHA256SUMS.txt.
+- Conferencia visual final (mao mais baixa, item 3a pessoa, livro) fica com o operador.
+- Proxima milestone: 1.0 (mundogen identico Java 1.21.11, cavernas, mobs hostis, otimizacao medida).
