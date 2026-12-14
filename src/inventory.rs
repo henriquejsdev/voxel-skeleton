@@ -55,6 +55,8 @@ pub enum Item {
     CookedMutton,
     Honeycomb,
     SlimeBall,
+    // v0.35.2 (comparator recipe; quartz ore arrives with the Nether).
+    Quartz,
 }
 
 impl Item {
@@ -102,6 +104,26 @@ impl Item {
             Item::CookedMutton => "minecraft:cooked_mutton",
             Item::Honeycomb => "minecraft:honeycomb",
             Item::SlimeBall => "minecraft:slime_ball",
+            Item::Quartz => "minecraft:quartz",
+        }
+    }
+
+    /// Vanilla max stack size (comparator fullness math): tools and
+    /// the bow stack to 1 when undamaged logic is bypassed; our
+    /// durability-bearing items are exactly those, everything else 64.
+    pub fn max_stack(self) -> u8 {
+        match self {
+            Item::WoodenPickaxe
+            | Item::StonePickaxe
+            | Item::WoodenAxe
+            | Item::StoneAxe
+            | Item::IronPickaxe
+            | Item::IronAxe
+            | Item::IronSword
+            | Item::WoodenSword
+            | Item::StoneSword
+            | Item::Bow => 1,
+            _ => 64,
         }
     }
 
@@ -224,6 +246,9 @@ impl Item {
             "minecraft:sticky_piston" => Some(Item::Block(Block::StickyPistonNorth)),
             "minecraft:slime_ball" => Some(Item::SlimeBall),
             "minecraft:repeater" => Some(Item::Block(Block::RepeaterNorth)),
+            "minecraft:comparator" => Some(Item::Block(Block::ComparatorNorth)),
+            "minecraft:redstone_lamp" => Some(Item::Block(Block::RedstoneLamp)),
+            "minecraft:quartz" => Some(Item::Quartz),
             "minecraft:chest" => Some(Item::Block(Block::ChestSouth)),
             _ => None,
         }
@@ -233,6 +258,9 @@ impl Item {
         match self {
             // Crafting table: the West face is its front (tile 18).
             Item::Block(Block::CraftingTable) => Block::CraftingTable.tile(Face::West),
+            // Dust keeps the redstone-pile item icon (its block tile
+            // is the ground-dust texture since v0.35.3).
+            Item::Block(Block::RedstoneDust) => 40,
             Item::Block(block) => block.tile(Face::North),
             Item::Stick => 13,
             Item::WoodenPickaxe => 14,
@@ -275,6 +303,7 @@ impl Item {
             Item::Charcoal => 108,
             Item::Honeycomb => 111,
             Item::SlimeBall => 115,
+            Item::Quartz => 124,
         }
     }
 
@@ -740,6 +769,21 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         Block::RepeaterEast | Block::RepeaterEastOn => {
             vec![Item::Block(Block::RepeaterEast)]
         }
+        // Comparators drop the compare-mode OFF variant of their facing.
+        Block::ComparatorNorth | Block::ComparatorNorthOn | Block::ComparatorNorthSubtract | Block::ComparatorNorthSubtractOn => {
+            vec![Item::Block(Block::ComparatorNorth)]
+        }
+        Block::ComparatorSouth | Block::ComparatorSouthOn | Block::ComparatorSouthSubtract | Block::ComparatorSouthSubtractOn => {
+            vec![Item::Block(Block::ComparatorSouth)]
+        }
+        Block::ComparatorWest | Block::ComparatorWestOn | Block::ComparatorWestSubtract | Block::ComparatorWestSubtractOn => {
+            vec![Item::Block(Block::ComparatorWest)]
+        }
+        Block::ComparatorEast | Block::ComparatorEastOn | Block::ComparatorEastSubtract | Block::ComparatorEastSubtractOn => {
+            vec![Item::Block(Block::ComparatorEast)]
+        }
+        Block::RedstoneLampOn => vec![Item::Block(Block::RedstoneLamp)],
+        Block::RedstoneLamp => vec![Item::Block(Block::RedstoneLamp)],
         Block::StonePressurePlatePressed => vec![Item::Block(Block::StonePressurePlate)],
         Block::WoodenPressurePlatePressed => vec![Item::Block(Block::WoodenPressurePlate)],
         Block::LeverOn => vec![Item::Block(Block::Lever)],

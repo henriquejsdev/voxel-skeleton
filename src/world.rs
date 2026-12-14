@@ -476,8 +476,23 @@ impl World {
     /// maximum 15-step run from any source inside.
     pub fn recompute_dust_around(&mut self, cx: i32, cy: i32, cz: i32) {
         let r = 16;
+        for _pass in 0..16 {
         // Scan the box once: collect dust cells, clear their levels,
         // and seed queue entries from adjacent active sources.
+        // v0.35.2: comparator outputs computed from the pre-clear
+        // dust snapshot (their back/side dust inputs), used as dust
+        // seeds in the scan below.
+        let mut comp_out: FxMap<(i32, i32, i32), u8> = FxMap::default();
+        for x in cx - r..=cx + r {
+            for y in cy - r..=cy + r {
+                for z in cz - r..=cz + r {
+                    if self.get_block(x, y, z).is_comparator() {
+                        let out = self.comparator_output(x, y, z);
+                        comp_out.insert((x, y, z), out);
+                    }
+                }
+            }
+        }
         let mut queue: VecDeque<(i32, i32, i32)> = VecDeque::new();
         for x in cx - r..=cx + r {
             for y in cy - r..=cy + r {
@@ -486,18 +501,31 @@ impl World {
                         self.dust_power.remove(&(x, y, z));
                     } else {
                         self.dust_power.remove(&(x, y, z));
-                        let powered = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
-                            .iter()
-                            .any(|&(dx, dy, dz)| {
-                                let nb = self.get_block(x + dx, y + dy, z + dz);
-                                nb.is_power_source_on()
-                                    // v0.29 diode: an ON repeater seeds
-                                    // only the dust cell it faces into.
-                                    || (nb.is_repeater_on()
-                                        && nb.repeater_facing() == Some([-dx, -dy, -dz]))
-                            });
-                        if powered {
-                            self.dust_power.insert((x, y, z), 15);
+                        let mut seed = 0u8;
+                        for (dx, dy, dz) in
+                            [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
+                        {
+                            let nb = self.get_block(x + dx, y + dy, z + dz);
+                            if nb.is_power_source_on() {
+                                seed = seed.max(15);
+                            // v0.29 diode: an ON repeater seeds only
+                            // the dust cell it faces into.
+                            } else if nb.is_repeater_on()
+                                && nb.repeater_facing() == Some([-dx, -dy, -dz])
+                            {
+                                seed = seed.max(15);
+                            // v0.35.2: an ON comparator seeds the dust
+                            // it faces with its computed output.
+                            } else if nb.is_comparator()
+                                && nb.comparator_facing() == Some([-dx, -dy, -dz])
+                            {
+                                seed = seed.max(
+                                    comp_out.get(&(x + dx, y + dy, z + dz)).copied().unwrap_or(0),
+                                );
+                            }
+                        }
+                        if seed > 0 {
+                            self.dust_power.insert((x, y, z), seed);
                             queue.push_back((x, y, z));
                         }
                     }
@@ -519,6 +547,133 @@ impl World {
                     }
                 }
             }
+        }
+        // v0.35.2: if comparator outputs moved once dust settled,
+        // redo the pass with the fresh snapshot (a comparator chain
+        // propagates one hop per pass; bounded, breaks when stable).
+        let mut stable = true;
+        for x in cx - r..=cx + r {
+            for y in cy - r..=cy + r {
+                for z in cz - r..=cz + r {
+                    if self.get_block(x, y, z).is_comparator()
+                        && self.comparator_output(x, y, z)
+                            != comp_out.get(&(x, y, z)).copied().unwrap_or(0)
+                    {
+                        stable = false;
+                    }
+                }
+            }
+        }
+        if stable {
+            break;
+        }
+        }
+    }
+
+    /// Comparator-read signal of a container cell (wiki fullness
+    /// formula): chest = 27 slots, furnace = 3 slots (input/fuel/
+    /// output). Empty container = 0; otherwise
+    /// `floor(1 + (sumFullness / slots) * 14)` clamped to 15.
+    /// `None` when the cell holds no readable container.
+    pub fn container_comparator_signal(&self, x: i32, y: i32, z: i32) -> Option<u8> {
+        let b = self.get_block(x, y, z);
+        let sig = |sum: f32, slots: f32, any: bool| -> u8 {
+            if any {
+                (1.0 + (sum / slots) * 14.0).floor() as u8
+            } else {
+                0
+            }
+            .min(15)
+        };
+        if b.is_chest() {
+            let chest = self.chests.get(&(x, y, z))?;
+            let (mut sum, mut any) = (0f32, false);
+            for slot in chest.slots.iter().flatten() {
+                sum += slot.count as f32 / slot.item.max_stack() as f32;
+                any = true;
+            }
+            return Some(sig(sum, crate::inventory::CHEST_SLOTS as f32, any));
+        }
+        if b == Block::Furnace {
+            let f = self.furnaces.get(&(x, y, z))?;
+            let (mut sum, mut any) = (0f32, false);
+            for slot in [f.input, f.fuel, f.output].iter().flatten() {
+                sum += slot.count as f32 / slot.item.max_stack() as f32;
+                any = true;
+            }
+            return Some(sig(sum, 3.0, any));
+        }
+        None
+    }
+
+    /// Point-to-point power reading used for comparator back/side
+    /// inputs: dust level, active source (15), repeater/comparator
+    /// feeding INTO `toward` (comparator output is depth-guarded).
+    fn comparator_point_signal(
+        &self,
+        cell: (i32, i32, i32),
+        toward: (i32, i32, i32),
+        depth: u8,
+    ) -> u8 {
+        let b = self.get_block(cell.0, cell.1, cell.2);
+        if b == Block::RedstoneDust {
+            return self.dust_level(cell.0, cell.1, cell.2);
+        }
+        if b.is_power_source_on() {
+            return 15;
+        }
+        let dir = [toward.0 - cell.0, toward.1 - cell.1, toward.2 - cell.2];
+        if b.is_repeater_on() && b.repeater_facing() == Some(dir) {
+            return 15;
+        }
+        if depth < 4 && b.is_comparator_on() && b.comparator_facing() == Some(dir) {
+            return self.comparator_output_depth(cell.0, cell.1, cell.2, depth + 1);
+        }
+        0
+    }
+
+    /// Full comparator output at a cell (0 for non-comparators).
+    /// Back input reads containers (directly or through one opaque
+    /// conducting block); side inputs never read containers (wiki:
+    /// only strongly-powering neighbours count). Compare mode:
+    /// rear unless a side exceeds it. Subtract: rear - max(side).
+    pub fn comparator_output(&self, x: i32, y: i32, z: i32) -> u8 {
+        self.comparator_output_depth(x, y, z, 0)
+    }
+
+    fn comparator_output_depth(&self, x: i32, y: i32, z: i32, depth: u8) -> u8 {
+        let b = self.get_block(x, y, z);
+        let Some(f) = b.comparator_facing() else {
+            return 0;
+        };
+        let back = (x - f[0], y - f[1], z - f[2]);
+        let input = match self.container_comparator_signal(back.0, back.1, back.2) {
+            Some(s) => s,
+            None => {
+                let bb = self.get_block(back.0, back.1, back.2);
+                let through = if bb.is_opaque() {
+                    let back2 = (back.0 - f[0], back.1 - f[1], back.2 - f[2]);
+                    self.container_comparator_signal(back2.0, back2.1, back2.2)
+                } else {
+                    None
+                };
+                match through {
+                    Some(s) => s,
+                    None => self.comparator_point_signal(back, (x, y, z), depth),
+                }
+            }
+        };
+        let side_a = (x + f[2], y, z - f[0]);
+        let side_b = (x - f[2], y, z + f[0]);
+        let side = self
+            .comparator_point_signal(side_a, (x, y, z), depth)
+            .max(self.comparator_point_signal(side_b, (x, y, z), depth));
+        if b.comparator_subtract() {
+            input.saturating_sub(side)
+        } else if input > side {
+            input
+        } else {
+            0
         }
     }
 
@@ -2470,6 +2625,64 @@ mod tests {
         assert!(w.set_block(3, 383, 4, Block::Glass));
         assert_eq!(w.column_top(3, 4), 383);
         assert_eq!(w.column_top(1000, 1000), -1, "unloaded chunk");
+    }
+
+    // ---- Comparator (v0.35.2) ----
+
+    #[test]
+    fn comparator_reads_chest_fullness_and_modes() {
+        let mut w = air_world();
+        // Comparator at (5,10,5) outputting south; chest behind it.
+        assert!(w.set_block(5, 10, 5, Block::ComparatorSouth));
+        assert!(w.set_block(5, 10, 4, Block::ChestSouth));
+        assert_eq!(w.comparator_output(5, 10, 5), 0, "empty chest reads 0");
+        let stack = || Some(ItemStack::new(crate::inventory::Item::Block(Block::Stone), 64));
+        w.chest_mut(5, 10, 4).slots[0] = stack();
+        assert_eq!(w.comparator_output(5, 10, 5), 1, "one full stack of 27 -> 1");
+        for i in 1..13 {
+            w.chest_mut(5, 10, 4).slots[i] = stack();
+        }
+        // 13/27 full: floor(1 + 13/27*14) = floor(7.74) = 7.
+        assert_eq!(w.comparator_output(5, 10, 5), 7);
+        for i in 13..27 {
+            w.chest_mut(5, 10, 4).slots[i] = stack();
+        }
+        assert_eq!(w.comparator_output(5, 10, 5), 15, "full chest -> 15");
+        // Compare mode with a stronger side input (lever east) shuts off.
+        assert!(w.set_block(6, 10, 5, Block::LeverOn));
+        for i in 13..27 {
+            w.chest_mut(5, 10, 4).slots[i] = None;
+        }
+        assert_eq!(w.comparator_output(5, 10, 5), 0, "compare: side 15 > rear 7 -> 0");
+        // Subtract mode: rear 7 - side 15 saturates to 0; with the
+        // lever off the side reads 0 and subtract passes the rear 7.
+        assert!(w.set_block(5, 10, 5, Block::ComparatorSouthSubtract));
+        assert_eq!(w.comparator_output(5, 10, 5), 0, "subtract: 7 - 15 saturates");
+        assert!(w.set_block(6, 10, 5, Block::Lever));
+        assert_eq!(w.comparator_output(5, 10, 5), 7, "subtract: 7 - 0 = 7");
+        // A lever directly behind reads as a plain 15 input.
+        assert!(w.set_block(5, 10, 4, Block::LeverOn));
+        assert!(w.set_block(5, 10, 5, Block::ComparatorSouth));
+        assert_eq!(w.comparator_output(5, 10, 5), 15, "lever behind -> 15");
+    }
+
+    #[test]
+    fn comparator_seeds_front_dust_with_output() {
+        let mut w = air_world();
+        // Lever -> dust (15) -> comparator (compare) -> dust front.
+        // Layout along z: lever (5,10,3), dust (5,10,4) on stone,
+        // comparator at (5,10,5) facing south, dust at (5,10,6).
+        assert!(w.set_block(5, 9, 3, Block::Stone));
+        assert!(w.set_block(5, 9, 4, Block::Stone));
+        assert!(w.set_block(5, 9, 5, Block::Stone));
+        assert!(w.set_block(5, 9, 6, Block::Stone));
+        assert!(w.set_block(5, 10, 3, Block::LeverOn));
+        assert!(w.set_block(5, 10, 4, Block::RedstoneDust));
+        assert!(w.set_block(5, 10, 5, Block::ComparatorSouth));
+        assert!(w.set_block(5, 10, 6, Block::RedstoneDust));
+        w.recompute_dust_around(5, 10, 5);
+        assert_eq!(w.dust_level(5, 10, 4), 15, "back dust powered by lever");
+        assert_eq!(w.dust_level(5, 10, 6), 15, "front dust seeded by comparator");
     }
 
     // ---- Sky-light propagation (v0.10 Task 3) ----

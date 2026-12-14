@@ -446,9 +446,14 @@ fn piston_head_elements(block: Block) -> Vec<ModelElement> {
         Some([0, -1, 0]) => ([0.0, 0.0, 0.0], [16.0, 4.0, 16.0]),
         _ => ([12.0, 0.0, 0.0], [16.0, 16.0, 16.0]),
     };
+    let (arm_from, arm_to) = match block.piston_facing() {
+        Some([0, 0, -1]) | Some([0, 0, 1]) => ([6.0, 6.0, 0.0], [10.0, 10.0, 16.0]),
+        Some([-1, 0, 0]) | Some([1, 0, 0]) => ([0.0, 6.0, 6.0], [16.0, 10.0, 10.0]),
+        _ => ([6.0, 0.0, 6.0], [10.0, 16.0, 10.0]),
+    };
     vec![
         box_element(plate_from, plate_to, tex),
-        box_element([6.0, 0.0, 6.0], [10.0, 16.0, 10.0], tex),
+        box_element(arm_from, arm_to, tex),
     ]
 }
 
@@ -616,8 +621,8 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
         }
         Block::Candle | Block::WhiteCandle | Block::OrangeCandle | Block::CandleLit
         | Block::WhiteCandleLit | Block::OrangeCandleLit => vec![box_element(
-            [6.0, 0.0, 6.0],
-            [10.0, 7.0, 10.0],
+            [7.0, 0.0, 7.0],
+            [9.0, 7.0, 9.0],
             tile_path(block.tile(Face::North), "block/white_wool"),
         )],
         // v0.23 open states: door slab swung to the east edge, trapdoor
@@ -650,11 +655,21 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
         // v0.25 power blocks: lever = base block + tilted handle stub
         // (one box fallback), redstone torch = thin stick, buttons = a
         // small plate (pressed = thinner, sunk into the cell).
-        Block::Lever | Block::LeverOn => vec![box_element(
-            [5.0, 0.0, 5.0],
-            [11.0, 9.0, 11.0],
-            tile_path(block.tile(Face::North), "item/stick"),
-        )],
+        // Lever (v0.35.3): cobblestone base block + handle box. The
+        // ±45° handle tilt needs element rotation (unsupported in
+        // fallbacks yet), so the handle stays vertical for now.
+        Block::Lever | Block::LeverOn => vec![
+            box_element(
+                [4.0, 0.0, 4.0],
+                [12.0, 4.0, 12.0],
+                tile_path(12, "block/cobblestone"),
+            ),
+            box_element(
+                [7.0, 4.0, 7.0],
+                [9.0, 11.0, 9.0],
+                tile_path(block.tile(Face::North), "block/lever"),
+            ),
+        ],
         Block::RedstoneTorch => vec![box_element(
             [6.0, 0.0, 6.0],
             [10.0, 10.0, 10.0],
@@ -672,11 +687,18 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
         )],
         // v0.26: dust is a flat red smear on the cell floor; plates are
         // 2px slabs (1px when pressed).
-        Block::RedstoneDust => vec![box_element(
-            [0.0, 0.0, 0.0],
-            [16.0, 1.0, 16.0],
-            tile_path(block.tile(Face::North), "item/redstone"),
-        )],
+        Block::RedstoneDust => {
+            // Flat dust patch with the ground-dust texture (not the
+            // item icon); bottom face skipped. Connection-aware wire
+            // pieces are a later slice (multipart).
+            let mut el = box_element(
+                [0.0, 0.0, 0.0],
+                [16.0, 1.0, 16.0],
+                tile_path(block.tile(Face::North), "block/redstone_dust"),
+            );
+            el.faces[0] = None;
+            vec![el]
+        }
         Block::StonePressurePlate | Block::WoodenPressurePlate => vec![box_element(
             [1.0, 0.0, 1.0],
             [15.0, 2.0, 15.0],
@@ -749,43 +771,92 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
             lid.to = [15.0, 15.0, 15.0];
             vec![base, lid]
         }
-        // v0.29 repeater: stone slab + center emitter (red when on).
+        // v0.29 repeater + v0.35.3 textures: smooth-stone slab with
+        // the repeater circuit texture on top (on/off by variant)
+        // and a torch-textured emitter post. Post-layout rotation
+        // by facing is a later slice.
         Block::RepeaterNorth
         | Block::RepeaterSouth
         | Block::RepeaterWest
-        | Block::RepeaterEast => vec![
-            box_element(
-                [1.0, 0.0, 1.0],
-                [15.0, 2.0, 15.0],
-                tile_path(block.tile(Face::North), "block/stone"),
-            ),
-            box_element(
-                [6.0, 2.0, 6.0],
-                [10.0, 4.0, 10.0],
-                tile_path(block.tile(Face::North), "block/stone"),
-            ),
-        ],
-        Block::RepeaterNorthOn
+        | Block::RepeaterEast
+        | Block::RepeaterNorthOn
         | Block::RepeaterSouthOn
         | Block::RepeaterWestOn
-        | Block::RepeaterEastOn => vec![
-            box_element(
+        | Block::RepeaterEastOn => {
+            let on = block.is_repeater_on();
+            let mut slab = box_element(
                 [1.0, 0.0, 1.0],
                 [15.0, 2.0, 15.0],
-                tile_path(block.tile(Face::North), "block/stone"),
-            ),
-            box_element(
-                [6.0, 2.0, 6.0],
-                [10.0, 4.0, 10.0],
-                tile_path(40, "item/redstone"),
-            ),
-        ],
+                tile_path(142, "block/smooth_stone"),
+            );
+            slab.faces[1] = Some(std_face(
+                ModelDir::Up,
+                tile_path(if on { 144 } else { 143 }, "block/repeater"),
+            ));
+            let post = if on {
+                tile_path(126, "block/redstone_torch")
+            } else {
+                tile_path(127, "block/redstone_torch_off")
+            };
+            vec![slab, box_element([6.0, 2.0, 6.0], [10.0, 4.0, 10.0], post)]
+        }
+        // v0.35.2 comparator fallback (pack models win when present):
+        // base slab + two output-end posts + input-end post, rotated
+        // from the jar's south-facing (output +z) layout by facing.
+        block if block.is_comparator() => {
+            fn rot(facing: [i32; 3], from: [f32; 3], to: [f32; 3]) -> ([f32; 3], [f32; 3]) {
+                let t = |x: f32, z: f32| match facing {
+                    [0, 0, -1] => (16.0 - x, 16.0 - z),
+                    [1, 0, 0] => (z, 16.0 - x),
+                    [-1, 0, 0] => (16.0 - z, x),
+                    _ => (x, z),
+                };
+                let (x0, z0) = t(from[0], from[2]);
+                let (x1, z1) = t(to[0], to[2]);
+                (
+                    [x0.min(x1), from[1], z0.min(z1)],
+                    [x0.max(x1), to[1], z0.max(z1)],
+                )
+            }
+            let facing = block.comparator_facing().unwrap_or([0, 0, 1]);
+            let el = |from: [f32; 3], to: [f32; 3], tex: &str| {
+                let (f, t) = rot(facing, from, to);
+                box_element(f, t, tex)
+            };
+            let post_on = if block.is_comparator_on() {
+                tile_path(126, "block/redstone_torch")
+            } else {
+                tile_path(127, "block/redstone_torch_off")
+            };
+            let mut slab = el(
+                [0.0, 0.0, 0.0],
+                [16.0, 2.0, 16.0],
+                tile_path(142, "block/smooth_stone"),
+            );
+            slab.faces[1] = Some(std_face(
+                ModelDir::Up,
+                tile_path(block.tile(Face::North), "block/comparator"),
+            ));
+            vec![
+                slab,
+                el([4.0, 2.0, 11.0], [6.0, 7.0, 13.0], post_on),
+                el([10.0, 2.0, 11.0], [12.0, 7.0, 13.0], post_on),
+                el([7.0, 2.0, 2.0], [9.0, 5.0, 4.0], tile_path(127, "block/redstone_torch_off")),
+            ]
+        }
         _ => {
             // Full cube_all blocks (dirt, stone, planks, sand, glass,
-            // bedrock, cobblestone, ores): one texture on every face,
-            // taken from the block's tile via the TILE_PATHS inverse.
-            let texture = tile_path(block.tile(Face::North), "");
-            vec![cube_element([texture; 6])]
+            // bedrock, cobblestone, ores, TNT...): per-face textures
+            // from block.tile(face) in Down/Up/North/South/West/East
+            // order (TNT top/bottom, log end grain, pumpkin tops).
+            vec![cube_element([
+                tile_path(block.tile(Face::Bottom), ""),
+                tile_path(block.tile(Face::Top), ""),
+                tile_path(block.tile(Face::North), ""),
+                tile_path(block.tile(Face::South), ""),
+                tile_path(block.tile(Face::West), ""),
+                tile_path(block.tile(Face::East), ""),
+            ])]
         }
     }
 }
@@ -1005,8 +1076,8 @@ mod tests {
         assert_eq!(top[0].from, [0.0, 13.0, 0.0]);
         assert_eq!(top[0].to, [16.0, 16.0, 16.0]);
         let candle = fallback_elements(Block::Candle);
-        assert_eq!(candle[0].from, [6.0, 0.0, 6.0]);
-        assert_eq!(candle[0].to, [10.0, 7.0, 10.0]);
+        assert_eq!(candle[0].from, [7.0, 0.0, 7.0]);
+        assert_eq!(candle[0].to, [9.0, 7.0, 9.0]);
     }
 
     #[test]

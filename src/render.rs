@@ -281,7 +281,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     if (input.uv.x < 0.0) {
         // Sentinel flat-colour geometry (selection lines): unchanged,
         // no vertex light, no fog.
-        return vec4<f32>(1.0, 1.0, 1.0, 1.0) * input.shade;
+        return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
     // Daylight reconciliation (no double-darkening): params.x is the
     // FINAL day multiplier main already computed (daylight_at's
@@ -319,11 +319,11 @@ fn fs_main_cutout(input: VertexOutput) -> @location(0) vec4<f32> {
     if (input.uv.x < 0.0) {
         return vec4<f32>(1.0, 1.0, 1.0, 1.0) * input.shade;
     }
-    // Explicit level 0 (v0.35.1): entity textures are single-level
-    // Nearest, so implicit derivatives are meaningless — and on some
-    // drivers they produced NaN samples that silently dropped the
-    // whole player model in third-person front view (magenta-return
-    // builds, which elided the sample, rendered fine).
+    // Explicit level 0: entity textures are single-level Nearest.
+    // NOTE (v0.35.2): the third-person player model no longer uses
+    // this pipeline — it draws through fs_main (base opaque +
+    // overlay transparent) after front-view invisibility was traced
+    // to this entry on ANGLE/D3D11; mobs/preview/hand stay here.
     let tex = textureSampleLevel(atlas_tex, atlas_sampler, input.uv, 0.0);
     if (tex.a < 0.5) {
         discard;
@@ -331,16 +331,11 @@ fn fs_main_cutout(input: VertexOutput) -> @location(0) vec4<f32> {
     let lvl = max(input.light.x * uniforms.params.x, max(input.light.y, 0.0));
     let brightness = 0.04 + 0.96 * pow(lvl, 1.5);
     var color = tex * input.shade * brightness;
-    // Hurt flash: a negative block-light channel is a marker (never a real
-    // level) set by the entity draw to `-(hurt_timer/maxHurtTime)`; like
-    // the vanilla damage overlay, the lit texture mixes toward damage red
-    // by the remaining hurt fraction (1→0 over 0.5 s), keeping shading.
     if (input.light.y < 0.0) {
         let k = clamp(-input.light.y, 0.0, 1.0);
         let red = vec3<f32>(1.0, 0.0, 0.0) * input.shade * brightness;
         color = vec4<f32>(mix(color.rgb, red, k), color.a);
     }
-    // Linear distance fog, applied last (same as fs_main).
     let dist = distance(input.world_pos, uniforms.cam_pos.xyz);
     let f = smoothstep(uniforms.fog_range.x, uniforms.fog_range.y, dist);
     color = vec4<f32>(mix(color.rgb, uniforms.fog_color.rgb, f), color.a);
@@ -1841,12 +1836,37 @@ impl Renderer {
                         .entity_bind_groups
                         .get(&(EntityKind::PlayerWide, false))
                     {
-                        if let Some(buffer) = make_vertex_buffer(device, "player-model", vertices)
-                        {
-                            pass.set_pipeline(&self.pipeline_entity_cutout);
-                            pass.set_bind_group(0, bg, &[]);
-                            pass.set_vertex_buffer(0, buffer.slice(..));
-                            pass.draw(0..vertices.len() as u32, 0..1);
+                        // v0.35.2 F5 fix: draw the player through fs_main
+                        // (opaque base parts + transparent overlay parts)
+                        // instead of the cutout entry, whose sampled
+                        // builds vanished in front view on ANGLE/D3D11
+                        // (magenta-no-sample builds rasterized; every
+                        // sampled build returned alpha ~0 there). Parts
+                        // arrive as base/overlay pairs of 36 verts; on
+                        // the transparent pipeline alpha-0 overlay texels
+                        // are blend no-ops (the cutout's job, without
+                        // discard), alpha-1 texels overdraw the base.
+                        let (mut base, mut over) = (Vec::new(), Vec::new());
+                        for (i, part) in vertices.chunks(36).enumerate() {
+                            if i % 2 == 0 {
+                                base.extend_from_slice(part);
+                            } else {
+                                over.extend_from_slice(part);
+                            }
+                        }
+                        for (verts, pipe) in [
+                            (&base, &self.pipeline_opaque),
+                            (&over, &self.pipeline_transparent),
+                        ] {
+                            if verts.is_empty() {
+                                continue;
+                            }
+                            if let Some(buffer) = make_vertex_buffer(device, "player-model", verts) {
+                                pass.set_pipeline(pipe);
+                                pass.set_bind_group(0, bg, &[]);
+                                pass.set_vertex_buffer(0, buffer.slice(..));
+                                pass.draw(0..verts.len() as u32, 0..1);
+                            }
                         }
                     }
                 }
@@ -1955,59 +1975,62 @@ impl Renderer {
                 pass.set_bind_group(0, &self.bind_group, &[]);
             }
 
-            // Selection box: the 12 edges of the targeted block's cube,
-            // expanded by 0.002, sentinel uv, shade 1.
+            // Selection outline: the targeted block's shape boxes
+            // (Java outlines the shape — dust outlines only its flat
+            // patch), expanded by 0.002, sentinel uv (black), shade 1.
             if let Some(hit) = highlight {
                 let expand = 0.002f32;
-                let lo = [
-                    hit.block[0] as f32 - expand,
-                    hit.block[1] as f32 - expand,
-                    hit.block[2] as f32 - expand,
-                ];
-                let hi = [
-                    hit.block[0] as f32 + 1.0 + expand,
-                    hit.block[1] as f32 + 1.0 + expand,
-                    hit.block[2] as f32 + 1.0 + expand,
-                ];
-                let mut corners = [[0.0f32; 3]; 8];
-                for i in 0..8 {
-                    corners[i] = [
-                        if i & 1 == 0 { lo[0] } else { hi[0] },
-                        if i & 2 == 0 { lo[1] } else { hi[1] },
-                        if i & 4 == 0 { lo[2] } else { hi[2] },
-                    ];
-                }
                 let edges: [(usize, usize); 12] = [
                     (0, 1),
                     (2, 3),
                     (4, 5),
-                    (6, 7), // x edges
+                    (6, 7),
                     (0, 2),
                     (1, 3),
                     (4, 6),
-                    (5, 7), // y edges
+                    (5, 7),
                     (0, 4),
                     (1, 5),
                     (2, 6),
-                    (3, 7), // z edges
+                    (3, 7),
                 ];
-                let mut vertices = Vec::with_capacity(24);
-                for &(a, b) in &edges {
-                    for &corner in &[corners[a], corners[b]] {
-                        vertices.push(Vertex {
-                            pos: corner,
-                            uv: [-1.0, -1.0],
-                            shade: 1.0,
-                            light: [1.0, 1.0],
-                        });
+                let mut vertices = Vec::new();
+                for (blo, bhi) in hit.block_type.selection_boxes() {
+                    let lo = [
+                        hit.block[0] as f32 + blo[0] - expand,
+                        hit.block[1] as f32 + blo[1] - expand,
+                        hit.block[2] as f32 + blo[2] - expand,
+                    ];
+                    let hi = [
+                        hit.block[0] as f32 + bhi[0] + expand,
+                        hit.block[1] as f32 + bhi[1] + expand,
+                        hit.block[2] as f32 + bhi[2] + expand,
+                    ];
+                    let mut corners = [[0.0f32; 3]; 8];
+                    for i in 0..8 {
+                        corners[i] = [
+                            if i & 1 == 0 { lo[0] } else { hi[0] },
+                            if i & 2 == 0 { lo[1] } else { hi[1] },
+                            if i & 4 == 0 { lo[2] } else { hi[2] },
+                        ];
+                    }
+                    for &(a, b) in &edges {
+                        for &corner in &[corners[a], corners[b]] {
+                            vertices.push(Vertex {
+                                pos: corner,
+                                uv: [-1.0, -1.0],
+                                shade: 1.0,
+                                light: [1.0, 1.0],
+                            });
+                        }
                     }
                 }
-                if let Some(buffer) =
-                    make_vertex_buffer(device, "selection-lines", &vertices)
-                {
-                    pass.set_pipeline(&self.pipeline_lines);
-                    pass.set_vertex_buffer(0, buffer.slice(..));
-                    pass.draw(0..vertices.len() as u32, 0..1);
+                if !vertices.is_empty() {
+                    if let Some(buffer) = make_vertex_buffer(device, "selection-lines", &vertices) {
+                        pass.set_pipeline(&self.pipeline_lines);
+                        pass.set_vertex_buffer(0, buffer.slice(..));
+                        pass.draw(0..vertices.len() as u32, 0..1);
+                    }
                 }
             }
         }

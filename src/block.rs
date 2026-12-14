@@ -180,6 +180,28 @@ pub enum Block {
     ChestSouth,
     ChestWest,
     ChestEast,
+    // v0.35.2 comparator (ids 137..=152): per facing groups of 4
+    // (CompareOff, CompareOn, SubtractOff, SubtractOn); facing =
+    // OUTPUT direction, mode toggled by right-click (like repeater
+    // delay). Redstone lamp (ids 153..=154).
+    ComparatorNorth,
+    ComparatorNorthOn,
+    ComparatorNorthSubtract,
+    ComparatorNorthSubtractOn,
+    ComparatorSouth,
+    ComparatorSouthOn,
+    ComparatorSouthSubtract,
+    ComparatorSouthSubtractOn,
+    ComparatorWest,
+    ComparatorWestOn,
+    ComparatorWestSubtract,
+    ComparatorWestSubtractOn,
+    ComparatorEast,
+    ComparatorEastOn,
+    ComparatorEastSubtract,
+    ComparatorEastSubtractOn,
+    RedstoneLamp,
+    RedstoneLampOn,
 }
 
 impl Block {
@@ -322,6 +344,24 @@ impl Block {
             134 => Block::ChestSouth,
             135 => Block::ChestWest,
             136 => Block::ChestEast,
+            137 => Block::ComparatorNorth,
+            138 => Block::ComparatorNorthOn,
+            139 => Block::ComparatorNorthSubtract,
+            140 => Block::ComparatorNorthSubtractOn,
+            141 => Block::ComparatorSouth,
+            142 => Block::ComparatorSouthOn,
+            143 => Block::ComparatorSouthSubtract,
+            144 => Block::ComparatorSouthSubtractOn,
+            145 => Block::ComparatorWest,
+            146 => Block::ComparatorWestOn,
+            147 => Block::ComparatorWestSubtract,
+            148 => Block::ComparatorWestSubtractOn,
+            149 => Block::ComparatorEast,
+            150 => Block::ComparatorEastOn,
+            151 => Block::ComparatorEastSubtract,
+            152 => Block::ComparatorEastSubtractOn,
+            153 => Block::RedstoneLamp,
+            154 => Block::RedstoneLampOn,
             _ => Block::Air,
         }
     }
@@ -465,6 +505,24 @@ impl Block {
             Block::ChestSouth => 134,
             Block::ChestWest => 135,
             Block::ChestEast => 136,
+            Block::ComparatorNorth => 137,
+            Block::ComparatorNorthOn => 138,
+            Block::ComparatorNorthSubtract => 139,
+            Block::ComparatorNorthSubtractOn => 140,
+            Block::ComparatorSouth => 141,
+            Block::ComparatorSouthOn => 142,
+            Block::ComparatorSouthSubtract => 143,
+            Block::ComparatorSouthSubtractOn => 144,
+            Block::ComparatorWest => 145,
+            Block::ComparatorWestOn => 146,
+            Block::ComparatorWestSubtract => 147,
+            Block::ComparatorWestSubtractOn => 148,
+            Block::ComparatorEast => 149,
+            Block::ComparatorEastOn => 150,
+            Block::ComparatorEastSubtract => 151,
+            Block::ComparatorEastSubtractOn => 152,
+            Block::RedstoneLamp => 153,
+            Block::RedstoneLampOn => 154,
         }
     }
 
@@ -607,6 +665,24 @@ impl Block {
             Block::ChestSouth => "chest_south",
             Block::ChestWest => "chest_west",
             Block::ChestEast => "chest_east",
+            Block::ComparatorNorth => "comparator_north",
+            Block::ComparatorNorthOn => "comparator_north_on",
+            Block::ComparatorNorthSubtract => "comparator_north_subtract",
+            Block::ComparatorNorthSubtractOn => "comparator_north_subtract_on",
+            Block::ComparatorSouth => "comparator_south",
+            Block::ComparatorSouthOn => "comparator_south_on",
+            Block::ComparatorSouthSubtract => "comparator_south_subtract",
+            Block::ComparatorSouthSubtractOn => "comparator_south_subtract_on",
+            Block::ComparatorWest => "comparator_west",
+            Block::ComparatorWestOn => "comparator_west_on",
+            Block::ComparatorWestSubtract => "comparator_west_subtract",
+            Block::ComparatorWestSubtractOn => "comparator_west_subtract_on",
+            Block::ComparatorEast => "comparator_east",
+            Block::ComparatorEastOn => "comparator_east_on",
+            Block::ComparatorEastSubtract => "comparator_east_subtract",
+            Block::ComparatorEastSubtractOn => "comparator_east_subtract_on",
+            Block::RedstoneLamp => "redstone_lamp",
+            Block::RedstoneLampOn => "redstone_lamp_on",
         }
     }
 
@@ -744,6 +820,23 @@ impl Block {
             Block::ChestNorth | Block::ChestSouth | Block::ChestWest | Block::ChestEast => {
                 "minecraft:chest"
             }
+            Block::ComparatorNorth
+            | Block::ComparatorNorthOn
+            | Block::ComparatorNorthSubtract
+            | Block::ComparatorNorthSubtractOn
+            | Block::ComparatorSouth
+            | Block::ComparatorSouthOn
+            | Block::ComparatorSouthSubtract
+            | Block::ComparatorSouthSubtractOn
+            | Block::ComparatorWest
+            | Block::ComparatorWestOn
+            | Block::ComparatorWestSubtract
+            | Block::ComparatorWestSubtractOn
+            | Block::ComparatorEast
+            | Block::ComparatorEastOn
+            | Block::ComparatorEastSubtract
+            | Block::ComparatorEastSubtractOn => "minecraft:comparator",
+            Block::RedstoneLamp | Block::RedstoneLampOn => "minecraft:redstone_lamp",
         }
     }
 
@@ -814,6 +907,22 @@ impl Block {
                 | Block::RepeaterWestOn
                 | Block::RepeaterEast
                 | Block::RepeaterEastOn
+                | Block::ComparatorNorth
+                | Block::ComparatorNorthOn
+                | Block::ComparatorNorthSubtract
+                | Block::ComparatorNorthSubtractOn
+                | Block::ComparatorSouth
+                | Block::ComparatorSouthOn
+                | Block::ComparatorSouthSubtract
+                | Block::ComparatorSouthSubtractOn
+                | Block::ComparatorWest
+                | Block::ComparatorWestOn
+                | Block::ComparatorWestSubtract
+                | Block::ComparatorWestSubtractOn
+                | Block::ComparatorEast
+                | Block::ComparatorEastOn
+                | Block::ComparatorEastSubtract
+                | Block::ComparatorEastSubtractOn
                 // Vanilla chests are non-occluding (inset body).
                 | Block::ChestNorth
                 | Block::ChestSouth
@@ -1080,6 +1189,119 @@ impl Block {
         }
     }
 
+    /// Comparator family (v0.35.2): facing = OUTPUT direction (like
+    /// repeater); `On` variants carry signal > 0, `Subtract` variants
+    /// are in subtract mode (front torch down in vanilla).
+    pub fn comparator_facing(self) -> Option<[i32; 3]> {
+        match self {
+            Block::ComparatorNorth
+            | Block::ComparatorNorthOn
+            | Block::ComparatorNorthSubtract
+            | Block::ComparatorNorthSubtractOn => Some([0, 0, -1]),
+            Block::ComparatorSouth
+            | Block::ComparatorSouthOn
+            | Block::ComparatorSouthSubtract
+            | Block::ComparatorSouthSubtractOn => Some([0, 0, 1]),
+            Block::ComparatorWest
+            | Block::ComparatorWestOn
+            | Block::ComparatorWestSubtract
+            | Block::ComparatorWestSubtractOn => Some([-1, 0, 0]),
+            Block::ComparatorEast
+            | Block::ComparatorEastOn
+            | Block::ComparatorEastSubtract
+            | Block::ComparatorEastSubtractOn => Some([1, 0, 0]),
+            _ => None,
+        }
+    }
+
+    pub fn is_comparator(self) -> bool {
+        self.comparator_facing().is_some()
+    }
+
+    pub fn is_comparator_on(self) -> bool {
+        matches!(
+            self,
+            Block::ComparatorNorthOn
+                | Block::ComparatorNorthSubtractOn
+                | Block::ComparatorSouthOn
+                | Block::ComparatorSouthSubtractOn
+                | Block::ComparatorWestOn
+                | Block::ComparatorWestSubtractOn
+                | Block::ComparatorEastOn
+                | Block::ComparatorEastSubtractOn
+        )
+    }
+
+    pub fn comparator_subtract(self) -> bool {
+        matches!(
+            self,
+            Block::ComparatorNorthSubtract
+                | Block::ComparatorNorthSubtractOn
+                | Block::ComparatorSouthSubtract
+                | Block::ComparatorSouthSubtractOn
+                | Block::ComparatorWestSubtract
+                | Block::ComparatorWestSubtractOn
+                | Block::ComparatorEastSubtract
+                | Block::ComparatorEastSubtractOn
+        )
+    }
+
+    /// Comparator variant for an output direction + on/off + mode.
+    pub fn comparator_variant(facing: [i32; 3], on: bool, subtract: bool) -> Block {
+        match (facing, on, subtract) {
+            ([0, 0, -1], true, true) => Block::ComparatorNorthSubtractOn,
+            ([0, 0, -1], true, false) => Block::ComparatorNorthOn,
+            ([0, 0, -1], false, true) => Block::ComparatorNorthSubtract,
+            ([0, 0, -1], false, false) => Block::ComparatorNorth,
+            ([0, 0, 1], true, true) => Block::ComparatorSouthSubtractOn,
+            ([0, 0, 1], true, false) => Block::ComparatorSouthOn,
+            ([0, 0, 1], false, true) => Block::ComparatorSouthSubtract,
+            ([0, 0, 1], false, false) => Block::ComparatorSouth,
+            ([-1, 0, 0], true, true) => Block::ComparatorWestSubtractOn,
+            ([-1, 0, 0], true, false) => Block::ComparatorWestOn,
+            ([-1, 0, 0], false, true) => Block::ComparatorWestSubtract,
+            ([-1, 0, 0], false, false) => Block::ComparatorWest,
+            ([1, 0, 0], true, true) => Block::ComparatorEastSubtractOn,
+            ([1, 0, 0], true, false) => Block::ComparatorEastOn,
+            ([1, 0, 0], false, true) => Block::ComparatorEastSubtract,
+            ([1, 0, 0], false, false) => Block::ComparatorEast,
+            _ => Block::ComparatorNorth,
+        }
+    }
+
+    /// Same facing + mode, forced on/off (signal > 0 or == 0).
+    pub fn comparator_with_on(self, on: bool) -> Option<Block> {
+        let facing = self.comparator_facing()?;
+        Some(Block::comparator_variant(facing, on, self.comparator_subtract()))
+    }
+
+    /// Same facing + on/off, flipped compare/subtract mode.
+    pub fn comparator_toggled_mode(self) -> Option<Block> {
+        let facing = self.comparator_facing()?;
+        Some(Block::comparator_variant(
+            facing,
+            self.is_comparator_on(),
+            !self.comparator_subtract(),
+        ))
+    }
+
+    /// Redstone lamp (v0.35.2): lit variant while powered.
+    pub fn is_lamp(self) -> bool {
+        matches!(self, Block::RedstoneLamp | Block::RedstoneLampOn)
+    }
+
+    pub fn is_lamp_lit(self) -> bool {
+        self == Block::RedstoneLampOn
+    }
+
+    pub fn lamp_variant(lit: bool) -> Block {
+        if lit {
+            Block::RedstoneLampOn
+        } else {
+            Block::RedstoneLamp
+        }
+    }
+
     /// Chest family (v0.35): single chests only for now (no double
     /// chest merging / trapped / ender variants yet).
     pub fn is_chest(self) -> bool {
@@ -1160,6 +1382,22 @@ impl Block {
                 | Block::RepeaterWestOn
                 | Block::RepeaterEast
                 | Block::RepeaterEastOn
+                | Block::ComparatorNorth
+                | Block::ComparatorNorthOn
+                | Block::ComparatorNorthSubtract
+                | Block::ComparatorNorthSubtractOn
+                | Block::ComparatorSouth
+                | Block::ComparatorSouthOn
+                | Block::ComparatorSouthSubtract
+                | Block::ComparatorSouthSubtractOn
+                | Block::ComparatorWest
+                | Block::ComparatorWestOn
+                | Block::ComparatorWestSubtract
+                | Block::ComparatorWestSubtractOn
+                | Block::ComparatorEast
+                | Block::ComparatorEastOn
+                | Block::ComparatorEastSubtract
+                | Block::ComparatorEastSubtractOn
         )
     }
 
@@ -1177,6 +1415,37 @@ impl Block {
     }
 
     /// Fence/wall family (mesher connects their arms to neighbours).
+    /// Selection-outline boxes in block-local 0..=1 space (Java
+    /// outlines the targeted block's shape, not the full cube: dust
+    /// outlines only its flat patch). Derived from the same
+    /// fallback elements the mesher draws (pack models resolve only
+    /// for low ids, so the outline matches what is rendered), with
+    /// vanilla-shape overrides where the render element is coarser.
+    pub fn selection_boxes(self) -> Vec<([f32; 3], [f32; 3])> {
+        fn scaled(from: [f32; 3], to: [f32; 3]) -> ([f32; 3], [f32; 3]) {
+            (
+                [from[0] / 16.0, from[1] / 16.0, from[2] / 16.0],
+                [to[0] / 16.0, to[1] / 16.0, to[2] / 16.0],
+            )
+        }
+        match self {
+            // Vanilla wire shape: a small flat patch on the floor.
+            Block::RedstoneDust => vec![scaled([3.0, 0.0, 3.0], [13.0, 1.0, 13.0])],
+            Block::Air | Block::Water => Vec::new(),
+            _ => {
+                let boxes: Vec<_> = crate::model::fallback_elements(self)
+                    .iter()
+                    .map(|e| scaled(e.from, e.to))
+                    .collect();
+                if boxes.is_empty() {
+                    vec![([0.0, 0.0, 0.0], [1.0, 1.0, 1.0])]
+                } else {
+                    boxes
+                }
+            }
+        }
+    }
+
     pub fn is_fence_like(self) -> bool {
         matches!(
             self,
@@ -1299,6 +1568,22 @@ impl Block {
                 | Block::RepeaterWestOn
                 | Block::RepeaterEast
                 | Block::RepeaterEastOn
+                | Block::ComparatorNorth
+                | Block::ComparatorNorthOn
+                | Block::ComparatorNorthSubtract
+                | Block::ComparatorNorthSubtractOn
+                | Block::ComparatorSouth
+                | Block::ComparatorSouthOn
+                | Block::ComparatorSouthSubtract
+                | Block::ComparatorSouthSubtractOn
+                | Block::ComparatorWest
+                | Block::ComparatorWestOn
+                | Block::ComparatorWestSubtract
+                | Block::ComparatorWestSubtractOn
+                | Block::ComparatorEast
+                | Block::ComparatorEastOn
+                | Block::ComparatorEastSubtract
+                | Block::ComparatorEastSubtractOn
                 | Block::ChestNorth
                 | Block::ChestSouth
                 | Block::ChestWest
@@ -1443,6 +1728,24 @@ impl Block {
             | Block::RepeaterEastOn => 0.5,
             // Vanilla chest hardness 2.5 (axe is the efficient tool).
             Block::ChestNorth | Block::ChestSouth | Block::ChestWest | Block::ChestEast => 2.5,
+            // Vanilla comparator hardness 0 (instant), lamp 0.3.
+            Block::ComparatorNorth
+            | Block::ComparatorNorthOn
+            | Block::ComparatorNorthSubtract
+            | Block::ComparatorNorthSubtractOn
+            | Block::ComparatorSouth
+            | Block::ComparatorSouthOn
+            | Block::ComparatorSouthSubtract
+            | Block::ComparatorSouthSubtractOn
+            | Block::ComparatorWest
+            | Block::ComparatorWestOn
+            | Block::ComparatorWestSubtract
+            | Block::ComparatorWestSubtractOn
+            | Block::ComparatorEast
+            | Block::ComparatorEastOn
+            | Block::ComparatorEastSubtract
+            | Block::ComparatorEastSubtractOn => 0.0,
+            Block::RedstoneLamp | Block::RedstoneLampOn => 0.3,
         }
     }
 
@@ -1594,51 +1897,94 @@ impl Block {
             // the oak door bottom/top pack tiles, used for oak halves).
             Block::OakDoorLower | Block::OakDoorLowerOpen => 109,
             Block::OakDoorUpper | Block::OakDoorUpperOpen => 110,
-            Block::SpruceDoorLower | Block::SpruceDoorLowerOpen => 78,
-            Block::SpruceDoorUpper | Block::SpruceDoorUpperOpen => 78,
-            Block::BirchDoorLower | Block::BirchDoorLowerOpen => 75,
-            Block::BirchDoorUpper | Block::BirchDoorUpperOpen => 75,
-            Block::OakTrapdoor | Block::OakTrapdoorTop | Block::OakTrapdoorOpen | Block::OakTrapdoorTopOpen => 4,
-            Block::SpruceTrapdoor | Block::SpruceTrapdoorTop | Block::SpruceTrapdoorOpen | Block::SpruceTrapdoorTopOpen => 78,
-            Block::BirchTrapdoor | Block::BirchTrapdoorTop | Block::BirchTrapdoorOpen | Block::BirchTrapdoorTopOpen => 75,
-            Block::Candle | Block::CandleLit => 57,
-            Block::WhiteCandle | Block::WhiteCandleLit => 57,
-            Block::OrangeCandle | Block::OrangeCandleLit => 58,
-            Block::Lever | Block::LeverOn => 13,
-            Block::RedstoneTorch => 40,
+            Block::SpruceDoorLower | Block::SpruceDoorLowerOpen => 128,
+            Block::SpruceDoorUpper | Block::SpruceDoorUpperOpen => 129,
+            Block::BirchDoorLower | Block::BirchDoorLowerOpen => 130,
+            Block::BirchDoorUpper | Block::BirchDoorUpperOpen => 131,
+            Block::OakTrapdoor | Block::OakTrapdoorTop | Block::OakTrapdoorOpen | Block::OakTrapdoorTopOpen => 132,
+            Block::SpruceTrapdoor | Block::SpruceTrapdoorTop | Block::SpruceTrapdoorOpen | Block::SpruceTrapdoorTopOpen => 133,
+            Block::BirchTrapdoor | Block::BirchTrapdoorTop | Block::BirchTrapdoorOpen | Block::BirchTrapdoorTopOpen => 134,
+            Block::Candle => 135,
+            Block::CandleLit => 136,
+            Block::WhiteCandle => 137,
+            Block::WhiteCandleLit => 138,
+            Block::OrangeCandle => 139,
+            Block::OrangeCandleLit => 140,
+            Block::Lever | Block::LeverOn => 141,
+            Block::RedstoneTorch => 126,
             Block::StoneButton | Block::StoneButtonPressed => 3,
             Block::WoodenButton | Block::WoodenButtonPressed => 4,
-            Block::RedstoneDust => 40,
+            Block::RedstoneDust => 125,
             Block::StonePressurePlate | Block::StonePressurePlatePressed => 3,
             Block::WoodenPressurePlate | Block::WoodenPressurePlatePressed => 4,
-            // v0.28 atlas row: 112 piston_side, 113 piston_front, 114 piston_top.
-            Block::PistonNorth | Block::StickyPistonNorth => match face {
+            // v0.28 atlas row: 112 piston_side, 113 piston_front, 114 piston_top;
+            // v0.35.3: 145 piston_bottom (back/bottom faces), 146 sticky face.
+            Block::PistonNorth => match face {
                 Face::North => 113,
                 Face::Top => 114,
-                Face::Bottom => 112,
+                Face::Bottom | Face::South => 145,
                 _ => 112,
             },
-            Block::PistonSouth | Block::StickyPistonSouth => match face {
+            Block::StickyPistonNorth => match face {
+                Face::North => 146,
+                Face::Top => 114,
+                Face::Bottom | Face::South => 145,
+                _ => 112,
+            },
+            Block::PistonSouth => match face {
                 Face::South => 113,
                 Face::Top => 114,
+                Face::Bottom | Face::North => 145,
                 _ => 112,
             },
-            Block::PistonWest | Block::StickyPistonWest => match face {
+            Block::StickyPistonSouth => match face {
+                Face::South => 146,
+                Face::Top => 114,
+                Face::Bottom | Face::North => 145,
+                _ => 112,
+            },
+            Block::PistonWest => match face {
                 Face::West => 113,
                 Face::Top => 114,
+                Face::Bottom | Face::East => 145,
                 _ => 112,
             },
-            Block::PistonEast | Block::StickyPistonEast => match face {
+            Block::StickyPistonWest => match face {
+                Face::West => 146,
+                Face::Top => 114,
+                Face::Bottom | Face::East => 145,
+                _ => 112,
+            },
+            Block::PistonEast => match face {
                 Face::East => 113,
                 Face::Top => 114,
+                Face::Bottom | Face::West => 145,
                 _ => 112,
             },
-            Block::PistonUp | Block::StickyPistonUp => match face {
+            Block::StickyPistonEast => match face {
+                Face::East => 146,
+                Face::Top => 114,
+                Face::Bottom | Face::West => 145,
+                _ => 112,
+            },
+            Block::PistonUp => match face {
                 Face::Top => 113,
+                Face::Bottom => 145,
                 _ => 112,
             },
-            Block::PistonDown | Block::StickyPistonDown => match face {
+            Block::StickyPistonUp => match face {
+                Face::Top => 146,
+                Face::Bottom => 145,
+                _ => 112,
+            },
+            Block::PistonDown => match face {
                 Face::Bottom => 113,
+                Face::Top => 145,
+                _ => 112,
+            },
+            Block::StickyPistonDown => match face {
+                Face::Bottom => 146,
+                Face::Top => 145,
                 _ => 112,
             },
             Block::PistonHeadNorth
@@ -1648,13 +1994,38 @@ impl Block {
             | Block::PistonHeadUp
             | Block::PistonHeadDown => 112,
             Block::RepeaterNorth
-            | Block::RepeaterNorthOn
             | Block::RepeaterSouth
-            | Block::RepeaterSouthOn
             | Block::RepeaterWest
+            | Block::RepeaterEast => match face {
+                Face::Top => 143,
+                _ => 142,
+            },
+            Block::RepeaterNorthOn
+            | Block::RepeaterSouthOn
             | Block::RepeaterWestOn
-            | Block::RepeaterEast
-            | Block::RepeaterEastOn => 3,
+            | Block::RepeaterEastOn => match face {
+                Face::Top => 144,
+                _ => 142,
+            },
+            // v0.35.2 comparator top tiles (122 off / 123 on), lamp (120/121).
+            Block::ComparatorNorthOn
+            | Block::ComparatorNorthSubtractOn
+            | Block::ComparatorSouthOn
+            | Block::ComparatorSouthSubtractOn
+            | Block::ComparatorWestOn
+            | Block::ComparatorWestSubtractOn
+            | Block::ComparatorEastOn
+            | Block::ComparatorEastSubtractOn => 123,
+            Block::ComparatorNorth
+            | Block::ComparatorNorthSubtract
+            | Block::ComparatorSouth
+            | Block::ComparatorSouthSubtract
+            | Block::ComparatorWest
+            | Block::ComparatorWestSubtract
+            | Block::ComparatorEast
+            | Block::ComparatorEastSubtract => 122,
+            Block::RedstoneLamp => 120,
+            Block::RedstoneLampOn => 121,
             // v0.35 chest tiles (116 top, 117 side, 118 front, 119 lid front).
             Block::ChestNorth => match face {
                 Face::Top => 116,
@@ -1683,6 +2054,7 @@ impl Block {
     pub fn light_emission(self) -> u8 {
         match self {
             Block::Glowstone => 15,
+            Block::RedstoneLampOn => 15,
             // Vanilla: one lit candle emits light level 3.
             Block::CandleLit | Block::WhiteCandleLit | Block::OrangeCandleLit => 3,
             Block::RedstoneTorch => 7,
@@ -1693,7 +2065,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 83] = [
+pub const ALL_PLACEABLE: [Block; 85] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -1777,6 +2149,8 @@ pub const ALL_PLACEABLE: [Block; 83] = [
     Block::StickyPistonNorth,
     Block::RepeaterNorth,
     Block::ChestSouth,
+    Block::ComparatorNorth,
+    Block::RedstoneLamp,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -1795,7 +2169,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 137] = [
+    const ALL: [Block; 155] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -1933,6 +2307,24 @@ mod tests {
         Block::ChestSouth,
         Block::ChestWest,
         Block::ChestEast,
+        Block::ComparatorNorth,
+        Block::ComparatorNorthOn,
+        Block::ComparatorNorthSubtract,
+        Block::ComparatorNorthSubtractOn,
+        Block::ComparatorSouth,
+        Block::ComparatorSouthOn,
+        Block::ComparatorSouthSubtract,
+        Block::ComparatorSouthSubtractOn,
+        Block::ComparatorWest,
+        Block::ComparatorWestOn,
+        Block::ComparatorWestSubtract,
+        Block::ComparatorWestSubtractOn,
+        Block::ComparatorEast,
+        Block::ComparatorEastOn,
+        Block::ComparatorEastSubtract,
+        Block::ComparatorEastSubtractOn,
+        Block::RedstoneLamp,
+        Block::RedstoneLampOn,
     ];
 
     #[test]
@@ -1941,7 +2333,7 @@ mod tests {
             assert_eq!(b.id(), i as u8, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(137), Block::Air);
+        assert_eq!(Block::from_id(155), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 
@@ -2332,8 +2724,8 @@ mod tests {
         assert_eq!(Block::Candle.hardness(), 0.1);
         assert_eq!(Block::OakDoorLower.tile(Face::North), 109);
         assert_eq!(Block::OakDoorUpper.tile(Face::North), 110);
-        assert_eq!(Block::SpruceTrapdoor.tile(Face::North), 78);
-        assert_eq!(Block::OrangeCandle.tile(Face::North), 58);
+        assert_eq!(Block::SpruceTrapdoor.tile(Face::North), 133);
+        assert_eq!(Block::OrangeCandle.tile(Face::North), 139);
     }
 
     #[test]
@@ -2484,5 +2876,35 @@ mod tests {
         assert!(Block::PistonHeadEast.is_solid(), "heads are standable");
         assert!(!Block::RepeaterNorth.is_pushable());
         assert_eq!(Block::RepeaterSouth.hardness(), 0.5);
+    }
+
+    #[test]
+    fn v0352_comparator_and_lamp_ids_and_helpers() {
+        assert_eq!(Block::ComparatorNorth.id(), 137);
+        assert_eq!(Block::ComparatorEastSubtractOn.id(), 152);
+        assert_eq!(Block::RedstoneLamp.id(), 153);
+        assert_eq!(Block::RedstoneLampOn.id(), 154);
+        for b in [
+            Block::ComparatorNorth,
+            Block::ComparatorSouthOn,
+            Block::ComparatorWestSubtract,
+            Block::ComparatorEastSubtractOn,
+            Block::RedstoneLamp,
+            Block::RedstoneLampOn,
+        ] {
+            assert_eq!(Block::from_id(b.id()), b);
+        }
+        let c = Block::ComparatorSouthSubtractOn;
+        assert!(c.is_comparator() && c.is_comparator_on() && c.comparator_subtract());
+        assert_eq!(c.comparator_facing(), Some([0, 0, 1]));
+        assert_eq!(c.comparator_with_on(false), Some(Block::ComparatorSouthSubtract));
+        assert_eq!(c.comparator_toggled_mode(), Some(Block::ComparatorSouthOn));
+        assert_eq!(Block::comparator_variant([1, 0, 0], true, false), Block::ComparatorEastOn);
+        assert!(!Block::ComparatorNorthOn.is_power_source_on(), "diode: front cell only");
+        assert_eq!(Block::ComparatorNorthOn.canonical_name(), "minecraft:comparator");
+        assert_eq!(Block::ComparatorNorth.hardness(), 0.0);
+        assert!(Block::RedstoneLampOn.is_lamp_lit());
+        assert_eq!(Block::lamp_variant(true), Block::RedstoneLampOn);
+        assert_eq!(Block::RedstoneLampOn.light_emission(), 15);
     }
 }

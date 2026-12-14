@@ -1,0 +1,78 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.35.2-comparator-lamp",
+    "previous_version": "0.35.1-f5-hand-lan",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "3F463232E967BE4C5A0779D6A8988254886EFA84F071A2C7224B2929F3F91C74",
+        "bytes": 30445448,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Comparador de redstone (ids 137..=152): 16 variantes facing(4)xmodo(compare/subtract)xpowered; facing = direcao de SAIDA (como o repeater). Leitura traseira: container direto (bau 27 slots; fornalha 3 slots input/fuel/output) pela formula da wiki signal=floor(1+(somaFullness/slots)*14), vazio=0, cheio=15; ou atravez de 1 bloco opaco condutor (le o container atras dele); senao poeira (nivel) / fonte ativa (15) / repeater ou comparador ON apontando pra ele (saida recursiva, depth<=4). Laterais NUNCA leem container: so poeira/fontes/diodos. Compare: saida=rear se nenhuma lateral > rear, senao 0. Subtract: rear - max(laterais) saturado. A saida semeia a poeira a frente com o VALOR do sinal (diodo de 1 celula, igual ao repeater) e liga cell_powered/repeater_input da celula a frente. Reavaliacao em caixa +-2 a cada refresh_powered_around, com o recompute_dust varrendo ate estabilizar (cadeias propagam 1 salto/passada). Clique direito alterna compare/subtract (notifica LAN via Block id como as variantes). Receita exata do jar: tocha de redstone x3 + quartzo + pedra x3 (item Quartzo novo). Drop: variante compare-off da facing. Topo da base com a textura do comparador (tiles 122/123), laterais smooth stone, postes com as texturas de tocha acesa/apagada (tiles 126/127), rotacao por facing espelhando comparator.json do jar."
+    ],
+    "mechanics_lamp": [
+        "Lampada de redstone (ids 153..=154): variante lit enquanto a propria celula esta powered (poeira com nivel>0, repeater/comparador ON de frente, fontes ativas — cell_powered existente), desliga ao perder energia. Emissao de luz 15 na variante lit (propaga pelo block-light existente). Receita exata do jar: glowstone + redstone x4 em cruz. Tiles 120 (off) / 121 (on) com fallback procedural (moldura + face ambar brilhante).",
+        "Item Quartzo (tile 124): max_stack 64 (ferramentas/arco=1 na funcao nova Item::max_stack, usada na formula de fullness do comparador). Nome canonico minecraft:quartz em inventory/block/menu (Comparador de redstone / Redstone Comparator; Lampada de redstone / Redstone Lamp)."
+    ],
+    "mechanics_visual": [
+        "Atlas expandido 128->160 tiles (256x128 -> 256x160, 10 fileiras) registrando as texturas do jar que faltavam: poeira de chao (125), tocha acesa/apagada (126/127), portas spruce/birch bottom/top (128-131), trapdoors por madeira (132-134), velas por cor acesa/apagada (135-140), alavanca (141), smooth stone (142), topo do repeater off/on (143/144), piston_bottom (145), piston_top_sticky (146), piston_inner (147) — todas com override de pack por path e fallback procedural proprio. tile() religado: portas/trapdoors/velas/tocha/alavanca/repeater/pistoes (sticky ganha a face 146, verso/fundo 145) usam as tiles novas; torque/lever/candles wire nos fallbacks.",
+        "Shapes de fallback (ids>24 nunca resolviam modelo de pack, entao caia tudo no cubo): slabs meia-altura (bottom/top), escadas em 2 caixas rotacionadas pela variante (base + metade alta oposta ao facing), cercas com poste + bracos duplos (o mesher ja gateava bracos por vizinho — codigo morto ate aqui), parede com poste + bracos. Cubo default agora e POR FACE via tile(face) (TNT topo/fundo/lados corretos, troncos com miolo, abobora/melancia/feno/cuarzo/livros idem — o tile() ja estava certo, o fallback e que colapsava tudo na textura do norte).",
+        "Poeira de redstone no chao: elemento plano de 1px com a textura de PO ESPALHADO (block/redstone_dust.png do pack ou procedural pontilhado-vermelho em transparencia) em vez do sprite de item (tile 40). O icone de inventario/mao continua sendo o item redstone (pile) via caso especial no icon_tile. Sem fundo (face de baixo omitida). Pecas de conexao da poeira (multipart line/side) ficam pra fatia propria.",
+        "Bau com a textura real quando o pack fornece a sheet de entidade: compose_atlas recorta entity/chest/normal.png (64x64, layout BoxUV: caixa da tampa em (0,0) 14x5x14, base em (0,19) 14x10x14) nas tiles 116 (topo da tampa), 117 (lateral da base), 118 (frente da base) e 119 (frente da tampa), com resize nearest pra 16x16; a chave entrou em needed_texture_keys. Sem a sheet no pack, tiles procedurais de tabuas de carvalho com bandas escuras topo/base + trinco (melhoradas nesta fatia). O pack ore-glow ativo nao traz a sheet, entao nele vale o procedural novo.",
+        "Outline de selecao estilo Java: PRETO (sentinel do fs_main) e so nas caixas da hitbox real do bloco alvo (Block::selection_boxes: traps da poeira [3,0,3]-[13,1,13], slabs metade, escadas degraus, cerca poste+bracos, bau inset 14px, etc. — derivados dos mesmos elementos de fallback renderizados, pra casar com o visual). RayHit carrega o block_type.",
+        "Fonte de runtime estilo Minecraft: a fonte do jar e bitmap (sem TTF), entao o jogo agora carrega em runtime um TTF/OTF de pack em pasta (busca limitada) ou, na falta, Consolas/DejaVuSansMono do Windows — monoespaçada como a uniform do Minecraft, registrada como primeira fonte proporcional+mono do egui. Nenhum byte de fonte embutido no binario; falha de leitura mantem a fonte padrao do egui. Verificado por captura: titulo/botoes/splash monoespaçados sem overflow.",
+        "Extras do lote visual: braco do piston-head rotacionado pela facing (era coluna vertical fixa pros 4 lados); alavanca com base de cobblestone + cabo; vela afinada (2px); repeater com topo de circuito por estado on/off."
+    ],
+    "mechanics_engine": [
+        "Mesher: tabela de fallbacks estendida 0..155 (ids novos nao panicam mais o mesh worker — achado P0 do hunt de render).",
+        "Modelo do jogador em 3a pessoa redesenhado SEM o pipeline cutout: partes base (pares de 36 verts) no pipeline opaco fs_main e partes overlay no transparente (alfa 0 = no-op de blend, alfa 1 = sobrepoe a base) com o bind group da skin. O fs_main_cutout voltou ao sampling provado da v0.35.1 (textureSampleLevel) pros mobs/mao/preview — o experimento textureLoad desta sessao foi revertido por nao resolver o frontal. Handler global de erro wgpu (on_uncaptured_error -> stderr): falhas de validacao/compilacao nao derrubam mais draws em silencio.",
+        "Loading (fix do re-audit LAN N1): loading_center agora e o chunk do JOGADOR restaurado, nao o do spawn. Mundo SP reaberto a >~13 chunks do spawn travava a Loading em 0% pra sempre (area do spawn despejada pelo streaming centrado no jogador => required==0 eterno com o gate novo da v0.35.1). LAN cliente ja centrava no ponto de entrada."
+    ],
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 361,
+        "bin": 172,
+        "total": 533
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites completas verdes apos o lote visual (361+172). Exe release final lancado pelo shell: log de packs + `boot: panorama meshed 169/169 chunks, presented behind splash; fading out`, zero linhas de erro wgpu no stderr (handler novo ativo).",
+        "Capturas PrintWindow com o exe final: TITULO com fonte monoespaçada (botoes/splash sem overflow) e MUNDO FP com outline PRETO contornando o bloco de areia miado + bau com bandas melhoradas no canto. TRAS com modelo texturizado ok em capturas anteriores desta rodada. FRONTAL nao confirmado (ver limitacao) — spots de teste cairam com camera dentro de encosta e o ciclo F5 sintetico via PostMessage gera 2 transicoes por tecla."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room mantido: formulas/receitas/modelos derivados do jar 26.x (data/minecraft/recipe/{comparator,redstone_lamp}.json, assets/models/block/*.json, layout BoxUV da textura de bau) e da formula publica da wiki; nenhum asset/codigo Mojang embutido (texturas procedurais sao desenhadas pelo proprio codigo; a sheet do bau so e lida de pack em runtime). Fonte: nenhum arquivo de fonte embutido — TTF de pack em runtime ou fonte de sistema.",
+        "Relatorios completos dos hunts de bugs desta sessao (LAN, mobs/fisica, menus, inventario, mundo/save, render, visual) resumidos em docs/status-2026-12-14.md na raiz do projeto."
+    ],
+    "known_limitations": [
+        "FRENTE/F5: o modelo TEXTURIZADO do jogador continua invisivel SOMENTE no modo frontal (FP e tras perfeitos; camera posicao/direcao/projecao provadas corretas). Investigacao suspensa por instrucao do operador apos horas: gradiente UV puro tambem some no frontal em readback estavel, o que absolve o fragmento; proximo passo tecnico seria log de clip-space por vertice. Nao bloqueia FP/tras/comparador.",
+        "Comparador: sem o atraso de 2 game-ticks do vanilla (reavalia na hora do refresh); sem a quirk Java 'bloco interveniente powered a 15 forca saida 15'.",
+        "Quartzo so existe via criativo//give por enquanto (sem minerio de quartzo ate o Nether).",
+        "Modelos de pack so sao resolvidos pros ids 0..24 (limitacao herdada; blockstates ignoram variantes/rotacoes/multipart) — blocos acima disso usam os fallbacks novos com as tiles do pack no atlas. Portas nao tem variantes de facing/hinge (slab fixo na borda oeste, aberto na leste); alavanca sem tilt +-45 (sem rotacao de elemento no fallback); poeira sem pecas de conexao por vizinho nem tint por nivel de energia; fornalha sem variante lit de bloco (frente sempre sul); itens segurados/dropados seguem cubinhos unitarios.",
+        "Bau com textura real so quando o pack ativo traz entity/chest/normal.png (o ore-glow atual nao traz — vale o procedural melhorado).",
+        "Fonte: sem TTF no pack, vale a Consolas do sistema (Windows); fora do Windows ou sem essas fontes, volta a padrao do egui. A fonte bitmap do jar nao e utilizavel pelo egui.",
+        "LAN: variante/modo do comparador sincronizam via Block id, mas a simulacao de redstone dos dois lados segue a divida conhecida do audit (#6 host-authoritative pendente); conteudo de containers via LAN idem (#15).",
+        "bau duplo, trapped/ender chest, shift-clique, daylight sensor: fatias seguintes (ver roadmap).",
+        "base do jogo ainda incompleta; 1.0 so comeca quando a base estiver fiel"
+    ],
+    "roadmap": [
+        "shift-clique (quick-move) em containers + barrel",
+        "camas (sono/spawn/explosao); bau duplo+tampa animada+trapped chest; daylight sensor",
+        "retomar F5 frontal com log de clip-space por vertice (frame frontal estavel)",
+        "aplicar fila dos hunts (LAN HIGHs, mobs/fisica SEV-1, menus, inventario) um a um com verificacao",
+        "1.0 (worldgen identica por seed + multiplayer Java<->Rust) somente apos a base estar completa/fiel"
+    ]
+}

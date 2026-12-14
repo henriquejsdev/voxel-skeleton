@@ -10,6 +10,8 @@ pub struct RayHit {
     pub block: [i32; 3],
     pub normal: [i32; 3],
     pub dist: f32,
+    /// Block type at `block` (selection-shape outline, v0.35.3).
+    pub block_type: Block,
 }
 
 /// Amanatides & Woo voxel traversal. `dir` is assumed normalized by the
@@ -46,6 +48,7 @@ pub fn raycast(
             block: voxel,
             normal: [0, 0, 0],
             dist: 0.0,
+            block_type: world.get_block(voxel[0], voxel[1], voxel[2]),
         });
     }
 
@@ -107,6 +110,7 @@ pub fn raycast(
                 block: voxel,
                 normal,
                 dist: t,
+                block_type: world.get_block(voxel[0], voxel[1], voxel[2]),
             });
         }
     }

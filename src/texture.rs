@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use image::imageops::FilterType;
 use image::DynamicImage;
 
-pub const ATLAS_TILES: u32 = 128;
+pub const ATLAS_TILES: u32 = 160;
 pub const TILE_PX: u32 = 16;
 pub const ATLAS_W: u32 = 256;
-pub const ATLAS_H: u32 = 128;
+pub const ATLAS_H: u32 = 160;
 
 /// Plains biome tints applied to pack-sourced grayscale grass/leaves tiles
 /// at compose time (real packs ship those textures grayscale).
@@ -115,7 +115,7 @@ pub struct AuxTextures {
 /// icons and the crafting-table faces in row 1 of the atlas; then the
 /// v0.6 block tiles 22..=35 in row 1/2 of the 16x3 atlas; then the ore item
 /// icons 36..=43 on row 2; then the v0.8 face tiles 44..=47 on row 2).
-pub const TILE_PATHS: [Option<&'static str>; 128] = [
+pub const TILE_PATHS: [Option<&'static str>; 160] = [
     Some("block/grass_block_top.png"),
     Some("block/grass_block_side.png"),
     Some("block/dirt.png"),
@@ -245,6 +245,41 @@ pub const TILE_PATHS: [Option<&'static str>; 128] = [
     Some("block/chest_side.png"),
     Some("block/chest_front.png"),
     Some("block/chest_lid_front.png"),
+    // v0.35.2 comparator/lamp/quartz (tiles 120-124; 125-127 spare).
+    Some("block/redstone_lamp.png"),
+    Some("block/redstone_lamp_on.png"),
+    Some("block/comparator.png"),
+    Some("block/comparator_on.png"),
+    Some("item/quartz.png"),
+    // v0.35.3 visual batch (tiles 125-147; 148-159 spare): block
+    // textures the jar models reference that the atlas lacked.
+    Some("block/redstone_dust.png"),
+    Some("block/redstone_torch.png"),
+    Some("block/redstone_torch_off.png"),
+    Some("block/spruce_door_bottom.png"),
+    Some("block/spruce_door_top.png"),
+    Some("block/birch_door_bottom.png"),
+    Some("block/birch_door_top.png"),
+    Some("block/oak_trapdoor.png"),
+    Some("block/spruce_trapdoor.png"),
+    Some("block/birch_trapdoor.png"),
+    Some("block/candle.png"),
+    Some("block/candle_lit.png"),
+    Some("block/white_candle.png"),
+    Some("block/white_candle_lit.png"),
+    Some("block/orange_candle.png"),
+    Some("block/orange_candle_lit.png"),
+    Some("block/lever.png"),
+    Some("block/smooth_stone.png"),
+    Some("block/repeater.png"),
+    Some("block/repeater_on.png"),
+    Some("block/piston_bottom.png"),
+    Some("block/piston_top_sticky.png"),
+    Some("block/piston_inner.png"),
+    None,
+    None,
+    None,
+    None,
     None,
     None,
     None,
@@ -1400,6 +1435,9 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
             if rim {
                 col = (col.0 - 34, col.1 - 26, col.2 - 14);
             }
+            if y <= 1 || y >= 14 {
+                col = (col.0 - 26, col.1 - 20, col.2 - 10);
+            }
             if y % 4 == 3 {
                 col = (col.0 - 18, col.1 - 14, col.2 - 8);
             }
@@ -1425,6 +1463,200 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
                 }
             } else {
                 [0, 0, 0, 0]
+            }
+        }
+        120 => {
+            // Redstone lamp off (v0.35.2): warm grey face, dark frame.
+            let d = jitter(n, 8);
+            let frame = x == 0 || x == 15 || y == 0 || y == 15;
+            if frame {
+                rgb(96 + d, 84 + d, 70 + d, 255)
+            } else {
+                rgb(196 + d, 172 + d, 132 + d, 255)
+            }
+        }
+        121 => {
+            // Redstone lamp on: bright amber face, lit frame.
+            let d = jitter(n, 8);
+            let frame = x == 0 || x == 15 || y == 0 || y == 15;
+            if frame {
+                rgb(176 + d, 128 + d, 64 + d, 255)
+            } else {
+                rgb(255, 232 + d, 150 + d, 255)
+            }
+        }
+        122 => {
+            // Comparator top off (v0.35.2): grey slab, dark-red center.
+            let d = jitter(n, 8);
+            let center = (6..=9).contains(&x) && (6..=9).contains(&y);
+            if center {
+                rgb(116 + d, 34 + d, 26 + d, 255)
+            } else {
+                rgb(128 + d, 128 + d, 128 + d, 255)
+            }
+        }
+        123 => {
+            // Comparator top on: brighter red center.
+            let d = jitter(n, 8);
+            let center = (6..=9).contains(&x) && (6..=9).contains(&y);
+            if center {
+                rgb(214 + d, 52 + d, 34 + d, 255)
+            } else {
+                rgb(140 + d, 140 + d, 140 + d, 255)
+            }
+        }
+        124 => {
+            // Quartz item icon (v0.35.2): white crystal diamond.
+            let dx = x as f32 - 7.5;
+            let dy = y as f32 - 7.5;
+            if dx.abs() + dy.abs() <= 5.5 {
+                let d = jitter(n, 6);
+                rgb(238 + d, 240 + d, 236 + d, 255)
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
+        125 => {
+            // Redstone dust on the ground (v0.35.3): dotted red cross
+            // on transparency (pack `redstone_dust.png` overrides).
+            let cross = ((7..=8).contains(&x) && (2..=13).contains(&y))
+                || ((7..=8).contains(&y) && (2..=13).contains(&x))
+                || ((5..=10).contains(&x) && (5..=10).contains(&y));
+            let d = jitter(n, 18);
+            if cross && (x + y) % 2 == 0 {
+                rgb(196 + d, 24 + d, 18 + d, 255)
+            } else if cross {
+                rgb(150 + d, 16 + d, 12 + d, 255)
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
+        126 | 127 => {
+            // Redstone torch body (v0.35.3): stick + head cube.
+            let d = jitter(n, 10);
+            let head = (6..=9).contains(&x) && (2..=6).contains(&y);
+            let stick = (7..=8).contains(&x) && (7..=15).contains(&y);
+            if head {
+                if tile == 126 {
+                    rgb(232 + d, 64 + d, 40 + d, 255)
+                } else {
+                    rgb(122 + d, 44 + d, 36 + d, 255)
+                }
+            } else if stick {
+                rgb(116 + d, 76 + d, 40 + d, 255)
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
+        128 | 129 | 130 | 131 => {
+            // Wooden door halves (v0.35.3): vertical boards; spruce
+            // dark / birch pale; upper halves carry a window inset.
+            let d = jitter(n, 8);
+            let base = if tile <= 129 { (104, 78, 46) } else { (188, 164, 116) };
+            let mut col = (base.0 + d, base.1 + d, base.2 + d);
+            if x % 4 == 3 {
+                col = (col.0 - 26, col.1 - 20, col.2 - 12);
+            }
+            if (tile == 129 || tile == 131) && (3..=12).contains(&x) && (3..=9).contains(&y) {
+                col = (col.0 - 62, col.1 - 48, col.2 - 28);
+            }
+            if y <= 1 || y >= 14 {
+                col = (col.0 - 20, col.1 - 14, col.2 - 8);
+            }
+            rgb(col.0, col.1, col.2, 255)
+        }
+        132 | 133 | 134 => {
+            // Trapdoors (v0.35.3): horizontal boards + frame.
+            let d = jitter(n, 8);
+            let base = match tile {
+                132 => (168, 128, 80),
+                133 => (104, 78, 46),
+                _ => (188, 164, 116),
+            };
+            let mut col = (base.0 + d, base.1 + d, base.2 + d);
+            if y % 4 == 3 {
+                col = (col.0 - 24, col.1 - 18, col.2 - 10);
+            }
+            if x == 0 || x == 15 || y == 0 || y == 15 {
+                col = (col.0 - 34, col.1 - 26, col.2 - 14);
+            }
+            rgb(col.0, col.1, col.2, 255)
+        }
+        135 | 136 | 137 | 138 | 139 | 140 => {
+            // Candles (v0.35.3): wax column; lit variants get a flame.
+            let d = jitter(n, 8);
+            let wax = (7..=8).contains(&x) && (5..=15).contains(&y);
+            let lit = matches!(tile, 136 | 138 | 140);
+            let flame = lit && (7..=8).contains(&x) && (1..=4).contains(&y);
+            if flame {
+                rgb(255, 196 + d, 64 + d, 255)
+            } else if wax {
+                let base = match tile {
+                    139 | 140 => (232, 128, 48),
+                    _ => (238, 232, 210),
+                };
+                rgb(base.0 + d, base.1 + d, base.2 + d, 255)
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
+        141 => {
+            // Lever (v0.35.3): cobble base + diagonal handle.
+            let d = jitter(n, 10);
+            let base = (4..=11).contains(&x) && (12..=15).contains(&y);
+            let handle = x >= 6 && x <= 10 && y >= 3 && y <= 12 && (x + y) >= 13 && (x + y) <= 16;
+            if base {
+                rgb(128 + d, 128 + d, 128 + d, 255)
+            } else if handle {
+                rgb(150 + d, 104 + d, 52 + d, 255)
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
+        142 => {
+            // Smooth stone (v0.35.3): flat light grey.
+            let d = jitter(n, 5);
+            rgb(146 + d, 146 + d, 146 + d, 255)
+        }
+        143 | 144 => {
+            // Repeater top (v0.35.3): stone with red circuit marks.
+            let d = jitter(n, 8);
+            let mark = ((7..=8).contains(&x) && (2..=13).contains(&y))
+                || ((2..=13).contains(&x) && (7..=8).contains(&y));
+            if mark {
+                let c = if tile == 144 { 216 } else { 118 };
+                rgb(c + d, 36 + d, 28 + d, 255)
+            } else {
+                rgb(126 + d, 126 + d, 126 + d, 255)
+            }
+        }
+        145 => {
+            // Piston bottom (v0.35.3): horizontal oak boards.
+            let d = jitter(n, 8);
+            let mut v = 168 + d;
+            if y % 4 == 3 {
+                v -= 34;
+            }
+            rgb(v, 128 + d, 80 + d, 255)
+        }
+        146 => {
+            // Sticky piston top (v0.35.3): mottled slime green.
+            let d = jitter(n, 16);
+            let edge = x == 0 || x == 15 || y == 0 || y == 15;
+            if edge {
+                rgb(96 + d, 150 + d, 64 + d, 255)
+            } else {
+                rgb(126 + d, 196 + d, 92 + d, 255)
+            }
+        }
+        147 => {
+            // Piston inner recess (v0.35.3): dark hollow grey.
+            let d = jitter(n, 8);
+            let edge = x == 0 || x == 15 || y == 0 || y == 15;
+            if edge {
+                rgb(128 + d, 128 + d, 124 + d, 255)
+            } else {
+                rgb(74 + d, 74 + d, 72 + d, 255)
             }
         }
         _ => [255, 0, 255, 255],
@@ -1894,6 +2126,37 @@ pub fn compose_atlas(
             }
         }
     }
+    // Chest faces cut from the entity sheet when a pack provides it
+    // (vanilla chests are entity models; tiles 116-119 are the
+    // lid-top / base-side / base-front / lid-front faces of the
+    // 64x64 sheet: lid box at (0,0) 14x5x14, base at (0,19) 14x10x14,
+    // BoxUV layout — front (latch) faces are the south faces).
+    if let Some(sheet) = pack_textures.get("entity/chest/normal.png") {
+        let regions = [
+            (116u32, 14u32, 0u32, 14u32, 14u32),
+            (117, 0, 33, 14, 10),
+            (118, 42, 33, 14, 10),
+            (119, 42, 14, 14, 5),
+        ];
+        for (tile, x0, y0, w, h) in regions {
+            if x0 + w > sheet.width() || y0 + h > sheet.height() {
+                continue;
+            }
+            let region = sheet
+                .crop_imm(x0, y0, w, h)
+                .resize_exact(TILE_PX, TILE_PX, FilterType::Nearest)
+                .to_rgba8();
+            let col = tile % 16;
+            let row = tile / 16;
+            for y in 0..TILE_PX {
+                for x in 0..TILE_PX {
+                    let px = region.get_pixel(x, y).0;
+                    let i = (((row * TILE_PX + y) * ATLAS_W + col * TILE_PX + x) * 4) as usize;
+                    atlas.rgba[i..i + 4].copy_from_slice(&px);
+                }
+            }
+        }
+    }
     // Companion art (crack strip, sun/moon/clouds) from the same pack map.
     atlas.aux = compose_aux(pack_textures);
     atlas
@@ -2005,14 +2268,14 @@ mod tests {
     fn generated_atlas_has_expected_dimensions() {
         let atlas = generate_atlas(1337);
         assert_eq!(atlas.width, 256);
-        assert_eq!(atlas.height, 128);
+        assert_eq!(atlas.height, 160);
         assert_eq!(atlas.width, ATLAS_W);
         assert_eq!(atlas.height, ATLAS_H);
-        assert_eq!(ATLAS_TILES, 128);
-        assert_eq!(ATLAS_H, 128);
+        assert_eq!(ATLAS_TILES, 160);
+        assert_eq!(ATLAS_H, 160);
         assert_eq!(ATLAS_W, 256);
         assert_eq!(TILE_PX, 16);
-        assert_eq!(atlas.rgba.len(), 256 * 128 * 4);
+        assert_eq!(atlas.rgba.len(), 256 * 160 * 4);
     }
 
     #[test]
@@ -2052,8 +2315,8 @@ mod tests {
         // Half-texel inset: tile 1 spans x in [16, 32) of a 256-wide atlas.
         assert!((u0 - 16.5 / 256.0).abs() < 1e-6, "u0={u0}");
         assert!((u1 - 31.5 / 256.0).abs() < 1e-6, "u1={u1}");
-        assert!((v0 - 0.5 / 128.0).abs() < 1e-6, "v0={v0}");
-        assert!((v1 - 15.5 / 128.0).abs() < 1e-6, "v1={v1}");
+        assert!((v0 - 0.5 / 160.0).abs() < 1e-6, "v0={v0}");
+        assert!((v1 - 15.5 / 160.0).abs() < 1e-6, "v1={v1}");
         let (last_u0, _, last_u1, _) = atlas_uv(47);
         assert!(last_u0 < 1.0 && last_u1 <= 1.0 && last_u1 > last_u0);
     }
@@ -2068,19 +2331,19 @@ mod tests {
             let t = tile as f32;
             assert!((u0 - (t * 16.0 + 0.5) / 256.0).abs() < 1e-6, "tile {tile} u0={u0}");
             assert!((u1 - ((t + 1.0) * 16.0 - 0.5) / 256.0).abs() < 1e-6, "tile {tile} u1={u1}");
-            assert!((v0 - 0.5 / 128.0).abs() < 1e-6, "tile {tile} v0={v0}");
-            assert!((v1 - 15.5 / 128.0).abs() < 1e-6, "tile {tile} v1={v1}");
-            assert!(v1 < 1.0 / 8.0, "tile {tile} must be in row 0");
+            assert!((v0 - 0.5 / 160.0).abs() < 1e-6, "tile {tile} v0={v0}");
+            assert!((v1 - 15.5 / 160.0).abs() < 1e-6, "tile {tile} v1={v1}");
+            assert!(v1 < 1.0 / 10.0, "tile {tile} must be in row 0");
         }
     }
 
     #[test]
     fn atlas_uv_row_major_second_row() {
         let (u0_16, v0_16, u1_16, v1_16) = atlas_uv(16);
-        assert!(v0_16 >= 1.0 / 8.0, "tile 16 must fall in row 1, v0={v0_16}");
-        assert!(v1_16 < 2.0 / 8.0, "tile 16 must stay in row 1, v1={v1_16}");
-        assert!((v0_16 - 16.5 / 128.0).abs() < 1e-6, "v0_16={v0_16}");
-        assert!((v1_16 - 31.5 / 128.0).abs() < 1e-6, "v1_16={v1_16}");
+        assert!(v0_16 >= 1.0 / 10.0, "tile 16 must fall in row 1, v0={v0_16}");
+        assert!(v1_16 < 2.0 / 10.0, "tile 16 must stay in row 1, v1={v1_16}");
+        assert!((v0_16 - 16.5 / 160.0).abs() < 1e-6, "v0_16={v0_16}");
+        assert!((v1_16 - 31.5 / 160.0).abs() < 1e-6, "v1_16={v1_16}");
         assert!((u0_16 - 0.5 / 256.0).abs() < 1e-6, "u0_16={u0_16}");
         assert!((u1_16 - 15.5 / 256.0).abs() < 1e-6, "u1_16={u1_16}");
         let (u0_17, v0_17, u1_17, v1_17) = atlas_uv(17);
@@ -2093,21 +2356,21 @@ mod tests {
     fn atlas_uv_third_row_and_tile0_texel_equivalence() {
         // Tile 32 is the first tile of row 2 in the 16x3 grid.
         let (u0, v0, u1, v1) = atlas_uv(32);
-        assert!(v0 >= 2.0 / 8.0, "tile 32 must fall in row 2, v0={v0}");
+        assert!(v0 >= 2.0 / 10.0, "tile 32 must fall in row 2, v0={v0}");
         assert!((u0 - 0.5 / 256.0).abs() < 1e-6, "u0={u0}");
         assert!((u1 - 15.5 / 256.0).abs() < 1e-6, "u1={u1}");
-        assert!((v0 - 32.5 / 128.0).abs() < 1e-6, "v0={v0}");
-        assert!((v1 - 47.5 / 128.0).abs() < 1e-6, "v1={v1}");
+        assert!((v0 - 32.5 / 160.0).abs() < 1e-6, "v0={v0}");
+        assert!((v1 - 47.5 / 160.0).abs() < 1e-6, "v1={v1}");
         // Tile 0 keeps the same texel-space spans as the old 256x32 atlas:
         // u in [0.5, 15.5] texels, v in [0.5, 15.5] texels (denominator now 48).
         let (u0, v0, u1, v1) = atlas_uv(0);
         assert!((u0 * 256.0 - 0.5).abs() < 1e-4, "tile0 u0 texel={}", u0 * 256.0);
         assert!((u1 * 256.0 - 15.5).abs() < 1e-4, "tile0 u1 texel={}", u1 * 256.0);
-        assert!((v0 * 128.0 - 0.5).abs() < 1e-4, "tile0 v0 texel={}", v0 * 112.0);
-        assert!((v1 * 128.0 - 15.5).abs() < 1e-4, "tile0 v1 texel={}", v1 * 112.0);
-        // Out-of-range tiles clamp to the last tile (79).
-        assert_eq!(atlas_uv(128), atlas_uv(127));
-        assert_eq!(atlas_uv(u16::MAX), atlas_uv(127));
+        assert!((v0 * 160.0 - 0.5).abs() < 1e-4, "tile0 v0 texel={}", v0 * 160.0);
+        assert!((v1 * 160.0 - 15.5).abs() < 1e-4, "tile0 v1 texel={}", v1 * 160.0);
+        // Out-of-range tiles clamp to the last tile (159).
+        assert_eq!(atlas_uv(160), atlas_uv(159));
+        assert_eq!(atlas_uv(u16::MAX), atlas_uv(159));
     }
 
     #[test]
@@ -2418,6 +2681,38 @@ mod tests {
             Some("block/chest_side.png"),
             Some("block/chest_front.png"),
             Some("block/chest_lid_front.png"),
+            Some("block/redstone_lamp.png"),
+            Some("block/redstone_lamp_on.png"),
+            Some("block/comparator.png"),
+            Some("block/comparator_on.png"),
+            Some("item/quartz.png"),
+            Some("block/redstone_dust.png"),
+            Some("block/redstone_torch.png"),
+            Some("block/redstone_torch_off.png"),
+            Some("block/spruce_door_bottom.png"),
+            Some("block/spruce_door_top.png"),
+            Some("block/birch_door_bottom.png"),
+            Some("block/birch_door_top.png"),
+            Some("block/oak_trapdoor.png"),
+            Some("block/spruce_trapdoor.png"),
+            Some("block/birch_trapdoor.png"),
+            Some("block/candle.png"),
+            Some("block/candle_lit.png"),
+            Some("block/white_candle.png"),
+            Some("block/white_candle_lit.png"),
+            Some("block/orange_candle.png"),
+            Some("block/orange_candle_lit.png"),
+            Some("block/lever.png"),
+            Some("block/smooth_stone.png"),
+            Some("block/repeater.png"),
+            Some("block/repeater_on.png"),
+            Some("block/piston_bottom.png"),
+            Some("block/piston_top_sticky.png"),
+            Some("block/piston_inner.png"),
+            None,
+            None,
+            None,
+            None,
             None,
             None,
             None,
@@ -2486,8 +2781,8 @@ mod tests {
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let loaded = loaded.expect("override atlas should load");
         assert_eq!(loaded.width, 256);
-        assert_eq!(loaded.height, 128);
-        assert_eq!(loaded.rgba.len(), 256 * 128 * 4);
+        assert_eq!(loaded.height, 160);
+        assert_eq!(loaded.rgba.len(), 256 * 160 * 4);
         assert_eq!(loaded.rgba, atlas.rgba);
 
         // A smaller atlas.png is resized (nearest) to 256x48. An old
@@ -2501,7 +2796,7 @@ mod tests {
         let resized = load_atlas_override();
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let resized = resized.expect("small override should load and resize");
-        assert_eq!((resized.width, resized.height), (256, 128));
+        assert_eq!((resized.width, resized.height), (256, 160));
 
         // Nonexistent override dir => None, no panic (and no exe-side atlas in tests).
         std::env::set_var(
@@ -2529,7 +2824,7 @@ mod tests {
             solid_image(16, 64, [0, 0, 255, 255]),
         );
         let atlas = compose_atlas(1337, &map);
-        assert_eq!((atlas.width, atlas.height), (256, 128));
+        assert_eq!((atlas.width, atlas.height), (256, 160));
         for y in 0..16 {
             for x in 0..16 {
                 assert_eq!(tile_pixel(&atlas, 2, x, y), [255, 0, 0, 255], "dirt tile");
@@ -2874,7 +3169,7 @@ mod tests {
         let _lock = env_lock();
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let atlas = load_startup_atlas();
-        assert_eq!((atlas.width, atlas.height), (256, 128));
-        assert_eq!(atlas.rgba.len(), 256 * 128 * 4);
+        assert_eq!((atlas.width, atlas.height), (256, 160));
+        assert_eq!(atlas.rgba.len(), 256 * 160 * 4);
     }
 }

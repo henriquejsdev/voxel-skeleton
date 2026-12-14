@@ -2899,6 +2899,10 @@ fn cell_powered(world: &World, x: i32, y: i32, z: i32) -> bool {
         if b.is_repeater_on() && b.repeater_facing() == Some([-dx, -dy, -dz]) {
             return true;
         }
+        // v0.35.2 diode: an ON comparator powers only the cell it faces.
+        if b.is_comparator_on() && b.comparator_facing() == Some([-dx, -dy, -dz]) {
+            return true;
+        }
     }
     false
 }
@@ -2940,6 +2944,13 @@ fn powered_updates(
             let py = if b.is_door_lower() { ny + 1 } else { ny - 1 };
             if world.get_block(nx, py, nz) == pair {
                 push_if_needed(&mut out, world, nx, py, nz, want_open);
+            }
+        }
+        // v0.35.2 lamp: lit exactly while its own cell is powered.
+        if b.is_lamp() {
+            let want = Block::lamp_variant(cell_powered(world, nx, ny, nz));
+            if want != b && !out.iter().any(|&(p, _)| p == (nx, ny, nz)) {
+                out.push(((nx, ny, nz), want));
             }
         }
     }
@@ -5135,6 +5146,7 @@ impl App {
                 continue;
             }
             let was_lit = self.world.furnace_lit(x, y, z);
+            let mut contents_changed = false;
             {
                 let f = self.world.furnace_mut(x, y, z);
                 if f.burn_time > 0.0 {
@@ -5175,6 +5187,7 @@ impl App {
                         } else if let Some(o) = f.output.as_mut() {
                             o.count += 1;
                         }
+                        contents_changed = true;
                     }
                 } else {
                     f.cook_time = 0.0;
@@ -5182,6 +5195,9 @@ impl App {
             }
             if was_lit != self.world.furnace_lit(x, y, z) {
                 self.world.mark_light_dirty_at(x, y, z);
+            }
+            if contents_changed {
+                self.refresh_powered_around(x, y, z);
             }
         }
     }
@@ -5764,7 +5780,11 @@ impl App {
         self.difficulty = loaded.difficulty;
         self.allow_cheats = loaded.allow_cheats;
         self.current_world_dir = Some(dir.to_path_buf());
-        self.loading_center = Some(player_chunk(self.spawn_pos));
+        // v0.35.2 (LAN re-audit N1): centre the Loading gate on the
+        // RESTORED player chunk, not spawn — a returning player far
+        // from spawn had required==0 forever (spawn area evicted by
+        // player-centred streaming) and soft-locked on Loading.
+        self.loading_center = Some(player_chunk(self.player.pos));
         self.time_accumulator = 0.0;
         self.fov_current = self.fov_base;
         self.fov_modifier = 1.0;
@@ -6899,6 +6919,8 @@ impl App {
                             cursor_right_click(&mut self.cursor_stack, target)
                         }
                     }
+                    // v0.35.2: a comparator may be reading this furnace.
+                    self.refresh_powered_around(x, y, z);
                 }
             }
             MenuAction::ChestSlotClick { slot, button } => {
@@ -6914,6 +6936,8 @@ impl App {
                                 cursor_right_click(&mut self.cursor_stack, target)
                             }
                         }
+                        // v0.35.2: a comparator may be reading this chest.
+                        self.refresh_powered_around(x, y, z);
                     }
                 }
             }
@@ -7911,6 +7935,22 @@ impl App {
             };
             return Block::repeater_variant(dir, false);
         }
+        // v0.35.2 comparators output away from the player (like repeaters).
+        if block.is_comparator() {
+            let look = player.look_dir();
+            let dir = if look[0].abs() > look[2].abs() {
+                if look[0] > 0.0 {
+                    [1, 0, 0]
+                } else {
+                    [-1, 0, 0]
+                }
+            } else if look[2] > 0.0 {
+                [0, 0, 1]
+            } else {
+                [0, 0, -1]
+            };
+            return Block::comparator_variant(dir, false, false);
+        }
         // v0.28 pistons face the way the player looks (dominant axis,
         // including up/down when aiming steeply).
         if block.is_piston_base() {
@@ -8203,11 +8243,38 @@ impl App {
         b.is_power_source_on()
             || (b == Block::RedstoneDust && self.world.dust_level(behind.0, behind.1, behind.2) > 0)
             || (b.is_repeater_on() && b.repeater_facing() == Some(facing))
+            || (b.is_comparator_on() && b.comparator_facing() == Some(facing))
     }
 
     /// Per-frame repeater evaluation: schedule output flips after the
     /// configured delay (1 tick = 0.1s per step, vanilla), apply when
     /// due if the input still wants them, then refresh power around.
+    /// v0.35.2: comparator variant refresh in a ±2 box around a
+    /// change (input cone: back cell, through-block cell, sides).
+    /// Returns true when any comparator flipped on/off.
+    fn evaluate_comparators_around(&mut self, x: i32, y: i32, z: i32) -> bool {
+        let mut changed = false;
+        for dx in -2..=2 {
+            for dy in -2..=2 {
+                for dz in -2..=2 {
+                    let (px, py, pz) = (x + dx, y + dy, z + dz);
+                    let cur = self.world.get_block(px, py, pz);
+                    if !cur.is_comparator() {
+                        continue;
+                    }
+                    let out = self.world.comparator_output(px, py, pz);
+                    let Some(want) = cur.comparator_with_on(out > 0) else {
+                        continue;
+                    };
+                    if want != cur && self.set_block_synced(px, py, pz, want) {
+                        changed = true;
+                    }
+                }
+            }
+        }
+        changed
+    }
+
     fn tick_repeaters(&mut self) {
         if self.repeater_cells.is_empty() {
             return;
@@ -8254,8 +8321,16 @@ impl App {
     }
 
     fn refresh_powered_inner(&mut self, x: i32, y: i32, z: i32, allow_pistons: bool) {
-        // v0.26: dust levels re-derive from sources first, then doors read them.
+        // v0.35.2: comparators evaluate around the change, dust
+        // re-derives (seeding from comparator outputs), then
+        // comparators re-evaluate once with the fresh dust and dust
+        // re-derives again if any output flipped; doors/lamps read
+        // the settled dust (v0.26 order otherwise preserved).
+        self.evaluate_comparators_around(x, y, z);
         self.world.recompute_dust_around(x, y, z);
+        if self.evaluate_comparators_around(x, y, z) {
+            self.world.recompute_dust_around(x, y, z);
+        }
         let updates = powered_updates(&self.world, x, y, z);
         let mut dirty_xz: Vec<(i32, i32)> = Vec::new();
         for ((ux, uy, uz), block) in updates {
@@ -8448,6 +8523,15 @@ impl App {
                 let next = cur % 4 + 1;
                 self.world
                     .set_repeater_delay(hit.block[0], hit.block[1], hit.block[2], next);
+                return;
+            }
+            // v0.35.2: right-clicking a comparator toggles compare/subtract.
+            if aimed.is_comparator() {
+                if let Some(toggled) = aimed.comparator_toggled_mode() {
+                    if self.set_block_synced(hit.block[0], hit.block[1], hit.block[2], toggled) {
+                        self.refresh_powered_around(hit.block[0], hit.block[1], hit.block[2]);
+                    }
+                }
                 return;
             }
             if let Some(toggled) = aimed
@@ -10322,6 +10406,9 @@ impl ApplicationHandler for App {
                 return;
             }
         };
+        // Surface validation/compilation failures loudly instead of
+        // silently dropping draws (front-F5 investigation, v0.35.2).
+        device.on_uncaptured_error(Box::new(|e| eprintln!("wgpu uncaptured error: {e}")));
 
         let size = window.inner_size();
         let width = size.width.max(1);
@@ -12797,6 +12884,25 @@ mod tests {
         assert_eq!(
             App::placed_block_variant(Block::PistonEast, &p, [0, 1, 0]),
             Block::PistonNorth
+        );
+    }
+
+    #[test]
+    fn v0352_lamp_lights_with_power() {
+        let mut w = World::new(1337);
+        w.ensure_chunk(0, 0);
+        assert!(w.set_block(5, 10, 5, Block::RedstoneLamp));
+        assert!(w.set_block(6, 10, 5, Block::LeverOn));
+        let updates = powered_updates(&w, 6, 10, 5);
+        assert!(
+            updates.contains(&((5, 10, 5), Block::RedstoneLampOn)),
+            "lamp should light: {updates:?}"
+        );
+        assert!(w.set_block(6, 10, 5, Block::Lever));
+        let updates = powered_updates(&w, 6, 10, 5);
+        assert!(
+            !updates.iter().any(|&(_, b)| b == Block::RedstoneLampOn),
+            "lamp should stay dark: {updates:?}"
         );
     }
 

@@ -48,6 +48,9 @@ const SHAPED: &[(&[&str], Item, u8)] = &[
     (&["Q", "X"], Item::Block(Block::StickyPistonNorth), 1),
     // v0.29 repeater (vanilla uses a STONE slab; we have cobble slab).
     (&["RGR", "_c_", "_S_"], Item::Block(Block::RepeaterNorth), 1),
+    // v0.35.2 comparator (jar pattern: torch / quartz / stone) + lamp.
+    (&["_G_", "GZG", "KKK"], Item::Block(Block::ComparatorNorth), 1),
+    (&["_R_", "RWR", "_R_"], Item::Block(Block::RedstoneLamp), 1),
 ];
 
 /// A matched recipe: the result stack plus the original grid indices of
@@ -79,6 +82,8 @@ fn legend(ch: char) -> Option<Item> {
         'X' => Some(Item::Block(Block::PistonNorth)),
         'c' => Some(Item::Block(Block::CobbleSlab)),
         'G' => Some(Item::Block(Block::RedstoneTorch)),
+        'Z' => Some(Item::Quartz),
+        'W' => Some(Item::Block(Block::Glowstone)),
         _ => None,
     }
 }
@@ -695,6 +700,30 @@ mod tests {
         assert_eq!(
             match_recipe(&grid, 3),
             Some(ItemStack::new(Item::Block(Block::RepeaterNorth), 1))
+        );
+    }
+
+    #[test]
+    fn v0352_comparator_and_lamp_recipes() {
+        let torch = || s(Item::Block(Block::RedstoneTorch), 1);
+        let grid = [
+            None, torch(), None,
+            torch(), s(Item::Quartz, 1), torch(),
+            s(Item::Block(Block::Stone), 1), s(Item::Block(Block::Stone), 1), s(Item::Block(Block::Stone), 1),
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Block(Block::ComparatorNorth), 1))
+        );
+        let red = |c: u8| s(Item::Redstone, c);
+        let grid = [
+            None, red(1), None,
+            red(1), s(Item::Block(Block::Glowstone), 1), red(1),
+            None, red(1), None,
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Block(Block::RedstoneLamp), 1))
         );
     }
 

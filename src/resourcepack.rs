@@ -403,6 +403,8 @@ fn needed_texture_keys() -> HashSet<&'static str> {
     keys.extend(crate::texture::AUX_TEXTURE_KEYS.iter().copied());
     keys.insert("block/grass_block_side_overlay.png");
     keys.insert("block/water.png");
+    // Chest entity sheet, cut into block tiles 116-119 by compose_atlas.
+    keys.insert("entity/chest/normal.png");
     keys.extend(GUI_BUTTON_TEXTURE_KEYS.iter().copied());
     keys.extend(HUD_TEXTURE_KEYS.iter().copied());
     keys.extend(CONTAINER_TEXTURE_KEYS.iter().copied());
@@ -997,7 +999,7 @@ mod tests {
         let pack = folder_pack_minecraft_and_outro_dirt(tmp.path());
         let map = load_pack_textures(&[pack]);
         let atlas = compose_atlas(1337, &map);
-        assert_eq!((atlas.width, atlas.height), (256, 128));
+        assert_eq!((atlas.width, atlas.height), (256, 160));
         for y in 0..16 {
             for x in 0..16 {
                 assert_eq!(atlas_pixel(&atlas, 2, x, y), MAGENTA, "dirt tile magenta");
@@ -1023,8 +1025,8 @@ mod tests {
         write_png(&pack.join("assets/minecraft/textures/block/stone.png"), 16, 64, BLUE);
         let map = load_pack_textures(&[pack]);
         let atlas = compose_atlas(1337, &map);
-        assert_eq!((atlas.width, atlas.height), (256, 128));
-        assert_eq!(atlas.rgba.len(), 256 * 128 * 4);
+        assert_eq!((atlas.width, atlas.height), (256, 160));
+        assert_eq!(atlas.rgba.len(), 256 * 160 * 4);
         for y in 0..16 {
             for x in 0..16 {
                 assert_eq!(atlas_pixel(&atlas, 2, x, y), RED, "32x32 dirt resized");
