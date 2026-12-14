@@ -34,8 +34,12 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.27.0-gameplay` (ver
-`versions/v0.27.0-gameplay/manifest.json`) — **jogabilidade 1:1 do
+Versão atual do snapshot: `v0.28.0-pistons-particles` (ver
+`versions/v0.28.0-pistons-particles/manifest.json`) — **pistões**
+(normal/grudento, 6 direções, empurram até 12 blocos, puxam com slime)
+e **partículas vanilla** (chamas de vela/tocha, fumaça de fornalha,
+faiscas de poeira, bolhas, splash e poeira de pouso); antes:
+**jogabilidade 1:1 do
 jar**: física (gravidade/drag/pulo/acelerações vanilla, gelo e soul
 sand com atrito real, natação/afogamento), combate com ticker de
 força/crítico/knockback/invulnerabilidade, arco e explosões nas

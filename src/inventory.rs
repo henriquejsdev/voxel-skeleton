@@ -52,6 +52,7 @@ pub enum Item {
     CookedChicken,
     CookedMutton,
     Honeycomb,
+    SlimeBall,
 }
 
 impl Item {
@@ -98,6 +99,7 @@ impl Item {
             Item::CookedChicken => "minecraft:cooked_chicken",
             Item::CookedMutton => "minecraft:cooked_mutton",
             Item::Honeycomb => "minecraft:honeycomb",
+            Item::SlimeBall => "minecraft:slime_ball",
         }
     }
 
@@ -216,6 +218,9 @@ impl Item {
             "minecraft:redstone_wire" => Some(Item::Block(Block::RedstoneDust)),
             "minecraft:stone_pressure_plate" => Some(Item::Block(Block::StonePressurePlate)),
             "minecraft:oak_pressure_plate" => Some(Item::Block(Block::WoodenPressurePlate)),
+            "minecraft:piston" => Some(Item::Block(Block::PistonNorth)),
+            "minecraft:sticky_piston" => Some(Item::Block(Block::StickyPistonNorth)),
+            "minecraft:slime_ball" => Some(Item::SlimeBall),
             _ => None,
         }
     }
@@ -265,6 +270,7 @@ impl Item {
             Item::GoldIngot => 107,
             Item::Charcoal => 108,
             Item::Honeycomb => 111,
+            Item::SlimeBall => 115,
         }
     }
 
@@ -674,7 +680,19 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::WoodenButton
         | Block::RedstoneDust
         | Block::StonePressurePlate
-        | Block::WoodenPressurePlate => vec![Item::Block(block)],
+        | Block::WoodenPressurePlate
+        | Block::PistonNorth
+        | Block::PistonSouth
+        | Block::PistonWest
+        | Block::PistonEast
+        | Block::PistonUp
+        | Block::PistonDown
+        | Block::StickyPistonNorth
+        | Block::StickyPistonSouth
+        | Block::StickyPistonWest
+        | Block::StickyPistonEast
+        | Block::StickyPistonUp
+        | Block::StickyPistonDown => vec![Item::Block(block)],
         Block::StonePressurePlatePressed => vec![Item::Block(Block::StonePressurePlate)],
         Block::WoodenPressurePlatePressed => vec![Item::Block(Block::WoodenPressurePlate)],
         Block::LeverOn => vec![Item::Block(Block::Lever)],
@@ -707,7 +725,17 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         Block::CandleLit => vec![Item::Block(Block::Candle)],
         Block::WhiteCandleLit => vec![Item::Block(Block::WhiteCandle)],
         Block::OrangeCandleLit => vec![Item::Block(Block::OrangeCandle)],
-        Block::Leaves | Block::Glass | Block::Bedrock | Block::Air | Block::Water => Vec::new(),
+        Block::PistonHeadNorth
+        | Block::PistonHeadSouth
+        | Block::PistonHeadWest
+        | Block::PistonHeadEast
+        | Block::PistonHeadUp
+        | Block::PistonHeadDown
+        | Block::Leaves
+        | Block::Glass
+        | Block::Bedrock
+        | Block::Air
+        | Block::Water => Vec::new(),
     }
 }
 
@@ -1526,6 +1554,25 @@ mod tests {
             assert!(break_drops(block, None).is_empty(), "{block:?}");
             assert!(break_drops(block, sp).is_empty(), "{block:?}");
         }
+    }
+
+    #[test]
+    fn piston_drops_bases_not_heads() {
+        assert_eq!(
+            break_drops(Block::PistonEast, None),
+            vec![Item::Block(Block::PistonEast)]
+        );
+        assert_eq!(
+            break_drops(Block::StickyPistonDown, None),
+            vec![Item::Block(Block::StickyPistonDown)]
+        );
+        assert!(break_drops(Block::PistonHeadUp, None).is_empty());
+        assert_eq!(
+            Item::from_canonical_name("minecraft:piston"),
+            Some(Item::Block(Block::PistonNorth))
+        );
+        assert_eq!(Item::SlimeBall.canonical_name(), "minecraft:slime_ball");
+        assert_eq!(Item::SlimeBall.icon_tile(), 115);
     }
 
     #[test]

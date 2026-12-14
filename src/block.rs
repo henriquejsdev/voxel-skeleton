@@ -142,6 +142,27 @@ pub enum Block {
     StonePressurePlatePressed,
     WoodenPressurePlate,
     WoodenPressurePlatePressed,
+    // v0.28 pistons (ids 107..=124): base variants carry facing like
+    // stairs (N/S/W/E/Up/Down); heads share one variant per facing
+    // (sticky vs plain is the base's business).
+    PistonNorth,
+    PistonSouth,
+    PistonWest,
+    PistonEast,
+    PistonUp,
+    PistonDown,
+    StickyPistonNorth,
+    StickyPistonSouth,
+    StickyPistonWest,
+    StickyPistonEast,
+    StickyPistonUp,
+    StickyPistonDown,
+    PistonHeadNorth,
+    PistonHeadSouth,
+    PistonHeadWest,
+    PistonHeadEast,
+    PistonHeadUp,
+    PistonHeadDown,
 }
 
 impl Block {
@@ -254,6 +275,24 @@ impl Block {
             104 => Block::StonePressurePlatePressed,
             105 => Block::WoodenPressurePlate,
             106 => Block::WoodenPressurePlatePressed,
+            107 => Block::PistonNorth,
+            108 => Block::PistonSouth,
+            109 => Block::PistonWest,
+            110 => Block::PistonEast,
+            111 => Block::PistonUp,
+            112 => Block::PistonDown,
+            113 => Block::StickyPistonNorth,
+            114 => Block::StickyPistonSouth,
+            115 => Block::StickyPistonWest,
+            116 => Block::StickyPistonEast,
+            117 => Block::StickyPistonUp,
+            118 => Block::StickyPistonDown,
+            119 => Block::PistonHeadNorth,
+            120 => Block::PistonHeadSouth,
+            121 => Block::PistonHeadWest,
+            122 => Block::PistonHeadEast,
+            123 => Block::PistonHeadUp,
+            124 => Block::PistonHeadDown,
             _ => Block::Air,
         }
     }
@@ -367,6 +406,24 @@ impl Block {
             Block::StonePressurePlatePressed => 104,
             Block::WoodenPressurePlate => 105,
             Block::WoodenPressurePlatePressed => 106,
+            Block::PistonNorth => 107,
+            Block::PistonSouth => 108,
+            Block::PistonWest => 109,
+            Block::PistonEast => 110,
+            Block::PistonUp => 111,
+            Block::PistonDown => 112,
+            Block::StickyPistonNorth => 113,
+            Block::StickyPistonSouth => 114,
+            Block::StickyPistonWest => 115,
+            Block::StickyPistonEast => 116,
+            Block::StickyPistonUp => 117,
+            Block::StickyPistonDown => 118,
+            Block::PistonHeadNorth => 119,
+            Block::PistonHeadSouth => 120,
+            Block::PistonHeadWest => 121,
+            Block::PistonHeadEast => 122,
+            Block::PistonHeadUp => 123,
+            Block::PistonHeadDown => 124,
         }
     }
 
@@ -479,6 +536,24 @@ impl Block {
             Block::StonePressurePlatePressed => "stone_pressure_plate_pressed",
             Block::WoodenPressurePlate => "wooden_pressure_plate",
             Block::WoodenPressurePlatePressed => "wooden_pressure_plate_pressed",
+            Block::PistonNorth => "piston_north",
+            Block::PistonSouth => "piston_south",
+            Block::PistonWest => "piston_west",
+            Block::PistonEast => "piston_east",
+            Block::PistonUp => "piston_up",
+            Block::PistonDown => "piston_down",
+            Block::StickyPistonNorth => "sticky_piston_north",
+            Block::StickyPistonSouth => "sticky_piston_south",
+            Block::StickyPistonWest => "sticky_piston_west",
+            Block::StickyPistonEast => "sticky_piston_east",
+            Block::StickyPistonUp => "sticky_piston_up",
+            Block::StickyPistonDown => "sticky_piston_down",
+            Block::PistonHeadNorth => "piston_head_north",
+            Block::PistonHeadSouth => "piston_head_south",
+            Block::PistonHeadWest => "piston_head_west",
+            Block::PistonHeadEast => "piston_head_east",
+            Block::PistonHeadUp => "piston_head_up",
+            Block::PistonHeadDown => "piston_head_down",
         }
     }
 
@@ -587,6 +662,24 @@ impl Block {
             Block::WoodenPressurePlate | Block::WoodenPressurePlatePressed => {
                 "minecraft:oak_pressure_plate"
             }
+            Block::PistonNorth
+            | Block::PistonSouth
+            | Block::PistonWest
+            | Block::PistonEast
+            | Block::PistonUp
+            | Block::PistonDown => "minecraft:piston",
+            Block::StickyPistonNorth
+            | Block::StickyPistonSouth
+            | Block::StickyPistonWest
+            | Block::StickyPistonEast
+            | Block::StickyPistonUp
+            | Block::StickyPistonDown => "minecraft:sticky_piston",
+            Block::PistonHeadNorth
+            | Block::PistonHeadSouth
+            | Block::PistonHeadWest
+            | Block::PistonHeadEast
+            | Block::PistonHeadUp
+            | Block::PistonHeadDown => "minecraft:piston_head",
         }
     }
 
@@ -643,6 +736,12 @@ impl Block {
                 | Block::StonePressurePlatePressed
                 | Block::WoodenPressurePlate
                 | Block::WoodenPressurePlatePressed
+                | Block::PistonHeadNorth
+                | Block::PistonHeadSouth
+                | Block::PistonHeadWest
+                | Block::PistonHeadEast
+                | Block::PistonHeadUp
+                | Block::PistonHeadDown
         )
     }
 
@@ -754,6 +853,12 @@ impl Block {
                 | Block::WoodenButtonPressed
                 | Block::StonePressurePlatePressed
                 | Block::WoodenPressurePlatePressed
+                | Block::PistonHeadNorth
+                | Block::PistonHeadSouth
+                | Block::PistonHeadWest
+                | Block::PistonHeadEast
+                | Block::PistonHeadUp
+                | Block::PistonHeadDown
         )
     }
 
@@ -766,6 +871,133 @@ impl Block {
             Block::WoodenPressurePlatePressed => Some(Block::WoodenPressurePlate),
             _ => None,
         }
+    }
+
+    /// Extension direction for piston bases and heads (v0.28).
+    pub fn piston_facing(self) -> Option<[i32; 3]> {
+        match self {
+            Block::PistonNorth | Block::StickyPistonNorth | Block::PistonHeadNorth => {
+                Some([0, 0, -1])
+            }
+            Block::PistonSouth | Block::StickyPistonSouth | Block::PistonHeadSouth => {
+                Some([0, 0, 1])
+            }
+            Block::PistonWest | Block::StickyPistonWest | Block::PistonHeadWest => {
+                Some([-1, 0, 0])
+            }
+            Block::PistonEast | Block::StickyPistonEast | Block::PistonHeadEast => {
+                Some([1, 0, 0])
+            }
+            Block::PistonUp | Block::StickyPistonUp | Block::PistonHeadUp => Some([0, 1, 0]),
+            Block::PistonDown | Block::StickyPistonDown | Block::PistonHeadDown => {
+                Some([0, -1, 0])
+            }
+            _ => None,
+        }
+    }
+
+    pub fn is_piston_base(self) -> bool {
+        matches!(
+            self,
+            Block::PistonNorth
+                | Block::PistonSouth
+                | Block::PistonWest
+                | Block::PistonEast
+                | Block::PistonUp
+                | Block::PistonDown
+                | Block::StickyPistonNorth
+                | Block::StickyPistonSouth
+                | Block::StickyPistonWest
+                | Block::StickyPistonEast
+                | Block::StickyPistonUp
+                | Block::StickyPistonDown
+        )
+    }
+
+    pub fn is_sticky_piston(self) -> bool {
+        matches!(
+            self,
+            Block::StickyPistonNorth
+                | Block::StickyPistonSouth
+                | Block::StickyPistonWest
+                | Block::StickyPistonEast
+                | Block::StickyPistonUp
+                | Block::StickyPistonDown
+        )
+    }
+
+    pub fn is_piston_head(self) -> bool {
+        matches!(
+            self,
+            Block::PistonHeadNorth
+                | Block::PistonHeadSouth
+                | Block::PistonHeadWest
+                | Block::PistonHeadEast
+                | Block::PistonHeadUp
+                | Block::PistonHeadDown
+        )
+    }
+
+    /// Piston base variant for a facing direction (placement).
+    pub fn piston_variant(sticky: bool, dir: [i32; 3]) -> Block {
+        match (sticky, dir) {
+            (false, [0, 0, -1]) => Block::PistonNorth,
+            (false, [0, 0, 1]) => Block::PistonSouth,
+            (false, [-1, 0, 0]) => Block::PistonWest,
+            (false, [1, 0, 0]) => Block::PistonEast,
+            (false, [0, 1, 0]) => Block::PistonUp,
+            (false, [0, -1, 0]) => Block::PistonDown,
+            (true, [0, 0, -1]) => Block::StickyPistonNorth,
+            (true, [0, 0, 1]) => Block::StickyPistonSouth,
+            (true, [-1, 0, 0]) => Block::StickyPistonWest,
+            (true, [1, 0, 0]) => Block::StickyPistonEast,
+            (true, [0, 1, 0]) => Block::StickyPistonUp,
+            (true, [0, -1, 0]) => Block::StickyPistonDown,
+            _ => Block::PistonNorth,
+        }
+    }
+
+    /// Piston head variant for an extension direction.
+    pub fn piston_head_variant(dir: [i32; 3]) -> Block {
+        match dir {
+            [0, 0, -1] => Block::PistonHeadNorth,
+            [0, 0, 1] => Block::PistonHeadSouth,
+            [-1, 0, 0] => Block::PistonHeadWest,
+            [1, 0, 0] => Block::PistonHeadEast,
+            [0, 1, 0] => Block::PistonHeadUp,
+            [0, -1, 0] => Block::PistonHeadDown,
+            _ => Block::PistonHeadNorth,
+        }
+    }
+
+    /// Can a piston push this block? (Vanilla movability subset: no
+    /// bedrock/obsidian, no piston parts; air/water handled by caller.)
+    pub fn is_pushable(self) -> bool {
+        !matches!(
+            self,
+            Block::Air
+                | Block::Water
+                | Block::Bedrock
+                | Block::Obsidian
+                | Block::PistonNorth
+                | Block::PistonSouth
+                | Block::PistonWest
+                | Block::PistonEast
+                | Block::PistonUp
+                | Block::PistonDown
+                | Block::StickyPistonNorth
+                | Block::StickyPistonSouth
+                | Block::StickyPistonWest
+                | Block::StickyPistonEast
+                | Block::StickyPistonUp
+                | Block::StickyPistonDown
+                | Block::PistonHeadNorth
+                | Block::PistonHeadSouth
+                | Block::PistonHeadWest
+                | Block::PistonHeadEast
+                | Block::PistonHeadUp
+                | Block::PistonHeadDown
+        )
     }
 
     /// Candle lit toggle (v0.23): unlit <-> lit; `None` for non-candles.
@@ -880,6 +1112,12 @@ impl Block {
                 | Block::StonePressurePlatePressed
                 | Block::WoodenPressurePlate
                 | Block::WoodenPressurePlatePressed
+                | Block::PistonHeadNorth
+                | Block::PistonHeadSouth
+                | Block::PistonHeadWest
+                | Block::PistonHeadEast
+                | Block::PistonHeadUp
+                | Block::PistonHeadDown
         )
     }
 
@@ -992,6 +1230,24 @@ impl Block {
             | Block::StonePressurePlatePressed
             | Block::WoodenPressurePlate
             | Block::WoodenPressurePlatePressed => 0.5,
+            Block::PistonNorth
+            | Block::PistonSouth
+            | Block::PistonWest
+            | Block::PistonEast
+            | Block::PistonUp
+            | Block::PistonDown
+            | Block::StickyPistonNorth
+            | Block::StickyPistonSouth
+            | Block::StickyPistonWest
+            | Block::StickyPistonEast
+            | Block::StickyPistonUp
+            | Block::StickyPistonDown
+            | Block::PistonHeadNorth
+            | Block::PistonHeadSouth
+            | Block::PistonHeadWest
+            | Block::PistonHeadEast
+            | Block::PistonHeadUp
+            | Block::PistonHeadDown => 1.5,
         }
     }
 
@@ -1160,6 +1416,42 @@ impl Block {
             Block::RedstoneDust => 40,
             Block::StonePressurePlate | Block::StonePressurePlatePressed => 3,
             Block::WoodenPressurePlate | Block::WoodenPressurePlatePressed => 4,
+            // v0.28 atlas row: 112 piston_side, 113 piston_front, 114 piston_top.
+            Block::PistonNorth | Block::StickyPistonNorth => match face {
+                Face::North => 113,
+                Face::Top => 114,
+                Face::Bottom => 112,
+                _ => 112,
+            },
+            Block::PistonSouth | Block::StickyPistonSouth => match face {
+                Face::South => 113,
+                Face::Top => 114,
+                _ => 112,
+            },
+            Block::PistonWest | Block::StickyPistonWest => match face {
+                Face::West => 113,
+                Face::Top => 114,
+                _ => 112,
+            },
+            Block::PistonEast | Block::StickyPistonEast => match face {
+                Face::East => 113,
+                Face::Top => 114,
+                _ => 112,
+            },
+            Block::PistonUp | Block::StickyPistonUp => match face {
+                Face::Top => 113,
+                _ => 112,
+            },
+            Block::PistonDown | Block::StickyPistonDown => match face {
+                Face::Bottom => 113,
+                _ => 112,
+            },
+            Block::PistonHeadNorth
+            | Block::PistonHeadSouth
+            | Block::PistonHeadWest
+            | Block::PistonHeadEast
+            | Block::PistonHeadUp
+            | Block::PistonHeadDown => 112,
         }
     }
 
@@ -1177,7 +1469,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 79] = [
+pub const ALL_PLACEABLE: [Block; 81] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -1257,6 +1549,8 @@ pub const ALL_PLACEABLE: [Block; 79] = [
     Block::RedstoneDust,
     Block::StonePressurePlate,
     Block::WoodenPressurePlate,
+    Block::PistonNorth,
+    Block::StickyPistonNorth,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -1275,7 +1569,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 107] = [
+    const ALL: [Block; 125] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -1383,6 +1677,24 @@ mod tests {
         Block::StonePressurePlatePressed,
         Block::WoodenPressurePlate,
         Block::WoodenPressurePlatePressed,
+        Block::PistonNorth,
+        Block::PistonSouth,
+        Block::PistonWest,
+        Block::PistonEast,
+        Block::PistonUp,
+        Block::PistonDown,
+        Block::StickyPistonNorth,
+        Block::StickyPistonSouth,
+        Block::StickyPistonWest,
+        Block::StickyPistonEast,
+        Block::StickyPistonUp,
+        Block::StickyPistonDown,
+        Block::PistonHeadNorth,
+        Block::PistonHeadSouth,
+        Block::PistonHeadWest,
+        Block::PistonHeadEast,
+        Block::PistonHeadUp,
+        Block::PistonHeadDown,
     ];
 
     #[test]
@@ -1391,7 +1703,7 @@ mod tests {
             assert_eq!(b.id(), i as u8, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(107), Block::Air);
+        assert_eq!(Block::from_id(125), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 
@@ -1854,5 +2166,35 @@ mod tests {
         );
         assert_eq!(Block::RedstoneDust.hardness(), 0.0);
         assert_eq!(Block::StonePressurePlate.hardness(), 0.5);
+    }
+
+    #[test]
+    fn block_v028_pistons() {
+        assert_eq!(Block::PistonNorth.id(), 107);
+        assert_eq!(Block::StickyPistonDown.id(), 118);
+        assert_eq!(Block::PistonHeadUp.id(), 123);
+        assert_eq!(Block::PistonEast.piston_facing(), Some([1, 0, 0]));
+        assert_eq!(Block::StickyPistonDown.piston_facing(), Some([0, -1, 0]));
+        assert_eq!(Block::Stone.piston_facing(), None);
+        assert!(Block::PistonNorth.is_piston_base());
+        assert!(Block::StickyPistonWest.is_sticky_piston());
+        assert!(Block::PistonHeadEast.is_piston_head());
+        assert_eq!(Block::piston_variant(true, [0, 0, 1]), Block::StickyPistonSouth);
+        assert_eq!(Block::piston_variant(false, [0, 1, 0]), Block::PistonUp);
+        assert_eq!(Block::piston_head_variant([-1, 0, 0]), Block::PistonHeadWest);
+        assert_eq!(Block::PistonDown.canonical_name(), "minecraft:piston");
+        assert_eq!(Block::StickyPistonUp.canonical_name(), "minecraft:sticky_piston");
+        assert_eq!(Block::PistonHeadSouth.canonical_name(), "minecraft:piston_head");
+        assert!(Block::Stone.is_pushable());
+        assert!(!Block::Bedrock.is_pushable());
+        assert!(!Block::Obsidian.is_pushable());
+        assert!(!Block::PistonNorth.is_pushable());
+        assert!(!Block::PistonHeadEast.is_pushable());
+        assert!(!Block::Air.is_pushable());
+        assert_eq!(Block::PistonEast.tile(Face::East), 113);
+        assert_eq!(Block::PistonEast.tile(Face::North), 112);
+        assert_eq!(Block::PistonUp.tile(Face::Top), 113);
+        assert_eq!(Block::PistonHeadNorth.tile(Face::North), 112);
+        assert_eq!(Block::PistonNorth.hardness(), 1.5);
     }
 }

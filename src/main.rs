@@ -1051,6 +1051,14 @@ enum ParticleKind {
     Poof,
     /// Block debris / crumbs: always carries an explicit tile.
     BlockDebris,
+    /// Rising flame wisp (lit candles, torches).
+    Flame,
+    /// Slow-rising smoke (lit furnace).
+    Smoke,
+    /// Underwater bubble drifting up from the player's head.
+    Bubble,
+    /// Water-entry splash droplets.
+    Splash,
 }
 
 const PARTICLE_GRAVITY: f32 = 9.0;
@@ -1060,6 +1068,10 @@ fn particle_tile(kind: ParticleKind) -> u16 {
         ParticleKind::Heart => 40, // redstone item icon (red)
         ParticleKind::Poof => 3,   // stone (grey)
         ParticleKind::BlockDebris => 3, // explicit tile always set
+        ParticleKind::Flame => 59, // glowstone (warm orange)
+        ParticleKind::Smoke => 3,  // stone grey
+        ParticleKind::Bubble => 9, // glass (pale rim square)
+        ParticleKind::Splash => 10, // water still
     }
 }
 
@@ -1143,7 +1155,31 @@ fn spawn_block_break_particles(
 fn update_particles(particles: &mut Vec<Particle>, dt: f32) {
     for p in particles.iter_mut() {
         p.age += dt;
-        p.vel[1] -= PARTICLE_GRAVITY * dt;
+        // Per-kind motion (vanilla families): debris/poof fall, splash
+        // falls slower, flames and smoke rise, bubbles rise to a cap.
+        match p.kind {
+            ParticleKind::Flame => {
+                p.vel[1] += 2.5 * dt;
+                let drag = (1.0 - 1.5 * dt).max(0.0);
+                p.vel[0] *= drag;
+                p.vel[2] *= drag;
+            }
+            ParticleKind::Smoke => {
+                p.vel[1] = (p.vel[1] + 0.6 * dt).min(0.9);
+                let drag = (1.0 - 0.8 * dt).max(0.0);
+                p.vel[0] *= drag;
+                p.vel[2] *= drag;
+            }
+            ParticleKind::Bubble => {
+                p.vel[1] += (1.6 - p.vel[1]) * dt * 5.0;
+            }
+            ParticleKind::Splash => {
+                p.vel[1] -= PARTICLE_GRAVITY * 0.6 * dt;
+            }
+            ParticleKind::Heart | ParticleKind::Poof | ParticleKind::BlockDebris => {
+                p.vel[1] -= PARTICLE_GRAVITY * dt;
+            }
+        }
         for a in 0..3 {
             p.pos[a] += p.vel[a] * dt;
         }
@@ -1162,7 +1198,13 @@ fn append_particle_vertices(
 ) {
     for p in particles {
         let fade = (1.0 - p.age / p.life).clamp(0.0, 1.0);
-        let size = 0.09 * (0.5 + 0.5 * fade);
+        // Smoke grows as it ages (vanilla smoke), flames stay small.
+        let size = match p.kind {
+            ParticleKind::Smoke => 0.09 * (0.6 + 1.6 * (p.age / p.life).clamp(0.0, 1.0)),
+            ParticleKind::Flame => 0.07 * (0.4 + 0.6 * fade),
+            ParticleKind::Bubble => 0.06,
+            _ => 0.09 * (0.5 + 0.5 * fade),
+        };
         let (u0, v0, u1, v1) =
             voxel_skeleton::texture::atlas_uv(p.tile.unwrap_or_else(|| particle_tile(p.kind)));
         let corner = |sx: f32, sy: f32| -> [f32; 3] {
@@ -3732,6 +3774,9 @@ struct App {
     pressed_plate: Option<(i32, i32, i32)>,
     /// Last melee swing instant for the attack-strength ticker (v0.27).
     last_attack_at: Option<Instant>,
+    /// Ambient particle emitter accumulator + water-entry edge (v0.28).
+    particle_emit_acc: f32,
+    was_in_water: bool,
     /// Live arrows (player + skeleton shots); runtime-only.
     arrows: Vec<Arrow>,
     bow_charging: bool,
@@ -3878,6 +3923,8 @@ impl App {
             button_expiries: Vec::new(),
             pressed_plate: None,
             last_attack_at: None,
+            particle_emit_acc: 0.0,
+            was_in_water: false,
             arrows: Vec::new(),
             bow_charging: false,
             bow_charge: 0.0,
@@ -4164,6 +4211,7 @@ impl App {
             centre[2].floor() as i32,
         );
         let mut chunks: std::collections::HashSet<(i32, i32)> = std::collections::HashSet::new();
+        let mut destroyed_tiles: Vec<Block> = Vec::new();
         for x in cx0 - 3..=cx0 + 3 {
             for y in cy0 - 3..=cy0 + 3 {
                 for z in cz0 - 3..=cz0 + 3 {
@@ -4178,6 +4226,9 @@ impl App {
                         continue;
                     }
                     if self.world.set_block(x, y, z, Block::Air) {
+                        if destroyed_tiles.len() < 24 {
+                            destroyed_tiles.push(b);
+                        }
                         chunks.insert((
                             x.div_euclid(voxel_skeleton::world::CHUNK_X as i32),
                             z.div_euclid(voxel_skeleton::world::CHUNK_Z as i32),
@@ -4288,6 +4339,23 @@ impl App {
                 ParticleKind::Poof,
                 centre,
                 self.rng_state.wrapping_add(k),
+            );
+        }
+        // v0.28: debris in the destroyed blocks' own textures + smoke.
+        for (k, blk) in destroyed_tiles.iter().enumerate() {
+            spawn_block_break_particles(
+                &mut self.particles,
+                *blk,
+                centre,
+                self.rng_state.wrapping_add(0xDEB0 + k as u64),
+            );
+            spawn_particle_ex(
+                &mut self.particles,
+                ParticleKind::Smoke,
+                centre,
+                [0.0, 1.2, 0.0],
+                1.6,
+                None,
             );
         }
     }
@@ -6549,6 +6617,21 @@ impl App {
     /// Placement variant for stairs/slabs: stairs take the player's
     /// horizontal facing; slabs become top-half on a bottom-face click.
     fn placed_block_variant(block: Block, player: &Player, normal: [i32; 3]) -> Block {
+        // v0.28 pistons face the way the player looks (dominant axis,
+        // including up/down when aiming steeply).
+        if block.is_piston_base() {
+            let look = player.look_dir();
+            let dir = if look[1].abs() >= look[0].abs() && look[1].abs() >= look[2].abs() {
+                if look[1] > 0.0 { [0, 1, 0] } else { [0, -1, 0] }
+            } else if look[0].abs() > look[2].abs() {
+                if look[0] > 0.0 { [1, 0, 0] } else { [-1, 0, 0] }
+            } else if look[2] > 0.0 {
+                [0, 0, 1]
+            } else {
+                [0, 0, -1]
+            };
+            return Block::piston_variant(block.is_sticky_piston(), dir);
+        }
         let cobble_stair = matches!(
             block,
             Block::CobbleStairsNorth
@@ -6608,6 +6691,10 @@ impl App {
     /// the source goes away. Manual toggles persist until the next
     /// power change nearby (documented simplification).
     fn refresh_powered_around(&mut self, x: i32, y: i32, z: i32) {
+        self.refresh_powered_inner(x, y, z, true);
+    }
+
+    fn refresh_powered_inner(&mut self, x: i32, y: i32, z: i32, allow_pistons: bool) {
         // v0.26: dust levels re-derive from sources first, then doors read them.
         self.world.recompute_dust_around(x, y, z);
         let updates = powered_updates(&self.world, x, y, z);
@@ -6628,6 +6715,109 @@ impl App {
         for (dx, dz) in dirty_xz {
             self.remesh_dirty(dx, dz);
         }
+        // v0.28: pistons in the neighbourhood follow their own power.
+        // A move re-runs dust+doors once (no piston re-entry: no loops).
+        if allow_pistons && self.evaluate_pistons_around(x, y, z) {
+            self.refresh_powered_inner(x, y, z, false);
+        }
+    }
+
+    /// Scans the 3×3×3 neighbourhood for piston bases and extends or
+    /// retracts them to match `cell_powered` at their cell. Returns
+    /// true when any piston actually moved.
+    fn evaluate_pistons_around(&mut self, x: i32, y: i32, z: i32) -> bool {
+        let mut moved = false;
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    let p = [x + dx, y + dy, z + dz];
+                    let base = self.world.get_block(p[0], p[1], p[2]);
+                    if !base.is_piston_base() {
+                        continue;
+                    }
+                    let dir = base.piston_facing().expect("piston base has facing");
+                    let front = [p[0] + dir[0], p[1] + dir[1], p[2] + dir[2]];
+                    let extended =
+                        self.world.get_block(front[0], front[1], front[2]) == Block::piston_head_variant(dir);
+                    let powered = cell_powered(&self.world, p[0], p[1], p[2]);
+                    if powered && !extended {
+                        moved |= self.piston_extend(p, base, dir, front);
+                    } else if !powered && extended {
+                        moved |= self.piston_retract(p, base, dir, front);
+                    }
+                }
+            }
+        }
+        moved
+    }
+
+    /// Writes a block with LAN sync + remesh bookkeeping.
+    fn set_block_synced(&mut self, x: i32, y: i32, z: i32, block: Block) -> bool {
+        if self.world.set_block(x, y, z, block) {
+            self.net_send(net::NetMsg::Block {
+                x,
+                y,
+                z,
+                block: block.id(),
+            });
+            self.remesh_dirty(x, z);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Piston extension: pushes the contiguous pushable run (≤12) in
+    /// front of the base one step, head into the vacated front cell.
+    /// Aborts cleanly (no changes) on an unpushable/endless/out-of-
+    /// player chain. Air/water cells terminate the run.
+    fn piston_extend(&mut self, p: [i32; 3], _base: Block, dir: [i32; 3], front: [i32; 3]) -> bool {
+        let mut chain: Vec<([i32; 3], Block)> = Vec::new();
+        let mut cell = front;
+        loop {
+            let b = self.world.get_block(cell[0], cell[1], cell[2]);
+            if b == Block::Air || b == Block::Water {
+                break;
+            }
+            if !b.is_pushable() || chain.len() >= 12 {
+                return false;
+            }
+            chain.push((cell, b));
+            cell = [cell[0] + dir[0], cell[1] + dir[1], cell[2] + dir[2]];
+        }
+        // Player standing in any destination cell cancels the move.
+        for &(c, _) in &chain {
+            let dest = [c[0] + dir[0], c[1] + dir[1], c[2] + dir[2]];
+            if block_cell_intersects_player(&self.player, dest) {
+                return false;
+            }
+        }
+        if block_cell_intersects_player(&self.player, front) && !chain.is_empty() {
+            return false;
+        }
+        let _ = p;
+        for (c, b) in chain.iter().rev() {
+            let dest = [c[0] + dir[0], c[1] + dir[1], c[2] + dir[2]];
+            self.set_block_synced(dest[0], dest[1], dest[2], *b);
+        }
+        self.set_block_synced(front[0], front[1], front[2], Block::piston_head_variant(dir))
+    }
+
+    /// Piston retraction: head removed; sticky also pulls the block
+    /// beyond the head back into the front cell.
+    fn piston_retract(&mut self, _p: [i32; 3], base: Block, dir: [i32; 3], front: [i32; 3]) -> bool {
+        if base.is_sticky_piston() {
+            let beyond = [front[0] + dir[0], front[1] + dir[1], front[2] + dir[2]];
+            let b = self.world.get_block(beyond[0], beyond[1], beyond[2]);
+            if b.is_pushable() && !block_cell_intersects_player(&self.player, front) {
+                if self.set_block_synced(front[0], front[1], front[2], b) {
+                    self.set_block_synced(beyond[0], beyond[1], beyond[2], Block::Air);
+                    return true;
+                }
+                return false;
+            }
+        }
+        self.set_block_synced(front[0], front[1], front[2], Block::Air)
     }
 
     /// v0.22: placing a door lower half also places its upper half in the
@@ -7148,6 +7338,21 @@ impl App {
                     self.survival
                         .damage_typed(events.drowning_damage, 0.0, false);
                 }
+                // v0.28 hard-landing dust in the ground block's texture.
+                if events.landed_fall_distance > 3.0 {
+                    let feet = self.player.pos;
+                    let ground = self.world.get_block(
+                        feet[0].floor() as i32,
+                        feet[1].floor() as i32 - 1,
+                        feet[2].floor() as i32,
+                    );
+                    spawn_block_break_particles(
+                        &mut self.particles,
+                        ground,
+                        [feet[0], feet[1] + 0.1, feet[2]],
+                        self.rng_state.wrapping_add(0x1A9D),
+                    );
+                }
                 self.survival.tick(dt);
                 if self.survival.is_dead() {
                     // Death screen (no instant respawn anymore): cursor/grid
@@ -7209,6 +7414,113 @@ impl App {
                                 self.remesh_dirty(px, pz);
                                 self.refresh_powered_around(px, py, pz);
                             }
+                        }
+                    }
+                }
+            }
+            // v0.28 ambient particles (vanilla families): sampled
+            // tries around the player emit flames (lit candles/torches,
+            // powered dust sparkles), furnace smoke, and head bubbles
+            // while submerged; water entry splashes once per crossing.
+            {
+                let feet = self.player.pos;
+                let feet_block = self.world.get_block(
+                    feet[0].floor() as i32,
+                    feet[1].floor() as i32,
+                    feet[2].floor() as i32,
+                );
+                let in_water = feet_block == Block::Water;
+                if in_water && !self.was_in_water && self.player.vel[1] < -0.05 {
+                    for i in 0..10u64 {
+                        let st = self.rng_state.wrapping_add(i.wrapping_mul(0x1024));
+                        let a = (st % 628) as f32 / 100.0;
+                        spawn_particle_ex(
+                            &mut self.particles,
+                            ParticleKind::Splash,
+                            [feet[0] + a.cos() * 0.3, feet[1] + 0.2, feet[2] + a.sin() * 0.3],
+                            [a.cos() * 1.2, 2.0 + (st % 10) as f32 * 0.15, a.sin() * 1.2],
+                            0.5,
+                            None,
+                        );
+                    }
+                }
+                self.was_in_water = in_water;
+                self.particle_emit_acc += dt;
+                if self.particle_emit_acc >= 0.08 {
+                    self.particle_emit_acc = 0.0;
+                    let eye = self.player.eye_pos();
+                    let head_water = self.world.get_block(
+                        eye[0].floor() as i32,
+                        eye[1].floor() as i32,
+                        eye[2].floor() as i32,
+                    ) == Block::Water;
+                    if head_water {
+                        for i in 0..2u64 {
+                            let st = self.rng_state.wrapping_add(0xB0B1_0000 + i);
+                            let v = next_rng(&mut self.rng_state);
+                            let _ = st;
+                            spawn_particle_ex(
+                                &mut self.particles,
+                                ParticleKind::Bubble,
+                                [
+                                    eye[0] + ((v % 100) as f32 / 100.0 - 0.5) * 0.5,
+                                    eye[1] + 0.1,
+                                    eye[2] + (((v >> 8) % 100) as f32 / 100.0 - 0.5) * 0.5,
+                                ],
+                                [0.0, 0.4, 0.0],
+                                1.2,
+                                None,
+                            );
+                        }
+                    }
+                    for _ in 0..10 {
+                        let v = next_rng(&mut self.rng_state);
+                        let ox = ((v % 21) as i32) - 10;
+                        let oy = (((v >> 8) % 11) as i32) - 3;
+                        let oz = (((v >> 16) % 21) as i32) - 10;
+                        let (bx, by, bz) = (
+                            feet[0].floor() as i32 + ox,
+                            feet[1].floor() as i32 + oy,
+                            feet[2].floor() as i32 + oz,
+                        );
+                        let b = self.world.get_block(bx, by, bz);
+                        let cx = bx as f32 + 0.5;
+                        let cz = bz as f32 + 0.5;
+                        match b {
+                            Block::CandleLit
+                            | Block::WhiteCandleLit
+                            | Block::OrangeCandleLit
+                            | Block::RedstoneTorch => {
+                                spawn_particle_ex(
+                                    &mut self.particles,
+                                    ParticleKind::Flame,
+                                    [cx, by as f32 + 0.75, cz],
+                                    [0.0, 0.6, 0.0],
+                                    0.45,
+                                    None,
+                                );
+                            }
+                            Block::RedstoneDust if self.world.dust_level(bx, by, bz) > 0 => {
+                                spawn_particle_ex(
+                                    &mut self.particles,
+                                    ParticleKind::Flame,
+                                    [cx, by as f32 + 0.12, cz],
+                                    [0.0, 0.25, 0.0],
+                                    0.4,
+                                    Some(40),
+                                );
+                            }
+                            Block::Furnace if self.world.furnace_lit(bx, by, bz) => {
+                                spawn_particle_ex(
+                                    &mut self.particles,
+                                    ParticleKind::Smoke,
+                                    [cx, by as f32 + 1.05, cz],
+                                    [0.0, 0.7, 0.0],
+                                    1.4,
+                                    None,
+                                );
+                            }
+                            _ => {}
                         }
                     }
                 }
@@ -10323,6 +10635,26 @@ mod tests {
         // Refresh is keyed on the changed cell (the dust run's end).
         let ups = powered_updates(&w, 4, 10, 5);
         assert!(ups.contains(&((5, 10, 5), Block::OakDoorLowerOpen)), "{ups:?}");
+    }
+
+    #[test]
+    fn placed_pistons_face_the_look_direction() {
+        let mut p = Player::new([0.5, 40.0, 0.5]);
+        p.yaw = 0.0; // faces +Z (south)
+        p.pitch = 0.0;
+        assert_eq!(
+            App::placed_block_variant(Block::PistonNorth, &p, [0, 1, 0]),
+            Block::PistonSouth
+        );
+        assert_eq!(
+            App::placed_block_variant(Block::StickyPistonNorth, &p, [0, 1, 0]),
+            Block::StickyPistonSouth
+        );
+        p.yaw = std::f32::consts::PI; // faces north
+        assert_eq!(
+            App::placed_block_variant(Block::PistonEast, &p, [0, 1, 0]),
+            Block::PistonNorth
+        );
     }
 
     #[test]

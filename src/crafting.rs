@@ -43,6 +43,9 @@ const SHAPED: &[(&[&str], Item, u8)] = &[
     (&["R"], Item::Block(Block::RedstoneDust), 4),
     (&["KK"], Item::Block(Block::StonePressurePlate), 1),
     (&["PP"], Item::Block(Block::WoodenPressurePlate), 1),
+    // v0.28 pistons (vanilla patterns; sticky needs a slime ball).
+    (&["III", "CRC", "CCC"], Item::Block(Block::PistonNorth), 1),
+    (&["Q", "X"], Item::Block(Block::StickyPistonNorth), 1),
 ];
 
 /// A matched recipe: the result stack plus the original grid indices of
@@ -70,6 +73,8 @@ fn legend(ch: char) -> Option<Item> {
         'H' => Some(Item::Honeycomb),
         'R' => Some(Item::Redstone),
         'K' => Some(Item::Block(Block::Stone)),
+        'Q' => Some(Item::SlimeBall),
+        'X' => Some(Item::Block(Block::PistonNorth)),
         _ => None,
     }
 }
@@ -612,6 +617,30 @@ mod tests {
         assert_eq!(
             match_recipe(&grid, 2),
             Some(ItemStack::new(Item::Block(Block::WoodenPressurePlate), 1))
+        );
+    }
+
+    #[test]
+    fn v028_piston_recipes() {
+        let iron = |c: u8| s(Item::IronIngot, c);
+        let red = |c: u8| s(Item::Redstone, c);
+        let grid = [
+            iron(1), iron(1), iron(1),
+            cobble(1), red(1), cobble(1),
+            cobble(1), cobble(1), cobble(1),
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Block(Block::PistonNorth), 1))
+        );
+        let grid = [
+            s(Item::SlimeBall, 1), None, None,
+            s(Item::Block(Block::PistonNorth), 1), None, None,
+            None, None, None,
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Block(Block::StickyPistonNorth), 1))
         );
     }
 

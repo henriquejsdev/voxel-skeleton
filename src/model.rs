@@ -434,6 +434,24 @@ fn box_element(from: [f32; 3], to: [f32; 3], texture: &str) -> ModelElement {
     ModelElement { from, to, faces }
 }
 
+/// Piston head fallback (v0.28): a 4px plate at the facing edge plus
+/// the square arm running back through the cell centre.
+fn piston_head_elements(block: Block) -> Vec<ModelElement> {
+    let tex = tile_path(block.tile(Face::North), "block/piston_side");
+    let (plate_from, plate_to) = match block.piston_facing() {
+        Some([0, 0, -1]) => ([0.0, 0.0, 0.0], [16.0, 16.0, 4.0]),
+        Some([0, 0, 1]) => ([0.0, 0.0, 12.0], [16.0, 16.0, 16.0]),
+        Some([-1, 0, 0]) => ([0.0, 0.0, 0.0], [4.0, 16.0, 16.0]),
+        Some([0, 1, 0]) => ([0.0, 12.0, 0.0], [16.0, 16.0, 16.0]),
+        Some([0, -1, 0]) => ([0.0, 0.0, 0.0], [16.0, 4.0, 16.0]),
+        _ => ([12.0, 0.0, 0.0], [16.0, 16.0, 16.0]),
+    };
+    vec![
+        box_element(plate_from, plate_to, tex),
+        box_element([6.0, 0.0, 6.0], [10.0, 16.0, 10.0], tex),
+    ]
+}
+
 /// Hardcoded fallback shapes (dimensions/textures/tints from the v0.7
 /// research table) used when no pack model resolves for `block`.
 /// Face textures are the atlas tile paths for the block's faces (via the
@@ -652,6 +670,33 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
                 tile_path(block.tile(Face::North), "block/stone"),
             )]
         }
+        // v0.28 piston bases: full cube with per-face piston tiles
+        // (pack models carry the arm recess; fallback keeps the cube).
+        Block::PistonNorth
+        | Block::PistonSouth
+        | Block::PistonWest
+        | Block::PistonEast
+        | Block::PistonUp
+        | Block::PistonDown
+        | Block::StickyPistonNorth
+        | Block::StickyPistonSouth
+        | Block::StickyPistonWest
+        | Block::StickyPistonEast
+        | Block::StickyPistonUp
+        | Block::StickyPistonDown => vec![cube_element([
+            tile_path(block.tile(Face::Bottom), "block/piston_side"),
+            tile_path(block.tile(Face::Top), "block/piston_top"),
+            tile_path(block.tile(Face::North), "block/piston_side"),
+            tile_path(block.tile(Face::South), "block/piston_side"),
+            tile_path(block.tile(Face::West), "block/piston_side"),
+            tile_path(block.tile(Face::East), "block/piston_side"),
+        ])],
+        Block::PistonHeadNorth
+        | Block::PistonHeadSouth
+        | Block::PistonHeadWest
+        | Block::PistonHeadEast
+        | Block::PistonHeadUp
+        | Block::PistonHeadDown => piston_head_elements(block),
         _ => {
             // Full cube_all blocks (dirt, stone, planks, sand, glass,
             // bedrock, cobblestone, ores): one texture on every face,

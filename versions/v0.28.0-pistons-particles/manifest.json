@@ -1,0 +1,43 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.28.0-pistons-particles",
+    "previous_version": "0.27.0-gameplay",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "012C227B5CD57C41BB25363EDB88B4E5C08A0A1C107E61D2A8006996B8A393F1",
+        "bytes": 29975303,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "pistoes (v0.28.0): 18 blocos novos (ids 107-124) — Piston/StickyPiston x6 facings (colocar olhando pra direcao estende pra la, inclusive cima/baixo) + PistonHead x6. Alimentado (fonte ou poeira) estende empurrando cadeia continua de ate 12 blocos moveis (bedrock/obsidian travam, cabeca nao empurra cabeca); sem energia retraindo — sticky puxa o bloco ate a celula da cabeca. Mudancas sincronizam na LAN. Receitas vanilla: pistao ferro/redstone/pedra+tabuas; grudento = bola de slime (item novo, tile 115) sobre pistao. Atlas cresceu 112->128 tiles: piston_side/front/top reais do pack nos tiles 112-114.",
+        "particulas estilo vanilla (v0.28.0): novos tipos Flame/Smoke/Bubble/Splash com fisica propria (chama sobe, fumaca cresce, bolha flutua, splash cai). Emissores: velas acesas e tochas de redstone soltam chamas; fornalha acesa fumaca; poeira alimentada faisca; submerso solta bolhas da cabeca; entrar na agua espirra; pouso pesado levanta poeira na textura do bloco; explosao joga destrocos nas texturas dos blocos destruidos alem da fumaca."
+    ],
+    "tests": {
+        "lib": 344,
+        "bin": 161,
+        "total": 505
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; pistao+alavanca empurra bloco; vela acesa/tocha/fornalha tem particulas vivas."
+    },
+    "scope_notes": [
+        "Pistao nao empurra entidades (jogador no caminho cancela o movimento) nem slime-blocks (nao existem ainda); sem som de pistao (sem sistema de audio). Bola de slime so vem do criativo ate existir slime mob.",
+        "Clean-room mantido."
+    ],
+    "known_limitations": [
+        "sem repetidores/comparadores/observadores ainda; poeira sem slopes; tocha sem burnout",
+        "worldgen P2/P3 (densidade Java) e P5 seguem no plano"
+    ],
+    "roadmap": [
+        "proximo: repetidores (atraso/diodo) ou baus+cama; P2 densidade"
+    ]
+}
