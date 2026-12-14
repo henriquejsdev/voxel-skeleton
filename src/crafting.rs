@@ -33,6 +33,11 @@ const SHAPED: &[(&[&str], Item, u8)] = &[
     (&["BBB", "BBB"], Item::Block(Block::BirchTrapdoor), 2),
     (&["FFF", "FFF"], Item::Block(Block::SpruceTrapdoor), 2),
     (&["T", "H"], Item::Block(Block::Candle), 1),
+    // v0.25 power basics (vanilla patterns).
+    (&["C", "S"], Item::Block(Block::Lever), 1),
+    (&["R", "S"], Item::Block(Block::RedstoneTorch), 1),
+    (&["K"], Item::Block(Block::StoneButton), 1),
+    (&["P"], Item::Block(Block::WoodenButton), 1),
 ];
 
 /// A matched recipe: the result stack plus the original grid indices of
@@ -58,6 +63,8 @@ fn legend(ch: char) -> Option<Item> {
         'F' => Some(Item::Block(Block::SprucePlanks)),
         'T' => Some(Item::StringItem),
         'H' => Some(Item::Honeycomb),
+        'R' => Some(Item::Redstone),
+        'K' => Some(Item::Block(Block::Stone)),
         _ => None,
     }
 }
@@ -417,10 +424,15 @@ mod tests {
         let lone = [None, None, None, zero(Item::Block(Block::Log))];
         assert_eq!(match_recipe(&lone, 2), None);
 
-        // Plank over a count-0 plank: only one occupied cell, so the
-        // vertical stick pattern must not match.
+        // Plank over a count-0 plank: only one occupied cell — the
+        // vertical stick pattern must not match. (A lone plank does
+        // match the v0.25 wooden-button recipe, which is exactly the
+        // "one occupied cell" proof: the count-0 cell stayed empty.)
         let half = [planks(1), None, zero(Item::Block(Block::Planks)), None];
-        assert_eq!(match_recipe(&half, 2), None);
+        assert_eq!(
+            match_recipe(&half, 2),
+            Some(ItemStack::new(Item::Block(Block::WoodenButton), 1))
+        );
     }
 
     // --- consume_recipe -----------------------------------------------
@@ -533,6 +545,42 @@ mod tests {
         let mut mixed = grid.clone();
         mixed[2] = planks(1);
         assert_eq!(match_recipe(&mixed, 2), None);
+    }
+
+    #[test]
+    fn v025_power_recipes() {
+        // Lever: cobblestone over stick.
+        let grid = [
+            cobble(1), None, None,
+            stick_item(1), None, None,
+            None, None, None,
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Block(Block::Lever), 1))
+        );
+        // Redstone torch: redstone over stick.
+        let grid = [
+            None, s(Item::Redstone, 1), None,
+            None, stick_item(1), None,
+            None, None, None,
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Block(Block::RedstoneTorch), 1))
+        );
+        // Stone button: single stone block.
+        let grid = [s(Item::Block(Block::Stone), 1), None, None, None];
+        assert_eq!(
+            match_recipe(&grid, 2),
+            Some(ItemStack::new(Item::Block(Block::StoneButton), 1))
+        );
+        // Wooden button: single planks.
+        let grid = [planks(1), None, None, None];
+        assert_eq!(
+            match_recipe(&grid, 2),
+            Some(ItemStack::new(Item::Block(Block::WoodenButton), 1))
+        );
     }
 
     #[test]

@@ -34,8 +34,11 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.24.0-height384` (ver
-`versions/v0.24.0-height384/manifest.json`) — **mundo de 384 de altura**
+Versão atual do snapshot: `v0.25.0-power-basics` (ver
+`versions/v0.25.0-power-basics/manifest.json`) — **energia básica**:
+alavanca, tocha de redstone (luz 7) e botões de pedra/madeira (ids
+95-101) abrem/fecham portas e trapdoors adjacentes, com receitas
+vanilla e sync na LAN; antes: **mundo de 384 de altura**
 nos moldes do Java 1.21.11 (MIN_Y −64, mar em Java Y63, montanhas
 altas, fronteira deepslate em Java Y8), **cavernas** escavadas por
 noise 3D, minérios remapeados pras faixas verdadeiras e saves antigos

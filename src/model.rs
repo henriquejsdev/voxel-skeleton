@@ -610,6 +610,29 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
                 tile_path(block.tile(Face::North), "block/oak_planks"),
             )]
         }
+        // v0.25 power blocks: lever = base block + tilted handle stub
+        // (one box fallback), redstone torch = thin stick, buttons = a
+        // small plate (pressed = thinner, sunk into the cell).
+        Block::Lever | Block::LeverOn => vec![box_element(
+            [5.0, 0.0, 5.0],
+            [11.0, 9.0, 11.0],
+            tile_path(block.tile(Face::North), "item/stick"),
+        )],
+        Block::RedstoneTorch => vec![box_element(
+            [6.0, 0.0, 6.0],
+            [10.0, 10.0, 10.0],
+            tile_path(block.tile(Face::North), "item/redstone"),
+        )],
+        Block::StoneButton | Block::WoodenButton => vec![box_element(
+            [4.0, 0.0, 6.0],
+            [12.0, 3.0, 10.0],
+            tile_path(block.tile(Face::North), "block/stone"),
+        )],
+        Block::StoneButtonPressed | Block::WoodenButtonPressed => vec![box_element(
+            [4.0, 0.0, 6.0],
+            [12.0, 1.0, 10.0],
+            tile_path(block.tile(Face::North), "block/stone"),
+        )],
         _ => {
             // Full cube_all blocks (dirt, stone, planks, sand, glass,
             // bedrock, cobblestone, ores): one texture on every face,

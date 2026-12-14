@@ -209,6 +209,10 @@ impl Item {
             "minecraft:white_candle" => Some(Item::Block(Block::WhiteCandle)),
             "minecraft:orange_candle" => Some(Item::Block(Block::OrangeCandle)),
             "minecraft:honeycomb" => Some(Item::Honeycomb),
+            "minecraft:lever" => Some(Item::Block(Block::Lever)),
+            "minecraft:redstone_torch" => Some(Item::Block(Block::RedstoneTorch)),
+            "minecraft:stone_button" => Some(Item::Block(Block::StoneButton)),
+            "minecraft:oak_button" => Some(Item::Block(Block::WoodenButton)),
             _ => None,
         }
     }
@@ -640,7 +644,14 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::BirchTrapdoor
         | Block::Candle
         | Block::WhiteCandle
-        | Block::OrangeCandle => vec![Item::Block(block)],
+        | Block::OrangeCandle
+        | Block::Lever
+        | Block::RedstoneTorch
+        | Block::StoneButton
+        | Block::WoodenButton => vec![Item::Block(block)],
+        Block::LeverOn => vec![Item::Block(Block::Lever)],
+        Block::StoneButtonPressed => vec![Item::Block(Block::StoneButton)],
+        Block::WoodenButtonPressed => vec![Item::Block(Block::WoodenButton)],
         // Upper door half / top trapdoor half drop the base item; the
         // placer clears the other half directly (no second drop).
         Block::OakDoorUpper => vec![Item::Block(Block::OakDoorLower)],

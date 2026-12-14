@@ -2303,6 +2303,61 @@ fn normalize_lan_addr(s: &str) -> String {
     }
 }
 
+/// v0.25 power read: a cell is powered when any of its 6 neighbours is
+/// an active source (lever on, redstone torch, pressed button). This is
+/// the whole wiring model this slice — no dust/run propagation yet.
+fn cell_powered(world: &World, x: i32, y: i32, z: i32) -> bool {
+    for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+        if world.get_block(x + dx, y + dy, z + dz).is_power_source_on() {
+            return true;
+        }
+    }
+    false
+}
+
+/// Door/trapdoor cells adjacent to (x,y,z) whose open state should
+/// flip to match the power at their own cell (both door halves move
+/// together). Pure: the caller applies the edits.
+fn powered_updates(
+    world: &World,
+    x: i32,
+    y: i32,
+    z: i32,
+) -> Vec<((i32, i32, i32), Block)> {
+    let mut out: Vec<((i32, i32, i32), Block)> = Vec::new();
+    fn push_if_needed(
+        out: &mut Vec<((i32, i32, i32), Block)>,
+        world: &World,
+        cx: i32,
+        cy: i32,
+        cz: i32,
+        want_open: bool,
+    ) {
+        let b = world.get_block(cx, cy, cz);
+        let Some(toggled) = b.toggled_open() else {
+            return;
+        };
+        if b.is_open_variant() != want_open && !out.iter().any(|&(p, _)| p == (cx, cy, cz)) {
+            out.push(((cx, cy, cz), toggled));
+        }
+    }
+    for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+        let (nx, ny, nz) = (x + dx, y + dy, z + dz);
+        let b = world.get_block(nx, ny, nz);
+        let want_open = cell_powered(world, nx, ny, nz);
+        push_if_needed(&mut out, world, nx, ny, nz, want_open);
+        // The other door half follows THIS half's power (it is usually
+        // diagonal to the source, so its own neighbourhood reads dry).
+        if let Some(pair) = b.door_pair() {
+            let py = if b.is_door_lower() { ny + 1 } else { ny - 1 };
+            if world.get_block(nx, py, nz) == pair {
+                push_if_needed(&mut out, world, nx, py, nz, want_open);
+            }
+        }
+    }
+    out
+}
+
 /// `/tp` arguments: three absolute floats or `~`/`~n` relative to `pos`.
 fn parse_tp_args(args: &[&str], pos: [f32; 3]) -> Option<[f32; 3]> {
     if args.len() != 3 {
@@ -3538,6 +3593,9 @@ struct App {
     /// (host paused forever, foreign service on the port) fails with a
     /// timeout status instead of hanging on "Conectando..." forever.
     net_connect_deadline: Option<Instant>,
+    /// Pressed buttons awaiting release (v0.25): (cell, release-after
+    /// instant, unpressed variant). Stone 1.0s, wooden 1.5s (vanilla).
+    button_expiries: Vec<((i32, i32, i32), Instant, Block)>,
     /// Live arrows (player + skeleton shots); runtime-only.
     arrows: Vec<Arrow>,
     bow_charging: bool,
@@ -3680,6 +3738,7 @@ impl App {
             remote_player: None,
             net_pos_acc: 0.0,
             net_connect_deadline: None,
+            button_expiries: Vec::new(),
             arrows: Vec::new(),
             bow_charging: false,
             bow_charge: 0.0,
@@ -6200,6 +6259,8 @@ impl App {
                         });
                     }
                 }
+                // v0.25: breaking a power source closes its doors.
+                self.refresh_powered_around(hit.block[0], hit.block[1], hit.block[2]);
                 if !self.is_creative() {
                     // Vanilla: the broken block's drops pop out as item
                     // entities at the block (never straight into the
@@ -6315,6 +6376,31 @@ impl App {
         }
     }
 
+    /// Applies `powered_updates` around a changed cell (v0.25): doors
+    /// and trapdoors next to a power source open, and close again when
+    /// the source goes away. Manual toggles persist until the next
+    /// power change nearby (documented simplification).
+    fn refresh_powered_around(&mut self, x: i32, y: i32, z: i32) {
+        let updates = powered_updates(&self.world, x, y, z);
+        let mut dirty_xz: Vec<(i32, i32)> = Vec::new();
+        for ((ux, uy, uz), block) in updates {
+            if self.world.set_block(ux, uy, uz, block) {
+                self.net_send(net::NetMsg::Block {
+                    x: ux,
+                    y: uy,
+                    z: uz,
+                    block: block.id(),
+                });
+                if !dirty_xz.contains(&(ux, uz)) {
+                    dirty_xz.push((ux, uz));
+                }
+            }
+        }
+        for (dx, dz) in dirty_xz {
+            self.remesh_dirty(dx, dz);
+        }
+    }
+
     /// v0.22: placing a door lower half also places its upper half in the
     /// cell above (air/water only, never into the player).
     fn place_door_upper(&mut self, target: [i32; 3], block: Block) {
@@ -6355,7 +6441,11 @@ impl App {
         // lit<->unlit — unless sneaking, which places a block instead.
         if !self.input.sneak {
             let aimed = self.world.get_block(hit.block[0], hit.block[1], hit.block[2]);
-            if let Some(toggled) = aimed.toggled_open().or_else(|| aimed.candle_toggled()) {
+            if let Some(toggled) = aimed
+                .toggled_open()
+                .or_else(|| aimed.candle_toggled())
+                .or_else(|| aimed.power_toggled())
+            {
                 if self.world.set_block(hit.block[0], hit.block[1], hit.block[2], toggled) {
                     self.net_send(net::NetMsg::Block {
                         x: hit.block[0],
@@ -6383,6 +6473,27 @@ impl App {
                         }
                     }
                     self.remesh_dirty(hit.block[0], hit.block[2]);
+                    // v0.25: power sources re-evaluate neighbouring
+                    // doors/trapdoors; pressed buttons schedule release.
+                    if aimed.power_toggled().is_some() {
+                        let release = match toggled {
+                            Block::StoneButtonPressed => {
+                                Some((Instant::now() + Duration::from_millis(1000), Block::StoneButton))
+                            }
+                            Block::WoodenButtonPressed => {
+                                Some((Instant::now() + Duration::from_millis(1500), Block::WoodenButton))
+                            }
+                            _ => None,
+                        };
+                        if let Some((at, base)) = release {
+                            self.button_expiries.push((
+                                (hit.block[0], hit.block[1], hit.block[2]),
+                                at,
+                                base,
+                            ));
+                        }
+                        self.refresh_powered_around(hit.block[0], hit.block[1], hit.block[2]);
+                    }
                 }
                 return;
             }
@@ -6417,6 +6528,7 @@ impl App {
             let block = Self::placed_block_variant(block, &self.player, hit.normal);
             if self.world.set_block(target[0], target[1], target[2], block) {
                 self.place_door_upper(target, block);
+                self.refresh_powered_around(target[0], target[1], target[2]);
                 self.remesh_dirty(target[0], target[2]);
                 self.net_send(net::NetMsg::Block {
                     x: target[0],
@@ -6447,6 +6559,7 @@ impl App {
         let block = Self::placed_block_variant(block, &self.player, hit.normal);
         if self.world.set_block(target[0], target[1], target[2], block) {
             self.place_door_upper(target, block);
+            self.refresh_powered_around(target[0], target[1], target[2]);
             self.remesh_dirty(target[0], target[2]);
             self.net_send(net::NetMsg::Block {
                 x: target[0],
@@ -6807,6 +6920,34 @@ impl App {
             self.update_eating(dt);
             if self.bow_charging && self.rmb_held {
                 self.bow_charge = (self.bow_charge + dt).min(1.0);
+            }
+            // v0.25: release due buttons (stone 1.0s / wooden 1.5s),
+            // then re-evaluate their doors.
+            if !self.button_expiries.is_empty() {
+                let now = Instant::now();
+                let mut due: Vec<((i32, i32, i32), Block)> = Vec::new();
+                self.button_expiries.retain(|(pos, at, base)| {
+                    if now >= *at {
+                        due.push((*pos, *base));
+                        false
+                    } else {
+                        true
+                    }
+                });
+                for ((px, py, pz), base) in due {
+                    if self.world.get_block(px, py, pz) == base.power_toggled().unwrap_or(base) {
+                        if self.world.set_block(px, py, pz, base) {
+                            self.net_send(net::NetMsg::Block {
+                                x: px,
+                                y: py,
+                                z: pz,
+                                block: base.id(),
+                            });
+                            self.remesh_dirty(px, pz);
+                        }
+                    }
+                    self.refresh_powered_around(px, py, pz);
+                }
             }
             self.update_breaking(dt);
             self.tick_item_entities(dt);
@@ -9827,6 +9968,39 @@ mod tests {
             App::placed_block_variant(Block::Stone, &p, [0, -1, 0]),
             Block::Stone
         );
+    }
+
+    #[test]
+    fn powered_lever_opens_adjacent_door_both_halves() {
+        let mut w = World::new(DEFAULT_SEED);
+        w.ensure_chunk(0, 0);
+        assert!(w.set_block(5, 10, 5, Block::OakDoorLower));
+        assert!(w.set_block(5, 11, 5, Block::OakDoorUpper));
+        // No source: closed door needs no update.
+        assert!(powered_updates(&w, 6, 10, 5).is_empty());
+        // Lever on next to the lower half opens BOTH halves.
+        assert!(w.set_block(6, 10, 5, Block::LeverOn));
+        let ups = powered_updates(&w, 6, 10, 5);
+        assert_eq!(
+            ups,
+            vec![
+                ((5, 10, 5), Block::OakDoorLowerOpen),
+                ((5, 11, 5), Block::OakDoorUpperOpen),
+            ]
+        );
+        // Apply the opening, then lever off: both halves close again.
+        for ((ux, uy, uz), blk) in &ups {
+            assert!(w.set_block(*ux, *uy, *uz, *blk));
+        }
+        assert!(w.set_block(6, 10, 5, Block::Lever));
+        let ups = powered_updates(&w, 6, 10, 5);
+        assert!(ups.contains(&((5, 10, 5), Block::OakDoorLower)), "{ups:?}");
+        assert!(ups.contains(&((5, 11, 5), Block::OakDoorUpper)), "{ups:?}");
+        // Redstone torch powers a trapdoor too.
+        assert!(w.set_block(5, 10, 6, Block::OakTrapdoor));
+        assert!(w.set_block(6, 10, 6, Block::RedstoneTorch));
+        let ups = powered_updates(&w, 6, 10, 6);
+        assert!(ups.contains(&((5, 10, 6), Block::OakTrapdoorOpen)), "{ups:?}");
     }
 
     #[test]

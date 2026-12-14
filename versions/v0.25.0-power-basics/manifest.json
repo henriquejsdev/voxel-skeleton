@@ -1,0 +1,42 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.25.0-power-basics",
+    "previous_version": "0.24.0-height384",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "E65D90B9E335AA9A8A99C658A04BB8639565B5A534836E55F7A5FF2DC1D45400",
+        "bytes": 29934439,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "energia basica (v0.25.0-power-basics): 7 blocos novos (ids 95-101) — Lever/LeverOn, RedstoneTorch (luz 7), StoneButton(+Pressed), WoodenButton(+Pressed). Clique direito alterna alavanca e aperta botoes (pedra libera em 1.0s, madeira em 1.5s, tempos vanilla). Porta/trapdoor adjacente a fonte ligada abre (as duas metades juntas); desligar/quebrar a fonte fecha. Sincroniza na LAN como qualquer mudanca de bloco. Receitas vanilla: alavanca pedra+graveto, tocha redstone+graveto, botao de pedra 1 pedra, botao de madeira 1 tabua (livro com 31 entradas)."
+    ],
+    "tests": {
+        "lib": 332,
+        "bin": 158,
+        "total": 490
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; coloque uma alavanca/tocha/botao do lado de uma porta ou trapdoor e use com clique direito."
+    },
+    "scope_notes": [
+        "Modelo de energia desta fatia: leitura de vizinho (6 direcoes) — sem poeira de redstone, repetidores, comparadores, pistoes ou placas de pressao ainda (proximas fatias). Toggle manual de porta persiste ate a proxima mudanca de energia proxima.",
+        "Clean-room mantido."
+    ],
+    "known_limitations": [
+        "sem poeira de redstone/propagacao a distancia; sem burnout da tocha; botoes so no chao (sem parede/lado) — formas sao fallback ate os modelos do pack refinarem",
+        "worldgen P2/P3 (densidade/clima Java) e P5 (cavernas/aquiferos verdadeiros) seguem no plano"
+    ],
+    "roadmap": [
+        "proximo: poeira de redstone + placas de pressao, ou P2 densidade; depois baus/cama (prioridade 2 do levantamento)"
+    ]
+}

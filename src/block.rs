@@ -125,6 +125,16 @@ pub enum Block {
     CandleLit,
     WhiteCandleLit,
     OrangeCandleLit,
+    // v0.25 power basics (ids 95..=101): lever off/on, redstone torch,
+    // stone/wooden buttons off/pressed. Sources power adjacent
+    // doors/trapdoors open (see main::cell_powered).
+    Lever,
+    LeverOn,
+    RedstoneTorch,
+    StoneButton,
+    StoneButtonPressed,
+    WoodenButton,
+    WoodenButtonPressed,
 }
 
 impl Block {
@@ -225,6 +235,13 @@ impl Block {
             92 => Block::CandleLit,
             93 => Block::WhiteCandleLit,
             94 => Block::OrangeCandleLit,
+            95 => Block::Lever,
+            96 => Block::LeverOn,
+            97 => Block::RedstoneTorch,
+            98 => Block::StoneButton,
+            99 => Block::StoneButtonPressed,
+            100 => Block::WoodenButton,
+            101 => Block::WoodenButtonPressed,
             _ => Block::Air,
         }
     }
@@ -326,6 +343,13 @@ impl Block {
             Block::CandleLit => 92,
             Block::WhiteCandleLit => 93,
             Block::OrangeCandleLit => 94,
+            Block::Lever => 95,
+            Block::LeverOn => 96,
+            Block::RedstoneTorch => 97,
+            Block::StoneButton => 98,
+            Block::StoneButtonPressed => 99,
+            Block::WoodenButton => 100,
+            Block::WoodenButtonPressed => 101,
         }
     }
 
@@ -426,6 +450,13 @@ impl Block {
             Block::CandleLit => "candle_lit",
             Block::WhiteCandleLit => "white_candle_lit",
             Block::OrangeCandleLit => "orange_candle_lit",
+            Block::Lever => "lever",
+            Block::LeverOn => "lever_on",
+            Block::RedstoneTorch => "redstone_torch",
+            Block::StoneButton => "stone_button",
+            Block::StoneButtonPressed => "stone_button_pressed",
+            Block::WoodenButton => "wooden_button",
+            Block::WoodenButtonPressed => "wooden_button_pressed",
         }
     }
 
@@ -523,6 +554,10 @@ impl Block {
             Block::Candle | Block::CandleLit => "minecraft:candle",
             Block::WhiteCandle | Block::WhiteCandleLit => "minecraft:white_candle",
             Block::OrangeCandle | Block::OrangeCandleLit => "minecraft:orange_candle",
+            Block::Lever | Block::LeverOn => "minecraft:lever",
+            Block::RedstoneTorch => "minecraft:redstone_torch",
+            Block::StoneButton | Block::StoneButtonPressed => "minecraft:stone_button",
+            Block::WoodenButton | Block::WoodenButtonPressed => "minecraft:oak_button",
         }
     }
 
@@ -567,6 +602,13 @@ impl Block {
                 | Block::CandleLit
                 | Block::WhiteCandleLit
                 | Block::OrangeCandleLit
+                | Block::Lever
+                | Block::LeverOn
+                | Block::RedstoneTorch
+                | Block::StoneButton
+                | Block::StoneButtonPressed
+                | Block::WoodenButton
+                | Block::WoodenButtonPressed
         )
     }
 
@@ -632,6 +674,51 @@ impl Block {
             Block::BirchTrapdoorTopOpen => Some(Block::BirchTrapdoorTop),
             _ => None,
         }
+    }
+
+    /// Whether this is an open-state door/trapdoor variant (v0.23+).
+    pub fn is_open_variant(self) -> bool {
+        matches!(
+            self,
+            Block::OakDoorLowerOpen
+                | Block::OakDoorUpperOpen
+                | Block::SpruceDoorLowerOpen
+                | Block::SpruceDoorUpperOpen
+                | Block::BirchDoorLowerOpen
+                | Block::BirchDoorUpperOpen
+                | Block::OakTrapdoorOpen
+                | Block::OakTrapdoorTopOpen
+                | Block::SpruceTrapdoorOpen
+                | Block::SpruceTrapdoorTopOpen
+                | Block::BirchTrapdoorOpen
+                | Block::BirchTrapdoorTopOpen
+        )
+    }
+
+    /// Power-source toggle (v0.25): lever off<->on, button
+    /// unpressed<->pressed; `None` for non-sources. Redstone torch has
+    /// no toggle (always on; burnout omitted this slice).
+    pub fn power_toggled(self) -> Option<Block> {
+        match self {
+            Block::Lever => Some(Block::LeverOn),
+            Block::LeverOn => Some(Block::Lever),
+            Block::StoneButton => Some(Block::StoneButtonPressed),
+            Block::StoneButtonPressed => Some(Block::StoneButton),
+            Block::WoodenButton => Some(Block::WoodenButtonPressed),
+            Block::WoodenButtonPressed => Some(Block::WoodenButton),
+            _ => None,
+        }
+    }
+
+    /// Whether this block emits power to adjacent doors/trapdoors.
+    pub fn is_power_source_on(self) -> bool {
+        matches!(
+            self,
+            Block::LeverOn
+                | Block::RedstoneTorch
+                | Block::StoneButtonPressed
+                | Block::WoodenButtonPressed
+        )
     }
 
     /// Candle lit toggle (v0.23): unlit <-> lit; `None` for non-candles.
@@ -733,6 +820,13 @@ impl Block {
                 | Block::CandleLit
                 | Block::WhiteCandleLit
                 | Block::OrangeCandleLit
+                | Block::Lever
+                | Block::LeverOn
+                | Block::RedstoneTorch
+                | Block::StoneButton
+                | Block::StoneButtonPressed
+                | Block::WoodenButton
+                | Block::WoodenButtonPressed
         )
     }
 
@@ -835,6 +929,11 @@ impl Block {
             | Block::CandleLit
             | Block::WhiteCandleLit
             | Block::OrangeCandleLit => 0.1,
+            // Vanilla: lever/buttons 0.5, redstone torch 0.
+            Block::Lever | Block::LeverOn | Block::StoneButton
+            | Block::StoneButtonPressed | Block::WoodenButton
+            | Block::WoodenButtonPressed => 0.5,
+            Block::RedstoneTorch => 0.0,
         }
     }
 
@@ -996,6 +1095,10 @@ impl Block {
             Block::Candle | Block::CandleLit => 57,
             Block::WhiteCandle | Block::WhiteCandleLit => 57,
             Block::OrangeCandle | Block::OrangeCandleLit => 58,
+            Block::Lever | Block::LeverOn => 13,
+            Block::RedstoneTorch => 40,
+            Block::StoneButton | Block::StoneButtonPressed => 3,
+            Block::WoodenButton | Block::WoodenButtonPressed => 4,
         }
     }
 
@@ -1005,6 +1108,7 @@ impl Block {
             Block::Glowstone => 15,
             // Vanilla: one lit candle emits light level 3.
             Block::CandleLit | Block::WhiteCandleLit | Block::OrangeCandleLit => 3,
+            Block::RedstoneTorch => 7,
             _ => 0,
         }
     }
@@ -1012,7 +1116,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 72] = [
+pub const ALL_PLACEABLE: [Block; 76] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -1085,6 +1189,10 @@ pub const ALL_PLACEABLE: [Block; 72] = [
     Block::Candle,
     Block::WhiteCandle,
     Block::OrangeCandle,
+    Block::Lever,
+    Block::RedstoneTorch,
+    Block::StoneButton,
+    Block::WoodenButton,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -1103,7 +1211,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 95] = [
+    const ALL: [Block; 102] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -1199,6 +1307,13 @@ mod tests {
         Block::CandleLit,
         Block::WhiteCandleLit,
         Block::OrangeCandleLit,
+        Block::Lever,
+        Block::LeverOn,
+        Block::RedstoneTorch,
+        Block::StoneButton,
+        Block::StoneButtonPressed,
+        Block::WoodenButton,
+        Block::WoodenButtonPressed,
     ];
 
     #[test]
@@ -1207,7 +1322,7 @@ mod tests {
             assert_eq!(b.id(), i as u8, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(95), Block::Air);
+        assert_eq!(Block::from_id(102), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 
@@ -1613,5 +1728,36 @@ mod tests {
         assert!(Block::OakDoorLowerOpen.is_solid());
         assert!(Block::SpruceTrapdoorOpen.is_solid());
         assert!(!Block::OrangeCandleLit.is_solid());
+    }
+
+    #[test]
+    fn block_v025_power_sources() {
+        assert_eq!(Block::Lever.id(), 95);
+        assert_eq!(Block::LeverOn.id(), 96);
+        assert_eq!(Block::RedstoneTorch.id(), 97);
+        assert_eq!(Block::StoneButton.id(), 98);
+        assert_eq!(Block::WoodenButtonPressed.id(), 101);
+        assert_eq!(Block::Lever.power_toggled(), Some(Block::LeverOn));
+        assert_eq!(Block::LeverOn.power_toggled(), Some(Block::Lever));
+        assert_eq!(Block::StoneButton.power_toggled(), Some(Block::StoneButtonPressed));
+        assert_eq!(Block::WoodenButtonPressed.power_toggled(), Some(Block::WoodenButton));
+        assert_eq!(Block::RedstoneTorch.power_toggled(), None);
+        assert!(Block::LeverOn.is_power_source_on());
+        assert!(Block::RedstoneTorch.is_power_source_on());
+        assert!(Block::StoneButtonPressed.is_power_source_on());
+        assert!(!Block::Lever.is_power_source_on());
+        assert!(!Block::WoodenButton.is_power_source_on());
+        assert_eq!(Block::RedstoneTorch.light_emission(), 7);
+        assert_eq!(Block::Lever.canonical_name(), "minecraft:lever");
+        assert_eq!(Block::LeverOn.canonical_name(), "minecraft:lever");
+        assert_eq!(Block::StoneButtonPressed.canonical_name(), "minecraft:stone_button");
+        assert_eq!(Block::WoodenButton.canonical_name(), "minecraft:oak_button");
+        for b in [Block::Lever, Block::RedstoneTorch, Block::StoneButtonPressed] {
+            assert!(!b.is_solid(), "{b:?}");
+            assert!(!b.is_opaque(), "{b:?}");
+            assert!(b.is_transparent(), "{b:?}");
+        }
+        assert_eq!(Block::Lever.hardness(), 0.5);
+        assert_eq!(Block::RedstoneTorch.hardness(), 0.0);
     }
 }
