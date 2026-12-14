@@ -3508,7 +3508,10 @@ impl GameMenu {
                     let gap = 4.0 * s;
                     let w3 = (col_w - 2.0 * gap) / 3.0;
                     let w2 = (col_w - gap) / 2.0;
-                    ui.horizontal(|ui| {
+                    // horizontal_centered: a plain horizontal inside
+                    // vertical_centered sticks to the left edge (the
+                    // reported crooked multiplayer screen).
+                    ui.horizontal_centered(|ui| {
                         ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
                         if self
                             .mc_button_sized(ui, t(lang, "Entrar no servidor", "Join Server"), can_connect, Vec2::new(w3, btn_h))
@@ -3534,7 +3537,7 @@ impl GameMenu {
                             self.mp_status = t(lang, "Servidor adicionado", "Server added").to_string();
                         }
                     });
-                    ui.horizontal(|ui| {
+                    ui.horizontal_centered(|ui| {
                         ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
                         self.mc_button_sized(ui, t(lang, "Editar", "Edit"), false, Vec2::new(w3, btn_h));
                         self.mc_button_sized(ui, t(lang, "Excluir", "Delete"), false, Vec2::new(w3, btn_h));
@@ -7014,15 +7017,15 @@ fn block_name(lang: Lang, block: Block) -> &'static str {
         Block::BirchFence => t(lang, "Cerca de bétula", "Birch Fence"),
         Block::SpruceFence => t(lang, "Cerca de abeto", "Spruce Fence"),
         Block::CobblestoneWall => t(lang, "Muro de pedra", "Cobblestone Wall"),
-        Block::OakDoorLower | Block::OakDoorUpper => t(lang, "Porta de carvalho", "Oak Door"),
-        Block::SpruceDoorLower | Block::SpruceDoorUpper => t(lang, "Porta de abeto", "Spruce Door"),
-        Block::BirchDoorLower | Block::BirchDoorUpper => t(lang, "Porta de bétula", "Birch Door"),
-        Block::OakTrapdoor | Block::OakTrapdoorTop => t(lang, "Alçapão de carvalho", "Oak Trapdoor"),
-        Block::SpruceTrapdoor | Block::SpruceTrapdoorTop => t(lang, "Alçapão de abeto", "Spruce Trapdoor"),
-        Block::BirchTrapdoor | Block::BirchTrapdoorTop => t(lang, "Alçapão de bétula", "Birch Trapdoor"),
-        Block::Candle => t(lang, "Vela", "Candle"),
-        Block::WhiteCandle => t(lang, "Vela branca", "White Candle"),
-        Block::OrangeCandle => t(lang, "Vela laranja", "Orange Candle"),
+        Block::OakDoorLower | Block::OakDoorUpper | Block::OakDoorLowerOpen | Block::OakDoorUpperOpen => t(lang, "Porta de carvalho", "Oak Door"),
+        Block::SpruceDoorLower | Block::SpruceDoorUpper | Block::SpruceDoorLowerOpen | Block::SpruceDoorUpperOpen => t(lang, "Porta de abeto", "Spruce Door"),
+        Block::BirchDoorLower | Block::BirchDoorUpper | Block::BirchDoorLowerOpen | Block::BirchDoorUpperOpen => t(lang, "Porta de bétula", "Birch Door"),
+        Block::OakTrapdoor | Block::OakTrapdoorTop | Block::OakTrapdoorOpen | Block::OakTrapdoorTopOpen => t(lang, "Alçapão de carvalho", "Oak Trapdoor"),
+        Block::SpruceTrapdoor | Block::SpruceTrapdoorTop | Block::SpruceTrapdoorOpen | Block::SpruceTrapdoorTopOpen => t(lang, "Alçapão de abeto", "Spruce Trapdoor"),
+        Block::BirchTrapdoor | Block::BirchTrapdoorTop | Block::BirchTrapdoorOpen | Block::BirchTrapdoorTopOpen => t(lang, "Alçapão de bétula", "Birch Trapdoor"),
+        Block::Candle | Block::CandleLit => t(lang, "Vela", "Candle"),
+        Block::WhiteCandle | Block::WhiteCandleLit => t(lang, "Vela branca", "White Candle"),
+        Block::OrangeCandle | Block::OrangeCandleLit => t(lang, "Vela laranja", "Orange Candle"),
     }
 }
 

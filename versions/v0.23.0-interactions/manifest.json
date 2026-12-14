@@ -1,0 +1,43 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.23.0-interactions",
+    "previous_version": "0.22.0-doors-lan-menus",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "E3EA0A3AB5ABF7EEE96CAD405120C1B089F3B96DD328F0464B69D828AFA6907D",
+        "bytes": 29889115,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "interacoes por uso (v0.23.0-interactions): clique direito em porta/trapdoor alterna aberta<->fechada (ids 80-91; as duas metades da porta alternam juntas, sincronizado na LAN); clique direito em vela acende/apaga (ids 92-94, vela acesa emite luz 3). Sneak + clique continua colocando bloco. Estados abertos/acessos caem item-base ao quebrar.",
+        "tela Multijogador: linhas de botoes centralizadas de verdade (horizontal_centered) — antes encostavam na esquerda"
+    ],
+    "tests": {
+        "lib": 327,
+        "bin": 157,
+        "total": 484
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; clique direito em portas/trapdoors/velas para alternar."
+    },
+    "scope_notes": [
+        "Portas ainda sem facing/hinge (aberta usa a laje do lado leste no fallback; modelos *_open do pack refinam). Colisao segue cubo cheio.",
+        "Clean-room mantido."
+    ],
+    "known_limitations": [
+        "sem facing/hinge nas portas; colisao em meio-bloco ausente; LAN single-peer v1",
+        "JavaRandom ainda nao alimenta a geracao (P1 = ImprovedNoise extraido; TODOs do relatorio P1 abertos)"
+    ],
+    "roadmap": [
+        "worldgen P2-P4 (densidade DoublePerlin + altura 384 + save v2); depois P5-P7 ate 1.0 (mundo identico por seed; Java<->Rust por ultimo)"
+    ]
+}

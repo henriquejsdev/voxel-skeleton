@@ -577,11 +577,39 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
                 tile_path(block.tile(Face::North), "block/oak_planks"),
             )]
         }
-        Block::Candle | Block::WhiteCandle | Block::OrangeCandle => vec![box_element(
+        Block::Candle | Block::WhiteCandle | Block::OrangeCandle | Block::CandleLit
+        | Block::WhiteCandleLit | Block::OrangeCandleLit => vec![box_element(
             [6.0, 0.0, 6.0],
             [10.0, 7.0, 10.0],
             tile_path(block.tile(Face::North), "block/white_wool"),
         )],
+        // v0.23 open states: door slab swung to the east edge, trapdoor
+        // slab stood vertical at its hinge edge (fallback bounds; the
+        // pack's *_open models refine this when present).
+        Block::OakDoorLowerOpen
+        | Block::OakDoorUpperOpen
+        | Block::SpruceDoorLowerOpen
+        | Block::SpruceDoorUpperOpen
+        | Block::BirchDoorLowerOpen
+        | Block::BirchDoorUpperOpen => vec![box_element(
+            [13.0, 0.0, 0.0],
+            [16.0, 16.0, 16.0],
+            tile_path(block.tile(Face::North), "block/oak_door_bottom"),
+        )],
+        Block::OakTrapdoorOpen | Block::SpruceTrapdoorOpen | Block::BirchTrapdoorOpen => {
+            vec![box_element(
+                [0.0, 0.0, 0.0],
+                [16.0, 16.0, 3.0],
+                tile_path(block.tile(Face::North), "block/oak_planks"),
+            )]
+        }
+        Block::OakTrapdoorTopOpen | Block::SpruceTrapdoorTopOpen | Block::BirchTrapdoorTopOpen => {
+            vec![box_element(
+                [0.0, 0.0, 13.0],
+                [16.0, 16.0, 16.0],
+                tile_path(block.tile(Face::North), "block/oak_planks"),
+            )]
+        }
         _ => {
             // Full cube_all blocks (dirt, stone, planks, sand, glass,
             // bedrock, cobblestone, ores): one texture on every face,

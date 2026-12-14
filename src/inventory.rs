@@ -471,7 +471,19 @@ impl Item {
                 | Block::SpruceTrapdoor
                 | Block::SpruceTrapdoorTop
                 | Block::BirchTrapdoor
-                | Block::BirchTrapdoorTop,
+                | Block::BirchTrapdoorTop
+                | Block::OakDoorLowerOpen
+                | Block::OakDoorUpperOpen
+                | Block::SpruceDoorLowerOpen
+                | Block::SpruceDoorUpperOpen
+                | Block::BirchDoorLowerOpen
+                | Block::BirchDoorUpperOpen
+                | Block::OakTrapdoorOpen
+                | Block::OakTrapdoorTopOpen
+                | Block::SpruceTrapdoorOpen
+                | Block::SpruceTrapdoorTopOpen
+                | Block::BirchTrapdoorOpen
+                | Block::BirchTrapdoorTopOpen,
             ) => true,
             _ => false,
         }
@@ -637,6 +649,25 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         Block::OakTrapdoorTop => vec![Item::Block(Block::OakTrapdoor)],
         Block::SpruceTrapdoorTop => vec![Item::Block(Block::SpruceTrapdoor)],
         Block::BirchTrapdoorTop => vec![Item::Block(Block::BirchTrapdoor)],
+        // v0.23 open/lit states drop the base (closed/unlit) item.
+        Block::OakDoorLowerOpen => vec![Item::Block(Block::OakDoorLower)],
+        Block::OakDoorUpperOpen => vec![Item::Block(Block::OakDoorLower)],
+        Block::SpruceDoorLowerOpen => vec![Item::Block(Block::SpruceDoorLower)],
+        Block::SpruceDoorUpperOpen => vec![Item::Block(Block::SpruceDoorLower)],
+        Block::BirchDoorLowerOpen => vec![Item::Block(Block::BirchDoorLower)],
+        Block::BirchDoorUpperOpen => vec![Item::Block(Block::BirchDoorLower)],
+        Block::OakTrapdoorOpen | Block::OakTrapdoorTopOpen => {
+            vec![Item::Block(Block::OakTrapdoor)]
+        }
+        Block::SpruceTrapdoorOpen | Block::SpruceTrapdoorTopOpen => {
+            vec![Item::Block(Block::SpruceTrapdoor)]
+        }
+        Block::BirchTrapdoorOpen | Block::BirchTrapdoorTopOpen => {
+            vec![Item::Block(Block::BirchTrapdoor)]
+        }
+        Block::CandleLit => vec![Item::Block(Block::Candle)],
+        Block::WhiteCandleLit => vec![Item::Block(Block::WhiteCandle)],
+        Block::OrangeCandleLit => vec![Item::Block(Block::OrangeCandle)],
         Block::Leaves | Block::Glass | Block::Bedrock | Block::Air | Block::Water => Vec::new(),
     }
 }

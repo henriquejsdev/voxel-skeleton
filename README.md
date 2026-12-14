@@ -34,8 +34,11 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.22.0-doors-lan-menus` (ver
-`versions/v0.22.0-doors-lan-menus/manifest.json`) — **portas**
+Versão atual do snapshot: `v0.23.0-interactions` (ver
+`versions/v0.23.0-interactions/manifest.json`) — **interações de uso**:
+clique direito abre/fecha portas e trapdoors (as duas metades juntas,
+ids 80-91) e acende/apaga velas (ids 92-94, luz 3), sneak coloca bloco;
+antes: **portas**
 (carvalho/abeto/bétula, metades inferior+superior), **trapdoors** e
 **velas** (ids 65-79, item favo de mel novo, receitas de porta/trapdoor/
 vela no livro com 27 entradas); **LAN destravada**: o "Conectando..."

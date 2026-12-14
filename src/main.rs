@@ -6350,6 +6350,43 @@ impl App {
         if hit.normal == [0, 0, 0] {
             return;
         }
+        // v0.23 use-toggle (vanilla right-click): doors/trapdoors flip
+        // open<->closed (both door halves together), candles flip
+        // lit<->unlit — unless sneaking, which places a block instead.
+        if !self.input.sneak {
+            let aimed = self.world.get_block(hit.block[0], hit.block[1], hit.block[2]);
+            if let Some(toggled) = aimed.toggled_open().or_else(|| aimed.candle_toggled()) {
+                if self.world.set_block(hit.block[0], hit.block[1], hit.block[2], toggled) {
+                    self.net_send(net::NetMsg::Block {
+                        x: hit.block[0],
+                        y: hit.block[1],
+                        z: hit.block[2],
+                        block: toggled.id(),
+                    });
+                    if let Some(pair) = aimed.door_pair() {
+                        let py = if aimed.is_door_lower() {
+                            hit.block[1] + 1
+                        } else {
+                            hit.block[1] - 1
+                        };
+                        if self.world.get_block(hit.block[0], py, hit.block[2]) == pair {
+                            if let Some(pair_toggled) = pair.toggled_open() {
+                                if self.world.set_block(hit.block[0], py, hit.block[2], pair_toggled) {
+                                    self.net_send(net::NetMsg::Block {
+                                        x: hit.block[0],
+                                        y: py,
+                                        z: hit.block[2],
+                                        block: pair_toggled.id(),
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    self.remesh_dirty(hit.block[0], hit.block[2]);
+                }
+                return;
+            }
+        }
         let target = [
             hit.block[0] + hit.normal[0],
             hit.block[1] + hit.normal[1],
