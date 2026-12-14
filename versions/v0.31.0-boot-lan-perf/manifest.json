@@ -1,0 +1,50 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.31.0-boot-lan-perf",
+    "previous_version": "0.30.0-animations",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "14B307D1EEF18F14E3CBCDC8E434142927DB712F4A5A3F4A0A8C90F4BACC2E91",
+        "bytes": 30145157,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "tela de carregamento no boot (v0.31.0): fundo laranja-ferrugem (#B85A30) solido, wordmark VOXEL branco centrado (voxel_mojang_branco.png da raiz do repo, com fallback texto) e barra fina branca estilo Mojang. Boot em estagios por frame (mundo -> atlas -> renderer+menu -> primeiras malhas) — a janela nunca mais abre congelada; progresso real por estagio. Panorama do titulo continua o mundo de seed fixa 1337 (PANORAMA_SEED), como o panorama do Minecraft.",
+        "LAN completa (v0.31.0): descoberta automatica por UDP na rede local (host responde ping na 25565 com nome do mundo + jogadores; cliente escaneia ao abrir o Multijogador e no Atualizar, lista clicavel preenche o endereco). Jogador remoto ANIMADO: protocolo v2 leva fase/velocidade de caminhada, swing, sneak e nado no Pos (serde-default mantem frames v1 decodificaveis; Hello rejeita protocolo velho com aviso). PvP: bater no outro jogador aplica dano+knockback via mensagem Hit (ticker/criticos iguais aos de mob, escudo de invulnerabilidade do receptor)."
+    ],
+    "optimization": [
+        "mesher le celulas do proprio chunk direto do slice de dados (sem hash lookup por celula; ~98k lookups/chunk a menos a 384 de altura)",
+        "hash Fx (rustc-hash) nos mapas do World (chunks, luz, poeira, fornalhas) — SipHash dominava lookups de get_block no hot path",
+        "fronteira da luz de ceu escaneia por coluna ate o primeiro opaco (equivalencia exata: testes de luz com valores cravados continuam verdes)",
+        "cache de altura/bioma por coluna na geracao (terrain+cavernas+arvores+cactos leem o mesmo array)",
+        "frustum culling por AABB de chunk nos dois passes (opaco e transparente)"
+    ],
+    "tests": {
+        "lib": 351,
+        "bin": 164,
+        "total": 515
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta (voxel_mojang_branco.png ao lado do exe p/ o logo; sem ele a tela laranja aparece so com a barra); LAN: pause -> Abrir em LAN num PC, Multijogador escaneia sozinho no outro."
+    },
+    "scope_notes": [
+        "Folhas com buracos do print: arte do pack em modo fancy (transparencia da textura) — nao forcado opaco; discutir se quer modo 'rapido' opaco.",
+        "Clean-room mantido."
+    ],
+    "known_limitations": [
+        "descoberta LAN so acha hosts na mesma rede/mesmo broadcast; sem lista persistente de servidores",
+        "atraso do repetidor reseta para 1 ao recarregar; worldgen P2/P3 segue no plano"
+    ],
+    "roadmap": [
+        "comparadores ou baus+cama; P2 densidade"
+    ]
+}

@@ -1,4 +1,59 @@
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::hash::{BuildHasherDefault, Hasher};
+
+/// FxHash-style hasher (rustc-hash algorithm): SipHash on tiny integer
+/// tuple keys in the hot path (chunk lookups run millions of times per
+/// second across mesher/physics/raycast) dominated frame time. Pure
+/// mixing only — same maps, same iteration semantics for our uses
+/// (no iteration-order dependence anywhere in World).
+#[derive(Default)]
+pub struct FxHasher {
+    hash: u64,
+}
+
+const FX_SEED: u64 = 0x517c_c1b7_2722_0a95;
+
+impl FxHasher {
+    fn add(&mut self, word: u64) {
+        self.hash = (self.hash.rotate_left(5) ^ word).wrapping_mul(FX_SEED);
+    }
+}
+
+impl Hasher for FxHasher {
+    fn finish(&self) -> u64 {
+        self.hash
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.add(u64::from(b));
+        }
+    }
+    fn write_u8(&mut self, n: u8) {
+        self.add(u64::from(n));
+    }
+    fn write_u16(&mut self, n: u16) {
+        self.add(u64::from(n));
+    }
+    fn write_u32(&mut self, n: u32) {
+        self.add(u64::from(n));
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.add(n);
+    }
+    fn write_usize(&mut self, n: usize) {
+        self.add(n as u64);
+    }
+    fn write_i32(&mut self, n: i32) {
+        self.add(n as u32 as u64);
+    }
+    fn write_i64(&mut self, n: i64) {
+        self.add(n as u64);
+    }
+}
+
+pub type FxBuildHasher = BuildHasherDefault<FxHasher>;
+pub type FxMap<K, V> = HashMap<K, V, FxBuildHasher>;
+pub type FxSet<K> = HashSet<K, FxBuildHasher>;
 
 use crate::block::Block;
 use crate::inventory::ItemStack;
@@ -158,23 +213,23 @@ pub struct World {
     /// two Java-exact ImprovedNoise fields from the P1 extraction.
     cave_noise_a: ImprovedNoise,
     cave_noise_b: ImprovedNoise,
-    chunks: HashMap<(i32, i32), Chunk>,
-    dirty: HashSet<(i32, i32)>,
+    chunks: FxMap<(i32, i32), Chunk>,
+    dirty: FxSet<(i32, i32)>,
     /// Chunks whose sky light may be stale (edited or bordering a new/
     /// edited chunk). Drained by `take_light_dirty`/`apply_light_dirty`;
     /// see `set_block` for why relight is deferred instead of synchronous.
-    light_dirty: HashSet<(i32, i32)>,
+    light_dirty: FxSet<(i32, i32)>,
     /// Superflat generation (bedrock/dirt/dirt/grass everywhere).
     flat: bool,
-    furnaces: HashMap<(i32, i32, i32), FurnaceState>,
+    furnaces: FxMap<(i32, i32, i32), FurnaceState>,
     /// Redstone dust power per cell (v0.26; 0 = unpowered/absent).
     /// Derived state like sky light: recomputed from sources on power
     /// edits (`recompute_dust_around`), never serialized — loaded
     /// dust re-lights on the first nearby power edit.
-    dust_power: HashMap<(i32, i32, i32), u8>,
+    dust_power: FxMap<(i32, i32, i32), u8>,
     /// Repeater delay in redstone ticks (1..=4, default 1; v0.29).
     /// Derived from right-clicks; not serialized (resets to 1 on load).
-    repeater_delay: HashMap<(i32, i32, i32), u8>,
+    repeater_delay: FxMap<(i32, i32, i32), u8>,
 }
 
 /// SplitMix64 finalizer (the mixer the original `tree_hash` inlined).
@@ -366,13 +421,13 @@ impl World {
             hum_noise: Noise2::new(seed ^ 0x8BAD),
             cave_noise_a: ImprovedNoise::new(&mut cave_rng_a),
             cave_noise_b: ImprovedNoise::new(&mut cave_rng_b),
-            chunks: HashMap::new(),
-            dirty: HashSet::new(),
-            light_dirty: HashSet::new(),
+            chunks: FxMap::default(),
+            dirty: FxSet::default(),
+            light_dirty: FxSet::default(),
             flat: false,
-            furnaces: HashMap::new(),
-            dust_power: HashMap::new(),
-            repeater_delay: HashMap::new(),
+            furnaces: FxMap::default(),
+            dust_power: FxMap::default(),
+            repeater_delay: FxMap::default(),
         }
     }
 
@@ -460,7 +515,7 @@ impl World {
         self.furnaces.remove(&(x, y, z))
     }
 
-    pub fn furnaces(&self) -> &HashMap<(i32, i32, i32), FurnaceState> {
+    pub fn furnaces(&self) -> &FxMap<(i32, i32, i32), FurnaceState> {
         &self.furnaces
     }
 
@@ -710,8 +765,9 @@ impl World {
         if targets.is_empty() {
             return Vec::new();
         }
-        let target_set: HashSet<(i32, i32)> = targets.iter().copied().collect();
-        let mut new_light: HashMap<(i32, i32), Vec<u8>> = HashMap::with_capacity(targets.len());
+        let target_set: FxSet<(i32, i32)> = targets.iter().copied().collect();
+        let mut new_light: FxMap<(i32, i32), Vec<u8>> =
+            HashMap::with_capacity_and_hasher(targets.len(), FxBuildHasher::default());
         for &coord in targets {
             new_light.insert(coord, vec![0; CHUNK_VOLUME]);
         }
@@ -750,10 +806,19 @@ impl World {
             let chunk = &self.chunks[&(cx, cz)];
             for lx in 0..CHUNK_X as i32 {
                 for lz in 0..CHUNK_Z as i32 {
-                    for y in 0..CHUNK_Y as i32 {
+                    // Column-wise scan (v0.31 optimization): seeded sky
+                    // only exists above the first opaque cell, and any
+                    // cell that can improve a neighbour is in that run
+                    // (cave mouths are inside it too — seeding passes
+                    // through them). Below the surface the BFS and the
+                    // border-inflow pass take over, exactly as before.
+                    for y in (0..CHUNK_Y as i32).rev() {
+                        if chunk.get(lx as usize, y as usize, lz as usize).is_opaque() {
+                            break;
+                        }
                         let idx = chunk.index(lx as usize, y as usize, lz as usize);
                         let v = sky[idx];
-                        if v == 0 || chunk.get(lx as usize, y as usize, lz as usize).is_opaque() {
+                        if v == 0 {
                             continue;
                         }
                         let (wx, wy, wz) = (base_x + lx, y, base_z + lz);
@@ -1168,6 +1233,13 @@ impl World {
         self.dirty.remove(&(cx, cz));
     }
 
+    /// Raw block-id slice of a loaded chunk (mesher fast path: own-chunk
+    /// cells are read straight from the array instead of a hash lookup
+    /// per cell — neighbours still go through `get_block`).
+    pub fn chunk_data(&self, cx: i32, cz: i32) -> Option<&[u8]> {
+        self.chunks.get(&(cx, cz)).map(|c| c.data.as_slice())
+    }
+
     /// Topmost non-air Y index in a column (−1 when the chunk is not
     /// loaded or the column is all air). Mesher fast path: at height
     /// 384 most cells are air, so meshing stops at the column top
@@ -1327,6 +1399,20 @@ impl World {
             return chunk;
         }
 
+        // Per-column height/biome cache (v0.31 optimization): terrain,
+        // caves, trees and cacti all read the same 256 values instead
+        // of re-running three fbm fields per pass.
+        let mut col_h = [0i32; CHUNK_X * CHUNK_Z];
+        let mut col_biome = [Biome::Plains; CHUNK_X * CHUNK_Z];
+        for lx in 0..CHUNK_X {
+            for lz in 0..CHUNK_Z {
+                let wx = base_x + lx as i32;
+                let wz = base_z + lz as i32;
+                col_h[lx * CHUNK_Z + lz] = self.height_at(wx, wz);
+                col_biome[lx * CHUNK_Z + lz] = self.biome_at(wx, wz);
+            }
+        }
+
         // Terrain, one column at a time. `h` is the y of the surface block.
         // Recipe (report §7.2), first match wins: Ocean floor, then Beach
         // (any biome at SEA..=SEA+1), then the biome's own recipe. Below
@@ -1336,8 +1422,9 @@ impl World {
             for lz in 0..CHUNK_Z {
                 let wx = base_x + lx as i32;
                 let wz = base_z + lz as i32;
-                let h = self.height_at(wx, wz);
-                let biome = self.biome_at(wx, wz);
+                let _ = (wx, wz);
+                let h = col_h[lx * CHUNK_Z + lz];
+                let biome = col_biome[lx * CHUNK_Z + lz];
                 let is_beach = (SEA_LEVEL..=SEA_LEVEL + 1).contains(&h);
                 let (top_block, subsoil): (Block, &[Block]) = if biome == Biome::Ocean {
                     (Block::Sand, &[Block::Sand])
@@ -1396,7 +1483,7 @@ impl World {
             for lz in 0..CHUNK_Z {
                 let wx = base_x + lx as i32;
                 let wz = base_z + lz as i32;
-                let h = self.height_at(wx, wz);
+                let h = col_h[lx * CHUNK_Z + lz];
                 let top = h - 5;
                 if top <= 6 {
                     continue;
@@ -1445,11 +1532,11 @@ impl World {
                 let (ulx, ulz) = (lx as usize, lz as usize);
                 let wx = base_x + lx;
                 let wz = base_z + lz;
-                let h = self.height_at(wx, wz);
+                let h = col_h[lx as usize * CHUNK_Z + lz as usize];
                 if h < 1 {
                     continue;
                 }
-                let biome = self.biome_at(wx, wz);
+                let biome = col_biome[lx as usize * CHUNK_Z + lz as usize];
                 let surface = chunk.get(ulx, h as usize, ulz);
                 let (chance, mut trunk_min, mut trunk_max, is_cone): (f32, i32, i32, bool) =
                     match biome {
@@ -1502,11 +1589,11 @@ impl World {
                 let (ulx, ulz) = (lx as usize, lz as usize);
                 let wx = base_x + lx;
                 let wz = base_z + lz;
-                let h = self.height_at(wx, wz);
+                let h = col_h[lx as usize * CHUNK_Z + lz as usize];
                 if h < 1 || h + 1 >= CHUNK_Y as i32 {
                     continue;
                 }
-                if self.biome_at(wx, wz) != Biome::Desert {
+                if col_biome[lx as usize * CHUNK_Z + lz as usize] != Biome::Desert {
                     continue;
                 }
                 if chunk.get(ulx, h as usize, ulz) != Block::Sand {

@@ -77,6 +77,9 @@ fn mouse_sens_rad(multiplier: f32) -> f32 {
     deg * std::f32::consts::PI / 180.0
 }
 const EPHEMERAL_SEED: u64 = 1337;
+/// Title-screen panorama world seed (fixed, like Minecraft's panorama
+/// world): the backdrop always renders this exact world.
+const PANORAMA_SEED: u64 = EPHEMERAL_SEED;
 const MESH_BATCH_PER_FRAME: usize = 8;
 const PITCH_LIMIT: f32 = 1.553; // ~89 degrees
 const NEAR: f32 = 0.1;
@@ -170,38 +173,69 @@ impl Perspective {
 
 /// Target third-person camera distance from the player's eye (blocks).
 const THIRD_PERSON_DISTANCE: f32 = 4.0;
-/// Voxel raycast step for shortening the third-person camera (blocks).
-const CAMERA_STEP: f32 = 0.25;
 
-/// Shortened camera distance along `dir` from `origin`: samples at
-/// `CAMERA_STEP` increments up to `max_dist` and stops one step before
-/// the first sample point inside a solid block (`Block::is_solid`, so
-/// glass/leaves shorten but water/air do not). A clear path returns
-/// `max_dist`; a wall whose face is X blocks ahead returns the last
-/// 0.25-step sample strictly before the wall cell. Pure/testable.
+/// Shortened camera distance along `dir` from `origin`: exact
+/// Amanatides–Woo voxel traversal (same walk as the block raycast)
+/// stopping just before the first solid block face (`Block::is_solid`,
+/// so glass/leaves shorten but water/air do not). Point sampling at
+/// fixed steps (the old implementation) tunneled through wall corners
+/// diagonally — the camera visibly clipped through blocks in F5.
+/// A clear path returns `max_dist`. Pure/testable.
 fn camera_distance(world: &World, origin: [f32; 3], dir: [f32; 3], max_dist: f32) -> f32 {
-    if !max_dist.is_finite() || max_dist <= 0.0 {
+    if !max_dist.is_finite() || max_dist <= 0.0 || dir.iter().any(|d| !d.is_finite()) {
         return 0.0;
     }
     let dir = normalize(dir);
-    let mut step = CAMERA_STEP;
-    while step <= max_dist + 1e-6 {
-        let point = [
-            origin[0] + dir[0] * step,
-            origin[1] + dir[1] * step,
-            origin[2] + dir[2] * step,
-        ];
-        let cell = [
-            point[0].floor() as i32,
-            point[1].floor() as i32,
-            point[2].floor() as i32,
-        ];
-        if world.get_block(cell[0], cell[1], cell[2]).is_solid() {
-            return (step - CAMERA_STEP).max(0.0);
-        }
-        step += CAMERA_STEP;
+    if dir == [0.0, 0.0, 0.0] {
+        return 0.0;
     }
-    max_dist
+    let solid = |c: [i32; 3]| world.get_block(c[0], c[1], c[2]).is_solid();
+    let mut voxel = [
+        origin[0].floor() as i32,
+        origin[1].floor() as i32,
+        origin[2].floor() as i32,
+    ];
+    if solid(voxel) {
+        return 0.0;
+    }
+    let step_axis = |d: f32| if d > 0.0 { 1 } else if d < 0.0 { -1 } else { 0 };
+    let step = [step_axis(dir[0]), step_axis(dir[1]), step_axis(dir[2])];
+    let delta = [
+        dir[0].abs().recip(),
+        dir[1].abs().recip(),
+        dir[2].abs().recip(),
+    ];
+    let mut t_max = [f32::INFINITY; 3];
+    for axis in 0..3 {
+        if step[axis] != 0 {
+            let frac = if step[axis] > 0 {
+                (voxel[axis] + 1) as f32 - origin[axis]
+            } else {
+                origin[axis] - voxel[axis] as f32
+            };
+            t_max[axis] = frac * delta[axis];
+        }
+    }
+    loop {
+        let axis = if t_max[0] <= t_max[1] && t_max[0] <= t_max[2] {
+            0
+        } else if t_max[1] <= t_max[2] {
+            1
+        } else {
+            2
+        };
+        let t = t_max[axis];
+        if !t.is_finite() || t > max_dist {
+            return max_dist;
+        }
+        voxel[axis] += step[axis];
+        t_max[axis] += delta[axis];
+        if solid(voxel) {
+            // Stop a hair before the face so the near plane does not
+            // slice into the wall (vanilla behaves the same way).
+            return (t - 0.05).clamp(0.0, max_dist);
+        }
+    }
 }
 
 /// Camera `(eye, view_forward)` for a perspective (no bob; first person
@@ -2481,18 +2515,37 @@ fn camera_to_world(eye: [f32; 3], right: [f32; 3], up: [f32; 3], back: [f32; 3])
 enum NetEvent {
     AcceptedWithWriter(std::sync::Arc<std::sync::Mutex<std::net::TcpStream>>),
     Hello(Box<net::NetMsg>),
-    Pos { pos: [f32; 3], yaw: f32, pitch: f32 },
+    Pos {
+        pos: [f32; 3],
+        yaw: f32,
+        pitch: f32,
+        walk_pos: f32,
+        walk_speed: f32,
+        swing: f32,
+        sneaking: bool,
+        swim: f32,
+    },
+    Hit { damage: f32, dir: [f32; 2] },
     Block { x: i32, y: i32, z: i32, block: u8 },
     Chat { from_player: bool, text: String },
     Gone,
     ConnectFailed(String),
 }
 
-/// Remote peer pose for the third-person stand-in model.
+/// Remote peer pose + animation state for the stand-in model (v0.31:
+/// walk phase integrates locally from the broadcast walk speed and
+/// corrects toward the sender's phase each packet).
 struct RemotePose {
     pos: [f32; 3],
     yaw: f32,
     pitch: f32,
+    walk_pos: f32,
+    walk_speed: f32,
+    swing: f32,
+    sneaking: bool,
+    crouch: f32,
+    swim: f32,
+    age: f32,
 }
 
 /// Reader thread: frames from `stream` become NetEvents until EOF/error.
@@ -2519,9 +2572,26 @@ fn spawn_reader(stream: std::net::TcpStream, tx: std::sync::mpsc::Sender<NetEven
                     for msg in frames.push(&buf[..n]) {
                         let ev = match msg {
                             net::NetMsg::Hello { .. } => NetEvent::Hello(Box::new(msg)),
-                            net::NetMsg::Pos { pos, yaw, pitch } => {
-                                NetEvent::Pos { pos, yaw, pitch }
-                            }
+                            net::NetMsg::Pos {
+                                pos,
+                                yaw,
+                                pitch,
+                                walk_pos,
+                                walk_speed,
+                                swing,
+                                sneaking,
+                                swim,
+                            } => NetEvent::Pos {
+                                pos,
+                                yaw,
+                                pitch,
+                                walk_pos,
+                                walk_speed,
+                                swing,
+                                sneaking,
+                                swim,
+                            },
+                            net::NetMsg::Hit { damage, dir } => NetEvent::Hit { damage, dir },
                             net::NetMsg::Block { x, y, z, block } => {
                                 NetEvent::Block { x, y, z, block }
                             }
@@ -2541,6 +2611,38 @@ fn spawn_reader(stream: std::net::TcpStream, tx: std::sync::mpsc::Sender<NetEven
 }
 
 /// Client address normalization: bare host gets the LAN port appended.
+/// Boot splash logo (`voxel_mojang_branco.png` in the exe dir / cwd /
+/// workspace root next to the exe), if present. None = text-only splash.
+fn load_boot_logo(ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.to_path_buf());
+            if let Some(parent) = dir.parent() {
+                candidates.push(parent.to_path_buf());
+            }
+        }
+    }
+    candidates.push(PathBuf::from("."));
+    for name in ["voxel_mojang_branco.png", "voxel.png", "logo.png", "image.png"] {
+        for dir in &candidates {
+            let path = dir.join(name);
+            if let Ok(img) = image::open(&path) {
+                let rgba = img.to_rgba8();
+                let (w, h) = (rgba.width() as usize, rgba.height() as usize);
+                let pixels = rgba.into_raw();
+                let image = egui::ColorImage::from_rgba_unmultiplied([w, h], &pixels);
+                return Some(ctx.load_texture(
+                    "boot-logo",
+                    image,
+                    egui::TextureOptions::LINEAR,
+                ));
+            }
+        }
+    }
+    None
+}
+
 fn normalize_lan_addr(s: &str) -> String {
     let s = s.trim();
     if s.contains(':')
@@ -3356,7 +3458,7 @@ fn load_world_from(dir: &Path, seed_override: Option<u64>, load_radius: i32) -> 
 /// In-memory-only backdrop world for the title screen (no directory, never
 /// persisted): seed [`EPHEMERAL_SEED`] with the spawn area generated.
 fn ephemeral_loaded(load_radius: i32) -> LoadedWorld {
-    let mut world = World::new(EPHEMERAL_SEED);
+    let mut world = World::new(PANORAMA_SEED);
     world.ensure_area(0, 0, load_radius);
     let spawn = spawn_position(&world);
     LoadedWorld {
@@ -3877,6 +3979,22 @@ struct App {
     repeater_pending: std::collections::HashMap<(i32, i32, i32), (bool, Instant)>,
     /// Swim pose blend 0..1 (jar `updateSwimAmount`: ±0.09/tick).
     swim_amount: f32,
+    /// LAN discovery (v0.31): announcer alive flag + player count,
+    /// scan results channel and found servers for the MP screen.
+    lan_announce_alive: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    lan_announce_players: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    lan_found: Vec<(String, String)>,
+    lan_scan_rx: Option<std::sync::mpsc::Receiver<Vec<net::LanServer>>>,
+    lan_scan_started: Option<Instant>,
+    /// Staged boot (v0.31): 0=world, 1=atlas, 2=renderer+menu,
+    /// 3=first meshes, 4=done. The rust-orange loading screen draws
+    /// between stages so startup never looks frozen.
+    boot_stage: u8,
+    boot_env_present: bool,
+    boot_dir: Option<PathBuf>,
+    boot_logo: Option<egui::TextureHandle>,
+    boot_egui: Option<egui_wgpu::Renderer>,
+    boot_atlas: Option<(voxel_skeleton::texture::AtlasImage, HashMap<String, DynamicImage>)>,
     /// Live arrows (player + skeleton shots); runtime-only.
     arrows: Vec<Arrow>,
     bow_charging: bool,
@@ -3906,31 +4024,18 @@ impl App {
         let pack_infos = build_pack_infos(&options.disabled_packs, &options.pack_order);
         let load_radius = options.render_distance + 1;
         let env_present = voxel_world_env_present();
-        let (loaded, current_world_dir, save_new_world) = if env_present {
+        // v0.31 staged boot: the world load itself runs in boot stage 0
+        // (after the window + loading screen exist), not here.
+        let boot_dir = if env_present {
             let name = resolve_world_name();
-            let dir_existed = root.join(&name).is_dir();
-            let dir = ensure_world_dir(&root, &name).unwrap_or_else(|e| {
+            Some(ensure_world_dir(&root, &name).unwrap_or_else(|e| {
                 eprintln!("failed to create world dir for '{name}': {e}");
                 root.join(&name)
-            });
-            let loaded = load_world_from(&dir, None, load_radius);
-            if loaded.is_new_world && dir_existed {
-                eprintln!(
-                    "world '{name}' meta missing/invalid in {}; starting a new world in the same folder",
-                    dir.display()
-                );
-            }
-            let save_new = loaded.is_new_world;
-            (loaded, Some(dir), save_new)
-        } else {
-            // No VOXEL_WORLD: ephemeral title backdrop, never persisted.
-            (ephemeral_loaded(load_radius), None, false)
-        };
-        let loading_center = if env_present {
-            Some(player_chunk(loaded.spawn_pos))
+            }))
         } else {
             None
         };
+        let loading_center = None;
 
         let mut app = Self {
             window: None,
@@ -3939,21 +4044,22 @@ impl App {
             queue: None,
             config: None,
             renderer: None,
-            world: loaded.world,
-            player: loaded.player,
+            // Placeholders until boot stage 0 assigns the loaded world.
+            world: World::new(EPHEMERAL_SEED),
+            player: Player::new([8.5, 80.0, 8.5]),
             input: InputState::default(),
-            inventory: loaded.inventory,
+            inventory: Inventory::new(),
             offhand_stack: None,
-            survival: loaded.survival,
-            xp: loaded.xp,
-            world_name: loaded.name,
-            current_world_dir,
-            game_mode: loaded.game_mode,
-            difficulty: loaded.difficulty,
-            allow_cheats: loaded.allow_cheats,
-            seed: loaded.seed,
-            spawn_pos: loaded.spawn_pos,
-            time_of_day: loaded.time_of_day,
+            survival: Survival::new(),
+            xp: 0,
+            world_name: String::new(),
+            current_world_dir: None,
+            game_mode: GameMode::Survival,
+            difficulty: "normal".to_string(),
+            allow_cheats: false,
+            seed: EPHEMERAL_SEED,
+            spawn_pos: [8.5, 80.0, 8.5],
+            time_of_day: NEW_WORLD_TIME_OF_DAY,
             time_accumulator: 0.0,
             fov_base: options.fov as f32,
             fov_current: options.fov as f32,
@@ -4028,6 +4134,17 @@ impl App {
             repeater_cells: std::collections::HashSet::new(),
             repeater_pending: std::collections::HashMap::new(),
             swim_amount: 0.0,
+            lan_announce_alive: None,
+            lan_announce_players: std::sync::Arc::new(std::sync::atomic::AtomicU32::new(1)),
+            lan_found: Vec::new(),
+            lan_scan_rx: None,
+            lan_scan_started: None,
+            boot_stage: 0,
+            boot_env_present: env_present,
+            boot_dir,
+            boot_logo: None,
+            boot_egui: None,
+            boot_atlas: None,
             arrows: Vec::new(),
             bow_charging: false,
             bow_charge: 0.0,
@@ -4036,13 +4153,8 @@ impl App {
             entity_texture_sizes: HashMap::new(),
             player_skin_slim: false,
         };
-        if save_new_world {
-            // Fresh world (incl. freshly created dir): write its meta now.
-            app.save_all();
-        }
-        // Boot is a load entry point (`load_world_from` above): never let
-        // the initial meta write (or any prior state) show the toast as
-        // loading completes into play.
+        // Boot stage 0 (in the event loop) assigns the world and writes
+        // fresh-world meta; never let any initial state show the toast.
         app.last_successful_save = None;
         app
     }
@@ -4718,16 +4830,34 @@ impl App {
     /// Left-click attack: one hit on the aimed mob (hurt flash, knockback,
     /// flee). A killing hit starts the death timer (tip-over); the drop
     /// table is empty until the item atlas grows (see the 0.11 ledger).
+    /// Remote-player AABB under the crosshair (PvP aim): returns the
+    /// attacker→victim horizontal delta + length when in reach.
+    fn aim_remote_player(&self) -> Option<(f32, f32, f32)> {
+        let rp = self.remote_player.as_ref()?;
+        let eye = self.player.eye_pos();
+        let dir = self.player.look_dir();
+        let block_dist = self
+            .aim_hit()
+            .map(|hit| hit.dist)
+            .unwrap_or(MOB_REACH)
+            .min(MOB_REACH);
+        let hw = 0.3;
+        let min = [rp.pos[0] - hw, rp.pos[1], rp.pos[2] - hw];
+        let max = [rp.pos[0] + hw, rp.pos[1] + 1.8, rp.pos[2] + hw];
+        let t = ray_aabb(eye, dir, min, max)?;
+        if t > block_dist {
+            return None;
+        }
+        let dx = rp.pos[0] - self.player.pos[0];
+        let dz = rp.pos[2] - self.player.pos[2];
+        let len = (dx * dx + dz * dz).sqrt().max(1e-3);
+        Some((dx, dz, len))
+    }
+
     fn attack_mob(&mut self) {
-        let Some(i) = self.aim_mob() else {
-            return;
-        };
         // Read before the `mobs` borrow: a method call on `self` would
         // conflict with the held `&mut self.mobs[i]`.
         let creative = self.game_mode == GameMode::Creative;
-        let dx = self.mobs[i].pos[0] - self.player.pos[0];
-        let dz = self.mobs[i].pos[2] - self.player.pos[2];
-        let len = (dx * dx + dz * dz).sqrt().max(1e-3);
         let held = self.inventory.selected_stack().map(|s| s.item);
         let base_damage = held.map(|it| it.attack_damage()).unwrap_or(1.0);
         // Jar audit attack-strength ticker: scale ramps 0→1 over
@@ -4739,7 +4869,6 @@ impl App {
             .map(|t| t.elapsed().as_secs_f32() * 20.0)
             .unwrap_or(f32::INFINITY);
         let scale = ((ticker_ticks + 0.5) / delay_ticks).clamp(0.0, 1.0);
-        self.last_attack_at = Some(Instant::now());
         let falling = !self.player.on_ground && self.player.vel[1] < 0.0;
         let crit = scale > 0.9 && falling;
         let mut damage = base_damage * (0.2 + 0.8 * scale * scale);
@@ -4748,6 +4877,30 @@ impl App {
         }
         let sprint_hit = scale > 0.9 && self.player.sprinting;
         let strength = 0.4 + if sprint_hit { 0.5 } else { 0.0 };
+        let Some(i) = self.aim_mob() else {
+            // v0.31 PvP: no mob under the crosshair — hit the remote
+            // player instead (victim applies damage on receipt).
+            if let Some((rdx, rdz, rlen)) = self.aim_remote_player() {
+                self.last_attack_at = Some(Instant::now());
+                self.net_send(net::NetMsg::Hit {
+                    damage,
+                    dir: [rdx / rlen, rdz / rlen],
+                });
+                if !creative {
+                    self.inventory.damage_selected_tool();
+                    self.survival.add_exhaustion(0.1);
+                }
+                if sprint_hit {
+                    self.player.vel[0] *= 0.6;
+                    self.player.vel[2] *= 0.6;
+                }
+            }
+            return;
+        };
+        self.last_attack_at = Some(Instant::now());
+        let dx = self.mobs[i].pos[0] - self.player.pos[0];
+        let dz = self.mobs[i].pos[2] - self.player.pos[2];
+        let len = (dx * dx + dz * dz).sqrt().max(1e-3);
         let mob = &mut self.mobs[i];
         let applied = mob_hurt(mob, damage);
         mob.health -= applied;
@@ -5547,6 +5700,19 @@ impl App {
         });
         self.net_rx = Some(rx);
         self.lan_hosting = true;
+        // v0.31 UDP discovery announcer (clients find us automatically).
+        {
+            let alive = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+            self.lan_announce_players
+                .store(1, std::sync::atomic::Ordering::Relaxed);
+            let _ = net::spawn_discovery_responder(
+                self.world_name.clone(),
+                net::LAN_PORT,
+                self.lan_announce_players.clone(),
+                alive.clone(),
+            );
+            self.lan_announce_alive = Some(alive);
+        }
         let pt = self.options.lang == menu::Lang::Pt;
         self.chat_sys(
             if pt {
@@ -5555,6 +5721,27 @@ impl App {
                 format!("LAN open on port {} — waiting for a player...", net::LAN_PORT)
             },
         );
+    }
+
+    fn stop_lan_announcer(&mut self) {
+        if let Some(alive) = self.lan_announce_alive.take() {
+            alive.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// Starts (or restarts) a LAN discovery scan window in the
+    /// background; results land in `lan_found` when the window closes.
+    fn start_lan_scan(&mut self) {
+        if self.lan_scan_rx.is_some() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel::<Vec<net::LanServer>>();
+        std::thread::spawn(move || {
+            let found = net::scan_lan(Duration::from_secs(3));
+            let _ = tx.send(found);
+        });
+        self.lan_scan_rx = Some(rx);
+        self.lan_scan_started = Some(Instant::now());
     }
 
     /// Connects to a LAN host (address with optional port).
@@ -5623,6 +5810,8 @@ impl App {
                             pitch: self.player.pitch,
                         };
                         self.net_send(hello);
+                        self.lan_announce_players
+                            .store(2, std::sync::atomic::Ordering::Relaxed);
                         let pt = self.options.lang == menu::Lang::Pt;
                         self.chat_sys(
                             if pt {
@@ -5634,8 +5823,47 @@ impl App {
                     }
                 }
                 NetEvent::Hello(msg) => self.apply_lan_hello(*msg),
-                NetEvent::Pos { pos, yaw, pitch } => {
-                    self.remote_player = Some(RemotePose { pos, yaw, pitch });
+                NetEvent::Pos {
+                    pos,
+                    yaw,
+                    pitch,
+                    walk_pos,
+                    walk_speed,
+                    swing,
+                    sneaking,
+                    swim,
+                } => {
+                    let corrected = match &mut self.remote_player {
+                        Some(rp) => rp.walk_pos + (walk_pos - rp.walk_pos) * 0.35,
+                        None => walk_pos,
+                    };
+                    self.remote_player = Some(RemotePose {
+                        pos,
+                        yaw,
+                        pitch,
+                        walk_pos: corrected,
+                        walk_speed,
+                        swing,
+                        sneaking,
+                        crouch: self.remote_player.as_ref().map(|r| r.crouch).unwrap_or(0.0),
+                        swim,
+                        age: self.remote_player.as_ref().map(|r| r.age).unwrap_or(0.0),
+                    });
+                }
+                NetEvent::Hit { damage, dir } => {
+                    // v0.31 PvP: remote melee hit on THIS player.
+                    if !self.is_creative() && damage > 0.0 {
+                        self.survival.damage_typed(damage, 0.1, true);
+                        let glen = (dir[0] * dir[0] + dir[1] * dir[1]).sqrt().max(1e-3);
+                        let (dx, dz) = (dir[0] / glen, dir[1] / glen);
+                        self.player.vel[0] = self.player.vel[0] * 0.5 + dx * 0.4;
+                        self.player.vel[2] = self.player.vel[2] * 0.5 + dz * 0.4;
+                        self.player.vel[1] = if self.player.on_ground {
+                            (self.player.vel[1] * 0.5 + 0.4).min(0.4)
+                        } else {
+                            self.player.vel[1] * 0.5
+                        };
+                    }
                 }
                 NetEvent::Block { x, y, z, block } => {
                     let b = Block::from_id(block);
@@ -5682,6 +5910,7 @@ impl App {
                         );
                     } else if self.lan_hosting {
                         self.lan_hosting = false;
+                        self.stop_lan_announcer();
                         let pt = self.options.lang == menu::Lang::Pt;
                         self.chat_sys(
                             if pt {
@@ -5696,6 +5925,7 @@ impl App {
                 }
                 NetEvent::ConnectFailed(e) => {
                     self.lan_hosting = false;
+                    self.stop_lan_announcer();
                     self.net_rx = None;
                     self.net_connect_deadline = None;
                     if let Some(menu) = &mut self.menu {
@@ -5780,7 +6010,18 @@ impl App {
             self.time_accumulator = 0.0;
             // Seed the remote pose from Hello so the host is visible the
             // instant the client joins (first Pos arrives ~0.1s later).
-            self.remote_player = Some(RemotePose { pos, yaw, pitch });
+            self.remote_player = Some(RemotePose {
+                pos,
+                yaw,
+                pitch,
+                walk_pos: 0.0,
+                walk_speed: 0.0,
+                swing: 0.0,
+                sneaking: false,
+                crouch: 0.0,
+                swim: 0.0,
+                age: 0.0,
+            });
             if let Some(menu) = &mut self.menu {
                 self.furnace_open_pos = None;
             menu.clear_chat();
@@ -5806,6 +6047,11 @@ impl App {
             }
             MenuAction::ConnectLan(addr) => {
                 self.connect_lan(addr);
+            }
+            MenuAction::LanRefresh => {
+                self.lan_scan_rx = None;
+                self.lan_scan_started = None;
+                self.start_lan_scan();
             }
             MenuAction::FurnaceSlotClick { which, button } => {
                 if let Some((x, y, z)) = self.furnace_open_pos {
@@ -6827,6 +7073,291 @@ impl App {
         }
     }
 
+    /// One staged-boot step (v0.31). Stage 0: world load/assign.
+    /// Stage 1: startup atlas compose. Stage 2: renderer + menu.
+    /// Stage 3: repeater scan + first mesh batch. Then boot_stage = 4.
+    fn boot_step(&mut self) {
+        match self.boot_stage {
+            0 => {
+                let load_radius = self.options.render_distance + 1;
+                let loaded = if self.boot_env_present {
+                    let dir = self.boot_dir.clone().expect("env boot has a dir");
+                    let dir_existed = dir.is_dir();
+                    let loaded = load_world_from(&dir, None, load_radius);
+                    if loaded.is_new_world && dir_existed {
+                        eprintln!(
+                            "world '{}' meta missing/invalid in {}; starting a new world in the same folder",
+                            loaded.name,
+                            dir.display()
+                        );
+                    }
+                    self.current_world_dir = Some(dir);
+                    loaded
+                } else {
+                    // No VOXEL_WORLD: ephemeral title backdrop (the
+                    // fixed-seed panorama world), never persisted.
+                    ephemeral_loaded(load_radius)
+                };
+                let save_new = loaded.is_new_world && self.boot_env_present;
+                self.world = loaded.world;
+                self.player = loaded.player;
+                self.inventory = loaded.inventory;
+                self.survival = loaded.survival;
+                self.xp = loaded.xp;
+                self.world_name = loaded.name;
+                self.game_mode = loaded.game_mode;
+                self.difficulty = loaded.difficulty;
+                self.allow_cheats = loaded.allow_cheats;
+                self.seed = loaded.seed;
+                self.spawn_pos = loaded.spawn_pos;
+                self.time_of_day = loaded.time_of_day;
+                self.loading_center = if self.boot_env_present {
+                    Some(player_chunk(self.spawn_pos))
+                } else {
+                    None
+                };
+                if save_new {
+                    self.save_all();
+                    self.last_successful_save = None;
+                }
+                self.boot_stage = 1;
+            }
+            1 => {
+                // Options were loaded in `App::new`, before the atlas:
+                // the initial atlas is born filtered/ordered by the
+                // persisted pack options.
+                self.boot_atlas = Some(load_startup_atlas_and_packs_filtered(
+                    &self.options.disabled_packs,
+                    &self.options.pack_order,
+                ));
+                self.boot_stage = 2;
+            }
+            2 => {
+                let (atlas, pack_textures) = self.boot_atlas.take().expect("stage 1 atlas");
+                let surface = self.surface.as_ref().expect("surface present");
+                let device = self.device.clone().expect("device present");
+                let queue = self.queue.clone().expect("queue present");
+                let config = self.config.as_ref().expect("config present");
+                let mut renderer =
+                    Renderer::new(surface, &device, &queue, config.format, &atlas);
+                renderer.resize(config.width, config.height);
+                renderer.set_draw_radius(self.options.render_distance);
+                // Entity textures: pack images when present, procedural
+                // solid tints per species otherwise (sizes kept for UV
+                // scaling). The slim flag comes from the same
+                // resolution the doll reads.
+                let (entity_sizes, player_slim) =
+                    upload_entity_textures(&mut renderer, &pack_textures);
+                self.entity_texture_sizes = entity_sizes;
+                self.player_skin_slim = player_slim;
+                // egui menu over the same device/format; the atlas
+                // pixels are copied into an egui texture inside
+                // GameMenu::new (nearest), so `atlas` can drop after.
+                let gui_buttons = gui_buttons_from_pack(&self.egui_ctx, &pack_textures);
+                let hud_sprites = hud_sprites_from_pack(&self.egui_ctx, &pack_textures);
+                let container_sprites =
+                    container_sprites_from_pack(&self.egui_ctx, &pack_textures);
+                let skin = skin_from_pack(&self.egui_ctx, &pack_textures).or_else(|| {
+                    find_skin_file()
+                        .and_then(|p| load_skin_file(&p))
+                        .and_then(|img| skin_texture_from_image(&self.egui_ctx, &img))
+                });
+                let packs = filtered_resource_packs(
+                    &self.options.disabled_packs,
+                    &self.options.pack_order,
+                );
+                self.block_models = build_block_models(&packs);
+                let window = self.window.clone().expect("window present");
+                let mut menu = GameMenu::new(
+                    &self.egui_ctx,
+                    &atlas,
+                    &device,
+                    config.format,
+                    window,
+                    gui_buttons,
+                    hud_sprites,
+                    container_sprites,
+                );
+                menu.set_block_models(self.block_models.clone());
+                menu.set_skin(skin);
+                menu.set_skin_slim(self.player_skin_slim);
+                if self.start_at_title {
+                    menu.set_screen(Some(Screen::Title));
+                } else {
+                    // VOXEL_WORLD boot: enter through the progressive
+                    // loading screen (meshing continues there).
+                    menu.set_screen(Some(Screen::Loading));
+                }
+                self.renderer = Some(renderer);
+                self.menu = Some(menu);
+                self.boot_stage = 3;
+            }
+            3 => {
+                self.scan_repeaters();
+                if let Some(center) = self.loading_center {
+                    let radius = self.load_radius();
+                    let _ = self.mesh_batch(center, radius, 32);
+                } else {
+                    let center = player_chunk(self.spawn_pos);
+                    let radius = self.load_radius();
+                    let _ = self.mesh_batch(center, radius, 32);
+                }
+                self.boot_stage = 4;
+            }
+            _ => {}
+        }
+    }
+
+    /// Rust-orange boot splash (Mojang-loading layout): solid rust
+    /// background, centered white VOXEL wordmark, thin white progress
+    /// bar at the measured fraction. Drawn between boot stages.
+    fn draw_boot_screen(&mut self) {
+        let Some(frame) = self
+            .surface
+            .as_ref()
+            .expect("surface present")
+            .get_current_texture()
+            .ok()
+        else {
+            return;
+        };
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let device = self.device.clone().expect("device present");
+        let queue = self.queue.clone().expect("queue present");
+        let size = {
+            let config = self.config.as_ref().expect("config present");
+            [config.width, config.height]
+        };
+        let scale = self
+            .window
+            .as_ref()
+            .map(|w| w.scale_factor() as f32)
+            .unwrap_or(1.0);
+        let ctx = self.egui_ctx.clone();
+        ctx.set_pixels_per_point(scale.max(1.0));
+        let mut raw = egui::RawInput::default();
+        raw.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::Vec2::new(
+                size[0] as f32 / scale.max(1.0),
+                size[1] as f32 / scale.max(1.0),
+            ),
+        ));
+        ctx.begin_pass(raw);
+        let progress = [0.04f32, 0.3, 0.6, 0.9][(self.boot_stage.min(3)) as usize];
+        let logo = self.boot_logo.clone();
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(&ctx, |ui| {
+                let rect = ui.max_rect();
+                let painter = ui.painter();
+                // Muted rust orange ("ferrugem"), not the Mojang red.
+                painter.rect_filled(rect, egui::CornerRadius::ZERO, egui::Color32::from_rgb(184, 90, 48));
+                let center = rect.center();
+                if let Some(logo) = &logo {
+                    let yratio = 0.30;
+                    let w = (rect.width() * 0.44).min(640.0);
+                    let img_size = logo.size_vec2();
+                    let h = if img_size.x > 0.0 {
+                        w * img_size.y / img_size.x
+                    } else {
+                        w * yratio
+                    };
+                    let min = egui::Pos2::new(center.x - w * 0.5, rect.height() * 0.40 - h * 0.5);
+                    ui.painter().image(
+                        logo.id(),
+                        egui::Rect::from_min_size(min, egui::Vec2::new(w, h)),
+                        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
+                        egui::Color32::WHITE,
+                    );
+                }
+                // Mojang-style bar: white 2px outline, white fill.
+                let bar_w = (rect.width() * 0.40).min(520.0);
+                let bar_h = 7.0;
+                let bar_min = egui::Pos2::new(
+                    center.x - bar_w * 0.5,
+                    rect.height() * 0.40 + (if let Some(l) = &logo {
+                        let s = l.size_vec2();
+                        if s.x > 0.0 { bar_w * s.y / s.x } else { bar_w * 0.3 }
+                    } else {
+                        40.0
+                    }) * 0.5
+                        + 28.0,
+                );
+                let bar_rect = egui::Rect::from_min_size(bar_min, egui::Vec2::new(bar_w, bar_h));
+                painter.rect_stroke(
+                    bar_rect,
+                    egui::CornerRadius::ZERO,
+                    egui::Stroke::new(2.0, egui::Color32::WHITE),
+                    egui::StrokeKind::Inside,
+                );
+                let fill_w = (bar_w - 4.0) * progress.clamp(0.0, 1.0);
+                if fill_w > 0.0 {
+                    painter.rect_filled(
+                        egui::Rect::from_min_size(
+                            bar_min + egui::Vec2::new(2.0, 2.0),
+                            egui::Vec2::new(fill_w, bar_h - 4.0),
+                        ),
+                        egui::CornerRadius::ZERO,
+                        egui::Color32::WHITE,
+                    );
+                }
+            });
+        let full_output = ctx.end_pass();
+        let paint_jobs = ctx.tessellate(full_output.shapes, full_output.pixels_per_point);
+        if let Some(renderer) = &mut self.boot_egui {
+            for (id, image_delta) in &full_output.textures_delta.set {
+                renderer.update_texture(&device, &queue, *id, image_delta);
+            }
+            for id in &full_output.textures_delta.free {
+                renderer.free_texture(id);
+            }
+            let descriptor = egui_wgpu::ScreenDescriptor {
+                size_in_pixels: size,
+                pixels_per_point: full_output.pixels_per_point,
+            };
+            let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("boot-screen"),
+            });
+            let _callbacks = renderer.update_buffers(
+                &device,
+                &queue,
+                &mut encoder,
+                &paint_jobs,
+                &descriptor,
+            );
+            {
+                let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("boot-screen-pass"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &view,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(egui_wgpu::wgpu::Color {
+                                r: 184.0 / 255.0,
+                                g: 90.0 / 255.0,
+                                b: 48.0 / 255.0,
+                                a: 1.0,
+                            }),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                });
+                renderer.render(&mut pass.forget_lifetime(), &paint_jobs, &descriptor);
+            }
+            queue.submit(std::iter::once(encoder.finish()));
+        }
+        drop(frame);
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
+    }
+
     /// Rebuilds the repeater registry from loaded chunk data (world
     /// entry): clears pending switches, registers every repeater.
     fn scan_repeaters(&mut self) {
@@ -7278,7 +7809,18 @@ impl App {
     }
 
     fn render_frame(&mut self) {
-        if self.suspended || self.surface.is_none() || self.renderer.is_none() {
+        if self.suspended || self.surface.is_none() {
+            return;
+        }
+        // v0.31 staged boot: rust-orange splash between heavy stages
+        // (world load, atlas, renderer+menu, first meshes) instead of
+        // a frozen empty window.
+        if self.boot_stage < 4 {
+            self.boot_step();
+            self.draw_boot_screen();
+            return;
+        }
+        if self.renderer.is_none() {
             return;
         }
 
@@ -7335,8 +7877,44 @@ impl App {
                 pos: self.player.pos,
                 yaw: self.player.yaw,
                 pitch: self.player.pitch,
+                walk_pos: self.player_anim_pos,
+                walk_speed: self.player_anim_speed,
+                swing: if self.swing_timer > 0.0 {
+                    1.0 - (self.swing_timer / HAND_SWING_TIME).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                },
+                sneaking: self.player.sneaking,
+                swim: self.swim_amount,
             };
             self.net_send(msg);
+        }
+        // v0.31 LAN discovery: auto-scan while the multiplayer screen
+        // is open (throttled), collect results async.
+        if matches!(self.screen(), Some(Screen::Multiplayer)) {
+            let due = self
+                .lan_scan_started
+                .map(|t| t.elapsed() > Duration::from_secs(6))
+                .unwrap_or(true);
+            if self.lan_scan_rx.is_none() && due {
+                self.start_lan_scan();
+            }
+        }
+        if let Some(rx) = &self.lan_scan_rx {
+            use std::sync::mpsc::TryRecvError;
+            match rx.try_recv() {
+                Ok(found) => {
+                    self.lan_found = found
+                        .into_iter()
+                        .map(|s| (s.motd, s.addr))
+                        .collect();
+                    self.lan_scan_rx = None;
+                }
+                Err(TryRecvError::Disconnected) => {
+                    self.lan_scan_rx = None;
+                }
+                Err(TryRecvError::Empty) => {}
+            }
         }
         if let Some(deadline) = self.net_connect_deadline {
             if Instant::now() >= deadline && !self.is_lan_client {
@@ -7795,6 +8373,14 @@ impl App {
             self.update_breaking(dt);
             self.tick_item_entities(dt);
             self.tick_mobs(dt);
+            // v0.31: remote walk phase integrates locally between
+            // packets; crouch eases toward the broadcast sneak state.
+            if let Some(rp) = &mut self.remote_player {
+                rp.age += dt * MOB_TICK_HZ;
+                rp.walk_pos += rp.walk_speed * dt * MOB_TICK_HZ;
+                let target = if rp.sneaking { 1.0 } else { 0.0 };
+                rp.crouch += (target - rp.crouch) * (dt * 10.0).clamp(0.0, 1.0);
+            }
             self.tick_furnaces(dt);
             update_particles(&mut self.particles, dt);
             self.swing_timer = (self.swing_timer - dt).max(0.0);
@@ -8132,8 +8718,23 @@ impl App {
                 .get(&(EntityKind::PlayerWide, false))
                 .map(|&(w, h)| (w as u16, h as u16))
                 .unwrap_or_else(|| EntityKind::PlayerWide.texture_size());
-            let pose = pose_at(EntityKind::PlayerWide, &AnimState::default());
-            let offsets = voxel_skeleton::entity::player_crouch_offsets(0.0);
+            // v0.31: remote peer animates from the broadcast state
+            // (was a static default pose — peers looked frozen).
+            let pose = pose_at(
+                EntityKind::PlayerWide,
+                &AnimState {
+                    walk_pos: rp.walk_pos,
+                    walk_speed: rp.walk_speed,
+                    swing: rp.swing,
+                    swim: rp.swim,
+                    crouch: rp.crouch,
+                    head_yaw: 0.0,
+                    head_pitch: -rp.pitch,
+                    age_ticks: rp.age,
+                    ..AnimState::default()
+                },
+            );
+            let offsets = voxel_skeleton::entity::player_crouch_offsets(rp.crouch);
             let verts = build_player_mesh_posed_offsets(
                 false,
                 &pose,
@@ -8520,6 +9121,8 @@ impl App {
             craft_grid: &self.craft_grid,
             cursor: self.cursor_stack.as_ref(),
             packs: self.pack_infos.clone(),
+            lan_servers: self.lan_found.clone(),
+            lan_scanning: self.lan_scan_rx.is_some(),
         };
         // F3 snapshot: built only while the overlay is open and no
         // screen is up (the paint side is `paint_hud`-only), so a
@@ -8652,64 +9255,19 @@ impl ApplicationHandler for App {
         config.present_mode = desired_present_mode(self.options.vsync, &self.present_modes);
         surface.configure(&device, &config);
 
-        // Options were loaded in `App::new`, before the atlas: the initial
-        // atlas is born filtered/ordered by the persisted pack options.
-        let (atlas, pack_textures) = load_startup_atlas_and_packs_filtered(
-            &self.options.disabled_packs,
-            &self.options.pack_order,
-        );
-        let mut renderer = Renderer::new(&surface, &device, &queue, config.format, &atlas);
-        renderer.resize(config.width, config.height);
-        renderer.set_draw_radius(self.options.render_distance);
-        // Entity textures: pack images when present, procedural solid
-        // tints per species otherwise (sizes kept for UV scaling). The
-        // slim flag comes from the same resolution the doll reads.
-        let (entity_sizes, player_slim) = upload_entity_textures(&mut renderer, &pack_textures);
-        self.entity_texture_sizes = entity_sizes;
-        self.player_skin_slim = player_slim;
-
-        // egui menu over the same device/format; the atlas pixels are
-        // copied into an egui texture here (nearest), so `atlas` can drop.
-        let gui_buttons = gui_buttons_from_pack(&self.egui_ctx, &pack_textures);
-        let hud_sprites = hud_sprites_from_pack(&self.egui_ctx, &pack_textures);
-        let container_sprites = container_sprites_from_pack(&self.egui_ctx, &pack_textures);
-        let skin = skin_from_pack(&self.egui_ctx, &pack_textures).or_else(|| {
-            find_skin_file()
-                .and_then(|p| load_skin_file(&p))
-                .and_then(|img| skin_texture_from_image(&self.egui_ctx, &img))
-        });
-        let packs =
-            filtered_resource_packs(&self.options.disabled_packs, &self.options.pack_order);
-        self.block_models = build_block_models(&packs);
-        let mut menu = GameMenu::new(
-            &self.egui_ctx,
-            &atlas,
-            &device,
-            config.format,
-            window.clone(),
-            gui_buttons,
-            hud_sprites,
-            container_sprites,
-        );
-        menu.set_block_models(self.block_models.clone());
-        menu.set_skin(skin);
-        menu.set_skin_slim(self.player_skin_slim);
-        if self.start_at_title {
-            menu.set_screen(Some(Screen::Title));
-        } else {
-            // VOXEL_WORLD boot: enter through the progressive loading screen.
-            menu.set_screen(Some(Screen::Loading));
-        }
-        if self.options.fullscreen {
-            window.set_fullscreen(Some(Fullscreen::Borderless(None)));
-        }
-
+        // v0.31 staged boot: the heavy work (world load, atlas compose,
+        // renderer/menu creation) runs one stage per frame behind the
+        // rust-orange loading screen instead of freezing a bare window.
+        let boot_egui = egui_wgpu::Renderer::new(&device, config.format, None, 1, false);
         self.surface = Some(surface);
         self.device = Some(device);
         self.queue = Some(queue);
         self.config = Some(config);
-        self.renderer = Some(renderer);
-        self.menu = Some(menu);
+        self.boot_egui = Some(boot_egui);
+        self.boot_logo = load_boot_logo(&self.egui_ctx);
+        if self.options.fullscreen {
+            window.set_fullscreen(Some(Fullscreen::Borderless(None)));
+        }
         window.request_redraw();
         self.window = Some(window);
     }
@@ -9084,12 +9642,17 @@ mod tests {
             camera_distance(&world, origin, [1.0, 0.0, 0.0], 4.0),
             4.0
         );
-        // Wall cell at x=11 (face 2.5 ahead of the eye): the camera stops
-        // one 0.25 step before the first solid sample, at 2.25.
+        // Wall cell at x=11 (face 2.5 ahead of the eye): exact DDA stop
+        // a hair before the face.
         assert!(world.set_block(11, 12, 8, Block::Stone));
         let dist = camera_distance(&world, origin, [1.0, 0.0, 0.0], 4.0);
-        assert!(dist <= 2.5 && dist >= 2.0, "wall dist {dist}");
-        assert!((dist - 2.25).abs() < 1e-4, "wall dist {dist}");
+        assert!((dist - 2.45).abs() < 1e-4, "wall dist {dist}");
+        // Diagonal ray into a lone corner block must not tunnel past it
+        // (point sampling at 0.25 steps skipped corners like this).
+        let mut diag = clear_world();
+        assert!(diag.set_block(9, 12, 9, Block::Stone));
+        let d = camera_distance(&diag, origin, [1.0, 0.0, 1.0], 4.0);
+        assert!(d < 1.0, "diagonal must stop at the corner block, dist {d}");
         // Non-solid (glass is solid here; water is not) never shortens:
         // a water cell ahead leaves the free distance intact.
         let mut water_world = clear_world();

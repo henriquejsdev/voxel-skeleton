@@ -669,6 +669,45 @@ pub fn camera_basis(view_proj: &[[f32; 4]; 4]) -> ([f32; 3], [f32; 3]) {
     )
 }
 
+/// Gribb–Hartmann frustum planes `[a, b, c, d]` (inside: `a·x+b·y+c·z+d ≥ 0`)
+/// from a row-major view-projection matrix with wgpu clip depth 0..=w:
+/// left = r3+r0, right = r3−r0, bottom = r3+r1, top = r3−r1, near = r2,
+/// far = r3−r2.
+pub fn frustum_planes(vp: &[[f32; 4]; 4]) -> [[f32; 4]; 6] {
+    let comb = |i: usize, j: usize, si: f32, sj: f32| -> [f32; 4] {
+        [
+            si * vp[i][0] + sj * vp[j][0],
+            si * vp[i][1] + sj * vp[j][1],
+            si * vp[i][2] + sj * vp[j][2],
+            si * vp[i][3] + sj * vp[j][3],
+        ]
+    };
+    [
+        comb(3, 0, 1.0, 1.0),
+        comb(3, 0, 1.0, -1.0),
+        comb(3, 1, 1.0, 1.0),
+        comb(3, 1, 1.0, -1.0),
+        vp[2],
+        comb(3, 2, 1.0, -1.0),
+    ]
+}
+
+/// Whether chunk (cx, cz)'s AABB (16 wide, full world height, 16 deep)
+/// intersects the frustum (p-vertex test per plane).
+pub fn chunk_in_frustum(planes: &[[f32; 4]; 6], cx: i32, cz: i32) -> bool {
+    let min = [cx as f32 * 16.0, 0.0, cz as f32 * 16.0];
+    let max = [min[0] + 16.0, voxel_skeleton::world::CHUNK_Y as f32, min[2] + 16.0];
+    for p in planes {
+        let px = if p[0] >= 0.0 { max[0] } else { min[0] };
+        let py = if p[1] >= 0.0 { max[1] } else { min[1] };
+        let pz = if p[2] >= 0.0 { max[2] } else { min[2] };
+        if p[0] * px + p[1] * py + p[2] * pz + p[3] < 0.0 {
+            return false;
+        }
+    }
+    true
+}
+
 /// One camera-facing billboard quad (two triangles, six vertices) centred
 /// at `center`, spanning `2 * half` along `right`/`up`. `uv` spans the whole
 /// texture with v = 0 at the top. `shade` scales colour and alpha.
@@ -1716,6 +1755,12 @@ impl Renderer {
                 (cx - player_chunk.0).abs() <= draw_radius
                     && (cz - player_chunk.1).abs() <= draw_radius
             };
+            // Frustum culling (v0.31): Gribb–Hartmann planes from the
+            // row-major view-proj (wgpu clip z in 0..=w), tested against
+            // each chunk's AABB (16 × world-height × 16). Behind-camera
+            // and off-screen chunks skip their draw calls entirely.
+            let frustum = frustum_planes(&view_proj);
+            let visible = |cx: i32, cz: i32| chunk_in_frustum(&frustum, cx, cz);
 
             // Opaque chunks first, then entities/player, then transparents:
             // the entity block sits between the opaque loop end and the
@@ -1741,7 +1786,7 @@ impl Renderer {
 
             pass.set_pipeline(&self.pipeline_opaque);
             for (&(cx, cz), chunk) in self.chunks.iter() {
-                if !in_range(cx, cz) || chunk.opaque_count == 0 {
+                if !in_range(cx, cz) || chunk.opaque_count == 0 || !visible(cx, cz) {
                     continue;
                 }
                 if let Some(buffer) = &chunk.opaque {
@@ -1875,7 +1920,7 @@ impl Renderer {
 
             pass.set_pipeline(&self.pipeline_transparent);
             for (&(cx, cz), chunk) in self.chunks.iter() {
-                if !in_range(cx, cz) || chunk.transparent_count == 0 {
+                if !in_range(cx, cz) || chunk.transparent_count == 0 || !visible(cx, cz) {
                     continue;
                 }
                 if let Some(buffer) = &chunk.transparent {

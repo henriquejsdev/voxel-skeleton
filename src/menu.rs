@@ -1253,6 +1253,8 @@ pub enum MenuAction {
     OpenLan,
     /// Multiplayer screen: connect to a LAN host at this address.
     ConnectLan(String),
+    /// Multiplayer screen: (re)scan the local network for LAN hosts.
+    LanRefresh,
     /// Creative palette pick: put this stack on the cursor (infinite
     /// source, nothing is decremented).
     CreativePick(ItemStack),
@@ -1318,6 +1320,10 @@ pub struct MenuUiState<'a> {
     /// Installed resource packs, in display order (main fills this; the
     /// Resource Packs page copies it into an editable draft).
     pub packs: Vec<PackInfo>,
+    /// Discovered LAN servers (motd, dial address) from the UDP scan.
+    pub lan_servers: Vec<(String, String)>,
+    /// True while a discovery scan window is still open.
+    pub lan_scanning: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1728,6 +1734,7 @@ pub struct GameMenu {
     mp_address: String,
     mp_status: String,
     mp_servers: Vec<String>,
+    mp_selected: Option<usize>,
 }
 
 impl GameMenu {
@@ -1810,6 +1817,7 @@ impl GameMenu {
             mp_address: String::new(),
             mp_status: String::new(),
             mp_servers: Vec::new(),
+            mp_selected: None,
         }
     }
 
@@ -3733,42 +3741,88 @@ impl GameMenu {
                         Stroke::new(1.0 * s, Color32::GRAY),
                         egui::StrokeKind::Inside,
                     );
+                    // Rows: discovered LAN hosts first (real UDP scan),
+                    // then manually added addresses. Click selects (and
+                    // fills the address field); selected row highlights.
+                    let mut rows: Vec<(String, String, String)> = state
+                        .lan_servers
+                        .iter()
+                        .map(|(motd, addr)| (motd.clone(), addr.clone(), addr.clone()))
+                        .collect();
+                    for server in &self.mp_servers {
+                        rows.push((
+                            server.rsplit('@').next().unwrap_or(server).to_string(),
+                            t(lang, "Servidor LAN", "LAN server").to_string(),
+                            server.clone(),
+                        ));
+                    }
                     let mut row_y = list_rect.top() + 6.0 * s;
-                    for server in self.mp_servers.clone() {
-                        let host = server.rsplit('@').next().unwrap_or(&server).to_string();
+                    for (idx, (title, sub, addr)) in rows.iter().enumerate() {
+                        let row_rect = Rect::from_min_size(
+                            Pos2::new(list_rect.left() + 4.0 * s, row_y),
+                            Vec2::new(list_rect.width() - 8.0 * s, 32.0 * s),
+                        );
+                        let resp = ui.interact(
+                            row_rect,
+                            egui::Id::new(("mp-server-row", idx)),
+                            egui::Sense::click(),
+                        );
+                        if self.mp_selected == Some(idx) {
+                            painter.rect_filled(
+                                row_rect,
+                                egui::CornerRadius::ZERO,
+                                Color32::from_white_alpha(38),
+                            );
+                        } else if resp.hovered() {
+                            painter.rect_filled(
+                                row_rect,
+                                egui::CornerRadius::ZERO,
+                                Color32::from_white_alpha(18),
+                            );
+                        }
+                        if resp.clicked() {
+                            self.mp_selected = Some(idx);
+                            self.mp_address = addr.clone();
+                        }
                         painter.text(
                             Pos2::new(list_rect.left() + 10.0 * s, row_y + 8.0 * s),
                             Align2::LEFT_CENTER,
-                            host,
+                            title,
                             egui::FontId::proportional((12.0 * s).clamp(9.0, 18.0)),
                             Color32::WHITE,
                         );
                         painter.text(
                             Pos2::new(list_rect.left() + 10.0 * s, row_y + 22.0 * s),
                             Align2::LEFT_CENTER,
-                            t(lang, "Servidor LAN", "LAN server"),
+                            sub,
                             egui::FontId::proportional((10.0 * s).clamp(8.0, 15.0)),
                             Color32::LIGHT_GRAY,
                         );
                         row_y += 34.0 * s;
+                        if row_y > list_rect.bottom() - 30.0 * s {
+                            break;
+                        }
                     }
-                    // LAN scan line, animated dots like vanilla.
-                    let dots = ".".repeat(1 + ((ctx.input(|i| i.time) * 2.0) as usize % 3));
-                    let scanning = format!(
-                        "{}{dots}",
-                        t(
-                            lang,
-                            "Procurando jogos na rede local",
-                            "Scanning for games on your local network"
-                        )
-                    );
-                    painter.text(
-                        Pos2::new(list_rect.center().x, list_rect.bottom() - 14.0 * s),
-                        Align2::CENTER_CENTER,
-                        scanning,
-                        egui::FontId::proportional((12.0 * s).clamp(9.0, 18.0)),
-                        Color32::WHITE,
-                    );
+                    // LAN scan line, only while a scan window is open.
+                    if state.lan_scanning {
+                        let dots =
+                            ".".repeat(1 + ((ctx.input(|i| i.time) * 2.0) as usize % 3));
+                        let scanning = format!(
+                            "{}{dots}",
+                            t(
+                                lang,
+                                "Procurando jogos na rede local",
+                                "Scanning for games on your local network"
+                            )
+                        );
+                        painter.text(
+                            Pos2::new(list_rect.center().x, list_rect.bottom() - 14.0 * s),
+                            Align2::CENTER_CENTER,
+                            scanning,
+                            egui::FontId::proportional((12.0 * s).clamp(9.0, 18.0)),
+                            Color32::WHITE,
+                        );
+                    }
                     ui.add_space(10.0 * s);
                     // Direct-connection address field (Join/Direct below
                     // dial whatever is typed here), labeled like vanilla's
@@ -3836,6 +3890,7 @@ impl GameMenu {
                             .clicked()
                         {
                             self.mp_status.clear();
+                            action = MenuAction::LanRefresh;
                         }
                     });
                     ui.add_space(6.0 * s);
@@ -9555,6 +9610,8 @@ mod tests {
             craft_grid,
             cursor,
             packs: Vec::new(),
+            lan_servers: Vec::new(),
+            lan_scanning: false,
         }
     }
 

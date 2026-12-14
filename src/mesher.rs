@@ -406,6 +406,11 @@ pub fn build_chunk_mesh_with_models(
     let base_x = cx * CHUNK_X as i32;
     let base_z = cz * CHUNK_Z as i32;
 
+    // Own-chunk cells come straight from the data slice (layout
+    // (y*16+z)*16+x); neighbour reads inside emit_elements still go
+    // through World::get_block. Identical output, ~98k hash lookups
+    // saved per chunk at height 384.
+    let own_data = world.chunk_data(cx, cz);
     for lx in 0..CHUNK_X as i32 {
         for lz in 0..CHUNK_Z as i32 {
             // Stop at the column top: air above emits no faces, and at
@@ -414,7 +419,12 @@ pub fn build_chunk_mesh_with_models(
             let top = world.column_top(base_x + lx, base_z + lz);
             for ly in 0..=top {
                 let (wx, wy, wz) = (base_x + lx, ly, base_z + lz);
-                let block = world.get_block(wx, wy, wz);
+                let block = match own_data {
+                    Some(data) => Block::from_id(
+                        data[(ly as usize * CHUNK_Z + lz as usize) * CHUNK_X + lx as usize],
+                    ),
+                    None => world.get_block(wx, wy, wz),
+                };
                 if block == Block::Air {
                     continue;
                 }

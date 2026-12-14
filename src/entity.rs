@@ -780,7 +780,10 @@ pub fn pose_offsets_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
 pub fn player_attack_offsets(swing: f32) -> Vec<[f32; 3]> {
     let zero = [0.0f32; 3];
     let t = clamp(swing, 0.0, 1.0);
-    if t <= 0.0 {
+    // Zero at BOTH ends: the hand-swing clock reports 1.0 at rest, and
+    // the ±5px pivot shift must vanish there (vanilla attackAnim is 0
+    // at rest) — otherwise the arms sit permanently displaced outward.
+    if t <= 0.0 || t >= 1.0 {
         return vec![zero; 12];
     }
     let theta = (t.sqrt() * std::f32::consts::TAU).sin() * 0.2;
@@ -2243,6 +2246,20 @@ mod tests {
         };
         let pose = pose_at(EntityKind::Cow, &state);
         assert!(approx(pose[0][0], 0.2) && approx(pose[0][1], -0.3));
+    }
+
+    #[test]
+    fn whack_offsets_vanish_at_rest_progress_one() {
+        // Regression: main's hand swing reports progress 1.0 at rest;
+        // the ±5px pivots must be zero there or arms fly off the body.
+        for off in player_attack_offsets(1.0) {
+            assert_eq!(off, [0.0, 0.0, 0.0]);
+        }
+        for off in player_attack_offsets(0.0) {
+            assert_eq!(off, [0.0, 0.0, 0.0]);
+        }
+        let mid = player_attack_offsets(0.5);
+        assert!(mid[4][0].abs() > 1.0, "mid-swing pivots must move: {mid:?}");
     }
 
     #[test]

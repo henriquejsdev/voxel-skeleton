@@ -22,7 +22,15 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 pub const LAN_PORT: u16 = 25565;
-pub const LAN_PROTOCOL: u32 = 1;
+/// v2 (v0.31): Pos carries animation state (walk phase/speed, swing,
+/// sneak, swim) so remote players animate instead of posing stiff.
+/// New fields are `#[serde(default)]` so v1 frames still decode; the
+/// Hello gate rejects protocol mismatches with a chat message.
+pub const LAN_PROTOCOL: u32 = 2;
+/// UDP port for LAN server discovery pings (vanilla uses 25565 too).
+pub const LAN_DISCOVERY_PORT: u16 = 25565;
+const DISCOVERY_PING: &[u8] = b"VOXEL_LAN_PING";
+const DISCOVERY_PONG_PREFIX: &[u8] = b"VOXEL_LAN_PONG";
 
 /// Bounded TCP connect attempt (replaces the OS-default SYN timeout, which
 /// on Windows can stretch to tens of seconds for a firewalled host).
@@ -58,12 +66,29 @@ pub enum NetMsg {
         yaw: f32,
         pitch: f32,
     },
-    /// Periodic pose broadcast (either direction).
+    /// Periodic pose broadcast (either direction). Animation fields
+    /// (v2, serde-defaulted so v1 frames still decode): walk cycle
+    /// phase/speed, attack-swing progress, sneak and swim amounts —
+    /// the receiver integrates walk_pos between packets.
     Pos {
         pos: [f32; 3],
         yaw: f32,
         pitch: f32,
+        #[serde(default)]
+        walk_pos: f32,
+        #[serde(default)]
+        walk_speed: f32,
+        #[serde(default)]
+        swing: f32,
+        #[serde(default)]
+        sneaking: bool,
+        #[serde(default)]
+        swim: f32,
     },
+    /// Melee hit dealt BY the sender TO the receiver's player (v0.31
+    /// PvP): damage after the attacker's ticker/crit math, knockback
+    /// direction from attacker toward victim (unit-ish, xz).
+    Hit { damage: f32, dir: [f32; 2] },
     /// One block edit (block id, `u8` registry id).
     Block { x: i32, y: i32, z: i32, block: u8 },
     /// Chat line: player messages are pre-formatted by the sender.
@@ -129,6 +154,93 @@ pub fn connect_timeout(addr: &str, timeout: Duration) -> io::Result<TcpStream> {
 /// [`connect_timeout`] with the default [`LAN_CONNECT_TIMEOUT`].
 pub fn connect_lan(addr: &str) -> io::Result<TcpStream> {
     connect_timeout(addr, LAN_CONNECT_TIMEOUT)
+}
+
+/// One discovered LAN server (discovery reply).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LanServer {
+    /// Host-advertised world name (MOTD line).
+    pub motd: String,
+    /// `ip:tcp_port` dial address (the TCP LAN port, usually 25565).
+    pub addr: String,
+}
+
+/// Runs the host-side discovery responder until `alive` clears:
+/// UDP pings on [`LAN_DISCOVERY_PORT`] get a `VOXEL_LAN_PONG` reply
+/// carrying the world name, player count and TCP port. Best-effort:
+/// if the UDP port is taken the thread just exits (manual IP join
+/// still works). `players` is read fresh per reply.
+pub fn spawn_discovery_responder(
+    motd: String,
+    tcp_port: u16,
+    players: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    alive: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        use std::sync::atomic::Ordering;
+        let Ok(sock) = std::net::UdpSocket::bind(("0.0.0.0", LAN_DISCOVERY_PORT)) else {
+            return;
+        };
+        let _ = sock.set_read_timeout(Some(Duration::from_millis(500)));
+        let mut buf = [0u8; 256];
+        while alive.load(Ordering::Relaxed) {
+            let Ok((n, from)) = sock.recv_from(&mut buf) else {
+                continue;
+            };
+            if &buf[..n] == DISCOVERY_PING {
+                let mut reply = DISCOVERY_PONG_PREFIX.to_vec();
+                reply.push(0);
+                reply.extend_from_slice(motd.as_bytes());
+                reply.push(0);
+                reply.extend_from_slice(players.load(Ordering::Relaxed).to_string().as_bytes());
+                reply.push(0);
+                reply.extend_from_slice(tcp_port.to_string().as_bytes());
+                let _ = sock.send_to(&reply, from);
+            }
+        }
+    })
+}
+
+/// Broadcasts discovery pings and collects replies until the window
+/// closes. Sends to the limited broadcast address (255.255.255.255)
+/// plus the loopback-attached directed broadcast when derivable —
+/// on a home LAN the limited broadcast is what vanilla-style clients
+/// see. Deduplicated by dial address.
+pub fn scan_lan(window: Duration) -> Vec<LanServer> {
+    use std::collections::HashSet;
+    let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") else {
+        return Vec::new();
+    };
+    let _ = sock.set_broadcast(true);
+    let _ = sock.set_read_timeout(Some(Duration::from_millis(200)));
+    let _ = sock.send_to(DISCOVERY_PING, ("255.255.255.255", LAN_DISCOVERY_PORT));
+    // Loopback too: a second instance on the same machine must find
+    // the host without involving the LAN at all.
+    let _ = sock.send_to(DISCOVERY_PING, ("127.0.0.1", LAN_DISCOVERY_PORT));
+    let deadline = std::time::Instant::now() + window;
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut out = Vec::new();
+    let mut buf = [0u8; 512];
+    while std::time::Instant::now() < deadline {
+        let Ok((n, from)) = sock.recv_from(&mut buf) else {
+            continue;
+        };
+        let data = &buf[..n];
+        if !data.starts_with(DISCOVERY_PONG_PREFIX) || data.len() <= DISCOVERY_PONG_PREFIX.len() + 1 {
+            continue;
+        }
+        let rest = &data[DISCOVERY_PONG_PREFIX.len() + 1..];
+        let mut parts = rest.split(|&b| b == 0);
+        let motd = String::from_utf8_lossy(parts.next().unwrap_or(&[])).to_string();
+        let _players = parts.next();
+        let port_s = parts.next().map(|p| String::from_utf8_lossy(p).to_string());
+        let Some(port_s) = port_s else { continue };
+        let addr = format!("{}:{port_s}", from.ip());
+        if seen.insert(addr.clone()) {
+            out.push(LanServer { motd, addr });
+        }
+    }
+    out
 }
 
 /// Encodes one frame: `u32 LE` byte length + JSON payload.
@@ -214,6 +326,15 @@ mod tests {
                 pos: [1.0, 2.0, 3.0],
                 yaw: 1.25,
                 pitch: -0.5,
+                walk_pos: 3.5,
+                walk_speed: 0.8,
+                swing: 0.25,
+                sneaking: true,
+                swim: 0.5,
+            },
+            NetMsg::Hit {
+                damage: 4.0,
+                dir: [0.6, 0.8],
             },
             NetMsg::Block {
                 x: -12,
@@ -379,10 +500,19 @@ mod tests {
                 pos: [1.0, 2.0, 3.0],
                 yaw: 0.5,
                 pitch: -0.25,
+                walk_pos: 0.0,
+                walk_speed: 0.0,
+                swing: 0.0,
+                sneaking: false,
+                swim: 0.0,
             }]
         );
         let hello_json = r#"{"Hello":{"protocol":1,"name":"Mundo","seed":42,"flat":true,"game_mode":"creative","difficulty":"normal","time_of_day":6000,"spawn":[8.0,4.0,8.0],"pos":[8.0,4.0,8.0],"yaw":0.5,"pitch":-0.25}}"#;
-        assert_eq!(r.push(&raw_frame(hello_json)), vec![hello()]);
+        let mut legacy_hello = hello();
+        if let NetMsg::Hello { protocol, .. } = &mut legacy_hello {
+            *protocol = 1;
+        }
+        assert_eq!(r.push(&raw_frame(hello_json)), vec![legacy_hello]);
     }
 
     #[test]
@@ -394,6 +524,30 @@ mod tests {
         chunk.extend_from_slice(&encode_frame(&NetMsg::Bye));
         let mut r = FrameReader::new();
         assert_eq!(r.push(&chunk), vec![NetMsg::Bye]);
+    }
+
+    #[test]
+    fn discovery_scan_finds_loopback_responder() {
+        use std::sync::atomic::{AtomicBool, AtomicU32};
+        use std::sync::Arc;
+        let alive = Arc::new(AtomicBool::new(true));
+        let players = Arc::new(AtomicU32::new(1));
+        let handle = spawn_discovery_responder(
+            "Mundo Teste".to_string(),
+            LAN_PORT,
+            players.clone(),
+            alive.clone(),
+        );
+        std::thread::sleep(Duration::from_millis(150));
+        let found = scan_lan(Duration::from_millis(600));
+        alive.store(false, std::sync::atomic::Ordering::Relaxed);
+        let _ = handle.join();
+        assert!(
+            found
+                .iter()
+                .any(|s| s.motd == "Mundo Teste" && s.addr.ends_with(":25565")),
+            "scan must find the loopback host: {found:?}"
+        );
     }
 
     #[test]
