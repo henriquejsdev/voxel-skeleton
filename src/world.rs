@@ -167,6 +167,11 @@ pub struct World {
     /// Superflat generation (bedrock/dirt/dirt/grass everywhere).
     flat: bool,
     furnaces: HashMap<(i32, i32, i32), FurnaceState>,
+    /// Redstone dust power per cell (v0.26; 0 = unpowered/absent).
+    /// Derived state like sky light: recomputed from sources on power
+    /// edits (`recompute_dust_around`), never serialized — loaded
+    /// dust re-lights on the first nearby power edit.
+    dust_power: HashMap<(i32, i32, i32), u8>,
 }
 
 /// SplitMix64 finalizer (the mixer the original `tree_hash` inlined).
@@ -363,6 +368,60 @@ impl World {
             light_dirty: HashSet::new(),
             flat: false,
             furnaces: HashMap::new(),
+            dust_power: HashMap::new(),
+        }
+    }
+
+    /// Dust power at a cell (0 when unpowered or not dust).
+    pub fn dust_level(&self, x: i32, y: i32, z: i32) -> u8 {
+        self.dust_power.get(&(x, y, z)).copied().unwrap_or(0)
+    }
+
+    /// Recomputes dust levels in a box around (cx, cy, cz): sources
+    /// (lever on / torch / pressed button or plate) seed 15 into
+    /// adjacent dust, then −1 per dust step (6-neighbourhood). Dust
+    /// outside the box keeps its stored level; radius 16 covers the
+    /// maximum 15-step run from any source inside.
+    pub fn recompute_dust_around(&mut self, cx: i32, cy: i32, cz: i32) {
+        let r = 16;
+        // Scan the box once: collect dust cells, clear their levels,
+        // and seed queue entries from adjacent active sources.
+        let mut queue: VecDeque<(i32, i32, i32)> = VecDeque::new();
+        for x in cx - r..=cx + r {
+            for y in cy - r..=cy + r {
+                for z in cz - r..=cz + r {
+                    if self.get_block(x, y, z) != Block::RedstoneDust {
+                        self.dust_power.remove(&(x, y, z));
+                    } else {
+                        self.dust_power.remove(&(x, y, z));
+                        let powered = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
+                            .iter()
+                            .any(|&(dx, dy, dz)| {
+                                self.get_block(x + dx, y + dy, z + dz).is_power_source_on()
+                            });
+                        if powered {
+                            self.dust_power.insert((x, y, z), 15);
+                            queue.push_back((x, y, z));
+                        }
+                    }
+                }
+            }
+        }
+        while let Some((x, y, z)) = queue.pop_front() {
+            let lvl = self.dust_level(x, y, z);
+            if lvl <= 1 {
+                continue;
+            }
+            for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+                let (nx, ny, nz) = (x + dx, y + dy, z + dz);
+                if self.get_block(nx, ny, nz) == Block::RedstoneDust {
+                    let cur = self.dust_level(nx, ny, nz);
+                    if cur < lvl - 1 {
+                        self.dust_power.insert((nx, ny, nz), lvl - 1);
+                        queue.push_back((nx, ny, nz));
+                    }
+                }
+            }
         }
     }
 
@@ -2145,6 +2204,25 @@ mod tests {
             }
         }
         assert!(carved > 0, "expected carved cave pockets, got 0");
+    }
+
+    #[test]
+    fn dust_levels_decay_from_source() {
+        let mut w = World::new(DEFAULT_SEED);
+        w.ensure_chunk(0, 0);
+        assert!(w.set_block(2, 10, 5, Block::LeverOn));
+        for x in 3..=7 {
+            assert!(w.set_block(x, 10, 5, Block::RedstoneDust));
+        }
+        w.recompute_dust_around(5, 10, 5);
+        assert_eq!(w.dust_level(3, 10, 5), 15);
+        assert_eq!(w.dust_level(4, 10, 5), 14);
+        assert_eq!(w.dust_level(7, 10, 5), 11);
+        // Source off: the whole run dies.
+        assert!(w.set_block(2, 10, 5, Block::Lever));
+        w.recompute_dust_around(5, 10, 5);
+        assert_eq!(w.dust_level(3, 10, 5), 0);
+        assert_eq!(w.dust_level(7, 10, 5), 0);
     }
 
     #[test]

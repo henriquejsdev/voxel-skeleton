@@ -345,6 +345,21 @@ pub struct ContainerSprites {
     pub recipe_slot_hl: Option<egui::TextureHandle>,
     pub recipe_overlay: Option<egui::TextureHandle>,
     pub recipe_overlay_hl: Option<egui::TextureHandle>,
+    /// Creative-inventory panel sheets (195x136 on a 256x256 sheet):
+    /// `tab_items.png` for the item-group tabs and `tab_item_search.png`
+    /// for the Search tab (`CREATIVE_INVENTORY_TEXTURE_KEYS`).
+    pub creative_items_panel: Option<egui::TextureHandle>,
+    pub creative_search_panel: Option<egui::TextureHandle>,
+    /// Creative scrollbar thumb (12x15) and its disabled variant.
+    pub creative_scroller: Option<egui::TextureHandle>,
+    pub creative_scroller_disabled: Option<egui::TextureHandle>,
+    /// Creative tab sprites (26x32) by column 1..=7 (index 0..7): the top
+    /// strip (Search, Building Blocks, ...) and the bottom strip (Tools,
+    /// Combat, Food, ...), selected and unselected variants.
+    pub creative_tab_top_selected: [Option<egui::TextureHandle>; 7],
+    pub creative_tab_top_unselected: [Option<egui::TextureHandle>; 7],
+    pub creative_tab_bottom_selected: [Option<egui::TextureHandle>; 7],
+    pub creative_tab_bottom_unselected: [Option<egui::TextureHandle>; 7],
 }
 
 /// Builds the container-sprite handles from a pack-texture map, looking up
@@ -422,7 +437,56 @@ pub fn container_sprites_from_pack(
             textures,
             "gui/sprites/recipe_book/crafting_overlay_highlighted.png",
         ),
+        creative_items_panel: load(
+            ctx,
+            textures,
+            "gui/container/creative_inventory/tab_items.png",
+        ),
+        creative_search_panel: load(
+            ctx,
+            textures,
+            "gui/container/creative_inventory/tab_item_search.png",
+        ),
+        creative_scroller: load(
+            ctx,
+            textures,
+            "gui/sprites/container/creative_inventory/scroller.png",
+        ),
+        creative_scroller_disabled: load(
+            ctx,
+            textures,
+            "gui/sprites/container/creative_inventory/scroller_disabled.png",
+        ),
+        creative_tab_top_selected: creative_tab_sprites(ctx, textures, "top", "selected"),
+        creative_tab_top_unselected: creative_tab_sprites(ctx, textures, "top", "unselected"),
+        creative_tab_bottom_selected: creative_tab_sprites(ctx, textures, "bottom", "selected"),
+        creative_tab_bottom_unselected: creative_tab_sprites(ctx, textures, "bottom", "unselected"),
     }
+}
+
+/// Loads one creative tab-sprite strip (`tab_{row}_{state}_1..=7.png`,
+/// 26x32 each) from the pack map; absent columns stay `None`.
+fn creative_tab_sprites(
+    ctx: &egui::Context,
+    textures: &std::collections::HashMap<String, image::DynamicImage>,
+    row: &str,
+    state: &str,
+) -> [Option<egui::TextureHandle>; 7] {
+    std::array::from_fn(|column| {
+        let key = format!(
+            "gui/sprites/container/creative_inventory/tab_{row}_{state}_{}.png",
+            column + 1
+        );
+        let img = textures.get(&key)?;
+        let rgba = img.to_rgba8();
+        let (w, h) = rgba.dimensions();
+        if w == 0 || h == 0 {
+            return None;
+        }
+        let image =
+            egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], rgba.as_raw());
+        Some(ctx.load_texture(key, image, egui::TextureOptions::NEAREST))
+    })
 }
 
 /// Player skin keys tried by [`skin_from_pack`], in priority order.
@@ -4618,6 +4682,21 @@ impl GameMenu {
             recipe_slot_hl: self.container_sprites.recipe_slot_hl.as_ref(),
             recipe_overlay: self.container_sprites.recipe_overlay.as_ref(),
             recipe_overlay_hl: self.container_sprites.recipe_overlay_hl.as_ref(),
+            creative_items_panel: self.container_sprites.creative_items_panel.as_ref(),
+            creative_search_panel: self.container_sprites.creative_search_panel.as_ref(),
+            creative_scroller: self.container_sprites.creative_scroller.as_ref(),
+            creative_scroller_disabled: self
+                .container_sprites
+                .creative_scroller_disabled
+                .as_ref(),
+            creative_tab_top_selected: &self.container_sprites.creative_tab_top_selected,
+            creative_tab_top_unselected: &self.container_sprites.creative_tab_top_unselected,
+            creative_tab_bottom_selected: &self
+                .container_sprites
+                .creative_tab_bottom_selected,
+            creative_tab_bottom_unselected: &self
+                .container_sprites
+                .creative_tab_bottom_unselected,
             skin: self.skin.as_ref(),
             skin_slim: self.skin_slim,
             block_models: &self.block_models,
@@ -4685,6 +4764,17 @@ struct InventoryResources<'a> {
     recipe_slot_hl: Option<&'a egui::TextureHandle>,
     recipe_overlay: Option<&'a egui::TextureHandle>,
     recipe_overlay_hl: Option<&'a egui::TextureHandle>,
+    /// Pack creative-inventory panel sheets (items / search variants).
+    creative_items_panel: Option<&'a egui::TextureHandle>,
+    creative_search_panel: Option<&'a egui::TextureHandle>,
+    /// Pack creative scrollbar thumb (+ disabled variant).
+    creative_scroller: Option<&'a egui::TextureHandle>,
+    creative_scroller_disabled: Option<&'a egui::TextureHandle>,
+    /// Pack creative tab sprites (26x32) by column, per strip/state.
+    creative_tab_top_selected: &'a [Option<egui::TextureHandle>; 7],
+    creative_tab_top_unselected: &'a [Option<egui::TextureHandle>; 7],
+    creative_tab_bottom_selected: &'a [Option<egui::TextureHandle>; 7],
+    creative_tab_bottom_unselected: &'a [Option<egui::TextureHandle>; 7],
     /// Player skin for the preview doll (`None` keeps the painted doll).
     skin: Option<&'a egui::TextureHandle>,
     skin_slim: bool,
@@ -4738,7 +4828,15 @@ fn show_inventory_panel(
     // with identical geometry when the pack has no container texture for
     // this screen. With the recipe book open the scale also reserves the
     // side panel's width so both fit.
-    let scale = if ui_state.recipe_book_open {
+    // Creative uses the vanilla 195x136 panel inside a 195x192 footprint
+    // (the two tab strips stand 28 px proud of the panel); the survival
+    // container keeps its 176x166 panel. The recipe book reserves width
+    // beside either panel while open (it has no button in creative, so a
+    // stuck-open book is ignored there, like vanilla).
+    let show_book = ui_state.recipe_book_open && !creative_palette;
+    let scale = if creative_palette {
+        panel_scale_dims(screen, CREATIVE_PANEL_W, CREATIVE_FOOTPRINT_H, 0.0)
+    } else if show_book {
         container_panel_scale_reserving(screen, RECIPE_BOOK_PANEL_W + 2.0)
     } else {
         container_panel_scale(screen)
@@ -4746,17 +4844,38 @@ fn show_inventory_panel(
     let mut action = MenuAction::None;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0 * scale;
-        if ui_state.recipe_book_open {
+        if show_book {
             show_recipe_book_panel(ui, state, scale, res, ui_state);
         }
-        let (panel, _panel_response) = ui.allocate_exact_size(
-            Vec2::new(CONTAINER_PANEL_W * scale, CONTAINER_PANEL_H * scale),
-            egui::Sense::hover(),
-        );
-        let bevel = !paint_container_panel(ui.painter(), panel, res.container, scale);
+        let footprint_size = if creative_palette {
+            Vec2::new(CREATIVE_PANEL_W * scale, CREATIVE_FOOTPRINT_H * scale)
+        } else {
+            Vec2::new(CONTAINER_PANEL_W * scale, CONTAINER_PANEL_H * scale)
+        };
+        let (footprint, _panel_response) =
+            ui.allocate_exact_size(footprint_size, egui::Sense::hover());
+        // The creative panel rect sits 28 texture px below the footprint
+        // top, leaving room for the strip of top tabs above it.
+        let panel = if creative_palette {
+            Rect::from_min_size(
+                footprint.min + Vec2::new(0.0, CREATIVE_TAB_PROUD_H * scale),
+                Vec2::new(CREATIVE_PANEL_W * scale, CREATIVE_PANEL_H * scale),
+            )
+        } else {
+            footprint
+        };
+        // Creative paints its own panel (tab sheet for the active tab)
+        // inside show_creative_palette, in vanilla draw order (unselected
+        // tabs, panel, selected tab); it reports whether the procedural
+        // bevel fallback is in use for the hotbar row below.
+        let mut bevel = !creative_palette
+            && !paint_container_panel(ui.painter(), panel, res.container, scale);
 
         if creative_palette {
-            if let Some(stack) = show_creative_palette(ui, panel, scale, res, ui_state) {
+            let (picked, creative_bevel) =
+                show_creative_palette(ui, panel, scale, res, ui_state);
+            bevel = creative_bevel;
+            if let Some(stack) = picked {
                 action = MenuAction::CreativePick(stack);
             }
         }
@@ -4811,7 +4930,21 @@ fn show_inventory_panel(
             if furnace_mode && !matches!(slot.kind, InvSlotKind::Inventory(_)) {
                 continue;
             }
-            let (frame, item) = slot_screen_rects(panel, scale, slot);
+            // In the creative panel the hotbar row is the baked row at
+            // texture y=111 (item area y=112), not the survival y=142.
+            let (frame, item) = if creative_palette {
+                if let InvSlotKind::Inventory(index) = slot.kind {
+                    let x = 9.0 + CONTAINER_SLOT * index as f32;
+                    (
+                        tex_slot_frame(panel, scale, x, 112.0),
+                        tex_item_rect(panel, scale, x, 112.0),
+                    )
+                } else {
+                    slot_screen_rects(panel, scale, slot)
+                }
+            } else {
+                slot_screen_rects(panel, scale, slot)
+            };
             let stack = match slot.kind {
                 InvSlotKind::Inventory(index) => state.inventory.slots[index],
                 InvSlotKind::Craft(cell) => state.craft_grid[cell],
@@ -4947,14 +5080,6 @@ impl CreativeTab {
         CreativeTab::Food,
     ];
 
-    fn recipe_tab(self) -> RecipeTab {
-        match self {
-            CreativeTab::All => RecipeTab::All,
-            CreativeTab::Blocks => RecipeTab::Blocks,
-            CreativeTab::Tools => RecipeTab::Tools,
-            CreativeTab::Food => RecipeTab::Survival,
-        }
-    }
 }
 
 fn creative_tab_name(lang: Lang, tab: CreativeTab) -> &'static str {
@@ -5072,119 +5197,286 @@ fn show_furnace_slots(
     action
 }
 
+/// Vanilla (Java 1.21.11 `CreativeModeInventoryScreen`) placement of one
+/// creative tab, in panel texture px: `(top_strip, column, tab_index)`
+/// with column 0-based and tab_index 1-based (the `_N` sprite suffix).
+/// Our four tabs keep their enum semantics and map onto vanilla slots:
+/// All = Search tab (top column 0), Blocks = Building Blocks (top
+/// column 1), Tools = Tools & Utilities (bottom column 0), Food =
+/// Food & Drinks (bottom column 2).
+fn creative_tab_placement(tab: CreativeTab) -> (bool, usize, usize) {
+    match tab {
+        CreativeTab::All => (true, 0, 1),
+        CreativeTab::Blocks => (true, 1, 2),
+        CreativeTab::Tools => (false, 0, 1),
+        CreativeTab::Food => (false, 2, 3),
+    }
+}
+
+/// Tab sprite rect (26x32) in panel texture px. Vanilla `getTabX`:
+/// top strip `x = 27 * column`; bottom strip right-aligned
+/// `x = 195 - 27 * (7 - column) + 1` (7 tabs fill the width, so the
+/// bottom strip starts 7 px in). Y: top strip at panel y-28, bottom
+/// strip at panel y+132 (136-4), so the selected tab's open edge
+/// merges 4 px into the panel.
+fn creative_tab_rect(panel: Rect, scale: f32, tab: CreativeTab) -> Rect {
+    let (top, column, _) = creative_tab_placement(tab);
+    let x = if top {
+        27.0 * column as f32
+    } else {
+        CREATIVE_PANEL_W - 27.0 * (7.0 - column as f32) + 1.0
+    };
+    let y = if top { -28.0 } else { CREATIVE_PANEL_H - 4.0 };
+    tex_rect(panel, scale, x, y, 26.0, 32.0)
+}
+
+/// Paints the creative panel sheet (195x136 top-left slice of its
+/// 256x256 sheet, or the full image for a trimmed pack sheet), or the
+/// procedural light-gray panel with identical geometry when the pack
+/// has no sheet for this tab. Returns true when a texture was drawn
+/// (the baked slot grid then needs no bevel cells).
+fn paint_creative_panel(
+    painter: &egui::Painter,
+    panel: Rect,
+    tex: Option<&egui::TextureHandle>,
+    scale: f32,
+) -> bool {
+    if let Some(tex) = tex {
+        let src = tex.size_vec2();
+        if src.x > 0.0 && src.y > 0.0 {
+            let (u1, v1) = if src.x >= CREATIVE_PANEL_W && src.y >= CREATIVE_PANEL_H {
+                (CREATIVE_PANEL_W / src.x, CREATIVE_PANEL_H / src.y)
+            } else {
+                (1.0, 1.0)
+            };
+            let uv = Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(u1, v1));
+            painter.image(tex.id(), panel, uv, Color32::WHITE);
+            return true;
+        }
+    }
+    painter.rect_filled(
+        panel,
+        egui::CornerRadius::ZERO,
+        Color32::from_rgb(198, 198, 198),
+    );
+    painter.rect_stroke(
+        panel,
+        egui::CornerRadius::ZERO,
+        Stroke::new(scale.clamp(1.0, 3.0), Color32::from_rgb(85, 85, 85)),
+        egui::StrokeKind::Inside,
+    );
+    false
+}
+
+/// Paints one creative tab: its pack sprite (selected variant for the
+/// active tab) or the procedural plate when the pack lacks the sprite,
+/// plus the tab's representative item icon at the vanilla offset
+/// (x+5, y+7 on the top strip, x+5, y+9 on the bottom strip, 16x16).
+/// The Search tab's compass has no `Item` variant here, so it keeps
+/// the procedural compass glyph; the other tabs draw their real item
+/// icons (building blocks = stone bricks, tools = iron pickaxe,
+/// food = apple).
+fn paint_creative_tab(
+    painter: &egui::Painter,
+    panel: Rect,
+    scale: f32,
+    res: &InventoryResources,
+    tab: CreativeTab,
+    active: bool,
+) {
+    let rect = creative_tab_rect(panel, scale, tab);
+    let (top, _column, index) = creative_tab_placement(tab);
+    let sprite = match (top, active) {
+        (true, true) => res.creative_tab_top_selected[index - 1].as_ref(),
+        (true, false) => res.creative_tab_top_unselected[index - 1].as_ref(),
+        (false, true) => res.creative_tab_bottom_selected[index - 1].as_ref(),
+        (false, false) => res.creative_tab_bottom_unselected[index - 1].as_ref(),
+    };
+    if !paint_sprite_opt(painter, sprite, rect, Color32::WHITE) {
+        painter.rect_filled(
+            rect,
+            egui::CornerRadius::ZERO,
+            if active {
+                Color32::from_rgb(198, 198, 198)
+            } else {
+                Color32::from_rgb(139, 139, 139)
+            },
+        );
+        painter.rect_stroke(
+            rect,
+            egui::CornerRadius::ZERO,
+            Stroke::new(scale.clamp(1.0, 3.0), Color32::from_rgb(85, 85, 85)),
+            egui::StrokeKind::Inside,
+        );
+    }
+    let (top, column, _) = creative_tab_placement(tab);
+    let tab_x = if top {
+        27.0 * column as f32
+    } else {
+        CREATIVE_PANEL_W - 27.0 * (7.0 - column as f32) + 1.0
+    };
+    let tab_y = if top { -28.0 } else { CREATIVE_PANEL_H - 4.0 };
+    let icon_y = if top { 7.0 } else { 9.0 };
+    let icon = tex_rect(panel, scale, tab_x + 5.0, tab_y + icon_y, 16.0, 16.0);
+    match tab {
+        CreativeTab::All => {
+            paint_recipe_tab_icon(painter, RecipeTab::All, icon.center(), scale * 0.8)
+        }
+        CreativeTab::Blocks => {
+            paint_item_icon(
+                painter,
+                res.atlas,
+                icon,
+                ItemStack::new(Item::Block(Block::StoneBricks), 1),
+                res.block_models,
+            );
+        }
+        CreativeTab::Tools => {
+            paint_item_icon(
+                painter,
+                res.atlas,
+                icon,
+                ItemStack::new(Item::IronPickaxe, 1),
+                res.block_models,
+            );
+        }
+        CreativeTab::Food => {
+            paint_item_icon(
+                painter,
+                res.atlas,
+                icon,
+                ItemStack::new(Item::Apple, 1),
+                res.block_models,
+            );
+        }
+    }
+}
+
+/// Creative inventory screen in vanilla 1.21.11 layout, measured from
+/// the pack sheets (`tab_items.png` / `tab_item_search.png`, 195x136):
+/// two tab strips (top: Search/Building, bottom: Tools/Food) around
+/// the panel, the group title at panel (8,6) (or the search field at
+/// (82,6,80x9) on the Search tab, over the sheet's baked recess at
+/// (80,4,90x12)), a baked 9x5 slot grid with item areas at
+/// (9+18c, 18+18r), the scrollbar track at x=175 (y 18..130, thumb
+/// 12x15 travelling 95 px), and the player's hotbar row baked at
+/// frame y=111 (painted/interacted by the slot loop). Draw order is
+/// vanilla: unselected tabs, panel sheet, search/title, grid items,
+/// scrollbar thumb, selected tab. Returns the picked stack for this
+/// frame's click (if any) and whether the procedural bevel fallback
+/// is in use (no panel sheet in the pack). Paging is by scrollbar
+/// (click/drag) and mouse wheel over the grid, like vanilla; the
+/// search query and page reset on tab/search changes as before.
 fn show_creative_palette(
     ui: &mut egui::Ui,
     panel: Rect,
     scale: f32,
     res: &InventoryResources,
     ui_state: &mut InventoryUiState,
-) -> Option<ItemStack> {
+) -> (Option<ItemStack>, bool) {
     let lang = res.lang;
     let painter = ui.painter().clone();
-    // Search field with magnifier (same pattern as the recipe book).
-    let search_rect = tex_rect(panel, scale, 8.0, 6.0, 84.0, 18.0);
-    painter.rect_filled(
-        search_rect,
-        egui::CornerRadius::ZERO,
-        Color32::from_rgb(16, 16, 16),
-    );
-    {
-        let c = search_rect.left_center() + Vec2::new(8.0 * scale, -1.0 * scale);
-        let ink = Color32::from_rgb(160, 200, 255);
-        painter.circle_stroke(c, 3.5 * scale, Stroke::new(1.5 * scale, ink));
-        painter.line_segment(
-            [
-                c + Vec2::new(2.5 * scale, 2.5 * scale),
-                c + Vec2::new(6.0 * scale, 6.0 * scale),
-            ],
-            Stroke::new(1.5 * scale, ink),
-        );
-    }
-    let text_rect = Rect::from_min_size(
-        search_rect.min + Vec2::new(16.0 * scale, 0.0),
-        Vec2::new(search_rect.width() - 16.0 * scale, search_rect.height()),
-    );
-    let query_resp = ui.put(
-        text_rect,
-        egui::TextEdit::singleline(&mut ui_state.creative_query)
-            .hint_text(t(lang, "Pesquisar...", "Search..."))
-            .text_color(Color32::WHITE)
-            .background_color(Color32::from_rgb(16, 16, 16)),
-    );
-    if query_resp.changed() {
-        ui_state.creative_page = 0;
-    }
-    // Tabs across the top right.
+    let active_tab = ui_state.creative_tab;
+
+    // Tab buttons (full 26x32 sprite rects; vanilla hit test).
+    let mut clicked_tab = None;
     for (i, tab) in CreativeTab::ALL.iter().enumerate() {
-        let active = ui_state.creative_tab == *tab;
-        // Vanilla selected tab sits 2px higher and merges with the panel.
-        let rect = tex_rect(
-            panel,
-            scale,
-            96.0 + 20.0 * i as f32,
-            if active { 4.0 } else { 6.0 },
-            18.0,
-            if active { 20.0 } else { 18.0 },
-        );
+        let rect = creative_tab_rect(panel, scale, *tab);
         let resp = ui.interact(
             rect,
             egui::Id::new(("creative-tab", i)),
             egui::Sense::click(),
         );
-        painter.rect_filled(
-            rect,
-            egui::CornerRadius::ZERO,
-            if active {
-                Color32::from_rgb(150, 150, 150)
-            } else {
-                Color32::from_rgb(198, 198, 198)
-            },
-        );
-        painter.rect_stroke(
-            rect,
-            egui::CornerRadius::ZERO,
-            Stroke::new(1.0, Color32::from_rgb(85, 85, 85)),
-            egui::StrokeKind::Inside,
-        );
-        paint_recipe_tab_icon(&painter, tab.recipe_tab(), rect.center(), scale * 0.7);
         if resp.clicked() {
-            ui_state.creative_tab = *tab;
-            ui_state.creative_page = 0;
+            clicked_tab = Some(*tab);
         }
         resp.on_hover_text(creative_tab_name(lang, *tab));
     }
-    // Palette grid: 9×5 cells, 45 per page.
+    if let Some(tab) = clicked_tab {
+        ui_state.creative_tab = tab;
+        ui_state.creative_page = 0;
+    }
+    let active_tab = ui_state.creative_tab;
+
+    // Unselected tabs first (the panel sheet covers their merged edge).
+    for tab in CreativeTab::ALL {
+        if tab != active_tab {
+            paint_creative_tab(&painter, panel, scale, res, tab, false);
+        }
+    }
+
+    // Panel sheet for the active tab (Search tab = search sheet).
+    let panel_tex = if active_tab == CreativeTab::All {
+        res.creative_search_panel
+    } else {
+        res.creative_items_panel
+    };
+    let bevel = !paint_creative_panel(&painter, panel, panel_tex, scale);
+
+    // Title (item-group tabs) or search field (Search tab), vanilla spots.
+    if active_tab == CreativeTab::All {
+        let field = tex_rect(panel, scale, 82.0, 6.0, 80.0, 9.0);
+        if bevel {
+            // Procedural fallback: the dark recess the sheet bakes in.
+            let recess = tex_rect(panel, scale, 80.0, 4.0, 90.0, 12.0);
+            painter.rect_filled(
+                recess,
+                egui::CornerRadius::ZERO,
+                Color32::from_rgb(139, 139, 139),
+            );
+            painter.rect_stroke(
+                recess,
+                egui::CornerRadius::ZERO,
+                Stroke::new(scale.clamp(1.0, 3.0), Color32::from_rgb(55, 55, 55)),
+                egui::StrokeKind::Inside,
+            );
+        }
+        let query_resp = ui.put(
+            field,
+            egui::TextEdit::singleline(&mut ui_state.creative_query)
+                .hint_text(t(lang, "Pesquisar itens", "Search Items"))
+                .text_color(Color32::WHITE)
+                .background_color(Color32::TRANSPARENT)
+                .frame(false),
+        );
+        if query_resp.changed() {
+            ui_state.creative_page = 0;
+        }
+    } else {
+        let font = egui::FontId::proportional((8.0 * scale).clamp(7.0, 18.0));
+        painter.text(
+            tex_rect(panel, scale, 8.0, 6.0, 0.0, 0.0).min,
+            Align2::LEFT_TOP,
+            creative_tab_name(lang, active_tab),
+            font,
+            Color32::from_rgb(64, 64, 64),
+        );
+    }
+
+    // Palette grid: 9x5 baked cells (item areas at (9+18c, 18+18r)).
     let items = creative_palette(ui_state.creative_tab, &ui_state.creative_query, lang);
     let pages = items.len().div_ceil(45).max(1);
     if ui_state.creative_page >= pages {
         ui_state.creative_page = pages - 1;
     }
-    let mut picked = None;
-    // Paint every one of the 45 cells first (vanilla slot recesses):
-    // painting only occupied cells left black holes past the last item.
-    for slot_i in 0..45usize {
-        let col = (slot_i % 9) as f32;
-        let row = (slot_i / 9) as f32;
-        let cell = tex_rect(
-            panel,
-            scale,
-            8.0 + 18.0 * col,
-            28.0 + 18.0 * row,
-            18.0,
-            18.0,
-        );
-        painter.rect_filled(
-            cell,
-            egui::CornerRadius::ZERO,
-            Color32::from_rgb(139, 139, 139),
-        );
-        painter.rect_stroke(
-            cell,
-            egui::CornerRadius::ZERO,
-            Stroke::new(1.0, Color32::from_rgb(55, 55, 55)),
-            egui::StrokeKind::Inside,
-        );
+    // Procedural fallback only: bevel recesses under the icons (with a
+    // pack sheet the cells are already baked into the panel art).
+    if bevel {
+        for slot_i in 0..45usize {
+            let col = (slot_i % 9) as f32;
+            let row = (slot_i / 9) as f32;
+            let cell = tex_rect(
+                panel,
+                scale,
+                8.0 + 18.0 * col,
+                17.0 + 18.0 * row,
+                18.0,
+                18.0,
+            );
+            paint_beveled_slot(&painter, cell, scale);
+        }
     }
+    let mut picked = None;
     for (slot_i, stack) in items
         .iter()
         .skip(ui_state.creative_page * 45)
@@ -5197,7 +5489,7 @@ fn show_creative_palette(
             panel,
             scale,
             8.0 + 18.0 * col,
-            28.0 + 18.0 * row,
+            17.0 + 18.0 * row,
             18.0,
             18.0,
         );
@@ -5206,23 +5498,16 @@ fn show_creative_palette(
             egui::Id::new(("creative-cell", slot_i)),
             egui::Sense::click(),
         );
-        painter.rect_filled(
-            cell,
-            egui::CornerRadius::ZERO,
-            Color32::from_rgb(139, 139, 139),
-        );
-        painter.rect_stroke(
-            cell,
-            egui::CornerRadius::ZERO,
-            Stroke::new(1.0, Color32::from_rgb(55, 55, 55)),
-            egui::StrokeKind::Inside,
-        );
         if resp.hovered() {
             painter.rect_filled(cell, egui::CornerRadius::ZERO, Color32::from_white_alpha(60));
         }
-        let icon = Rect::from_min_size(
-            cell.min + Vec2::splat(1.0 * scale),
-            Vec2::splat(16.0 * scale),
+        let icon = tex_rect(
+            panel,
+            scale,
+            9.0 + 18.0 * col,
+            18.0 + 18.0 * row,
+            16.0,
+            16.0,
         );
         paint_item_icon(&painter, res.atlas, icon, *stack, res.block_models);
         if resp.clicked() {
@@ -5230,38 +5515,69 @@ fn show_creative_palette(
         }
         resp.on_hover_text(item_name(lang, stack.item));
     }
-    // Page arrows at the palette's bottom right (sprites when present).
-    if ui_state.creative_page > 0 {
-        let rect = tex_rect(panel, scale, 122.0, 120.0, 18.0, 16.0);
-        if !paint_sprite_opt(&painter, res.recipe_page_bwd, rect, Color32::WHITE) {
-            painter.text(
-                rect.center(),
-                Align2::CENTER_CENTER,
-                "<",
-                egui::FontId::proportional((12.0 * scale).clamp(8.0, 18.0)),
-                Color32::WHITE,
-            );
+
+    // Scrollbar: track x=175, y 18..130 (112 tall); thumb 12x15 at
+    // x=175 travelling 95 px (112-17). Vanilla drag centres the thumb
+    // on the pointer (offset 7.5, travel 97). Click/drag on the track
+    // pages; the wheel over the grid pages one page per notch.
+    let track = tex_rect(panel, scale, 175.0, 18.0, 12.0, 112.0);
+    let frac = if pages > 1 {
+        ui_state.creative_page as f32 / (pages - 1) as f32
+    } else {
+        0.0
+    };
+    let thumb = tex_rect(panel, scale, 175.0, 18.0 + 95.0 * frac, 12.0, 15.0);
+    let thumb_tex = if pages > 1 {
+        res.creative_scroller
+    } else {
+        res.creative_scroller_disabled
+    };
+    if !paint_sprite_opt(&painter, thumb_tex, thumb, Color32::WHITE) {
+        painter.rect_filled(
+            thumb,
+            egui::CornerRadius::ZERO,
+            if pages > 1 {
+                Color32::from_rgb(198, 198, 198)
+            } else {
+                Color32::from_rgb(139, 139, 139)
+            },
+        );
+        painter.rect_stroke(
+            thumb,
+            egui::CornerRadius::ZERO,
+            Stroke::new(scale.clamp(1.0, 3.0), Color32::from_rgb(85, 85, 85)),
+            egui::StrokeKind::Inside,
+        );
+    }
+    if pages > 1 {
+        let track_resp = ui.interact(
+            track,
+            egui::Id::new("creative-scrollbar"),
+            egui::Sense::click_and_drag(),
+        );
+        if track_resp.clicked() || track_resp.dragged() {
+            if let Some(pos) = ui.input(|i| i.pointer.interact_pos()) {
+                let rel_y = (pos.y - panel.min.y) / scale;
+                let drag_frac = ((rel_y - 18.0 - 7.5) / 97.0).clamp(0.0, 1.0);
+                ui_state.creative_page =
+                    (drag_frac * (pages - 1) as f32).round() as usize;
+            }
         }
-        if ui.interact(rect, egui::Id::new("creative-page-prev"), egui::Sense::click()).clicked() {
-            ui_state.creative_page -= 1;
+        let grid = tex_rect(panel, scale, 8.0, 17.0, 162.0, 90.0);
+        if pointer_over(ui, grid) {
+            let delta = ui.input(|i| i.smooth_scroll_delta.y);
+            if delta > 1.0 && ui_state.creative_page > 0 {
+                ui_state.creative_page -= 1;
+            } else if delta < -1.0 && ui_state.creative_page + 1 < pages {
+                ui_state.creative_page += 1;
+            }
         }
     }
-    if ui_state.creative_page + 1 < pages {
-        let rect = tex_rect(panel, scale, 146.0, 120.0, 18.0, 16.0);
-        if !paint_sprite_opt(&painter, res.recipe_page_fwd, rect, Color32::WHITE) {
-            painter.text(
-                rect.center(),
-                Align2::CENTER_CENTER,
-                ">",
-                egui::FontId::proportional((12.0 * scale).clamp(8.0, 18.0)),
-                Color32::WHITE,
-            );
-        }
-        if ui.interact(rect, egui::Id::new("creative-page-next"), egui::Sense::click()).clicked() {
-            ui_state.creative_page += 1;
-        }
-    }
-    picked
+
+    // Selected tab last, over the panel edge (its open side merges).
+    paint_creative_tab(&painter, panel, scale, res, active_tab, true);
+
+    (picked, bevel)
 }
 
 fn show_recipe_book_panel(
@@ -5772,6 +6088,17 @@ fn digit_key(index: usize) -> Option<Key> {
 /// container panels; slot coordinates below are in this space.
 const CONTAINER_PANEL_W: f32 = 176.0;
 const CONTAINER_PANEL_H: f32 = 166.0;
+/// Native logical size (texture px) of the creative-inventory panel
+/// (vanilla `CreativeModeInventoryScreen` image 195x136; the sheet is
+/// 256x256 and the panel is its top-left slice).
+const CREATIVE_PANEL_W: f32 = 195.0;
+const CREATIVE_PANEL_H: f32 = 136.0;
+/// Height (texture px) a top creative tab stands proud of the panel
+/// (tab sprite 26x32 drawn at panel y-28, 4 px overlapping the panel);
+/// the bottom strip mirrors it at panel y+132. The allocated creative
+/// footprint is therefore 195 x (136 + 2*28).
+const CREATIVE_TAB_PROUD_H: f32 = 28.0;
+const CREATIVE_FOOTPRINT_H: f32 = CREATIVE_PANEL_H + 2.0 * CREATIVE_TAB_PROUD_H;
 /// Slot pitch in texture px (18x18 slot frames on an 18 stride).
 const CONTAINER_SLOT: f32 = 18.0;
 /// Item area of one slot, texture px: the vanilla 16x16 inside the
@@ -5808,7 +6135,7 @@ struct RecipeBookEntry {
 }
 
 /// The game's 7 recipes in display form (see [`RecipeBookEntry`]).
-const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 31] = [
+const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 34] = [
     RecipeBookEntry { pattern: &["L"], result: Item::Block(Block::Planks), result_count: 4, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["P", "P"], result: Item::Stick, result_count: 4, tab: RecipeTab::Tools },
     RecipeBookEntry { pattern: &["PP", "PP"], result: Item::Block(Block::CraftingTable), result_count: 1, tab: RecipeTab::Blocks },
@@ -5840,6 +6167,9 @@ const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 31] = [
     RecipeBookEntry { pattern: &["R", "S"], result: Item::Block(Block::RedstoneTorch), result_count: 1, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["K"], result: Item::Block(Block::StoneButton), result_count: 1, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["P"], result: Item::Block(Block::WoodenButton), result_count: 1, tab: RecipeTab::Blocks },
+    RecipeBookEntry { pattern: &["R"], result: Item::Block(Block::RedstoneDust), result_count: 4, tab: RecipeTab::Blocks },
+    RecipeBookEntry { pattern: &["KK"], result: Item::Block(Block::StonePressurePlate), result_count: 1, tab: RecipeTab::Blocks },
+    RecipeBookEntry { pattern: &["PP"], result: Item::Block(Block::WoodenPressurePlate), result_count: 1, tab: RecipeTab::Blocks },
 ];
 
 /// Item for one pattern character (`L` = log, the shapeless recipe's
@@ -5946,10 +6276,17 @@ fn container_panel_scale(screen: Rect) -> f32 {
 /// panel (the recipe-book side panel while it is open), so opening the
 /// book shrinks the pair instead of pushing it off screen.
 fn container_panel_scale_reserving(screen: Rect, extra_w: f32) -> f32 {
+    panel_scale_dims(screen, CONTAINER_PANEL_W, CONTAINER_PANEL_H, extra_w)
+}
+
+/// [`container_panel_scale_reserving`] for an arbitrary panel footprint
+/// (`w` x `h` texture px, e.g. the 195x192 creative footprint including
+/// its tab strips).
+fn panel_scale_dims(screen: Rect, w: f32, h: f32, extra_w: f32) -> f32 {
     let avail_h = (screen.height() - 34.0).max(40.0);
     let s = 3.0_f32
-        .min(screen.width() / (CONTAINER_PANEL_W + extra_w.max(0.0)))
-        .min(avail_h / CONTAINER_PANEL_H);
+        .min(screen.width() / (w + extra_w.max(0.0)))
+        .min(avail_h / h);
     if s.is_finite() && s > 0.0 {
         s
     } else {
@@ -7036,6 +7373,9 @@ fn block_name(lang: Lang, block: Block) -> &'static str {
         Block::RedstoneTorch => t(lang, "Tocha de redstone", "Redstone Torch"),
         Block::StoneButton | Block::StoneButtonPressed => t(lang, "Botão de pedra", "Stone Button"),
         Block::WoodenButton | Block::WoodenButtonPressed => t(lang, "Botão de madeira", "Oak Button"),
+        Block::RedstoneDust => t(lang, "Poeira de redstone", "Redstone Dust"),
+        Block::StonePressurePlate | Block::StonePressurePlatePressed => t(lang, "Placa de pedra", "Stone Pressure Plate"),
+        Block::WoodenPressurePlate | Block::WoodenPressurePlatePressed => t(lang, "Placa de madeira", "Oak Pressure Plate"),
     }
 }
 
@@ -8367,7 +8707,7 @@ mod tests {
     fn recipe_book_entries_mirror_crafting() {
         // The panel lists the game's 7 recipes and every mirrored pattern
         // really matches through the real crafting matcher.
-        assert_eq!(RECIPE_BOOK_ENTRIES.len(), 31, "the game has 31 recipes");
+        assert_eq!(RECIPE_BOOK_ENTRIES.len(), 34, "the game has 34 recipes");
         for entry in &RECIPE_BOOK_ENTRIES {
             let grid = recipe_grid(entry.pattern);
             assert_eq!(
@@ -8382,11 +8722,11 @@ mod tests {
     #[test]
     fn creative_palette_tabs_and_search() {
         let all = creative_palette(CreativeTab::All, "", Lang::Pt);
-        assert_eq!(all.len(), 88, "76 blocks + 11 tools/stick/bow + apple");
+        assert_eq!(all.len(), 91, "79 blocks + 11 tools/stick/bow + apple");
         assert_eq!(all[0].item, Item::Block(Block::Grass));
         assert_eq!(all[0].count, 64);
         let blocks = creative_palette(CreativeTab::Blocks, "", Lang::Pt);
-        assert_eq!(blocks.len(), 76);
+        assert_eq!(blocks.len(), 79);
         let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
         assert_eq!(tools.len(), 11);
         assert_eq!(tools[0].item, Item::Stick);
@@ -8401,18 +8741,48 @@ mod tests {
     }
 
     #[test]
+    fn creative_tab_rects_match_vanilla_layout() {
+        // Panel at (100, 50), scale 1: top tabs 27*column at y-28,
+        // bottom strip right-aligned (195-27*(7-column)+1) at y+132,
+        // every sprite 26x32 (Java 1.21.11 getTabX/getTabY).
+        let panel = Rect::from_min_size(Pos2::new(100.0, 50.0), Vec2::new(195.0, 136.0));
+        let all = creative_tab_rect(panel, 1.0, CreativeTab::All);
+        assert_eq!(all.min, Pos2::new(100.0, 22.0));
+        assert_eq!(all.size(), Vec2::new(26.0, 32.0));
+        let blocks = creative_tab_rect(panel, 1.0, CreativeTab::Blocks);
+        assert_eq!(blocks.min, Pos2::new(127.0, 22.0));
+        let tools = creative_tab_rect(panel, 1.0, CreativeTab::Tools);
+        assert_eq!(tools.min, Pos2::new(107.0, 182.0));
+        let food = creative_tab_rect(panel, 1.0, CreativeTab::Food);
+        assert_eq!(food.min, Pos2::new(161.0, 182.0));
+        // No two tab rects overlap, and none overlaps the search field
+        // (82,6,80x9 relative) or the slot grid (y>=17 relative).
+        let rects = [all, blocks, tools, food];
+        for i in 0..rects.len() {
+            for j in (i + 1)..rects.len() {
+                assert!(
+                    !rects[i].intersects(rects[j]),
+                    "tabs {i} and {j} overlap"
+                );
+            }
+        }
+        let search = tex_rect(panel, 1.0, 82.0, 6.0, 80.0, 9.0);
+        assert!(rects.iter().all(|r| !r.intersects(search)));
+    }
+
+    #[test]
     fn recipe_book_visible_filters_by_tab_query_and_availability() {
         let inventory = Inventory::new();
         let grid = [None; 9];
         // All tab, no query: every entry in book order.
         assert_eq!(
             recipe_book_visible(RecipeTab::All, "", false, Lang::Pt, &inventory, &grid),
-            vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+            vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33]
         );
-        // Blocks tab: tábuas (0) + mesa de trabalho (2) + v0.22/v0.25 blocks.
+        // Blocks tab: tábuas (0) + mesa de trabalho (2) + v0.22/v0.25/v0.26 blocks.
         assert_eq!(
             recipe_book_visible(RecipeTab::Blocks, "", false, Lang::Pt, &inventory, &grid),
-            vec![0, 2, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+            vec![0, 2, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33]
         );
         // Tools tab: graveto + picaretas + machados.
         assert_eq!(
@@ -8692,6 +9062,8 @@ mod tests {
                 events,
                 ..Default::default()
             };
+            let no_creative_tabs: [Option<egui::TextureHandle>; 7] =
+                [None, None, None, None, None, None, None];
             let resources = InventoryResources {
                 atlas: egui::TextureId::default(),
                 container: self.container.as_ref(),
@@ -8705,6 +9077,14 @@ mod tests {
                 recipe_slot_hl: None,
                 recipe_overlay: None,
                 recipe_overlay_hl: None,
+                creative_items_panel: None,
+                creative_search_panel: None,
+                creative_scroller: None,
+                creative_scroller_disabled: None,
+                creative_tab_top_selected: &no_creative_tabs,
+                creative_tab_top_unselected: &no_creative_tabs,
+                creative_tab_bottom_selected: &no_creative_tabs,
+                creative_tab_bottom_unselected: &no_creative_tabs,
                 skin: self.skin.as_ref(),
                 skin_slim: false,
                 block_models: &self.models,

@@ -38,6 +38,11 @@ const SHAPED: &[(&[&str], Item, u8)] = &[
     (&["R", "S"], Item::Block(Block::RedstoneTorch), 1),
     (&["K"], Item::Block(Block::StoneButton), 1),
     (&["P"], Item::Block(Block::WoodenButton), 1),
+    // v0.26: dust from redstone (vanilla is block->9; no redstone block
+    // item yet, so 1 redstone item -> 4 dust), pressure plates 2->1.
+    (&["R"], Item::Block(Block::RedstoneDust), 4),
+    (&["KK"], Item::Block(Block::StonePressurePlate), 1),
+    (&["PP"], Item::Block(Block::WoodenPressurePlate), 1),
 ];
 
 /// A matched recipe: the result stack plus the original grid indices of
@@ -260,7 +265,15 @@ mod tests {
 
     #[test]
     fn stick_horizontal_is_none() {
+        // Two horizontal planks are the v0.26 wooden pressure plate in
+        // vanilla — rename: horizontal planks never make sticks.
         let grid = [planks(1), planks(1), None, None];
+        assert_eq!(
+            match_recipe(&grid, 2),
+            Some(ItemStack::new(Item::Block(Block::WoodenPressurePlate), 1))
+        );
+        // Horizontal sticks match nothing at all.
+        let grid = [stick_item(1), stick_item(1), None, None];
         assert_eq!(match_recipe(&grid, 2), None);
     }
 
@@ -584,9 +597,28 @@ mod tests {
     }
 
     #[test]
+    fn v026_dust_and_plate_recipes() {
+        assert_eq!(
+            match_recipe(&[s(Item::Redstone, 1), None, None, None], 2),
+            Some(ItemStack::new(Item::Block(Block::RedstoneDust), 4))
+        );
+        let stone = |c: u8| s(Item::Block(Block::Stone), c);
+        let grid = [stone(1), stone(1), None, None];
+        assert_eq!(
+            match_recipe(&grid, 2),
+            Some(ItemStack::new(Item::Block(Block::StonePressurePlate), 1))
+        );
+        let grid = [planks(1), planks(1), None, None];
+        assert_eq!(
+            match_recipe(&grid, 2),
+            Some(ItemStack::new(Item::Block(Block::WoodenPressurePlate), 1))
+        );
+    }
+
+    #[test]
     fn consume_no_match_mutates_nothing() {
-        // Horizontal planks: no recipe, grid must come back identical.
-        let mut grid = vec![planks(2), planks(2), None, None];
+        // Horizontal sticks: no recipe, grid must come back identical.
+        let mut grid = vec![stick_item(2), stick_item(2), None, None];
         let before = grid.clone();
         assert_eq!(consume_recipe(&mut grid, 2), None);
         assert_eq!(grid, before);

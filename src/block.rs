@@ -135,6 +135,13 @@ pub enum Block {
     StoneButtonPressed,
     WoodenButton,
     WoodenButtonPressed,
+    // v0.26 redstone dust + pressure plates (ids 102..=106). Dust power
+    // levels live in World::dust_power (recomputed from sources).
+    RedstoneDust,
+    StonePressurePlate,
+    StonePressurePlatePressed,
+    WoodenPressurePlate,
+    WoodenPressurePlatePressed,
 }
 
 impl Block {
@@ -242,6 +249,11 @@ impl Block {
             99 => Block::StoneButtonPressed,
             100 => Block::WoodenButton,
             101 => Block::WoodenButtonPressed,
+            102 => Block::RedstoneDust,
+            103 => Block::StonePressurePlate,
+            104 => Block::StonePressurePlatePressed,
+            105 => Block::WoodenPressurePlate,
+            106 => Block::WoodenPressurePlatePressed,
             _ => Block::Air,
         }
     }
@@ -350,6 +362,11 @@ impl Block {
             Block::StoneButtonPressed => 99,
             Block::WoodenButton => 100,
             Block::WoodenButtonPressed => 101,
+            Block::RedstoneDust => 102,
+            Block::StonePressurePlate => 103,
+            Block::StonePressurePlatePressed => 104,
+            Block::WoodenPressurePlate => 105,
+            Block::WoodenPressurePlatePressed => 106,
         }
     }
 
@@ -457,6 +474,11 @@ impl Block {
             Block::StoneButtonPressed => "stone_button_pressed",
             Block::WoodenButton => "wooden_button",
             Block::WoodenButtonPressed => "wooden_button_pressed",
+            Block::RedstoneDust => "redstone_dust",
+            Block::StonePressurePlate => "stone_pressure_plate",
+            Block::StonePressurePlatePressed => "stone_pressure_plate_pressed",
+            Block::WoodenPressurePlate => "wooden_pressure_plate",
+            Block::WoodenPressurePlatePressed => "wooden_pressure_plate_pressed",
         }
     }
 
@@ -558,6 +580,13 @@ impl Block {
             Block::RedstoneTorch => "minecraft:redstone_torch",
             Block::StoneButton | Block::StoneButtonPressed => "minecraft:stone_button",
             Block::WoodenButton | Block::WoodenButtonPressed => "minecraft:oak_button",
+            Block::RedstoneDust => "minecraft:redstone_wire",
+            Block::StonePressurePlate | Block::StonePressurePlatePressed => {
+                "minecraft:stone_pressure_plate"
+            }
+            Block::WoodenPressurePlate | Block::WoodenPressurePlatePressed => {
+                "minecraft:oak_pressure_plate"
+            }
         }
     }
 
@@ -609,6 +638,11 @@ impl Block {
                 | Block::StoneButtonPressed
                 | Block::WoodenButton
                 | Block::WoodenButtonPressed
+                | Block::RedstoneDust
+                | Block::StonePressurePlate
+                | Block::StonePressurePlatePressed
+                | Block::WoodenPressurePlate
+                | Block::WoodenPressurePlatePressed
         )
     }
 
@@ -718,7 +752,20 @@ impl Block {
                 | Block::RedstoneTorch
                 | Block::StoneButtonPressed
                 | Block::WoodenButtonPressed
+                | Block::StonePressurePlatePressed
+                | Block::WoodenPressurePlatePressed
         )
+    }
+
+    /// Pressure-plate pressed counterpart (v0.26, entity-driven).
+    pub fn plate_toggled(self) -> Option<Block> {
+        match self {
+            Block::StonePressurePlate => Some(Block::StonePressurePlatePressed),
+            Block::StonePressurePlatePressed => Some(Block::StonePressurePlate),
+            Block::WoodenPressurePlate => Some(Block::WoodenPressurePlatePressed),
+            Block::WoodenPressurePlatePressed => Some(Block::WoodenPressurePlate),
+            _ => None,
+        }
     }
 
     /// Candle lit toggle (v0.23): unlit <-> lit; `None` for non-candles.
@@ -827,6 +874,11 @@ impl Block {
                 | Block::StoneButtonPressed
                 | Block::WoodenButton
                 | Block::WoodenButtonPressed
+                | Block::RedstoneDust
+                | Block::StonePressurePlate
+                | Block::StonePressurePlatePressed
+                | Block::WoodenPressurePlate
+                | Block::WoodenPressurePlatePressed
         )
     }
 
@@ -934,6 +986,11 @@ impl Block {
             | Block::StoneButtonPressed | Block::WoodenButton
             | Block::WoodenButtonPressed => 0.5,
             Block::RedstoneTorch => 0.0,
+            Block::RedstoneDust => 0.0,
+            Block::StonePressurePlate
+            | Block::StonePressurePlatePressed
+            | Block::WoodenPressurePlate
+            | Block::WoodenPressurePlatePressed => 0.5,
         }
     }
 
@@ -1099,6 +1156,9 @@ impl Block {
             Block::RedstoneTorch => 40,
             Block::StoneButton | Block::StoneButtonPressed => 3,
             Block::WoodenButton | Block::WoodenButtonPressed => 4,
+            Block::RedstoneDust => 40,
+            Block::StonePressurePlate | Block::StonePressurePlatePressed => 3,
+            Block::WoodenPressurePlate | Block::WoodenPressurePlatePressed => 4,
         }
     }
 
@@ -1116,7 +1176,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 76] = [
+pub const ALL_PLACEABLE: [Block; 79] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -1193,6 +1253,9 @@ pub const ALL_PLACEABLE: [Block; 76] = [
     Block::RedstoneTorch,
     Block::StoneButton,
     Block::WoodenButton,
+    Block::RedstoneDust,
+    Block::StonePressurePlate,
+    Block::WoodenPressurePlate,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -1211,7 +1274,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 102] = [
+    const ALL: [Block; 107] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -1314,6 +1377,11 @@ mod tests {
         Block::StoneButtonPressed,
         Block::WoodenButton,
         Block::WoodenButtonPressed,
+        Block::RedstoneDust,
+        Block::StonePressurePlate,
+        Block::StonePressurePlatePressed,
+        Block::WoodenPressurePlate,
+        Block::WoodenPressurePlatePressed,
     ];
 
     #[test]
@@ -1322,7 +1390,7 @@ mod tests {
             assert_eq!(b.id(), i as u8, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(102), Block::Air);
+        assert_eq!(Block::from_id(107), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 
@@ -1759,5 +1827,31 @@ mod tests {
         }
         assert_eq!(Block::Lever.hardness(), 0.5);
         assert_eq!(Block::RedstoneTorch.hardness(), 0.0);
+    }
+
+    #[test]
+    fn block_v026_dust_and_plates() {
+        assert_eq!(Block::RedstoneDust.id(), 102);
+        assert_eq!(Block::StonePressurePlate.id(), 103);
+        assert_eq!(Block::WoodenPressurePlatePressed.id(), 106);
+        assert_eq!(
+            Block::StonePressurePlate.plate_toggled(),
+            Some(Block::StonePressurePlatePressed)
+        );
+        assert_eq!(
+            Block::WoodenPressurePlatePressed.plate_toggled(),
+            Some(Block::WoodenPressurePlate)
+        );
+        assert_eq!(Block::Lever.plate_toggled(), None);
+        assert!(Block::StonePressurePlatePressed.is_power_source_on());
+        assert!(Block::WoodenPressurePlatePressed.is_power_source_on());
+        assert!(!Block::RedstoneDust.is_power_source_on(), "dust level lives in the world map");
+        assert_eq!(Block::RedstoneDust.canonical_name(), "minecraft:redstone_wire");
+        assert_eq!(
+            Block::WoodenPressurePlatePressed.canonical_name(),
+            "minecraft:oak_pressure_plate"
+        );
+        assert_eq!(Block::RedstoneDust.hardness(), 0.0);
+        assert_eq!(Block::StonePressurePlate.hardness(), 0.5);
     }
 }

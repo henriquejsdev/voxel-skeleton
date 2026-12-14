@@ -2308,7 +2308,14 @@ fn normalize_lan_addr(s: &str) -> String {
 /// the whole wiring model this slice — no dust/run propagation yet.
 fn cell_powered(world: &World, x: i32, y: i32, z: i32) -> bool {
     for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
-        if world.get_block(x + dx, y + dy, z + dz).is_power_source_on() {
+        let (nx, ny, nz) = (x + dx, y + dy, z + dz);
+        let b = world.get_block(nx, ny, nz);
+        if b.is_power_source_on() {
+            return true;
+        }
+        // v0.26: powered dust (level from the world map) also drives
+        // the cell it touches.
+        if b == Block::RedstoneDust && world.dust_level(nx, ny, nz) > 0 {
             return true;
         }
     }
@@ -3596,6 +3603,8 @@ struct App {
     /// Pressed buttons awaiting release (v0.25): (cell, release-after
     /// instant, unpressed variant). Stone 1.0s, wooden 1.5s (vanilla).
     button_expiries: Vec<((i32, i32, i32), Instant, Block)>,
+    /// Pressure plate currently held down by the player (v0.26).
+    pressed_plate: Option<(i32, i32, i32)>,
     /// Live arrows (player + skeleton shots); runtime-only.
     arrows: Vec<Arrow>,
     bow_charging: bool,
@@ -3739,6 +3748,7 @@ impl App {
             net_pos_acc: 0.0,
             net_connect_deadline: None,
             button_expiries: Vec::new(),
+            pressed_plate: None,
             arrows: Vec::new(),
             bow_charging: false,
             bow_charge: 0.0,
@@ -5235,6 +5245,8 @@ impl App {
                     let b = Block::from_id(block);
                     if self.world.get_block(x, y, z) != b && self.world.set_block(x, y, z, b) {
                         self.remesh_dirty(x, z);
+                        // v0.26: remote power edits drive local doors too.
+                        self.refresh_powered_around(x, y, z);
                     }
                 }
                 NetEvent::Chat { from_player, text } => {
@@ -6381,6 +6393,8 @@ impl App {
     /// the source goes away. Manual toggles persist until the next
     /// power change nearby (documented simplification).
     fn refresh_powered_around(&mut self, x: i32, y: i32, z: i32) {
+        // v0.26: dust levels re-derive from sources first, then doors read them.
+        self.world.recompute_dust_around(x, y, z);
         let updates = powered_updates(&self.world, x, y, z);
         let mut dirty_xz: Vec<(i32, i32)> = Vec::new();
         for ((ux, uy, uz), block) in updates {
@@ -6920,6 +6934,53 @@ impl App {
             self.update_eating(dt);
             if self.bow_charging && self.rmb_held {
                 self.bow_charge = (self.bow_charge + dt).min(1.0);
+            }
+            // v0.26: pressure plates follow the player's feet cell.
+            {
+                let bx = self.player.pos[0].floor() as i32;
+                let bz = self.player.pos[2].floor() as i32;
+                let by = (self.player.pos[1] - 0.01).floor() as i32;
+                let under = self.world.get_block(bx, by, bz);
+                let standing_on: Option<(i32, i32, i32)> = if under.plate_toggled().is_some() {
+                    Some((bx, by, bz))
+                } else {
+                    None
+                };
+                if standing_on != self.pressed_plate {
+                    if let Some((px, py, pz)) = self.pressed_plate {
+                        let cur = self.world.get_block(px, py, pz);
+                        if cur.is_power_source_on() {
+                            if let Some(base) = cur.plate_toggled() {
+                                if self.world.set_block(px, py, pz, base) {
+                                    self.net_send(net::NetMsg::Block {
+                                        x: px,
+                                        y: py,
+                                        z: pz,
+                                        block: base.id(),
+                                    });
+                                    self.remesh_dirty(px, pz);
+                                    self.refresh_powered_around(px, py, pz);
+                                }
+                            }
+                        }
+                    }
+                    self.pressed_plate = standing_on;
+                    if let Some((px, py, pz)) = standing_on {
+                        let cur = self.world.get_block(px, py, pz);
+                        if let Some(pressed) = cur.plate_toggled() {
+                            if self.world.set_block(px, py, pz, pressed) {
+                                self.net_send(net::NetMsg::Block {
+                                    x: px,
+                                    y: py,
+                                    z: pz,
+                                    block: pressed.id(),
+                                });
+                                self.remesh_dirty(px, pz);
+                                self.refresh_powered_around(px, py, pz);
+                            }
+                        }
+                    }
+                }
             }
             // v0.25: release due buttons (stone 1.0s / wooden 1.5s),
             // then re-evaluate their doors.
@@ -10001,6 +10062,22 @@ mod tests {
         assert!(w.set_block(6, 10, 6, Block::RedstoneTorch));
         let ups = powered_updates(&w, 6, 10, 6);
         assert!(ups.contains(&((5, 10, 6), Block::OakTrapdoorOpen)), "{ups:?}");
+    }
+
+    #[test]
+    fn dust_run_powers_door_at_its_end() {
+        let mut w = World::new(DEFAULT_SEED);
+        w.ensure_chunk(0, 0);
+        assert!(w.set_block(5, 10, 5, Block::OakDoorLower));
+        assert!(w.set_block(5, 11, 5, Block::OakDoorUpper));
+        assert!(w.set_block(2, 10, 5, Block::LeverOn));
+        assert!(w.set_block(3, 10, 5, Block::RedstoneDust));
+        assert!(w.set_block(4, 10, 5, Block::RedstoneDust));
+        w.recompute_dust_around(4, 10, 5);
+        assert_eq!(w.dust_level(4, 10, 5), 14);
+        // Refresh is keyed on the changed cell (the dust run's end).
+        let ups = powered_updates(&w, 4, 10, 5);
+        assert!(ups.contains(&((5, 10, 5), Block::OakDoorLowerOpen)), "{ups:?}");
     }
 
     #[test]

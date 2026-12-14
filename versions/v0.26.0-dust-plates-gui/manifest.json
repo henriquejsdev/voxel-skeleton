@@ -1,0 +1,46 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.26.0-dust-plates-gui",
+    "previous_version": "0.25.0-power-basics",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "655F3E6091BAB3D312D2FD0E5300F26B741D334957B620C607E35B56251DF54C",
+        "bytes": 29958596,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "poeira de redstone (v0.26.0): bloco novo (id 102) com nivel de energia 0-15 derivado das fontes (alavanca/tocha/botoes/placas) por BFS com decaimento -1 por celula, recomputado a cada mudanca de energia proxima (mapa no World, nao serializado — recalcula das fontes ao carregar/editar). Poeira alimentada liga a porta/trapdoor que toca, igual fonte direta. Receita: 1 redstone -> 4 poeiras (vanilla e bloco->9; sem bloco de redstone ainda).",
+        "placas de pressao (v0.26.0): pedra e carvalho (ids 103-106 com variantes pressionadas) — pisar em cima pressiona na hora, sair libera; alimentam portas/trapdoors/poeira vizinhas. Receitas: 2 pedra->1, 2 tabuas->1 (livro com 34 entradas)."
+    ],
+    "gui": [
+        "criativo refeito 1:1 do jar 1.21.11 (subagente): painel real 195x136 (tab_items.png/tab_item_search.png do pack), grade com molduras assadas no sprite (sem retangulos cinza por cima), abas com sprites reais de selecao (topo: Search/Building; base: Tools/Food), scrollbar real com arrasto+scroll do mouse (fim das setinhas), busca sobre o recess assado sem lupa inventada (1.21.11 nao tem), titulo da categoria na posicao vanilla. Medido dos pixels da textura + bytecode CreativeModeInventoryScreen (gua.class). So 4 das 13 abas vanilla existem (enum mantido); icone da aba Search e glifo procedural de bussola (nao ha Item::Compass ainda)."
+    ],
+    "tests": {
+        "lib": 335,
+        "bin": 160,
+        "total": 495
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; criativo novo padrao vanilla; poeira de redstone: fonte -> poeira -> porta abre."
+    },
+    "scope_notes": [
+        "Energia segue por vizinhanca (poeira propaga; sem repetidores/comparadores/pistoes ainda). Poeira nao sobe encosta (sem slope) nesta fatia.",
+        "Clean-room mantido: tudo desenhado dos assets do pack do usuario em runtime ou procedurais proprios."
+    ],
+    "known_limitations": [
+        "sem repetidor/comparador/pistao/observador; poeira sem slopes; tocha sem burnout",
+        "worldgen P2/P3 (densidade Java) e P5 (cavernas verdadeiras) seguem no plano; subagente de jogabilidade fisica 1:1 ainda em andamento (player.rs/survival.rs)"
+    ],
+    "roadmap": [
+        "repetidores + pistoes; baus/cama; P2 densidade; jogabilidade do jar (subagente) entra como v0.27"
+    ]
+}

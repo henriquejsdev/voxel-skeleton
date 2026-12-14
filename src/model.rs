@@ -633,6 +633,25 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
             [12.0, 1.0, 10.0],
             tile_path(block.tile(Face::North), "block/stone"),
         )],
+        // v0.26: dust is a flat red smear on the cell floor; plates are
+        // 2px slabs (1px when pressed).
+        Block::RedstoneDust => vec![box_element(
+            [0.0, 0.0, 0.0],
+            [16.0, 1.0, 16.0],
+            tile_path(block.tile(Face::North), "item/redstone"),
+        )],
+        Block::StonePressurePlate | Block::WoodenPressurePlate => vec![box_element(
+            [1.0, 0.0, 1.0],
+            [15.0, 2.0, 15.0],
+            tile_path(block.tile(Face::North), "block/stone"),
+        )],
+        Block::StonePressurePlatePressed | Block::WoodenPressurePlatePressed => {
+            vec![box_element(
+                [1.0, 0.0, 1.0],
+                [15.0, 1.0, 15.0],
+                tile_path(block.tile(Face::North), "block/stone"),
+            )]
+        }
         _ => {
             // Full cube_all blocks (dirt, stone, planks, sand, glass,
             // bedrock, cobblestone, ores): one texture on every face,

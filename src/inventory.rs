@@ -213,6 +213,9 @@ impl Item {
             "minecraft:redstone_torch" => Some(Item::Block(Block::RedstoneTorch)),
             "minecraft:stone_button" => Some(Item::Block(Block::StoneButton)),
             "minecraft:oak_button" => Some(Item::Block(Block::WoodenButton)),
+            "minecraft:redstone_wire" => Some(Item::Block(Block::RedstoneDust)),
+            "minecraft:stone_pressure_plate" => Some(Item::Block(Block::StonePressurePlate)),
+            "minecraft:oak_pressure_plate" => Some(Item::Block(Block::WoodenPressurePlate)),
             _ => None,
         }
     }
@@ -648,7 +651,12 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::Lever
         | Block::RedstoneTorch
         | Block::StoneButton
-        | Block::WoodenButton => vec![Item::Block(block)],
+        | Block::WoodenButton
+        | Block::RedstoneDust
+        | Block::StonePressurePlate
+        | Block::WoodenPressurePlate => vec![Item::Block(block)],
+        Block::StonePressurePlatePressed => vec![Item::Block(Block::StonePressurePlate)],
+        Block::WoodenPressurePlatePressed => vec![Item::Block(Block::WoodenPressurePlate)],
         Block::LeverOn => vec![Item::Block(Block::Lever)],
         Block::StoneButtonPressed => vec![Item::Block(Block::StoneButton)],
         Block::WoodenButtonPressed => vec![Item::Block(Block::WoodenButton)],

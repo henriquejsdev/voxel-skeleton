@@ -128,6 +128,51 @@ const CONTAINER_TEXTURE_KEYS: [&'static str; 3] = [
     "gui/container/furnace.png",
 ];
 
+/// Creative-inventory textures consumed by the menu's creative palette
+/// (`container_sprites_from_pack` in menu.rs), verified present in
+/// minecraft-assets-26.4.zip under `assets/minecraft/textures/`:
+/// the two 195x136 panel sheets (`tab_items.png` for item-group tabs,
+/// `tab_item_search.png` for the Search tab, each stored on a 256x256
+/// sheet), the 12x15 scrollbar thumb (+ disabled variant), and the
+/// 26x32 tab sprites for both strips (`tab_top_*` / `tab_bottom_*`,
+/// selected and unselected, columns 1..7). Each key is independent;
+/// the menu keeps its procedural panel/tabs only for a key that is
+/// absent from the active pack.
+pub const CREATIVE_INVENTORY_TEXTURE_KEYS: [&'static str; 32] = [
+    "gui/container/creative_inventory/tab_items.png",
+    "gui/container/creative_inventory/tab_item_search.png",
+    "gui/sprites/container/creative_inventory/scroller.png",
+    "gui/sprites/container/creative_inventory/scroller_disabled.png",
+    "gui/sprites/container/creative_inventory/tab_top_selected_1.png",
+    "gui/sprites/container/creative_inventory/tab_top_selected_2.png",
+    "gui/sprites/container/creative_inventory/tab_top_selected_3.png",
+    "gui/sprites/container/creative_inventory/tab_top_selected_4.png",
+    "gui/sprites/container/creative_inventory/tab_top_selected_5.png",
+    "gui/sprites/container/creative_inventory/tab_top_selected_6.png",
+    "gui/sprites/container/creative_inventory/tab_top_selected_7.png",
+    "gui/sprites/container/creative_inventory/tab_top_unselected_1.png",
+    "gui/sprites/container/creative_inventory/tab_top_unselected_2.png",
+    "gui/sprites/container/creative_inventory/tab_top_unselected_3.png",
+    "gui/sprites/container/creative_inventory/tab_top_unselected_4.png",
+    "gui/sprites/container/creative_inventory/tab_top_unselected_5.png",
+    "gui/sprites/container/creative_inventory/tab_top_unselected_6.png",
+    "gui/sprites/container/creative_inventory/tab_top_unselected_7.png",
+    "gui/sprites/container/creative_inventory/tab_bottom_selected_1.png",
+    "gui/sprites/container/creative_inventory/tab_bottom_selected_2.png",
+    "gui/sprites/container/creative_inventory/tab_bottom_selected_3.png",
+    "gui/sprites/container/creative_inventory/tab_bottom_selected_4.png",
+    "gui/sprites/container/creative_inventory/tab_bottom_selected_5.png",
+    "gui/sprites/container/creative_inventory/tab_bottom_selected_6.png",
+    "gui/sprites/container/creative_inventory/tab_bottom_selected_7.png",
+    "gui/sprites/container/creative_inventory/tab_bottom_unselected_1.png",
+    "gui/sprites/container/creative_inventory/tab_bottom_unselected_2.png",
+    "gui/sprites/container/creative_inventory/tab_bottom_unselected_3.png",
+    "gui/sprites/container/creative_inventory/tab_bottom_unselected_4.png",
+    "gui/sprites/container/creative_inventory/tab_bottom_unselected_5.png",
+    "gui/sprites/container/creative_inventory/tab_bottom_unselected_6.png",
+    "gui/sprites/container/creative_inventory/tab_bottom_unselected_7.png",
+];
+
 /// Recipe-book button texture keys, in priority order. The first is the
 /// path named by the F1 brief (`gui/container/recipe_book.png`); the
 /// 26.4 pack actually ships the vanilla 20x18 button sprite under
@@ -213,6 +258,7 @@ fn needed_texture_keys() -> HashSet<&'static str> {
     keys.extend(GUI_BUTTON_TEXTURE_KEYS.iter().copied());
     keys.extend(HUD_TEXTURE_KEYS.iter().copied());
     keys.extend(CONTAINER_TEXTURE_KEYS.iter().copied());
+    keys.extend(CREATIVE_INVENTORY_TEXTURE_KEYS.iter().copied());
     keys.extend(RECIPE_BOOK_TEXTURE_KEYS.iter().copied());
     keys.extend(RECIPE_SPRITE_KEYS.iter().copied());
     keys.extend(SKIN_TEXTURE_KEYS.iter().copied());
