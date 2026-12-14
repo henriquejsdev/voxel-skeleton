@@ -34,14 +34,23 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.21.0-fences` (ver
-`versions/v0.21.0-fences/manifest.json`) — **cercas** de carvalho,
-birche e escova + **parede de pedra** (ids 61-64, receitas no livro)
-e a fundação **P1 do worldgen**: `ImprovedNoise`/`PerlinNoise`
-extraídos com vetores bit-exato (seeds 0 e 42). Antes: escadas e
-lajes, fornalha com fundição e tier de ferro, creeper/aranha/arco,
-meshing paralelo, LAN, chat, luz de bloco real e criativo completo.
-A jornada continua: portas/candles/trapdoors e o P2-P5 rumo à 1.0.
+Versão atual do snapshot: `v0.22.0-doors-lan-menus` (ver
+`versions/v0.22.0-doors-lan-menus/manifest.json`) — **portas**
+(carvalho/abeto/bétula, metades inferior+superior), **trapdoors** e
+**velas** (ids 65-79, item favo de mel novo, receitas de porta/trapdoor/
+vela no livro com 27 entradas); **LAN destravada**: o "Conectando..."
+infinito vinha de `poll_net` preso atrás do estado `playing` (menus
+nunca drenavam Hello/ConnectFailed) — agora rede roda em qualquer tela,
+com timeout de conexão de 8s, deadline de Hello de 10s ("Falha: tempo
+esgotado") e pose do outro jogador semeada do Hello (dá pra se ver ao
+entrar); menus pausa/opções com coluna única alinhada no padrão vanilla
+e multijogador refeito (lista LAN + "Procurando jogos..." + botões
+Join/Direct/Add/Edit/Delete/Refresh/Back). Antes: cercas e parede de
+pedra, escadas e lajes, fornalha com fundição e tier de ferro,
+creeper/aranha/arco, meshing paralelo, chat, luz de bloco real,
+criativo completo e a fundação **P1 do worldgen**
+(`ImprovedNoise`/`PerlinNoise` bit-exato, seeds 0 e 42).
+A jornada continua: P2-P5 do worldgen rumo à 1.0.
 
 **Clean-room:** todo o código e todos os assets visuais deste repositório
 foram escritos do zero para este projeto. Nenhum código ou asset da Mojang

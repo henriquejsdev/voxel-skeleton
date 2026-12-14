@@ -51,6 +51,7 @@ pub enum Item {
     CookedBeef,
     CookedChicken,
     CookedMutton,
+    Honeycomb,
 }
 
 impl Item {
@@ -96,6 +97,7 @@ impl Item {
             Item::CookedBeef => "minecraft:cooked_beef",
             Item::CookedChicken => "minecraft:cooked_chicken",
             Item::CookedMutton => "minecraft:cooked_mutton",
+            Item::Honeycomb => "minecraft:honeycomb",
         }
     }
 
@@ -197,6 +199,16 @@ impl Item {
             "minecraft:birch_fence" => Some(Item::Block(Block::BirchFence)),
             "minecraft:spruce_fence" => Some(Item::Block(Block::SpruceFence)),
             "minecraft:cobblestone_wall" => Some(Item::Block(Block::CobblestoneWall)),
+            "minecraft:oak_door" => Some(Item::Block(Block::OakDoorLower)),
+            "minecraft:spruce_door" => Some(Item::Block(Block::SpruceDoorLower)),
+            "minecraft:birch_door" => Some(Item::Block(Block::BirchDoorLower)),
+            "minecraft:oak_trapdoor" => Some(Item::Block(Block::OakTrapdoor)),
+            "minecraft:spruce_trapdoor" => Some(Item::Block(Block::SpruceTrapdoor)),
+            "minecraft:birch_trapdoor" => Some(Item::Block(Block::BirchTrapdoor)),
+            "minecraft:candle" => Some(Item::Block(Block::Candle)),
+            "minecraft:white_candle" => Some(Item::Block(Block::WhiteCandle)),
+            "minecraft:orange_candle" => Some(Item::Block(Block::OrangeCandle)),
+            "minecraft:honeycomb" => Some(Item::Honeycomb),
             _ => None,
         }
     }
@@ -245,6 +257,7 @@ impl Item {
             Item::CopperIngot => 106,
             Item::GoldIngot => 107,
             Item::Charcoal => 108,
+            Item::Honeycomb => 111,
         }
     }
 
@@ -444,8 +457,21 @@ impl Item {
                 | Block::OakStairsEast
                 | Block::OakSlab
                 | Block::OakSlabTop
+                | Block::OakFence
                 | Block::BirchFence
-                | Block::SpruceFence,
+                | Block::SpruceFence
+                | Block::OakDoorLower
+                | Block::OakDoorUpper
+                | Block::SpruceDoorLower
+                | Block::SpruceDoorUpper
+                | Block::BirchDoorLower
+                | Block::BirchDoorUpper
+                | Block::OakTrapdoor
+                | Block::OakTrapdoorTop
+                | Block::SpruceTrapdoor
+                | Block::SpruceTrapdoorTop
+                | Block::BirchTrapdoor
+                | Block::BirchTrapdoorTop,
             ) => true,
             _ => false,
         }
@@ -593,7 +619,24 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::OakSlabTop
         | Block::OakFence
         | Block::BirchFence
-        | Block::SpruceFence => vec![Item::Block(block)],
+        | Block::SpruceFence
+        | Block::OakDoorLower
+        | Block::SpruceDoorLower
+        | Block::BirchDoorLower
+        | Block::OakTrapdoor
+        | Block::SpruceTrapdoor
+        | Block::BirchTrapdoor
+        | Block::Candle
+        | Block::WhiteCandle
+        | Block::OrangeCandle => vec![Item::Block(block)],
+        // Upper door half / top trapdoor half drop the base item; the
+        // placer clears the other half directly (no second drop).
+        Block::OakDoorUpper => vec![Item::Block(Block::OakDoorLower)],
+        Block::SpruceDoorUpper => vec![Item::Block(Block::SpruceDoorLower)],
+        Block::BirchDoorUpper => vec![Item::Block(Block::BirchDoorLower)],
+        Block::OakTrapdoorTop => vec![Item::Block(Block::OakTrapdoor)],
+        Block::SpruceTrapdoorTop => vec![Item::Block(Block::SpruceTrapdoor)],
+        Block::BirchTrapdoorTop => vec![Item::Block(Block::BirchTrapdoor)],
         Block::Leaves | Block::Glass | Block::Bedrock | Block::Air | Block::Water => Vec::new(),
     }
 }

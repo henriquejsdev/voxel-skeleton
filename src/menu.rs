@@ -1533,6 +1533,7 @@ pub struct GameMenu {
     /// Multiplayer screen state: typed server address + status line.
     mp_address: String,
     mp_status: String,
+    mp_servers: Vec<String>,
 }
 
 impl GameMenu {
@@ -1614,6 +1615,7 @@ impl GameMenu {
             chat_draft: String::new(),
             mp_address: String::new(),
             mp_status: String::new(),
+            mp_servers: Vec::new(),
         }
     }
 
@@ -3419,32 +3421,77 @@ impl GameMenu {
                 let scr = ctx.screen_rect();
                 let s = menu_ui_scale(scr);
                 self.paint_menu_dirt(ui.painter(), scr);
-                ui.add_space(60.0 * s);
-                self.mc_options_title(ui, t(lang, "Multijogador", "Multiplayer"));
-                ui.add_space(18.0 * s);
+                let painter = ui.painter().clone();
+                ui.add_space(14.0 * s);
+                self.mc_options_title(ui, t(lang, "Multijogador", "Play Multiplayer"));
+                ui.add_space(10.0 * s);
                 ui.vertical_centered(|ui| {
-                    ui.label(t(lang, "Endereço do servidor LAN", "LAN server address"));
+                    // Vanilla server list frame (dark inset + borders);
+                    // rows are the LAN addresses added with Add Server.
+                    let list_w = (420.0 * s).min(scr.width() - 32.0 * s);
+                    let list_h = (scr.height() * 0.34).max(90.0 * s);
+                    let (list_rect, _) = ui.allocate_exact_size(
+                        Vec2::new(list_w, list_h),
+                        egui::Sense::hover(),
+                    );
+                    painter.rect_filled(
+                        list_rect,
+                        egui::CornerRadius::ZERO,
+                        Color32::from_black_alpha(120),
+                    );
+                    painter.rect_stroke(
+                        list_rect,
+                        egui::CornerRadius::ZERO,
+                        Stroke::new(1.0 * s, Color32::GRAY),
+                        egui::StrokeKind::Inside,
+                    );
+                    let mut row_y = list_rect.top() + 6.0 * s;
+                    for server in self.mp_servers.clone() {
+                        let host = server.rsplit('@').next().unwrap_or(&server).to_string();
+                        painter.text(
+                            Pos2::new(list_rect.left() + 10.0 * s, row_y + 8.0 * s),
+                            Align2::LEFT_CENTER,
+                            host,
+                            egui::FontId::proportional((12.0 * s).clamp(9.0, 18.0)),
+                            Color32::WHITE,
+                        );
+                        painter.text(
+                            Pos2::new(list_rect.left() + 10.0 * s, row_y + 22.0 * s),
+                            Align2::LEFT_CENTER,
+                            t(lang, "Servidor LAN", "LAN server"),
+                            egui::FontId::proportional((10.0 * s).clamp(8.0, 15.0)),
+                            Color32::LIGHT_GRAY,
+                        );
+                        row_y += 34.0 * s;
+                    }
+                    // LAN scan line, animated dots like vanilla.
+                    let dots = ".".repeat(1 + ((ctx.input(|i| i.time) * 2.0) as usize % 3));
+                    let scanning = format!(
+                        "{}{dots}",
+                        t(
+                            lang,
+                            "Procurando jogos na rede local",
+                            "Scanning for games on your local network"
+                        )
+                    );
+                    painter.text(
+                        Pos2::new(list_rect.center().x, list_rect.bottom() - 14.0 * s),
+                        Align2::CENTER_CENTER,
+                        scanning,
+                        egui::FontId::proportional((12.0 * s).clamp(9.0, 18.0)),
+                        Color32::WHITE,
+                    );
+                    ui.add_space(10.0 * s);
+                    // Direct-connection address field (Join/Direct below
+                    // dial whatever is typed here).
                     ui.add(
                         egui::TextEdit::singleline(&mut self.mp_address)
                             .desired_width(320.0 * s)
                             .hint_text("127.0.0.1:25565"),
                     );
-                    ui.add_space(8.0 * s);
-                    let addr = self.mp_address.trim().to_string();
-                    if self
-                        .mc_button_sized(
-                            ui,
-                            t(lang, "Conectar", "Connect"),
-                            !addr.is_empty(),
-                            Vec2::new(200.0, 28.0),
-                        )
-                        .clicked()
-                    {
-                        self.mp_status = t(lang, "Conectando...", "Connecting...").to_string();
-                        action = MenuAction::ConnectLan(addr);
-                    }
                     if !self.mp_status.is_empty() {
-                        let failed = self.mp_status.starts_with("Falha");
+                        let failed = self.mp_status.starts_with("Falha")
+                            || self.mp_status.starts_with("Failed");
                         ui.label(
                             egui::RichText::new(&self.mp_status).color(if failed {
                                 Color32::LIGHT_RED
@@ -3454,8 +3501,53 @@ impl GameMenu {
                         );
                     }
                     ui.add_space(10.0 * s);
+                    let addr = self.mp_address.trim().to_string();
+                    let can_connect = !addr.is_empty();
+                    let btn_h = 24.0 * s;
+                    let col_w = (420.0 * s).min(scr.width() - 32.0 * s);
+                    let gap = 4.0 * s;
+                    let w3 = (col_w - 2.0 * gap) / 3.0;
+                    let w2 = (col_w - gap) / 2.0;
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
+                        if self
+                            .mc_button_sized(ui, t(lang, "Entrar no servidor", "Join Server"), can_connect, Vec2::new(w3, btn_h))
+                            .clicked()
+                        {
+                            self.mp_status = t(lang, "Conectando...", "Connecting...").to_string();
+                            action = MenuAction::ConnectLan(addr.clone());
+                        }
+                        if self
+                            .mc_button_sized(ui, t(lang, "Conexão direta", "Direct Connection"), can_connect, Vec2::new(w3, btn_h))
+                            .clicked()
+                        {
+                            self.mp_status = t(lang, "Conectando...", "Connecting...").to_string();
+                            action = MenuAction::ConnectLan(addr.clone());
+                        }
+                        if self
+                            .mc_button_sized(ui, t(lang, "Adicionar servidor", "Add Server"), can_connect, Vec2::new(w3, btn_h))
+                            .clicked()
+                        {
+                            if !self.mp_servers.contains(&addr) {
+                                self.mp_servers.push(addr.clone());
+                            }
+                            self.mp_status = t(lang, "Servidor adicionado", "Server added").to_string();
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
+                        self.mc_button_sized(ui, t(lang, "Editar", "Edit"), false, Vec2::new(w3, btn_h));
+                        self.mc_button_sized(ui, t(lang, "Excluir", "Delete"), false, Vec2::new(w3, btn_h));
+                        if self
+                            .mc_button_sized(ui, t(lang, "Atualizar", "Refresh"), true, Vec2::new(w3, btn_h))
+                            .clicked()
+                        {
+                            self.mp_status.clear();
+                        }
+                    });
+                    ui.add_space(6.0 * s);
                     if self
-                        .mc_button_sized(ui, t(lang, "Voltar", "Back"), true, Vec2::new(200.0, 28.0))
+                        .mc_button_sized(ui, t(lang, "Voltar", "Back"), true, Vec2::new(w2, btn_h))
                         .clicked()
                     {
                         self.goto(Screen::Title);
@@ -4178,7 +4270,9 @@ impl GameMenu {
         // Resource Packs + Accessibility, Telemetry + Credits, Done.
         // Settings without a vanilla home here live where vanilla puts
         // them: mouse (Controls), fullscreen (Video), difficulty (pause).
-        let pair_w = 166.0f32;
+        ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
+        let col_w = ui.available_width().min(420.0).max(200.0);
+        let pair_w = (col_w - 4.0) * 0.5;
         let soon = t(lang, "Em breve", "Coming soon");
 
         let fov_text = match self.opt.fov {
@@ -4291,8 +4385,7 @@ impl GameMenu {
             }
         });
 
-        ui.horizontal(|ui| {
-            ui.add_space(((ui.available_width() - 204.0).max(0.0)) * 0.5);
+        ui.horizontal_centered(|ui| {
             if self
                 .mc_button_sized(ui, t(lang, "Concluído", "Done"), true, Vec2::new(204.0, 26.0))
                 .clicked()
@@ -4410,13 +4503,19 @@ impl GameMenu {
     fn show_paused_ui(&mut self, ui: &mut egui::Ui, state: &MenuUiState) -> MenuAction {
         let lang = self.effective_lang(state);
         let mut action = MenuAction::None;
-        ui.vertical_centered(|ui| {
-            ui.heading(t(lang, "Menu do jogo", "Game Menu"));
-        });
+        self.mc_options_title(ui, t(lang, "Menu do jogo", "Game Menu"));
         ui.add_space(6.0);
-        let pair_w = 166.0f32;
+        // One MC column: full buttons and pairs share the same edge
+        // offsets (pairs were a hardcoded 166px, narrower than the
+        // full-width buttons — the crooked look).
+        ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
+        let col_w = ui.available_width().min(420.0).max(200.0);
+        let pair_w = (col_w - 4.0) * 0.5;
         let soon = t(lang, "Em breve", "Coming soon");
-        if self.mc_button(ui, t(lang, "Voltar ao jogo", "Back to Game"), true).clicked() {
+        if self
+            .mc_button_sized(ui, t(lang, "Voltar ao jogo", "Back to Game"), true, Vec2::new(col_w, 26.0))
+            .clicked()
+        {
             action = MenuAction::ContinueSelected;
         }
         ui.horizontal(|ui| {
@@ -4445,31 +4544,21 @@ impl GameMenu {
                 action = MenuAction::OpenLan;
             }
         });
-        self.mc_button(ui, t(lang, "Mods", "Mods"), false).on_hover_text(t(
-            lang,
-            "Mods chegam numa versão futura",
-            "Mods arrive in a future version",
-        ));
+        ui.vertical_centered(|ui| {
+            self.mc_button_sized(ui, t(lang, "Mods", "Mods"), false, Vec2::new(col_w, 26.0))
+                .on_hover_text(t(
+                    lang,
+                    "Mods chegam numa versão futura",
+                    "Mods arrive in a future version",
+                ));
+        });
+        // Vanilla pause has no Difficulty row (set at world creation).
         if self
-            .mc_button(
-                ui,
-                &format!(
-                    "{}: {}",
-                    t(lang, "Dificuldade", "Difficulty"),
-                    difficulty_label(lang, &self.current_difficulty)
-                ),
-                true,
-            )
-            .clicked()
-        {
-            self.current_difficulty = next_difficulty(&self.current_difficulty).to_string();
-            action = MenuAction::SetDifficulty(self.current_difficulty.clone());
-        }
-        if self
-            .mc_button(
+            .mc_button_sized(
                 ui,
                 t(lang, "Salvar e voltar ao menu principal", "Save and Quit to Title"),
                 true,
+                Vec2::new(col_w, 26.0),
             )
             .clicked()
         {
@@ -5024,8 +5113,16 @@ fn show_creative_palette(
     }
     // Tabs across the top right.
     for (i, tab) in CreativeTab::ALL.iter().enumerate() {
-        let rect = tex_rect(panel, scale, 96.0 + 20.0 * i as f32, 6.0, 18.0, 18.0);
         let active = ui_state.creative_tab == *tab;
+        // Vanilla selected tab sits 2px higher and merges with the panel.
+        let rect = tex_rect(
+            panel,
+            scale,
+            96.0 + 20.0 * i as f32,
+            if active { 4.0 } else { 6.0 },
+            18.0,
+            if active { 20.0 } else { 18.0 },
+        );
         let resp = ui.interact(
             rect,
             egui::Id::new(("creative-tab", i)),
@@ -5060,6 +5157,31 @@ fn show_creative_palette(
         ui_state.creative_page = pages - 1;
     }
     let mut picked = None;
+    // Paint every one of the 45 cells first (vanilla slot recesses):
+    // painting only occupied cells left black holes past the last item.
+    for slot_i in 0..45usize {
+        let col = (slot_i % 9) as f32;
+        let row = (slot_i / 9) as f32;
+        let cell = tex_rect(
+            panel,
+            scale,
+            8.0 + 18.0 * col,
+            28.0 + 18.0 * row,
+            18.0,
+            18.0,
+        );
+        painter.rect_filled(
+            cell,
+            egui::CornerRadius::ZERO,
+            Color32::from_rgb(139, 139, 139),
+        );
+        painter.rect_stroke(
+            cell,
+            egui::CornerRadius::ZERO,
+            Stroke::new(1.0, Color32::from_rgb(55, 55, 55)),
+            egui::StrokeKind::Inside,
+        );
+    }
     for (slot_i, stack) in items
         .iter()
         .skip(ui_state.creative_page * 45)
@@ -5683,7 +5805,7 @@ struct RecipeBookEntry {
 }
 
 /// The game's 7 recipes in display form (see [`RecipeBookEntry`]).
-const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 20] = [
+const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 27] = [
     RecipeBookEntry { pattern: &["L"], result: Item::Block(Block::Planks), result_count: 4, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["P", "P"], result: Item::Stick, result_count: 4, tab: RecipeTab::Tools },
     RecipeBookEntry { pattern: &["PP", "PP"], result: Item::Block(Block::CraftingTable), result_count: 1, tab: RecipeTab::Blocks },
@@ -5704,6 +5826,13 @@ const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 20] = [
     RecipeBookEntry { pattern: &["BSB", "BSB"], result: Item::Block(Block::BirchFence), result_count: 3, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["FSF", "FSF"], result: Item::Block(Block::SpruceFence), result_count: 3, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["CCC", "CCC"], result: Item::Block(Block::CobblestoneWall), result_count: 6, tab: RecipeTab::Blocks },
+    RecipeBookEntry { pattern: &["PP", "PP", "PP"], result: Item::Block(Block::OakDoorLower), result_count: 3, tab: RecipeTab::Blocks },
+    RecipeBookEntry { pattern: &["BB", "BB", "BB"], result: Item::Block(Block::BirchDoorLower), result_count: 3, tab: RecipeTab::Blocks },
+    RecipeBookEntry { pattern: &["FF", "FF", "FF"], result: Item::Block(Block::SpruceDoorLower), result_count: 3, tab: RecipeTab::Blocks },
+    RecipeBookEntry { pattern: &["PPP", "PPP"], result: Item::Block(Block::OakTrapdoor), result_count: 2, tab: RecipeTab::Blocks },
+    RecipeBookEntry { pattern: &["BBB", "BBB"], result: Item::Block(Block::BirchTrapdoor), result_count: 2, tab: RecipeTab::Blocks },
+    RecipeBookEntry { pattern: &["FFF", "FFF"], result: Item::Block(Block::SpruceTrapdoor), result_count: 2, tab: RecipeTab::Blocks },
+    RecipeBookEntry { pattern: &["T", "H"], result: Item::Block(Block::Candle), result_count: 1, tab: RecipeTab::Blocks },
 ];
 
 /// Item for one pattern character (`L` = log, the shapeless recipe's
@@ -5717,6 +5846,8 @@ fn recipe_legend_item(ch: char) -> Option<Item> {
         'I' => Some(Item::IronIngot),
         'B' => Some(Item::Block(Block::BirchPlanks)),
         'F' => Some(Item::Block(Block::SprucePlanks)),
+        'T' => Some(Item::StringItem),
+        'H' => Some(Item::Honeycomb),
         _ => None,
     }
 }
@@ -6814,6 +6945,7 @@ fn item_name(lang: Lang, item: Item) -> &'static str {
         Item::CookedBeef => t(lang, "Bife cozido", "Cooked Beef"),
         Item::CookedChicken => t(lang, "Frango cozido", "Cooked Chicken"),
         Item::CookedMutton => t(lang, "Carneiro cozido", "Cooked Mutton"),
+        Item::Honeycomb => t(lang, "Favo de mel", "Honeycomb"),
     }
 }
 
@@ -6882,6 +7014,15 @@ fn block_name(lang: Lang, block: Block) -> &'static str {
         Block::BirchFence => t(lang, "Cerca de bétula", "Birch Fence"),
         Block::SpruceFence => t(lang, "Cerca de abeto", "Spruce Fence"),
         Block::CobblestoneWall => t(lang, "Muro de pedra", "Cobblestone Wall"),
+        Block::OakDoorLower | Block::OakDoorUpper => t(lang, "Porta de carvalho", "Oak Door"),
+        Block::SpruceDoorLower | Block::SpruceDoorUpper => t(lang, "Porta de abeto", "Spruce Door"),
+        Block::BirchDoorLower | Block::BirchDoorUpper => t(lang, "Porta de bétula", "Birch Door"),
+        Block::OakTrapdoor | Block::OakTrapdoorTop => t(lang, "Alçapão de carvalho", "Oak Trapdoor"),
+        Block::SpruceTrapdoor | Block::SpruceTrapdoorTop => t(lang, "Alçapão de abeto", "Spruce Trapdoor"),
+        Block::BirchTrapdoor | Block::BirchTrapdoorTop => t(lang, "Alçapão de bétula", "Birch Trapdoor"),
+        Block::Candle => t(lang, "Vela", "Candle"),
+        Block::WhiteCandle => t(lang, "Vela branca", "White Candle"),
+        Block::OrangeCandle => t(lang, "Vela laranja", "Orange Candle"),
     }
 }
 
@@ -8213,7 +8354,7 @@ mod tests {
     fn recipe_book_entries_mirror_crafting() {
         // The panel lists the game's 7 recipes and every mirrored pattern
         // really matches through the real crafting matcher.
-        assert_eq!(RECIPE_BOOK_ENTRIES.len(), 20, "the game has 20 recipes");
+        assert_eq!(RECIPE_BOOK_ENTRIES.len(), 27, "the game has 27 recipes");
         for entry in &RECIPE_BOOK_ENTRIES {
             let grid = recipe_grid(entry.pattern);
             assert_eq!(
@@ -8228,11 +8369,11 @@ mod tests {
     #[test]
     fn creative_palette_tabs_and_search() {
         let all = creative_palette(CreativeTab::All, "", Lang::Pt);
-        assert_eq!(all.len(), 75, "63 blocks + 11 tools/stick/bow + apple");
+        assert_eq!(all.len(), 84, "72 blocks + 11 tools/stick/bow + apple");
         assert_eq!(all[0].item, Item::Block(Block::Grass));
         assert_eq!(all[0].count, 64);
         let blocks = creative_palette(CreativeTab::Blocks, "", Lang::Pt);
-        assert_eq!(blocks.len(), 63);
+        assert_eq!(blocks.len(), 72);
         let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
         assert_eq!(tools.len(), 11);
         assert_eq!(tools[0].item, Item::Stick);
@@ -8253,12 +8394,12 @@ mod tests {
         // All tab, no query: every entry in book order.
         assert_eq!(
             recipe_book_visible(RecipeTab::All, "", false, Lang::Pt, &inventory, &grid),
-            vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+            vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26]
         );
-        // Blocks tab: tábuas (0) + mesa de trabalho (2).
+        // Blocks tab: tábuas (0) + mesa de trabalho (2) + v0.22 doors etc.
         assert_eq!(
             recipe_book_visible(RecipeTab::Blocks, "", false, Lang::Pt, &inventory, &grid),
-            vec![0, 2, 12, 13, 14, 15, 16, 17, 18, 19]
+            vec![0, 2, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26]
         );
         // Tools tab: graveto + picaretas + machados.
         assert_eq!(

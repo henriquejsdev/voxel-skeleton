@@ -25,6 +25,14 @@ const SHAPED: &[(&[&str], Item, u8)] = &[
     (&["BSB", "BSB"], Item::Block(Block::BirchFence), 3),
     (&["FSF", "FSF"], Item::Block(Block::SpruceFence), 3),
     (&["CCC", "CCC"], Item::Block(Block::CobblestoneWall), 6),
+    // v0.22 doors (6 planks -> 3), trapdoors (6 planks -> 2), candle.
+    (&["PP", "PP", "PP"], Item::Block(Block::OakDoorLower), 3),
+    (&["BB", "BB", "BB"], Item::Block(Block::BirchDoorLower), 3),
+    (&["FF", "FF", "FF"], Item::Block(Block::SpruceDoorLower), 3),
+    (&["PPP", "PPP"], Item::Block(Block::OakTrapdoor), 2),
+    (&["BBB", "BBB"], Item::Block(Block::BirchTrapdoor), 2),
+    (&["FFF", "FFF"], Item::Block(Block::SpruceTrapdoor), 2),
+    (&["T", "H"], Item::Block(Block::Candle), 1),
 ];
 
 /// A matched recipe: the result stack plus the original grid indices of
@@ -48,6 +56,8 @@ fn legend(ch: char) -> Option<Item> {
         'I' => Some(Item::IronIngot),
         'B' => Some(Item::Block(Block::BirchPlanks)),
         'F' => Some(Item::Block(Block::SprucePlanks)),
+        'T' => Some(Item::StringItem),
+        'H' => Some(Item::Honeycomb),
         _ => None,
     }
 }
@@ -474,6 +484,55 @@ mod tests {
         assert_eq!(result.durability, Some(131));
         // Every pattern cell was count 1, so all are cleared.
         assert!(grid.iter().all(|cell| cell.is_none()));
+    }
+
+    #[test]
+    fn v022_door_trapdoor_candle_recipes() {
+        let birch = |c: u8| s(Item::Block(Block::BirchPlanks), c);
+        let spruce = |c: u8| s(Item::Block(Block::SprucePlanks), c);
+        // Oak door: 2 wide x 3 tall planks in 3x3 -> 3 doors.
+        let grid = [
+            None, planks(1), planks(1),
+            None, planks(1), planks(1),
+            None, planks(1), planks(1),
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Block(Block::OakDoorLower), 3))
+        );
+        // Birch trapdoor: 3x2 birch planks -> 2.
+        let grid = [
+            birch(1), birch(1), birch(1),
+            birch(1), birch(1), birch(1),
+            None, None, None,
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Block(Block::BirchTrapdoor), 2))
+        );
+        // Spruce door -> 3.
+        let grid = [
+            spruce(1), spruce(1), None,
+            spruce(1), spruce(1), None,
+            spruce(1), spruce(1), None,
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Block(Block::SpruceDoorLower), 3))
+        );
+        // Candle: string over honeycomb -> 1.
+        let grid = [
+            s(Item::StringItem, 1), None,
+            s(Item::Honeycomb, 1), None,
+        ];
+        assert_eq!(
+            match_recipe(&grid, 2),
+            Some(ItemStack::new(Item::Block(Block::Candle), 1))
+        );
+        // Wrong wood mix is none.
+        let mut mixed = grid.clone();
+        mixed[2] = planks(1);
+        assert_eq!(match_recipe(&mixed, 2), None);
     }
 
     #[test]

@@ -92,6 +92,23 @@ pub enum Block {
     BirchFence,
     SpruceFence,
     CobblestoneWall,
+    // v0.22 doors/trapdoors/candles (ids 65..=79; doors carry lower/upper
+    // halves, trapdoors bottom/top halves, like slabs).
+    OakDoorLower,
+    OakDoorUpper,
+    SpruceDoorLower,
+    SpruceDoorUpper,
+    BirchDoorLower,
+    BirchDoorUpper,
+    OakTrapdoor,
+    OakTrapdoorTop,
+    SpruceTrapdoor,
+    SpruceTrapdoorTop,
+    BirchTrapdoor,
+    BirchTrapdoorTop,
+    Candle,
+    WhiteCandle,
+    OrangeCandle,
 }
 
 impl Block {
@@ -162,6 +179,21 @@ impl Block {
             62 => Block::BirchFence,
             63 => Block::SpruceFence,
             64 => Block::CobblestoneWall,
+            65 => Block::OakDoorLower,
+            66 => Block::OakDoorUpper,
+            67 => Block::SpruceDoorLower,
+            68 => Block::SpruceDoorUpper,
+            69 => Block::BirchDoorLower,
+            70 => Block::BirchDoorUpper,
+            71 => Block::OakTrapdoor,
+            72 => Block::OakTrapdoorTop,
+            73 => Block::SpruceTrapdoor,
+            74 => Block::SpruceTrapdoorTop,
+            75 => Block::BirchTrapdoor,
+            76 => Block::BirchTrapdoorTop,
+            77 => Block::Candle,
+            78 => Block::WhiteCandle,
+            79 => Block::OrangeCandle,
             _ => Block::Air,
         }
     }
@@ -233,6 +265,21 @@ impl Block {
             Block::BirchFence => 62,
             Block::SpruceFence => 63,
             Block::CobblestoneWall => 64,
+            Block::OakDoorLower => 65,
+            Block::OakDoorUpper => 66,
+            Block::SpruceDoorLower => 67,
+            Block::SpruceDoorUpper => 68,
+            Block::BirchDoorLower => 69,
+            Block::BirchDoorUpper => 70,
+            Block::OakTrapdoor => 71,
+            Block::OakTrapdoorTop => 72,
+            Block::SpruceTrapdoor => 73,
+            Block::SpruceTrapdoorTop => 74,
+            Block::BirchTrapdoor => 75,
+            Block::BirchTrapdoorTop => 76,
+            Block::Candle => 77,
+            Block::WhiteCandle => 78,
+            Block::OrangeCandle => 79,
         }
     }
 
@@ -303,6 +350,21 @@ impl Block {
             Block::BirchFence => "birch_fence",
             Block::SpruceFence => "spruce_fence",
             Block::CobblestoneWall => "cobblestone_wall",
+            Block::OakDoorLower => "oak_door_lower",
+            Block::OakDoorUpper => "oak_door_upper",
+            Block::SpruceDoorLower => "spruce_door_lower",
+            Block::SpruceDoorUpper => "spruce_door_upper",
+            Block::BirchDoorLower => "birch_door_lower",
+            Block::BirchDoorUpper => "birch_door_upper",
+            Block::OakTrapdoor => "oak_trapdoor",
+            Block::OakTrapdoorTop => "oak_trapdoor_top",
+            Block::SpruceTrapdoor => "spruce_trapdoor",
+            Block::SpruceTrapdoorTop => "spruce_trapdoor_top",
+            Block::BirchTrapdoor => "birch_trapdoor",
+            Block::BirchTrapdoorTop => "birch_trapdoor_top",
+            Block::Candle => "candle",
+            Block::WhiteCandle => "white_candle",
+            Block::OrangeCandle => "orange_candle",
         }
     }
 
@@ -373,6 +435,15 @@ impl Block {
             Block::BirchFence => "minecraft:birch_fence",
             Block::SpruceFence => "minecraft:spruce_fence",
             Block::CobblestoneWall => "minecraft:cobblestone_wall",
+            Block::OakDoorLower | Block::OakDoorUpper => "minecraft:oak_door",
+            Block::SpruceDoorLower | Block::SpruceDoorUpper => "minecraft:spruce_door",
+            Block::BirchDoorLower | Block::BirchDoorUpper => "minecraft:birch_door",
+            Block::OakTrapdoor | Block::OakTrapdoorTop => "minecraft:oak_trapdoor",
+            Block::SpruceTrapdoor | Block::SpruceTrapdoorTop => "minecraft:spruce_trapdoor",
+            Block::BirchTrapdoor | Block::BirchTrapdoorTop => "minecraft:birch_trapdoor",
+            Block::Candle => "minecraft:candle",
+            Block::WhiteCandle => "minecraft:white_candle",
+            Block::OrangeCandle => "minecraft:orange_candle",
         }
     }
 
@@ -387,6 +458,41 @@ impl Block {
                 | Block::BirchFence
                 | Block::SpruceFence
                 | Block::CobblestoneWall
+                | Block::OakDoorLower
+                | Block::OakDoorUpper
+                | Block::SpruceDoorLower
+                | Block::SpruceDoorUpper
+                | Block::BirchDoorLower
+                | Block::BirchDoorUpper
+                | Block::OakTrapdoor
+                | Block::OakTrapdoorTop
+                | Block::SpruceTrapdoor
+                | Block::SpruceTrapdoorTop
+                | Block::BirchTrapdoor
+                | Block::BirchTrapdoorTop
+                | Block::Candle
+                | Block::WhiteCandle
+                | Block::OrangeCandle
+        )
+    }
+
+    /// The other half of a door (lower <-> upper); `None` for non-doors.
+    pub fn door_pair(self) -> Option<Block> {
+        match self {
+            Block::OakDoorLower => Some(Block::OakDoorUpper),
+            Block::OakDoorUpper => Some(Block::OakDoorLower),
+            Block::SpruceDoorLower => Some(Block::SpruceDoorUpper),
+            Block::SpruceDoorUpper => Some(Block::SpruceDoorLower),
+            Block::BirchDoorLower => Some(Block::BirchDoorUpper),
+            Block::BirchDoorUpper => Some(Block::BirchDoorLower),
+            _ => None,
+        }
+    }
+
+    pub fn is_door_lower(self) -> bool {
+        matches!(
+            self,
+            Block::OakDoorLower | Block::SpruceDoorLower | Block::BirchDoorLower
         )
     }
 
@@ -402,8 +508,24 @@ impl Block {
         self.is_opaque()
             || matches!(
                 self,
-                Block::Glass | Block::Leaves | Block::OakFence | Block::BirchFence
-                    | Block::SpruceFence | Block::CobblestoneWall
+                Block::Glass
+                    | Block::Leaves
+                    | Block::OakFence
+                    | Block::BirchFence
+                    | Block::SpruceFence
+                    | Block::CobblestoneWall
+                    | Block::OakDoorLower
+                    | Block::OakDoorUpper
+                    | Block::SpruceDoorLower
+                    | Block::SpruceDoorUpper
+                    | Block::BirchDoorLower
+                    | Block::BirchDoorUpper
+                    | Block::OakTrapdoor
+                    | Block::OakTrapdoorTop
+                    | Block::SpruceTrapdoor
+                    | Block::SpruceTrapdoorTop
+                    | Block::BirchTrapdoor
+                    | Block::BirchTrapdoorTop
             )
     }
 
@@ -418,6 +540,21 @@ impl Block {
                 | Block::BirchFence
                 | Block::SpruceFence
                 | Block::CobblestoneWall
+                | Block::OakDoorLower
+                | Block::OakDoorUpper
+                | Block::SpruceDoorLower
+                | Block::SpruceDoorUpper
+                | Block::BirchDoorLower
+                | Block::BirchDoorUpper
+                | Block::OakTrapdoor
+                | Block::OakTrapdoorTop
+                | Block::SpruceTrapdoor
+                | Block::SpruceTrapdoorTop
+                | Block::BirchTrapdoor
+                | Block::BirchTrapdoorTop
+                | Block::Candle
+                | Block::WhiteCandle
+                | Block::OrangeCandle
         )
     }
 
@@ -489,6 +626,20 @@ impl Block {
             Block::BirchFence => 2.0,
             Block::SpruceFence => 2.0,
             Block::CobblestoneWall => 2.0,
+            // Vanilla: wooden doors/trapdoors 3.0, candles 0.1.
+            Block::OakDoorLower
+            | Block::OakDoorUpper
+            | Block::SpruceDoorLower
+            | Block::SpruceDoorUpper
+            | Block::BirchDoorLower
+            | Block::BirchDoorUpper
+            | Block::OakTrapdoor
+            | Block::OakTrapdoorTop
+            | Block::SpruceTrapdoor
+            | Block::SpruceTrapdoorTop
+            | Block::BirchTrapdoor
+            | Block::BirchTrapdoorTop => 3.0,
+            Block::Candle | Block::WhiteCandle | Block::OrangeCandle => 0.1,
         }
     }
 
@@ -636,6 +787,20 @@ impl Block {
             Block::BirchFence => 75,
             Block::SpruceFence => 78,
             Block::CobblestoneWall => 12,
+            // Door/trapdoor tiles reuse the wood's planks tile (109/110 are
+            // the oak door bottom/top pack tiles, used for oak halves).
+            Block::OakDoorLower => 109,
+            Block::OakDoorUpper => 110,
+            Block::SpruceDoorLower => 78,
+            Block::SpruceDoorUpper => 78,
+            Block::BirchDoorLower => 75,
+            Block::BirchDoorUpper => 75,
+            Block::OakTrapdoor | Block::OakTrapdoorTop => 4,
+            Block::SpruceTrapdoor | Block::SpruceTrapdoorTop => 78,
+            Block::BirchTrapdoor | Block::BirchTrapdoorTop => 75,
+            Block::Candle => 57,
+            Block::WhiteCandle => 57,
+            Block::OrangeCandle => 58,
         }
     }
 
@@ -650,7 +815,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 63] = [
+pub const ALL_PLACEABLE: [Block; 72] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -714,6 +879,15 @@ pub const ALL_PLACEABLE: [Block; 63] = [
     Block::BirchFence,
     Block::SpruceFence,
     Block::CobblestoneWall,
+    Block::OakDoorLower,
+    Block::SpruceDoorLower,
+    Block::BirchDoorLower,
+    Block::OakTrapdoor,
+    Block::SpruceTrapdoor,
+    Block::BirchTrapdoor,
+    Block::Candle,
+    Block::WhiteCandle,
+    Block::OrangeCandle,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -732,7 +906,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 65] = [
+    const ALL: [Block; 80] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -798,6 +972,21 @@ mod tests {
         Block::BirchFence,
         Block::SpruceFence,
         Block::CobblestoneWall,
+        Block::OakDoorLower,
+        Block::OakDoorUpper,
+        Block::SpruceDoorLower,
+        Block::SpruceDoorUpper,
+        Block::BirchDoorLower,
+        Block::BirchDoorUpper,
+        Block::OakTrapdoor,
+        Block::OakTrapdoorTop,
+        Block::SpruceTrapdoor,
+        Block::SpruceTrapdoorTop,
+        Block::BirchTrapdoor,
+        Block::BirchTrapdoorTop,
+        Block::Candle,
+        Block::WhiteCandle,
+        Block::OrangeCandle,
     ];
 
     #[test]
@@ -806,7 +995,7 @@ mod tests {
             assert_eq!(b.id(), i as u8, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(65), Block::Air);
+        assert_eq!(Block::from_id(80), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 
@@ -1131,5 +1320,49 @@ mod tests {
                 Block::Sand,
             ]
         );
+    }
+
+    #[test]
+    fn block_v022_doors_trapdoors_candles() {
+        // ids 65..=79 roundtrip + door pairing.
+        assert_eq!(Block::OakDoorLower.id(), 65);
+        assert_eq!(Block::OakDoorUpper.id(), 66);
+        assert_eq!(Block::SpruceDoorLower.id(), 67);
+        assert_eq!(Block::BirchDoorUpper.id(), 70);
+        assert_eq!(Block::OakTrapdoor.id(), 71);
+        assert_eq!(Block::BirchTrapdoorTop.id(), 76);
+        assert_eq!(Block::Candle.id(), 77);
+        assert_eq!(Block::WhiteCandle.id(), 78);
+        assert_eq!(Block::OrangeCandle.id(), 79);
+        assert_eq!(Block::OakDoorLower.door_pair(), Some(Block::OakDoorUpper));
+        assert_eq!(Block::OakDoorUpper.door_pair(), Some(Block::OakDoorLower));
+        assert_eq!(Block::SpruceDoorLower.door_pair(), Some(Block::SpruceDoorUpper));
+        assert_eq!(Block::BirchDoorUpper.door_pair(), Some(Block::BirchDoorLower));
+        assert_eq!(Block::Stone.door_pair(), None);
+        assert!(Block::OakDoorLower.is_door_lower());
+        assert!(!Block::OakDoorUpper.is_door_lower());
+        assert_eq!(Block::OakDoorLower.canonical_name(), "minecraft:oak_door");
+        assert_eq!(Block::OakDoorUpper.canonical_name(), "minecraft:oak_door");
+        assert_eq!(Block::SpruceTrapdoorTop.canonical_name(), "minecraft:spruce_trapdoor");
+        assert_eq!(Block::Candle.canonical_name(), "minecraft:candle");
+        assert_eq!(Block::WhiteCandle.canonical_name(), "minecraft:white_candle");
+        assert_eq!(Block::OrangeCandle.canonical_name(), "minecraft:orange_candle");
+        // Doors/trapdoors solid but non-opaque; candles non-solid.
+        for b in [Block::OakDoorLower, Block::SpruceTrapdoorTop, Block::BirchTrapdoor] {
+            assert!(b.is_solid(), "{b:?}");
+            assert!(!b.is_opaque(), "{b:?}");
+            assert!(b.is_transparent(), "{b:?}");
+        }
+        for b in [Block::Candle, Block::WhiteCandle, Block::OrangeCandle] {
+            assert!(!b.is_solid(), "{b:?}");
+            assert!(!b.is_opaque(), "{b:?}");
+        }
+        assert_eq!(Block::OakDoorLower.hardness(), 3.0);
+        assert_eq!(Block::OakTrapdoor.hardness(), 3.0);
+        assert_eq!(Block::Candle.hardness(), 0.1);
+        assert_eq!(Block::OakDoorLower.tile(Face::North), 109);
+        assert_eq!(Block::OakDoorUpper.tile(Face::North), 110);
+        assert_eq!(Block::SpruceTrapdoor.tile(Face::North), 78);
+        assert_eq!(Block::OrangeCandle.tile(Face::North), 58);
     }
 }

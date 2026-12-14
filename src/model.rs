@@ -424,6 +424,16 @@ fn cube_element(textures: [&str; 6]) -> ModelElement {
     }
 }
 
+/// One box with a single texture on every face (v0.22 door/trapdoor/
+/// candle fallback shapes); faces cull against their own direction.
+fn box_element(from: [f32; 3], to: [f32; 3], texture: &str) -> ModelElement {
+    let mut faces: [Option<ModelFace>; 6] = std::array::from_fn(|_| None);
+    for (idx, dir) in ModelDir::ALL.iter().enumerate() {
+        faces[idx] = Some(std_face(*dir, texture));
+    }
+    ModelElement { from, to, faces }
+}
+
 /// Hardcoded fallback shapes (dimensions/textures/tints from the v0.7
 /// research table) used when no pack model resolves for `block`.
 /// Face textures are the atlas tile paths for the block's faces (via the
@@ -541,6 +551,37 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
             vec![core, arm_ns, arm_ew]
         }
         Block::Water => vec![cube_element([tile_path(block.tile(Face::North), "block/water_still"); 6])],
+        // v0.22: door halves are the vanilla [0,0,0]-[3,16,16] slab
+        // (door_bottom_left / door_top_left bounds); trapdoors are the
+        // 3px horizontal slab at the bottom (or top) of the cell;
+        // candles are one small wax box (1-candle count).
+        Block::OakDoorLower
+        | Block::OakDoorUpper
+        | Block::SpruceDoorLower
+        | Block::SpruceDoorUpper
+        | Block::BirchDoorLower
+        | Block::BirchDoorUpper => vec![box_element(
+            [0.0, 0.0, 0.0],
+            [3.0, 16.0, 16.0],
+            tile_path(block.tile(Face::North), "block/oak_door_bottom"),
+        )],
+        Block::OakTrapdoor | Block::SpruceTrapdoor | Block::BirchTrapdoor => vec![box_element(
+            [0.0, 0.0, 0.0],
+            [16.0, 3.0, 16.0],
+            tile_path(block.tile(Face::North), "block/oak_planks"),
+        )],
+        Block::OakTrapdoorTop | Block::SpruceTrapdoorTop | Block::BirchTrapdoorTop => {
+            vec![box_element(
+                [0.0, 13.0, 0.0],
+                [16.0, 16.0, 16.0],
+                tile_path(block.tile(Face::North), "block/oak_planks"),
+            )]
+        }
+        Block::Candle | Block::WhiteCandle | Block::OrangeCandle => vec![box_element(
+            [6.0, 0.0, 6.0],
+            [10.0, 7.0, 10.0],
+            tile_path(block.tile(Face::North), "block/white_wool"),
+        )],
         _ => {
             // Full cube_all blocks (dirt, stone, planks, sand, glass,
             // bedrock, cobblestone, ores): one texture on every face,
@@ -750,6 +791,24 @@ mod tests {
         assert_ne!(top, side);
         assert_eq!(top, "block/deepslate_top");
         assert_eq!(side, "block/deepslate");
+    }
+
+    #[test]
+    fn fallback_v022_door_trapdoor_candle_shapes() {
+        for b in [Block::OakDoorLower, Block::SpruceDoorUpper, Block::BirchDoorLower] {
+            let els = fallback_elements(b);
+            assert_eq!(els.len(), 1, "{b:?}");
+            assert_eq!(els[0].from, [0.0, 0.0, 0.0], "{b:?}");
+            assert_eq!(els[0].to, [3.0, 16.0, 16.0], "{b:?}");
+        }
+        let bottom = fallback_elements(Block::OakTrapdoor);
+        assert_eq!(bottom[0].to, [16.0, 3.0, 16.0]);
+        let top = fallback_elements(Block::SpruceTrapdoorTop);
+        assert_eq!(top[0].from, [0.0, 13.0, 0.0]);
+        assert_eq!(top[0].to, [16.0, 16.0, 16.0]);
+        let candle = fallback_elements(Block::Candle);
+        assert_eq!(candle[0].from, [6.0, 0.0, 6.0]);
+        assert_eq!(candle[0].to, [10.0, 7.0, 10.0]);
     }
 
     #[test]

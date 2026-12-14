@@ -2253,7 +2253,14 @@ fn spawn_reader(stream: std::net::TcpStream, tx: std::sync::mpsc::Sender<NetEven
         let mut buf = [0u8; 8192];
         loop {
             match reader.read(&mut buf) {
-                Ok(0) | Err(_) => {
+                Ok(0) => {
+                    let _ = tx.send(NetEvent::Gone);
+                    break;
+                }
+                // LAN socket read timeouts (net::LAN_READ_TIMEOUT) must not
+                // look like a disconnect: keep reading.
+                Err(e) if net::is_timeout_retryable(&e) => continue,
+                Err(_) => {
                     let _ = tx.send(NetEvent::Gone);
                     break;
                 }
@@ -3527,6 +3534,10 @@ struct App {
     lan_hosting: bool,
     remote_player: Option<RemotePose>,
     net_pos_acc: f32,
+    /// Client handshake deadline: a connect that never receives Hello
+    /// (host paused forever, foreign service on the port) fails with a
+    /// timeout status instead of hanging on "Conectando..." forever.
+    net_connect_deadline: Option<Instant>,
     /// Live arrows (player + skeleton shots); runtime-only.
     arrows: Vec<Arrow>,
     bow_charging: bool,
@@ -3668,6 +3679,7 @@ impl App {
             lan_hosting: false,
             remote_player: None,
             net_pos_acc: 0.0,
+            net_connect_deadline: None,
             arrows: Vec::new(),
             bow_charging: false,
             bow_charge: 0.0,
@@ -5056,7 +5068,7 @@ impl App {
             };
             match listener.accept() {
                 Ok((stream, _)) => {
-                    let _ = stream.set_nodelay(true);
+                    let _ = net::configure_lan_stream(&stream);
                     let writer = std::sync::Arc::new(std::sync::Mutex::new(
                         stream.try_clone().expect("clone peer stream"),
                     ));
@@ -5088,9 +5100,8 @@ impl App {
         let addr = normalize_lan_addr(&addr);
         let (tx, rx) = std::sync::mpsc::channel::<NetEvent>();
         let tx2 = tx.clone();
-        std::thread::spawn(move || match std::net::TcpStream::connect(&addr) {
+        std::thread::spawn(move || match net::connect_timeout(&addr, net::LAN_CONNECT_TIMEOUT) {
             Ok(stream) => {
-                let _ = stream.set_nodelay(true);
                 let writer = std::sync::Arc::new(std::sync::Mutex::new(
                     stream.try_clone().expect("clone peer stream"),
                 ));
@@ -5102,8 +5113,12 @@ impl App {
             }
         });
         self.net_rx = Some(rx);
+        self.net_connect_deadline = Some(Instant::now() + net::LAN_HELLO_TIMEOUT);
         if let Some(menu) = &mut self.menu {
-            menu.set_mp_status("Conectando...".to_string());
+            let pt = self.options.lang == menu::Lang::Pt;
+            menu.set_mp_status(
+                if pt { "Conectando..." } else { "Connecting..." }.to_string(),
+            );
         }
     }
 
@@ -5178,6 +5193,7 @@ impl App {
                 NetEvent::Gone => {
                     self.net_writer = None;
                     self.net_rx = None;
+                    self.net_connect_deadline = None;
                     self.remote_player = None;
                     if self.is_lan_client {
                         self.is_lan_client = false;
@@ -5209,8 +5225,13 @@ impl App {
                 NetEvent::ConnectFailed(e) => {
                     self.lan_hosting = false;
                     self.net_rx = None;
+                    self.net_connect_deadline = None;
                     if let Some(menu) = &mut self.menu {
-                        menu.set_mp_status(format!("Falha: {e}"));
+                        let pt = self.options.lang == menu::Lang::Pt;
+                        menu.set_mp_status(format!(
+                            "{}: {e}",
+                            if pt { "Falha" } else { "Failed" }
+                        ));
                     }
                     let pt = self.options.lang == menu::Lang::Pt;
                     self.chat_sys(format!(
@@ -5277,13 +5298,16 @@ impl App {
             self.allow_cheats = false;
             self.current_world_dir = None;
             self.is_lan_client = true;
+            self.net_connect_deadline = None;
             self.item_entities.clear();
             self.mobs.clear();
             self.particles.clear();
             self.clear_renderer_meshes();
             self.loading_center = Some(player_chunk(spawn));
             self.time_accumulator = 0.0;
-            self.remote_player = None;
+            // Seed the remote pose from Hello so the host is visible the
+            // instant the client joins (first Pos arrives ~0.1s later).
+            self.remote_player = Some(RemotePose { pos, yaw, pitch });
             if let Some(menu) = &mut self.menu {
                 self.furnace_open_pos = None;
             menu.clear_chat();
@@ -6157,6 +6181,25 @@ impl App {
                 .set_block(hit.block[0], hit.block[1], hit.block[2], Block::Air)
             {
                 self.remesh_dirty(hit.block[0], hit.block[2]);
+                // v0.22: breaking one door half clears the other half
+                // directly (single drop comes from the broken half).
+                if let Some(pair) = block.door_pair() {
+                    let py = if block.is_door_lower() {
+                        hit.block[1] + 1
+                    } else {
+                        hit.block[1] - 1
+                    };
+                    if self.world.get_block(hit.block[0], py, hit.block[2]) == pair
+                        && self.world.set_block(hit.block[0], py, hit.block[2], Block::Air)
+                    {
+                        self.net_send(net::NetMsg::Block {
+                            x: hit.block[0],
+                            y: py,
+                            z: hit.block[2],
+                            block: Block::Air.id(),
+                        });
+                    }
+                }
                 if !self.is_creative() {
                     // Vanilla: the broken block's drops pop out as item
                     // entities at the block (never straight into the
@@ -6264,7 +6307,38 @@ impl App {
         match block {
             Block::OakSlab if normal == [0, -1, 0] => Block::OakSlabTop,
             Block::CobbleSlab if normal == [0, -1, 0] => Block::CobbleSlabTop,
+            // v0.22 trapdoors: bottom-face click mounts the top half.
+            Block::OakTrapdoor if normal == [0, -1, 0] => Block::OakTrapdoorTop,
+            Block::SpruceTrapdoor if normal == [0, -1, 0] => Block::SpruceTrapdoorTop,
+            Block::BirchTrapdoor if normal == [0, -1, 0] => Block::BirchTrapdoorTop,
             _ => block,
+        }
+    }
+
+    /// v0.22: placing a door lower half also places its upper half in the
+    /// cell above (air/water only, never into the player).
+    fn place_door_upper(&mut self, target: [i32; 3], block: Block) {
+        if !block.is_door_lower() {
+            return;
+        }
+        let Some(upper) = block.door_pair() else {
+            return;
+        };
+        let above = [target[0], target[1] + 1, target[2]];
+        let existing = self.world.get_block(above[0], above[1], above[2]);
+        if existing != Block::Air && existing != Block::Water {
+            return;
+        }
+        if block_cell_intersects_player(&self.player, above) {
+            return;
+        }
+        if self.world.set_block(above[0], above[1], above[2], upper) {
+            self.net_send(net::NetMsg::Block {
+                x: above[0],
+                y: above[1],
+                z: above[2],
+                block: upper.id(),
+            });
         }
     }
 
@@ -6305,6 +6379,7 @@ impl App {
             };
             let block = Self::placed_block_variant(block, &self.player, hit.normal);
             if self.world.set_block(target[0], target[1], target[2], block) {
+                self.place_door_upper(target, block);
                 self.remesh_dirty(target[0], target[2]);
                 self.net_send(net::NetMsg::Block {
                     x: target[0],
@@ -6334,6 +6409,7 @@ impl App {
         }
         let block = Self::placed_block_variant(block, &self.player, hit.normal);
         if self.world.set_block(target[0], target[1], target[2], block) {
+            self.place_door_upper(target, block);
             self.remesh_dirty(target[0], target[2]);
             self.net_send(net::NetMsg::Block {
                 x: target[0],
@@ -6441,6 +6517,47 @@ impl App {
         let on_title = matches!(self.screen(), Some(Screen::Title));
         let on_loading = matches!(self.screen(), Some(Screen::Loading));
         let mut loading_state: Option<(u8, String)> = None;
+
+        // LAN networking runs on EVERY frame, menus included: the host
+        // sends Hello from the pause menu and the client drains
+        // Hello/ConnectFailed from the Multiplayer screen. Gating this on
+        // `playing` deadlocked both sides ("Conectando..." forever).
+        self.poll_net();
+        self.net_pos_acc += dt;
+        if self.net_pos_acc >= 0.1 && self.net_writer.is_some() {
+            self.net_pos_acc = 0.0;
+            let msg = net::NetMsg::Pos {
+                pos: self.player.pos,
+                yaw: self.player.yaw,
+                pitch: self.player.pitch,
+            };
+            self.net_send(msg);
+        }
+        if let Some(deadline) = self.net_connect_deadline {
+            if Instant::now() >= deadline && !self.is_lan_client {
+                self.net_connect_deadline = None;
+                self.net_rx = None;
+                self.net_writer = None;
+                let pt = self.options.lang == menu::Lang::Pt;
+                if let Some(menu) = &mut self.menu {
+                    menu.set_mp_status(
+                        if pt {
+                            "Falha: tempo esgotado — o host não respondeu".to_string()
+                        } else {
+                            "Failed: connection timed out — host did not respond".to_string()
+                        },
+                    );
+                }
+                self.chat_sys(
+                    if pt {
+                        "LAN falhou: tempo esgotado (sem Hello do host)"
+                    } else {
+                        "LAN failed: timed out (no Hello from host)"
+                    }
+                    .to_string(),
+                );
+            }
+        }
 
         if playing {
             // Day/night clock: dt * 20 ticks/s, fractional ticks accumulate.
@@ -6658,17 +6775,6 @@ impl App {
             self.tick_item_entities(dt);
             self.tick_mobs(dt);
             self.tick_furnaces(dt);
-            self.poll_net();
-            self.net_pos_acc += dt;
-            if self.net_pos_acc >= 0.1 && self.net_writer.is_some() {
-                self.net_pos_acc = 0.0;
-                let msg = net::NetMsg::Pos {
-                    pos: self.player.pos,
-                    yaw: self.player.yaw,
-                    pitch: self.player.pitch,
-                };
-                self.net_send(msg);
-            }
             update_particles(&mut self.particles, dt);
             self.swing_timer = (self.swing_timer - dt).max(0.0);
             // Holding attack keeps swinging like vanilla: the swing
@@ -9669,6 +9775,15 @@ mod tests {
         assert_eq!(
             App::placed_block_variant(Block::CobbleSlab, &p, [0, 1, 0]),
             Block::CobbleSlab
+        );
+        // v0.22 trapdoor clicked from below becomes the top half.
+        assert_eq!(
+            App::placed_block_variant(Block::OakTrapdoor, &p, [0, -1, 0]),
+            Block::OakTrapdoorTop
+        );
+        assert_eq!(
+            App::placed_block_variant(Block::SpruceTrapdoor, &p, [0, 1, 0]),
+            Block::SpruceTrapdoor
         );
         // Non-stair/slab blocks pass through untouched.
         assert_eq!(

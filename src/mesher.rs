@@ -399,7 +399,7 @@ pub fn build_chunk_mesh_with_models(
     // per cell for every unmodelled block).
     static FALLBACKS: std::sync::OnceLock<Vec<Vec<ModelElement>>> = std::sync::OnceLock::new();
     let fallbacks = FALLBACKS.get_or_init(|| {
-        (0..48)
+        (0..80)
             .map(|i| fallback_elements(Block::from_id(i as u8)))
             .collect::<Vec<_>>()
     });

@@ -228,9 +228,10 @@ pub const TILE_PATHS: [Option<&'static str>; 112] = [
     Some("item/copper_ingot.png"),
     Some("item/gold_ingot.png"),
     Some("item/charcoal.png"),
-    None,
-    None,
-    None,
+    // v0.22 doors/candle (tiles 109-111).
+    Some("block/oak_door_bottom.png"),
+    Some("block/oak_door_top.png"),
+    Some("item/honeycomb.png"),
 ];
 
 /// Deterministic per-pixel hash (xorshift/multiply avalanche, no external RNG).
@@ -1319,6 +1320,35 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
             [74, 74, 74],
             [16, 16, 16],
         ),
+        109 | 110 => {
+            // Oak door bottom (109): planks with a dark window inset;
+            // top (110): plain boards with a handle-side seam.
+            let board = (y / 4) % 2 == 0;
+            let mut d = jitter(n, 10) + if board { 6 } else { -6 };
+            if tile == 109 && (3..=8).contains(&x) && (3..=9).contains(&y) {
+                d -= 90;
+            }
+            if y % 4 == 3 {
+                d -= 25;
+            }
+            rgb(176 + d, 144 + d, 96 + d, 255)
+        }
+        111 => {
+            // Honeycomb icon: amber hexagon-ish blob on transparency.
+            let dx = x as f32 - 7.5;
+            let dy = y as f32 - 7.5;
+            let inside = dx.abs() + dy.abs() * 0.8 <= 5.5;
+            let d = jitter(n, 12);
+            if inside {
+                if (x + y) % 4 == 0 {
+                    rgb(216 + d, 144 + d, 24 + d, 255)
+                } else {
+                    rgb(248 + d, 190 + d, 48 + d, 255)
+                }
+            } else {
+                [0, 0, 0, 0]
+            }
+        }
         _ => [255, 0, 255, 255],
     }
 }
@@ -2290,9 +2320,9 @@ mod tests {
             Some("item/copper_ingot.png"),
             Some("item/gold_ingot.png"),
             Some("item/charcoal.png"),
-            None,
-            None,
-            None,
+            Some("block/oak_door_bottom.png"),
+            Some("block/oak_door_top.png"),
+            Some("item/honeycomb.png"),
         ];
         assert_eq!(TILE_PATHS, expected);
         // Ore item icons (tiles 36..=43) pinned individually too.
