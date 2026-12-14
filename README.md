@@ -34,13 +34,13 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.13.0-blocks-creative` (ver
-`versions/v0.13.0-blocks-creative/manifest.json`) — 23 blocos novos
-(atlas 16×5), luz de bloco de verdade (glowstone emite e propaga),
-inventário criativo completo (busca, abas, paleta paginada) com pick do
-botão do meio, e tipo de mundo **Plano** (superflat) na criação.
-A jornada continua em patches versionados rumo à 1.0 (chat, LAN, hostis,
-otimização, worldgen idêntico ao Java 1.21.11 por seed).
+Versão atual do snapshot: `v0.14.0-chat` (ver
+`versions/v0.14.0-chat/manifest.json`) — chat completo (T abre, histórico
+com fade, comandos `/gamemode` `/tp` `/time` `/give` `/kill` `/seed`
+`/help` com permissão). Antes: 23 blocos novos com atlas 16×5, luz de
+bloco real (glowstone), inventário criativo completo com pick do botão
+do meio e mundo **Plano** (superflat). A jornada continua: LAN local,
+hostis/combate, otimização e a 1.0 (worldgen idêntico ao Java 1.21.11).
 
 **Clean-room:** todo o código e todos os assets visuais deste repositório
 foram escritos do zero para este projeto. Nenhum código ou asset da Mojang

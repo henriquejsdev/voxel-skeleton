@@ -1,0 +1,48 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.14.0-chat",
+    "previous_version": "0.13.0-blocks-creative",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "D97BC18F81F922F6B12B306D480E0B7FB1F095729D409B5ED9112915D6F4A478",
+        "bytes": 29581282,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "chat completo (v0.14.0): T abre, Enter envia, Esc fecha (cursor libera/retoma sozinho, teclado do jogo silencia enquanto digita); historico com fade de 10s (7-10s), 20 linhas aberto; mensagens de sistema amarelas, de jogador brancas",
+        "comandos (v0.14.0): /help, /seed, /gamemode, /tp (absoluto e ~relativo), /time set, /give (nomes com/sem minecraft:, qtd), /kill — com permissao (trapacas ou criativo) como no vanilla; parser puro testado",
+        "base v0.13.0 (23 blocos, luz de bloco, criativo, mundo plano): versions/v0.13.0-blocks-creative/manifest.json",
+        "base v0.12.3 (menus com sprites, mao 70°, lag cabeca/corpo, particulas, swing continuo): versions/v0.12.3-fixes/manifest.json"
+    ],
+    "tests": {
+        "lib": 315,
+        "bin": 139,
+        "total": 454
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; resourcepacks/ aqui ao lado ou no cwd; mundos em saves/ sob VOXEL_WORLDS_DIR ou cwd; chat com T no jogo."
+    },
+    "scope_notes": [
+        "Chat e a fundacao de texto do LAN local (proxima fatia): mensagens/comandos ja passam pela mesma via de envio que o protocolo vai transportar.",
+        "Clean-room mantido; packs sao runtime do usuario."
+    ],
+    "known_limitations": [
+        "sem chat clicavel/links/historico de setas (↑↓) ainda",
+        "comandos de outros jogadores nao existem ate o LAN",
+        "drops de mob vazios; hostis ainda nao existem"
+    ],
+    "roadmap": [
+        "0.15.x: LAN local Rust<->Rust (hospedar/entrar, sincronizar posicao/blocos/chat) — fundacao do protocolo Java<->Rust",
+        "0.16.x: hostis (zumbi/esqueleto) + espadas + drops de mob",
+        "1.0: worldgen identico por seed ao Java 1.21.11"
+    ]
+}

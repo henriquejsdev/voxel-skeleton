@@ -15,7 +15,7 @@ use menu::{
     game_mode_label, gui_buttons_from_pack, hud_sprites_from_pack, level_from_total_xp,
     load_skin_file,
     skin_file_is_slim, skin_from_pack, skin_texture_from_image, DebugInfo, GameMenu, MenuAction,
-    MenuUiState, PackInfo, Screen,
+    ChatKind, MenuUiState, PackInfo, Screen,
     SKIN_TEXTURE_KEYS,
     SlotButton,
 };
@@ -1891,6 +1891,34 @@ fn camera_to_world(eye: [f32; 3], right: [f32; 3], up: [f32; 3], back: [f32; 3])
     ]
 }
 
+/// `/tp` arguments: three absolute floats or `~`/`~n` relative to `pos`.
+fn parse_tp_args(args: &[&str], pos: [f32; 3]) -> Option<[f32; 3]> {
+    if args.len() != 3 {
+        return None;
+    }
+    let mut out = pos;
+    for (i, a) in args.iter().enumerate() {
+        if *a == "~" {
+            continue;
+        }
+        if let Some(rest) = a.strip_prefix('~') {
+            out[i] += rest.parse::<f32>().ok()?;
+        } else {
+            out[i] = a.parse::<f32>().ok()?;
+        }
+    }
+    Some(out)
+}
+
+/// `/give` item lookup: accepts `minecraft:stone` or bare `stone`.
+fn resolve_give_item(name: &str) -> Option<Item> {
+    let n = name.trim();
+    if let Some(it) = Item::from_canonical_name(n) {
+        return Some(it);
+    }
+    Item::from_canonical_name(&format!("minecraft:{n}"))
+}
+
 /// One vanilla `LivingEntity.tickHeadTurn` step (degrees, §2.2):
 /// `body += wrap(head-body) * 0.3`, then drag the body so the remaining
 /// relative yaw never exceeds the ±50° head limit.
@@ -3053,6 +3081,8 @@ struct App {
     /// Seconds the current world has been played, for
     /// `AnimState.age_ticks` (`age * 20`) on the player pose.
     player_age: f32,
+    /// Previous frame's chat-open state (cursor regrab edges).
+    chat_open_prev: bool,
     /// Lagged body yaw (degrees, player-yaw convention) for the
     /// third-person model: chases the look yaw per §2.2. `None` until the
     /// first world tick (snaps to the look yaw then).
@@ -3182,6 +3212,7 @@ impl App {
             player_anim_pos: 0.0,
             player_anim_speed: 0.0,
             player_age: 0.0,
+            chat_open_prev: false,
             body_yaw_deg: None,
             body_tick_acc: 0.0,
             entity_texture_sizes: HashMap::new(),
@@ -3806,6 +3837,19 @@ impl App {
         self.clear_renderer_meshes();
         self.reset_input();
         self.release_cursor();
+        if let Some(menu) = &mut self.menu {
+            menu.clear_chat();
+            let pt = self.options.lang == menu::Lang::Pt;
+            menu.push_chat(
+                if pt {
+                    "Bem-vindo ao Voxel Skeleton! Pressione T para conversar."
+                } else {
+                    "Welcome to Voxel Skeleton! Press T to chat."
+                }
+                .to_string(),
+                ChatKind::System,
+            );
+        }
     }
 
     fn apply_present_mode(&mut self) {
@@ -4016,8 +4060,226 @@ impl App {
         }
     }
 
+    fn chat_sys(&mut self, text: String) {
+        if let Some(menu) = &mut self.menu {
+            menu.push_chat(text, ChatKind::System);
+        }
+    }
+
+    fn can_use_cheats(&self) -> bool {
+        self.allow_cheats || self.game_mode == GameMode::Creative
+    }
+
+    fn cheat_denied(&mut self) -> bool {
+        if self.can_use_cheats() {
+            return false;
+        }
+        let pt = self.options.lang == menu::Lang::Pt;
+        self.chat_sys(
+            if pt {
+                "Sem permissão (ative as trapaças ou use o criativo)."
+            } else {
+                "No permission (enable cheats or use creative)."
+            }
+            .to_string(),
+        );
+        true
+    }
+
+    /// Handles one submitted chat line: plain text becomes a player
+    /// message; `/...` runs a command (cheat-gated where relevant).
+    fn handle_chat_send(&mut self, text: String) {
+        let trimmed = text.trim().to_string();
+        if trimmed.is_empty() {
+            return;
+        }
+        let pt = self.options.lang == menu::Lang::Pt;
+        if !trimmed.starts_with('/') {
+            let line = if pt {
+                format!("<Jogador> {trimmed}")
+            } else {
+                format!("<Player> {trimmed}")
+            };
+            if let Some(menu) = &mut self.menu {
+                menu.push_chat(line, ChatKind::Player);
+            }
+            return;
+        }
+        let mut parts = trimmed[1..].split_whitespace();
+        let cmd = parts.next().unwrap_or("").to_lowercase();
+        let args: Vec<&str> = parts.collect();
+        match cmd.as_str() {
+            "help" => {
+                for line in [
+                    if pt {
+                        "/gamemode <sobrevivência|criativo>"
+                    } else {
+                        "/gamemode <survival|creative>"
+                    },
+                    "/tp <x> <y> <z>  (~ = relativo)",
+                    "/time set <dia|noite|0..24000>",
+                    "/give <item> [qtd]",
+                    "/kill",
+                    "/seed",
+                ] {
+                    self.chat_sys(line.to_string());
+                }
+            }
+            "seed" => self.chat_sys(format!("Seed: {}", self.seed)),
+            "gamemode" => {
+                if self.cheat_denied() {
+                    return;
+                }
+                match args.first().copied().unwrap_or("") {
+                    "creative" | "criativo" => {
+                        self.game_mode = GameMode::Creative;
+                        self.chat_sys(
+                            if pt { "Modo: Criativo" } else { "Game mode: Creative" }.to_string(),
+                        );
+                    }
+                    "survival" | "sobrevivência" | "sobrevivencia" => {
+                        self.game_mode = GameMode::Survival;
+                        self.chat_sys(
+                            if pt {
+                                "Modo: Sobrevivência"
+                            } else {
+                                "Game mode: Survival"
+                            }
+                            .to_string(),
+                        );
+                    }
+                    _ => self.chat_sys(
+                        if pt {
+                            "Uso: /gamemode <sobrevivência|criativo>"
+                        } else {
+                            "Usage: /gamemode <survival|creative>"
+                        }
+                        .to_string(),
+                    ),
+                }
+            }
+            "tp" => {
+                if self.cheat_denied() {
+                    return;
+                }
+                match parse_tp_args(&args, self.player.pos) {
+                    Some(p) => {
+                        self.player.pos = p;
+                        self.player.vel = [0.0, 0.0, 0.0];
+                        let (cx, cz) = player_chunk(p);
+                        self.world.ensure_area(cx, cz, 1);
+                        self.chat_sys(format!(
+                            "{} [{:.0}, {:.0}, {:.0}]",
+                            if pt { "Teleportado para" } else { "Teleported to" },
+                            p[0],
+                            p[1],
+                            p[2]
+                        ));
+                    }
+                    None => self.chat_sys(
+                        if pt { "Uso: /tp <x> <y> <z>" } else { "Usage: /tp <x> <y> <z>" }
+                            .to_string(),
+                    ),
+                }
+            }
+            "time" => {
+                if self.cheat_denied() {
+                    return;
+                }
+                let usage = || {
+                    if pt {
+                        "Uso: /time set <dia|noite|ticks>"
+                    } else {
+                        "Usage: /time set <day|night|ticks>"
+                    }
+                };
+                if args.first() != Some(&"set") {
+                    self.chat_sys(usage().to_string());
+                    return;
+                }
+                match args.get(1).copied() {
+                    Some("day") | Some("dia") => {
+                        self.time_of_day = NEW_WORLD_TIME_OF_DAY;
+                        self.chat_sys(if pt { "Hora: dia" } else { "Time set: day" }.to_string());
+                    }
+                    Some("night") | Some("noite") => {
+                        self.time_of_day = 13000;
+                        self.chat_sys(
+                            if pt { "Hora: noite" } else { "Time set: night" }.to_string(),
+                        );
+                    }
+                    Some(v) => match v.parse::<u32>() {
+                        Ok(t) => {
+                            self.time_of_day = t % TICKS_PER_DAY;
+                            self.chat_sys(format!("{}: {}", if pt { "Hora" } else { "Time" }, self.time_of_day));
+                        }
+                        Err(_) => self.chat_sys(usage().to_string()),
+                    },
+                    None => self.chat_sys(usage().to_string()),
+                }
+            }
+            "give" => {
+                if self.cheat_denied() {
+                    return;
+                }
+                let name = args.first().copied().unwrap_or("");
+                match resolve_give_item(name) {
+                    Some(item) => {
+                        let count = args
+                            .get(1)
+                            .and_then(|s| s.parse::<u32>().ok())
+                            .map(|n| n.clamp(1, 64))
+                            .unwrap_or(1);
+                        let leftover = self.inventory.add_item(item, count);
+                        if leftover == 0 {
+                            self.chat_sys(format!("+{count} {}", item.canonical_name()));
+                        } else {
+                            self.chat_sys(format!(
+                                "+{} {} ({} sem espaço)",
+                                count - leftover,
+                                item.canonical_name(),
+                                leftover
+                            ));
+                        }
+                    }
+                    None => self.chat_sys(
+                        if pt {
+                            format!("Item desconhecido: {name}")
+                        } else {
+                            format!("Unknown item: {name}")
+                        },
+                    ),
+                }
+            }
+            "kill" => {
+                if self.cheat_denied() {
+                    return;
+                }
+                self.survival.damage(1000.0);
+                self.chat_sys(
+                    if pt {
+                        "Você se matou com /kill"
+                    } else {
+                        "Killed yourself with /kill"
+                    }
+                    .to_string(),
+                );
+            }
+            _ => self.chat_sys(
+                if pt {
+                    format!("Comando desconhecido: /{cmd}")
+                } else {
+                    format!("Unknown command: /{cmd}")
+                },
+            ),
+        }
+    }
+
     fn handle_menu_action(&mut self, action: MenuAction) {
         match action {
+            MenuAction::ChatSend(text) => {
+                self.handle_chat_send(text);
+            }
             MenuAction::CreativePick(stack) => {
                 self.cursor_stack = Some(stack);
             }
@@ -5132,6 +5394,14 @@ impl App {
                     None,
                 );
             }
+            // Chat open releases the cursor for typing; closing regrab.
+            let chat_open_now = self.menu.as_ref().is_some_and(|m| m.chat_open());
+            if chat_open_now && self.captured {
+                self.release_cursor();
+            } else if !chat_open_now && self.chat_open_prev && self.screen().is_none() {
+                self.grab_cursor();
+            }
+            self.chat_open_prev = chat_open_now;
             // Body yaw chase (§2.2): 20 Hz ticks like the entity tick.
             self.body_tick_acc += dt;
             while self.body_tick_acc >= 0.05 {
@@ -5943,6 +6213,11 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
+                // Chat captures the keyboard while open (the menu reads
+                // the same egui events itself); gameplay keys stay silent.
+                if self.menu.as_ref().is_some_and(|m| m.chat_open()) {
+                    return;
+                }
                 if screen_open {
                     self.handle_screen_key(event);
                 } else {
@@ -6669,7 +6944,7 @@ mod tests {
             saved("minecraft:wooden_pickaxe", 1, Some(42)),
             saved("minecraft:stick", 3, None),
             saved("minecraft:crafting_table", 2, None),
-            saved("minecraft:tnt", 1, None),
+            saved("minecraft:desconhecido", 1, None),
             None,
             // v0.6 content round-trips through the same canonical-name path.
             saved("minecraft:coal", 7, None),
@@ -7877,6 +8152,31 @@ mod tests {
                 "arm {arm_part}: item centre {centre:?} vs wrist {wrist:?} (d={d:.3})"
             );
         }
+    }
+
+    #[test]
+    fn tp_args_absolute_and_relative() {
+        assert_eq!(
+            parse_tp_args(&["1", "2.5", "-3"], [10.0, 64.0, 10.0]),
+            Some([1.0, 2.5, -3.0])
+        );
+        assert_eq!(
+            parse_tp_args(&["~", "~1.5", "~-2"], [10.0, 64.0, 10.0]),
+            Some([10.0, 65.5, 8.0])
+        );
+        assert_eq!(parse_tp_args(&["1", "2"], [0.0; 3]), None);
+        assert_eq!(parse_tp_args(&["1", "x", "3"], [0.0; 3]), None);
+    }
+
+    #[test]
+    fn give_item_resolves_bare_and_namespaced_names() {
+        assert_eq!(resolve_give_item("stone"), Some(Item::Block(Block::Stone)));
+        assert_eq!(
+            resolve_give_item("minecraft:stone_bricks"),
+            Some(Item::Block(Block::StoneBricks))
+        );
+        assert_eq!(resolve_give_item("apple"), Some(Item::Apple));
+        assert_eq!(resolve_give_item("nao_existe"), None);
     }
 
     #[test]

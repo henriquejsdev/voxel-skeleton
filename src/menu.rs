@@ -1018,6 +1018,21 @@ pub enum SlotButton {
     Right,
 }
 
+/// One chat line (player message or system feedback), stamped with the
+/// menu clock (seconds, monotonic within a session) for fade-out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChatMessage {
+    pub text: String,
+    pub kind: ChatKind,
+    pub at: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatKind {
+    System,
+    Player,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum MenuAction {
     None,
@@ -1041,6 +1056,8 @@ pub enum MenuAction {
     Quit,
     OptionsChanged(GameOptions),
     InventorySlotClick { slot: usize, button: SlotButton },
+    /// Chat line submitted by the player (plain text or `/command`).
+    ChatSend(String),
     /// Creative palette pick: put this stack on the cursor (infinite
     /// source, nothing is decremented).
     CreativePick(ItemStack),
@@ -1491,6 +1508,11 @@ pub struct GameMenu {
     /// hotbar, autosave toast). The F3 debug overlay still paints. Set by
     /// main each frame through `set_hud_hidden`.
     hud_hidden: bool,
+    /// Chat log + input state (T opens; vanilla fade after 10 s).
+    chat: Vec<ChatMessage>,
+    chat_clock: f32,
+    chat_open: bool,
+    chat_draft: String,
 }
 
 impl GameMenu {
@@ -1566,6 +1588,10 @@ impl GameMenu {
             creative_page: 0,
             offhand: None,
             hud_hidden: false,
+            chat: Vec::new(),
+            chat_clock: 0.0,
+            chat_open: false,
+            chat_draft: String::new(),
         }
     }
 
@@ -2033,7 +2059,7 @@ impl GameMenu {
             Some(screen) => self.show_screen(ctx, screen, state),
             None => {
                 self.paint_hud(ctx, state);
-                MenuAction::None
+                self.paint_chat(ctx).unwrap_or(MenuAction::None)
             }
         };
         if self.screen == Some(Screen::Inventory) {
@@ -4203,6 +4229,104 @@ impl GameMenu {
             }
         });
         action
+    }
+
+    /// Appends a chat line (main pushes system/player messages here).
+    pub fn push_chat(&mut self, text: String, kind: ChatKind) {
+        self.chat.push(ChatMessage {
+            text,
+            kind,
+            at: self.chat_clock,
+        });
+        if self.chat.len() > 100 {
+            self.chat.remove(0);
+        }
+    }
+
+    pub fn clear_chat(&mut self) {
+        self.chat.clear();
+    }
+
+    pub fn chat_open(&self) -> bool {
+        self.chat_open
+    }
+
+    /// Chat overlay for the in-world HUD: T opens the input (vanilla),
+    /// Enter submits, Esc closes. Messages fade 7–10 s after arrival
+    /// while closed; all stay while open. Returns the send action.
+    fn paint_chat(&mut self, ctx: &Context) -> Option<MenuAction> {
+        self.chat_clock += ctx.input(|i| i.predicted_dt);
+        let t_pressed = ctx.input(|i| i.key_pressed(egui::Key::T));
+        if t_pressed && !self.chat_open {
+            self.chat_open = true;
+        }
+        let screen = ctx.screen_rect();
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        let font = egui::FontId::proportional(14.0);
+        let line_h = 16.0;
+        let shown: Vec<&ChatMessage> = self
+            .chat
+            .iter()
+            .filter(|m| self.chat_open || self.chat_clock - m.at < 10.0)
+            .collect();
+        let visible = &shown[shown.len().saturating_sub(if self.chat_open { 20 } else { 10 })..];
+        let base_y = screen.bottom() - 78.0 - if self.chat_open { 26.0 } else { 0.0 };
+        for (i, m) in visible.iter().enumerate() {
+            let age = self.chat_clock - m.at;
+            let alpha = if self.chat_open {
+                1.0
+            } else {
+                (1.0 - ((age - 7.0) / 3.0).clamp(0.0, 1.0)).clamp(0.12, 1.0)
+            };
+            let col = match m.kind {
+                ChatKind::System => Color32::from_rgb(255, 214, 64),
+                ChatKind::Player => Color32::WHITE,
+            };
+            let col = col.gamma_multiply(alpha * 0.92);
+            let pos = Pos2::new(4.0, base_y - (visible.len() - i) as f32 * line_h);
+            painter.text(
+                pos + Vec2::new(1.0, 1.0),
+                Align2::LEFT_TOP,
+                &m.text,
+                font.clone(),
+                Color32::BLACK.gamma_multiply(alpha * 0.7),
+            );
+            painter.text(pos, Align2::LEFT_TOP, &m.text, font.clone(), col);
+        }
+        if !self.chat_open {
+            return None;
+        }
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.chat_open = false;
+            self.chat_draft.clear();
+            return None;
+        }
+        let mut sent = None;
+        egui::Area::new(egui::Id::new("chat-input-area"))
+            .fixed_pos(Pos2::new(4.0, screen.bottom() - 52.0))
+            .show(ctx, |ui| {
+                ui.set_max_width((screen.width() * 0.6).min(520.0));
+                let resp = ui.add(
+                    egui::TextEdit::singleline(&mut self.chat_draft)
+                        .hint_text("...")
+                        .text_color(Color32::WHITE)
+                        .background_color(Color32::from_black_alpha(160)),
+                );
+                if resp.lost_focus()
+                    && ui.ctx().input(|i| i.key_pressed(egui::Key::Enter))
+                {
+                    let text = std::mem::take(&mut self.chat_draft);
+                    if !text.trim().is_empty() {
+                        sent = Some(MenuAction::ChatSend(text));
+                    }
+                    self.chat_open = false;
+                }
+                if !resp.has_focus() {
+                    // Chat captures the keyboard while open (vanilla).
+                    resp.request_focus();
+                }
+            });
+        sent
     }
 
     fn show_paused_ui(&mut self, ui: &mut egui::Ui, state: &MenuUiState) -> MenuAction {
