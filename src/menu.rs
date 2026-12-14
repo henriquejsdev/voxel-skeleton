@@ -3124,7 +3124,7 @@ impl GameMenu {
                 // hairline white outline, thin white fill with the
                 // unfilled tail showing the background — no rounding.
                 let bar_w = (scr.width() * 0.36).min(520.0);
-                let bar_h = 6.0;
+                let bar_h = 10.0;
                 let bar_min = Pos2::new(
                     center.x - bar_w * 0.5,
                     logo_y + logo_area_h * 0.5 + (scr.height() * 0.045).max(24.0),
@@ -3147,6 +3147,7 @@ impl GameMenu {
                         Color32::WHITE,
                     );
                 }
+                // (fill height = bar_h-4 = 6px at the thicker gauge)
             });
         MenuAction::None
     }

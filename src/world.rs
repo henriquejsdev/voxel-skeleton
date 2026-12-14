@@ -1185,6 +1185,39 @@ impl World {
         }
     }
 
+    /// Budgeted streaming variant of [`World::ensure_area`] (v0.33):
+    /// same eviction, but generates at most `max_new` missing chunks
+    /// (nearest first) so crossing into ungenerated terrain can't
+    /// hitch the frame for seconds. Returns chunks still missing.
+    pub fn ensure_area_budgeted(&mut self, cx: i32, cz: i32, radius: i32, max_new: usize) -> usize {
+        let radius = radius.max(0);
+        let keep = radius as i64 + 2;
+        self.chunks.retain(|&(x, z), _| {
+            let chebyshev = (x as i64 - cx as i64)
+                .abs()
+                .max((z as i64 - cz as i64).abs());
+            chebyshev <= keep
+        });
+        self.dirty.retain(|pos| self.chunks.contains_key(pos));
+        self.light_dirty.retain(|pos| self.chunks.contains_key(pos));
+        let mut missing: Vec<(i64, i32, i32)> = Vec::new();
+        for dx in -radius..=radius {
+            for dz in -radius..=radius {
+                let (x, z) = (cx + dx, cz + dz);
+                if !self.chunks.contains_key(&(x, z)) {
+                    let d2 = (dx as i64) * (dx as i64) + (dz as i64) * (dz as i64);
+                    missing.push((d2, x, z));
+                }
+            }
+        }
+        missing.sort_unstable();
+        let remaining = missing.len().saturating_sub(max_new);
+        for &(_, x, z) in missing.iter().take(max_new) {
+            self.ensure_chunk(x, z);
+        }
+        remaining
+    }
+
     pub fn loaded(&self, cx: i32, cz: i32) -> bool {
         self.chunks.contains_key(&(cx, cz))
     }

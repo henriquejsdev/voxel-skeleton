@@ -429,6 +429,24 @@ pub fn build_chunk_mesh_with_models(
                     continue;
                 }
 
+                // Water surface lowered to 14/16 when exposed (vanilla
+                // liquid shape); only the model-less fallback needs it.
+                let water_shape = if block == Block::Water {
+                    let has_model = matches!(models.get(&block), Some(m) if !m.elements.is_empty());
+                    if has_model {
+                        None
+                    } else {
+                        Some(crate::model::water_fallback_elements(
+                            world.get_block(wx, wy + 1, wz) == Block::Air,
+                        ))
+                    }
+                } else {
+                    None
+                };
+                if let Some(elements) = &water_shape {
+                    emit_elements(&mut mesh, world, wx, wy, wz, block, elements, tile_by_path);
+                    continue;
+                }
                 match models.get(&block) {
                     Some(model) if !model.elements.is_empty() => {
                         emit_elements(

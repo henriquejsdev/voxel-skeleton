@@ -30,10 +30,42 @@ pub fn shared_resourcepacks_dir() -> Option<PathBuf> {
 /// so they override exe-side entries; later packs win per texture).
 /// Snapshot exes under `versions/` have no local `resourcepacks/`,
 /// which is exactly why the shared folder exists.
+/// The official Minecraft Java resourcepacks folder (read-only use):
+/// where the operator's pack actually lives for Java, so the clone
+/// finds it without copying. `%APPDATA%\.minecraft\resourcepacks`,
+/// falling back to `%USERPROFILE%\AppData\Roaming\.minecraft\...`.
+pub fn minecraft_resourcepacks_dir() -> Option<PathBuf> {
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        if !appdata.is_empty() {
+            return Some(
+                PathBuf::from(appdata)
+                    .join(".minecraft")
+                    .join("resourcepacks"),
+            );
+        }
+    }
+    let profile = std::env::var("USERPROFILE").ok()?;
+    if profile.is_empty() {
+        return None;
+    }
+    Some(
+        PathBuf::from(profile)
+            .join("AppData")
+            .join("Roaming")
+            .join(".minecraft")
+            .join("resourcepacks"),
+    )
+}
+
 pub fn discover_resourcepacks() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Some(shared) = shared_resourcepacks_dir() {
         dirs.push(shared);
+    }
+    if let Some(mc) = minecraft_resourcepacks_dir() {
+        if !dirs.contains(&mc) {
+            dirs.push(mc);
+        }
     }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(parent) = exe.parent() {

@@ -34,8 +34,13 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.32.0-boot-lan-worlds` (ver
-`versions/v0.32.0-boot-lan-worlds/manifest.json`) — boot final (logo
+Versão atual do snapshot: `v0.33.0-lan-sync-perf` (ver
+`versions/v0.33.0-lan-sync-perf/manifest.json`) — LAN sincronizada de
+verdade (mobs do host espelhados no cliente, itens na mão do remoto,
+rachadura de mineração espelhada, flash de dano + crítico com
+partículas, mesh paralelo e geração orçada contra o input-lag), água
+com superfície 14/16 e bolhas azuis, pack achado na pasta do Minecraft
+Java automaticamente; antes: boot final (logo
 embedido, barra Mojang fiel, panorama meshado antes do título), LAN
 sincronizada (interpolação, itens dropados, rachadura de mineração,
 PvP com mira interpolada), **pasta compartilhada** de mundos e packs

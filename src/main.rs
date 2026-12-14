@@ -1107,7 +1107,7 @@ fn particle_tile(kind: ParticleKind) -> u16 {
         ParticleKind::BlockDebris => 3, // explicit tile always set
         ParticleKind::Flame => 59, // glowstone (warm orange)
         ParticleKind::Smoke => 3,  // stone grey
-        ParticleKind::Bubble => 9, // glass (pale rim square)
+        ParticleKind::Bubble => 10, // water still (pale blue)
         ParticleKind::Splash => 10, // water still
     }
 }
@@ -1271,6 +1271,8 @@ fn append_particle_vertices(
 /// documented runtime-only rule), and the save format does not change.
 #[derive(Clone, Debug)]
 struct Mob {
+    /// LAN sync id (host-assigned; 0 = local-only/test fixture).
+    id: u64,
     kind: EntityKind,
     /// Feet position in world blocks.
     pos: [f32; 3],
@@ -1748,6 +1750,8 @@ struct Arrow {
 struct MobEvents {
     hits: Vec<([f32; 3], f32)>,
     explosions: Vec<([f32; 3], EntityKind)>,
+    /// Hostile arrows loosed this tick (LAN ArrowSpawn broadcast).
+    arrow_spawns: Vec<Arrow>,
 }
 
 /// Vanilla attack speed (attacks/second) per held item (jar audit:
@@ -1764,6 +1768,39 @@ fn attack_speed(item: Option<Item>) -> f32 {
         Some(Item::WoodenAxe | Item::StoneAxe) => 0.8,
         Some(Item::IronAxe) => 0.9,
         _ => 4.0,
+    }
+}
+
+/// EntityKind from its Debug name (LAN MobSpawn sync).
+fn mob_kind_from_name(name: &str) -> Option<EntityKind> {
+    Some(match name {
+        "Pig" => EntityKind::Pig,
+        "Cow" => EntityKind::Cow,
+        "Sheep" => EntityKind::Sheep,
+        "Chicken" => EntityKind::Chicken,
+        "Zombie" => EntityKind::Zombie,
+        "Skeleton" => EntityKind::Skeleton,
+        "Creeper" => EntityKind::Creeper,
+        "Spider" => EntityKind::Spider,
+        _ => return None,
+    })
+}
+
+/// Crit burst: fast grey debris star at the victim (vanilla crit
+/// particles; stone-tile stand-ins until real crit sprites exist).
+fn spawn_crit_burst(particles: &mut Vec<Particle>, at: [f32; 3], seed: &mut u64) {
+    for _ in 0..10 {
+        let v = next_rng(seed);
+        let a = ((v >> 8) & 0xFF) as f32 / 255.0 * std::f32::consts::TAU;
+        let sp = 1.5 + ((v & 0xFF) as f32 / 255.0) * 2.0;
+        spawn_particle_ex(
+            particles,
+            ParticleKind::BlockDebris,
+            at,
+            [a.cos() * sp, 1.0 + ((v >> 16) & 0xFF) as f32 / 127.5, a.sin() * sp],
+            0.5,
+            Some(3),
+        );
     }
 }
 
@@ -1796,6 +1833,7 @@ fn step_arrows(
     mobs: &mut Vec<Mob>,
     player_pos: [f32; 3],
     player_hits: &mut Vec<([f32; 3], f32)>,
+    mob_hits: &mut Vec<(u64, f32, [f32; 2])>,
 ) -> Vec<usize> {
     let mut deaths = Vec::new();
     for a in arrows.iter_mut() {
@@ -1838,7 +1876,12 @@ fn step_arrows(
                         // Jar audit: damage = ceil(speedAtHit × baseDamage).
                         let spd = (a.vel[0] * a.vel[0] + a.vel[1] * a.vel[1] + a.vel[2] * a.vel[2]).sqrt();
                         let dmg = (spd * a.base_damage).ceil().max(0.0);
-                        m.health -= mob_hurt(m, dmg);
+                        let applied = mob_hurt(m, dmg);
+                        m.health -= applied;
+                        if m.id != 0 && applied > 0.0 {
+                            let vl = (a.vel[0] * a.vel[0] + a.vel[2] * a.vel[2]).sqrt().max(1e-3);
+                            mob_hits.push((m.id, dmg, [a.vel[0] / vl, a.vel[2] / vl]));
+                        }
                         m.hurt_timer = MOB_HURT_TIME;
                         if m.kind.is_hostile() {
                             m.state = MobState::Chase;
@@ -1897,6 +1940,7 @@ fn update_mobs(
 ) -> MobEvents {
     let mut hits: Vec<([f32; 3], f32)> = Vec::new();
     let mut explosions: Vec<([f32; 3], EntityKind)> = Vec::new();
+    let mut arrow_spawns: Vec<Arrow> = Vec::new();
     let dt = dt.clamp(0.0, MAX_DT);
     let lerp = 1.0 - 0.6f32.powf(dt * MOB_TICK_HZ); // 0.4/tick approach
     for m in mobs.iter_mut() {
@@ -1949,14 +1993,16 @@ fn update_mobs(
                         // ordinal 2; shot power ~1.0 at combat range —
                         // distance→power goal still UNVERIFIED).
                         let roll = (next_rng(rng) >> 40) as f32 / (1u64 << 24) as f32;
-                        arrows.push(Arrow {
+                        let arrow = Arrow {
                             pos: from,
                             vel: [d[0] / len * 1.6, d[1] / len * 1.6, d[2] / len * 1.6],
                             from_player: false,
                             stuck: false,
                             age: 0.0,
                             base_damage: 2.0 + roll * 2.0 * 0.11 + 0.57425,
-                        });
+                        };
+                        arrow_spawns.push(arrow);
+                        arrows.push(arrow);
                         m.attack_cooldown = 2.0;
                         m.swing_timer = 0.3;
                     }
@@ -2102,7 +2148,11 @@ fn update_mobs(
         let dz = m.pos[2] - player_pos[2];
         dx * dx + dz * dz <= limit_sq
     });
-    MobEvents { hits, explosions }
+    MobEvents {
+        hits,
+        explosions,
+        arrow_spawns,
+    }
 }
 
 /// Spawn attempt: keep up to [`MOB_CAP`] mobs alive in a ring around the
@@ -2132,6 +2182,7 @@ fn try_spawn_mob(
         return None;
     }
     Some(Mob {
+        id: 0,
         kind,
         pos: [x, top, z],
         vel: [0.0; 3],
@@ -2187,6 +2238,7 @@ fn try_spawn_hostile(
         return None;
     }
     Some(Mob {
+        id: 0,
         kind,
         pos: [x, top, z],
         vel: [0.0; 3],
@@ -2527,8 +2579,40 @@ enum NetEvent {
         swing: f32,
         sneaking: bool,
         swim: f32,
+        held_item: String,
+        aiming_bow: bool,
     },
-    Hit { damage: f32, dir: [f32; 2] },
+    Hit {
+        damage: f32,
+        dir: [f32; 2],
+        crit: bool,
+    },
+    MobSpawn {
+        id: u64,
+        kind: String,
+        pos: [f32; 3],
+        yaw: f32,
+    },
+    MobPose {
+        id: u64,
+        pos: [f32; 3],
+        yaw: f32,
+        walk_pos: f32,
+        walk_speed: f32,
+        swing: f32,
+    },
+    MobDespawn { id: u64 },
+    MobHit {
+        id: u64,
+        damage: f32,
+        dir: [f32; 2],
+        crit: bool,
+    },
+    ArrowSpawn {
+        pos: [f32; 3],
+        vel: [f32; 3],
+        base_damage: f32,
+    },
     DropItem {
         id: u64,
         item: String,
@@ -2565,6 +2649,8 @@ struct RemotePose {
     prev_yaw: f32,
     render_yaw: f32,
     interp_t: f32,
+    held: Option<Item>,
+    aiming_bow: bool,
 }
 
 /// Reader thread: frames from `stream` become NetEvents until EOF/error.
@@ -2600,6 +2686,8 @@ fn spawn_reader(stream: std::net::TcpStream, tx: std::sync::mpsc::Sender<NetEven
                                 swing,
                                 sneaking,
                                 swim,
+                                held_item,
+                                aiming_bow,
                             } => NetEvent::Pos {
                                 pos,
                                 yaw,
@@ -2609,8 +2697,18 @@ fn spawn_reader(stream: std::net::TcpStream, tx: std::sync::mpsc::Sender<NetEven
                                 swing,
                                 sneaking,
                                 swim,
+                                held_item,
+                                aiming_bow,
                             },
-                            net::NetMsg::Hit { damage, dir } => NetEvent::Hit { damage, dir },
+                            net::NetMsg::Hit {
+                                damage,
+                                dir,
+                                crit,
+                            } => NetEvent::Hit {
+                                damage,
+                                dir,
+                                crit,
+                            },
                             net::NetMsg::DropItem {
                                 id,
                                 item,
@@ -2628,6 +2726,45 @@ fn spawn_reader(stream: std::net::TcpStream, tx: std::sync::mpsc::Sender<NetEven
                             net::NetMsg::Breaking { x, y, z, stage } => {
                                 NetEvent::Breaking { x, y, z, stage }
                             }
+                            net::NetMsg::MobSpawn { id, kind, pos, yaw } => {
+                                NetEvent::MobSpawn { id, kind, pos, yaw }
+                            }
+                            net::NetMsg::MobPose {
+                                id,
+                                pos,
+                                yaw,
+                                walk_pos,
+                                walk_speed,
+                                swing,
+                            } => NetEvent::MobPose {
+                                id,
+                                pos,
+                                yaw,
+                                walk_pos,
+                                walk_speed,
+                                swing,
+                            },
+                            net::NetMsg::MobDespawn { id } => NetEvent::MobDespawn { id },
+                            net::NetMsg::MobHit {
+                                id,
+                                damage,
+                                dir,
+                                crit,
+                            } => NetEvent::MobHit {
+                                id,
+                                damage,
+                                dir,
+                                crit,
+                            },
+                            net::NetMsg::ArrowSpawn {
+                                pos,
+                                vel,
+                                base_damage,
+                            } => NetEvent::ArrowSpawn {
+                                pos,
+                                vel,
+                                base_damage,
+                            },
                             net::NetMsg::Block { x, y, z, block } => {
                                 NetEvent::Block { x, y, z, block }
                             }
@@ -3996,6 +4133,10 @@ struct App {
     /// LAN item/crack sync (v0.32): drop id counter, last crack stage
     /// sent to the peer, and the peer's current crack to render.
     next_item_id: u64,
+    next_mob_id: u64,
+    /// Player hurt-flash countdown (0.5s) + last-seen health (v0.33).
+    player_hurt_timer: f32,
+    player_prev_health: f32,
     break_sent: Option<([i32; 3], u8)>,
     remote_crack: Option<([i32; 3], u8)>,
     /// Staged boot (v0.31): 0=world, 1=atlas, 2=renderer+menu,
@@ -4152,6 +4293,9 @@ impl App {
             lan_scan_rx: None,
             lan_scan_started: None,
             next_item_id: 1,
+            next_mob_id: 1,
+            player_hurt_timer: 0.0,
+            player_prev_health: 20.0,
             break_sent: None,
             remote_crack: None,
             boot_stage: 0,
@@ -4764,6 +4908,56 @@ impl App {
     }
 
     fn tick_mobs(&mut self, dt: f32) {
+        // v0.33 LAN client: mobs are host-synced mirrors — no local
+        // simulation or spawning; only death-tip countdown, arrow
+        // flight (spawns synced from the host), and hit reports back.
+        if self.is_lan_client {
+            for m in &mut self.mobs {
+                if m.death_timer > 0.0 {
+                    m.death_timer -= dt;
+                }
+                if m.swing_timer > 0.0 {
+                    m.swing_timer = (m.swing_timer - dt).max(0.0);
+                }
+                if m.hurt_timer > 0.0 {
+                    m.hurt_timer -= dt;
+                }
+                if m.invuln_time > 0.0 {
+                    m.invuln_time = (m.invuln_time - dt).max(0.0);
+                }
+            }
+            self.mobs.retain(|m| m.health > 0.0 || m.death_timer > 0.0);
+            let mut arrow_player_hits: Vec<([f32; 3], f32)> = Vec::new();
+            let mut mob_hits: Vec<(u64, f32, [f32; 2])> = Vec::new();
+            let _ = step_arrows(
+                &self.world,
+                &mut self.arrows,
+                &mut self.mobs,
+                self.player.pos,
+                &mut arrow_player_hits,
+                &mut mob_hits,
+            );
+            if !self.is_creative() {
+                for (from, dmg) in arrow_player_hits {
+                    self.survival.damage(dmg);
+                    let dx = self.player.pos[0] - from[0];
+                    let dz = self.player.pos[2] - from[2];
+                    let len = (dx * dx + dz * dz).sqrt().max(1e-3);
+                    self.player.vel[0] += dx / len * 0.2;
+                    self.player.vel[2] += dz / len * 0.2;
+                }
+            }
+            for (id, dmg, dir) in mob_hits {
+                self.net_send(net::NetMsg::MobHit {
+                    id,
+                    damage: dmg,
+                    dir,
+                    crit: false,
+                });
+            }
+            return;
+        }
+        let ids_before: Vec<u64> = self.mobs.iter().map(|m| m.id).collect();
         let holding_apple = matches!(
             self.inventory.selected_stack().map(|s| s.item),
             Some(Item::Apple)
@@ -4795,13 +4989,25 @@ impl App {
             self.mob_death_rewards(kind, [pos[0], pos[1] + 0.4, pos[2]]);
         }
         let mut arrow_player_hits: Vec<([f32; 3], f32)> = Vec::new();
+        let mut arrow_mob_hits: Vec<(u64, f32, [f32; 2])> = Vec::new();
         let arrow_deaths = step_arrows(
             &self.world,
             &mut self.arrows,
             &mut self.mobs,
             self.player.pos,
             &mut arrow_player_hits,
+            &mut arrow_mob_hits,
         );
+        let _ = arrow_mob_hits; // host applies locally already
+        if self.lan_hosting && self.net_writer.is_some() {
+            for a in &events.arrow_spawns {
+                self.net_send(net::NetMsg::ArrowSpawn {
+                    pos: a.pos,
+                    vel: a.vel,
+                    base_damage: a.base_damage,
+                });
+            }
+        }
         if !self.is_creative() {
             for (from, dmg) in arrow_player_hits {
                 self.survival.damage(dmg);
@@ -4821,23 +5027,52 @@ impl App {
         self.mob_spawn_timer -= dt;
         if self.mob_spawn_timer <= 0.0 {
             self.mob_spawn_timer = MOB_SPAWN_PERIOD;
-            if let Some(mob) = try_spawn_mob(
+            if let Some(mut mob) = try_spawn_mob(
                 &self.world,
                 &self.mobs,
                 self.player.pos,
                 &mut self.mob_rng,
             ) {
+                mob.id = self.next_mob_id;
+                self.next_mob_id += 1;
+                if self.lan_hosting && self.net_writer.is_some() {
+                    self.net_send(net::NetMsg::MobSpawn {
+                        id: mob.id,
+                        kind: format!("{:?}", mob.kind),
+                        pos: mob.pos,
+                        yaw: mob.yaw,
+                    });
+                }
                 self.mobs.push(mob);
             }
             // Night: hostile spawn attempt on dark cells.
             if (13000..23000).contains(&self.time_of_day) {
-                if let Some(mob) = try_spawn_hostile(
+                if let Some(mut mob) = try_spawn_hostile(
                     &self.world,
                     &self.mobs,
                     self.player.pos,
                     &mut self.mob_rng,
                 ) {
+                    mob.id = self.next_mob_id;
+                    self.next_mob_id += 1;
+                    if self.lan_hosting && self.net_writer.is_some() {
+                        self.net_send(net::NetMsg::MobSpawn {
+                            id: mob.id,
+                            kind: format!("{:?}", mob.kind),
+                            pos: mob.pos,
+                            yaw: mob.yaw,
+                        });
+                    }
                     self.mobs.push(mob);
+                }
+            }
+        }
+        // v0.33: mobs that vanished this tick (despawned/died out)
+        // tell the client to remove its mirror.
+        if self.lan_hosting && self.net_writer.is_some() {
+            for id in ids_before {
+                if id != 0 && !self.mobs.iter().any(|m| m.id == id) {
+                    self.net_send(net::NetMsg::MobDespawn { id });
                 }
             }
         }
@@ -4967,6 +5202,7 @@ impl App {
                 self.net_send(net::NetMsg::Hit {
                     damage,
                     dir: [rdx / rlen, rdz / rlen],
+                    crit,
                 });
                 if !creative {
                     self.inventory.damage_selected_tool();
@@ -5021,6 +5257,24 @@ impl App {
         }
         if landed_hit && !creative {
             self.survival.add_exhaustion(0.1);
+        }
+        if landed_hit && crit {
+            let at = [
+                self.mobs[i].pos[0],
+                self.mobs[i].pos[1] + 0.9,
+                self.mobs[i].pos[2],
+            ];
+            spawn_crit_burst(&mut self.particles, at, &mut self.rng_state);
+        }
+        // v0.33: client reports hits on synced mobs to the host.
+        if landed_hit && self.is_lan_client && self.mobs[i].id != 0 {
+            let mid = self.mobs[i].id;
+            self.net_send(net::NetMsg::MobHit {
+                id: mid,
+                damage,
+                dir: [dx / len, dz / len],
+                crit,
+            });
         }
         if self.mobs[i].health <= 0.0 {
             self.mobs[i].death_timer = MOB_DEATH_TIME;
@@ -5914,6 +6168,8 @@ impl App {
                     swing,
                     sneaking,
                     swim,
+                    held_item,
+                    aiming_bow,
                 } => {
                     // Interpolation restart: ease from the CURRENT
                     // render pose to the new target over one interval.
@@ -5946,6 +6202,12 @@ impl App {
                         prev_yaw,
                         render_yaw,
                         interp_t: 0.0,
+                        held: if held_item.is_empty() {
+                            None
+                        } else {
+                            Item::from_canonical_name(&held_item)
+                        },
+                        aiming_bow,
                     });
                 }
                 NetEvent::DropItem {
@@ -5980,7 +6242,125 @@ impl App {
                         Some(([x, y, z], stage.min(9) as u8))
                     };
                 }
-                NetEvent::Hit { damage, dir } => {
+                NetEvent::MobSpawn { id, kind, pos, yaw } => {
+                    if !self.mobs.iter().any(|m| m.id == id) {
+                        if let Some(k) = mob_kind_from_name(&kind) {
+                            self.mobs.push(Mob {
+                                id,
+                                kind: k,
+                                pos,
+                                vel: [0.0; 3],
+                                yaw,
+                                target_yaw: yaw,
+                                state: MobState::Idle,
+                                state_timer: 1.0,
+                                health: mob_max_health(k),
+                                hurt_timer: 0.0,
+                                death_timer: 0.0,
+                                age: 0.0,
+                                anim_pos: 0.0,
+                                anim_speed: 0.0,
+                                flap: 0.0,
+                                flap_speed: 0.0,
+                                flapping: 0.0,
+                                graze_tick: 0.0,
+                                on_ground: true,
+                                tick_accumulator: 0.0,
+                                attack_cooldown: 0.0,
+                                invuln_time: 0.0,
+                                last_hurt: 0.0,
+                                swing_timer: 0.0,
+                            });
+                        }
+                    }
+                }
+                NetEvent::MobPose {
+                    id,
+                    pos,
+                    yaw,
+                    walk_pos,
+                    walk_speed,
+                    swing,
+                } => {
+                    if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                        m.pos = pos;
+                        m.yaw = yaw;
+                        m.target_yaw = yaw;
+                        m.anim_pos = walk_pos;
+                        m.anim_speed = walk_speed;
+                        m.swing_timer = if swing > 0.0 { (1.0 - swing) * 0.3 } else { 0.0 };
+                        m.on_ground = true;
+                    }
+                }
+                NetEvent::MobDespawn { id } => {
+                    if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                        if m.death_timer <= 0.0 {
+                            m.death_timer = MOB_DEATH_TIME;
+                        }
+                    }
+                }
+                NetEvent::MobHit {
+                    id,
+                    damage,
+                    dir,
+                    crit,
+                } => {
+                    // Client→host: host applies to its authoritative mob.
+                    if crit {
+                        if let Some(m) = self.mobs.iter().find(|m| m.id == id) {
+                            let at = [m.pos[0], m.pos[1] + 0.9, m.pos[2]];
+                            spawn_crit_burst(&mut self.particles, at, &mut self.rng_state);
+                        }
+                    }
+                    let mut died: Option<(EntityKind, [f32; 3])> = None;
+                    if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                        if m.death_timer <= 0.0 {
+                            let applied = mob_hurt(m, damage);
+                            m.health -= applied;
+                            m.hurt_timer = MOB_HURT_TIME;
+                            if applied > 0.0 {
+                                let glen = (dir[0] * dir[0] + dir[1] * dir[1]).sqrt().max(1e-3);
+                                let (ddx, ddz) = (dir[0] / glen, dir[1] / glen);
+                                m.vel[0] = m.vel[0] * 0.5 + ddx * 0.4;
+                                m.vel[2] = m.vel[2] * 0.5 + ddz * 0.4;
+                                m.vel[1] = if m.on_ground {
+                                    (m.vel[1] * 0.5 + 0.4).min(0.4)
+                                } else {
+                                    m.vel[1] * 0.5
+                                };
+                                if m.kind.is_hostile() {
+                                    m.state = MobState::Chase;
+                                } else {
+                                    m.state = MobState::Flee;
+                                    m.state_timer = 3.0;
+                                }
+                            }
+                            if m.health <= 0.0 && m.death_timer <= 0.0 {
+                                m.death_timer = MOB_DEATH_TIME;
+                                died = Some((m.kind, [m.pos[0], m.pos[1] + 0.4, m.pos[2]]));
+                            }
+                        }
+                    }
+                    if let Some((kind, pos)) = died {
+                        self.mob_death_rewards(kind, pos);
+                        self.net_send(net::NetMsg::MobDespawn { id });
+                    }
+                }
+                NetEvent::ArrowSpawn {
+                    pos,
+                    vel,
+                    base_damage,
+                } => {
+                    self.arrows.push(Arrow {
+                        pos,
+                        vel,
+                        from_player: false,
+                        stuck: false,
+                        age: 0.0,
+                        base_damage,
+                    });
+                }
+                NetEvent::Hit { damage, dir, crit } => {
                     // v0.31 PvP: remote melee hit on THIS player.
                     if !self.is_creative() && damage > 0.0 {
                         self.survival.damage_typed(damage, 0.1, true);
@@ -5993,6 +6373,14 @@ impl App {
                         } else {
                             self.player.vel[1] * 0.5
                         };
+                        if crit {
+                            let at = [
+                                self.player.pos[0],
+                                self.player.pos[1] + 0.9,
+                                self.player.pos[2],
+                            ];
+                            spawn_crit_burst(&mut self.particles, at, &mut self.rng_state);
+                        }
                     }
                 }
                 NetEvent::Block { x, y, z, block } => {
@@ -6156,6 +6544,8 @@ impl App {
                 prev_yaw: yaw,
                 render_yaw: yaw,
                 interp_t: 1.0,
+                held: None,
+                aiming_bow: false,
             });
             if let Some(menu) = &mut self.menu {
                 self.furnace_open_pos = None;
@@ -7234,7 +7624,7 @@ impl App {
         // Minimum dwell per stage so the splash reads as a real
         // loading screen (the stages themselves can finish in
         // milliseconds on a warm machine, which reads as a flash).
-        let min_ms = u128::from(self.boot_stage) * 300;
+        let min_ms = u128::from(self.boot_stage) * 500;
         if self.boot_started.elapsed().as_millis() < min_ms {
             return;
         }
@@ -7370,9 +7760,9 @@ impl App {
                     self.boot_pano_frac = if required > 0 {
                         meshed as f32 / required as f32
                     } else {
-                        1.0
+                        0.0
                     };
-                    if meshed >= required {
+                    if required > 0 && meshed >= required {
                         self.boot_stage = 5;
                     }
                 } else {
@@ -7732,6 +8122,7 @@ impl App {
             };
             let block = Self::placed_block_variant(block, &self.player, hit.normal);
             if self.world.set_block(target[0], target[1], target[2], block) {
+                self.swing_timer = HAND_SWING_TIME;
                 self.place_door_upper(target, block);
                 if block.is_repeater() {
                     self.register_repeater((target[0], target[1], target[2]));
@@ -7766,6 +8157,7 @@ impl App {
         }
         let block = Self::placed_block_variant(block, &self.player, hit.normal);
         if self.world.set_block(target[0], target[1], target[2], block) {
+            self.swing_timer = HAND_SWING_TIME;
             self.place_door_upper(target, block);
             if block.is_repeater() {
                 self.register_repeater((target[0], target[1], target[2]));
@@ -7822,13 +8214,54 @@ impl App {
                 }
             }
         }
-        let mut built = 0usize;
-        for (cx, cz) in missing.into_iter().take(max_chunks) {
-            let mesh = build_chunk_mesh_with_models(&self.world, cx, cz, &self.block_models);
+        // v0.33 parallel meshing: scoped threads over the missing set
+        // (World + models are shared read-only; GPU upload stays on
+        // this thread). Identical meshes, near-linear speedup.
+        let batch: Vec<(i32, i32)> = missing.into_iter().take(max_chunks).collect();
+        let built = batch.len();
+        if built > 1 && self.renderer.is_some() {
+            let threads = std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(4)
+                .min(built)
+                .max(1);
+            let world = &self.world;
+            let models = &self.block_models;
+            let results: Vec<Vec<((i32, i32), MeshData)>> = std::thread::scope(|scope| {
+                let mut handles = Vec::new();
+                let chunk_size = built.div_ceil(threads).max(1);
+                for slice in batch.chunks(chunk_size) {
+                    handles.push(scope.spawn(move || {
+                        slice
+                            .iter()
+                            .map(|&(cx, cz)| {
+                                (cx, cz)
+                            })
+                            .map(|(cx, cz)| {
+                                ((cx, cz), build_chunk_mesh_with_models(world, cx, cz, models))
+                            })
+                            .collect::<Vec<_>>()
+                    }));
+                }
+                handles
+                    .into_iter()
+                    .map(|h| h.join().expect("mesh worker thread"))
+                    .collect()
+            });
             if let Some(renderer) = &mut self.renderer {
-                renderer.set_chunk_mesh(cx, cz, &mesh);
+                for part in &results {
+                    for ((cx, cz), mesh) in part {
+                        renderer.set_chunk_mesh(*cx, *cz, mesh);
+                    }
+                }
             }
-            built += 1;
+        } else {
+            for (cx, cz) in batch {
+                let mesh = build_chunk_mesh_with_models(&self.world, cx, cz, &self.block_models);
+                if let Some(renderer) = &mut self.renderer {
+                    renderer.set_chunk_mesh(cx, cz, &mesh);
+                }
+            }
         }
         (meshed + built, required)
     }
@@ -7909,8 +8342,39 @@ impl App {
                 },
                 sneaking: self.player.sneaking,
                 swim: self.swim_amount,
+                held_item: self
+                    .inventory
+                    .selected_stack()
+                    .map(|s| s.item.canonical_name().to_string())
+                    .unwrap_or_default(),
+                aiming_bow: self.bow_charging,
             };
             self.net_send(msg);
+            // v0.33: host streams mob poses on the same 100ms cadence.
+            if self.lan_hosting {
+                let poses: Vec<net::NetMsg> = self
+                    .mobs
+                    .iter()
+                    .filter(|m| m.id != 0)
+                    .map(|m| {
+                        net::NetMsg::MobPose {
+                            id: m.id,
+                            pos: m.pos,
+                            yaw: m.yaw,
+                            walk_pos: m.anim_pos,
+                            walk_speed: m.anim_speed,
+                            swing: if m.swing_timer > 0.0 {
+                                1.0 - m.swing_timer / 0.3
+                            } else {
+                                0.0
+                            },
+                        }
+                    })
+                    .collect();
+                for msg in poses {
+                    self.net_send(msg);
+                }
+            }
         }
         // v0.31 LAN discovery: auto-scan while the multiplayer screen
         // is open (throttled), collect results async.
@@ -8019,7 +8483,10 @@ impl App {
         let (pcx, pcz) = player_chunk(stream_center_pos);
         self.save_doomed_dirty_before_ensure();
         self.load_missing_saved_chunks(pcx, pcz);
-        self.world.ensure_area(pcx, pcz, self.load_radius());
+        // v0.33: budgeted generation (max 3 new chunks/frame, nearest
+        // first) — crossing into fresh terrain no longer hitches.
+        self.world
+            .ensure_area_budgeted(pcx, pcz, self.load_radius(), 3);
 
         // Scan radius = draw radius = render distance; the load radius
         // above only loads chunks one ring further out. Meshing runs in
@@ -8191,6 +8658,14 @@ impl App {
                     );
                 }
                 self.survival.tick(dt);
+                // v0.33 hurt flash trigger: any health drop lights it.
+                if self.survival.health < self.player_prev_health - 0.001 {
+                    self.player_hurt_timer = 0.5;
+                }
+                self.player_prev_health = self.survival.health;
+                if self.player_hurt_timer > 0.0 {
+                    self.player_hurt_timer = (self.player_hurt_timer - dt).max(0.0);
+                }
                 if self.survival.is_dead() {
                     // Death screen (no instant respawn anymore): cursor/grid
                     // leftovers return to the inventory, freeze play, free
@@ -8750,8 +9225,12 @@ impl App {
                 entity_preview.push((m.kind, base, wool));
             }
         }
+        // Remote LAN peer held-item verts (v0.33), merged into the
+        // item passes below alongside the local player's.
+        let mut remote_cube: Vec<voxel_skeleton::mesher::Vertex> = Vec::new();
+        let mut remote_sprite: Vec<voxel_skeleton::mesher::Vertex> = Vec::new();
         // Remote LAN peer: same player geometry/texture at their last
-        // broadcast pose (static anim in v1).
+        // broadcast pose (animated in v0.31+).
         if let Some(rp) = &self.remote_player {
             let cell = entity_light_cell(rp.render_pos, mob_height(EntityKind::PlayerWide));
             let light = [
@@ -8776,6 +9255,8 @@ impl App {
                     head_yaw: 0.0,
                     head_pitch: -rp.pitch,
                     age_ticks: rp.age,
+                    holding_item: rp.held.is_some(),
+                    aiming_bow: rp.aiming_bow,
                     ..AnimState::default()
                 },
             );
@@ -8790,6 +9271,63 @@ impl App {
                 real_size,
             );
             entity_preview.push((EntityKind::PlayerWide, verts, None));
+            // v0.33: remote held item (right hand, jar third-person
+            // display — same chain as the local player's held pass).
+            if let Some(held_item) = rp.held {
+                let model_geo = voxel_skeleton::entity::model_for_player(false);
+                let pivot = model_geo.parts[4].pivot;
+                let base = mat_chain(&[
+                    player_part_matrix(
+                        rp.render_pos,
+                        rp.render_yaw.to_degrees(),
+                        pivot,
+                        pose[4],
+                        offsets[4],
+                    ),
+                    mat_rot_x(-90f32.to_radians()),
+                    mat_rot_y(180f32.to_radians()),
+                    mat_translate(1.0, 2.0, -10.0),
+                ]);
+                match held_item {
+                    Item::Block(block) if block != Block::Air && block != Block::Water => {
+                        let m = mat_mul(
+                            base,
+                            mat_chain(&[
+                                mat_translate(0.0, 2.5, 0.0),
+                                mat_rot_x(75f32.to_radians()),
+                                mat_rot_y(45f32.to_radians()),
+                                mat_scale(16.0 * 0.375),
+                            ]),
+                        );
+                        push_block_item(&m, block, light, &mut remote_cube, &mut remote_sprite);
+                    }
+                    _ => {
+                        let m = mat_mul(
+                            base,
+                            match held_item {
+                                Item::Bow => mat_chain(&[
+                                    mat_translate(-1.0, -2.0, 2.5),
+                                    mat_rot_x(-80f32.to_radians()),
+                                    mat_rot_y(260f32.to_radians()),
+                                    mat_rot_z(-40.0f32.to_radians()),
+                                    mat_scale(16.0 * 0.9),
+                                ]),
+                                item if item.is_tool() => mat_chain(&[
+                                    mat_translate(0.0, 4.0, 0.5),
+                                    mat_rot_y(-90f32.to_radians()),
+                                    mat_rot_z(55f32.to_radians()),
+                                    mat_scale(16.0 * 0.85),
+                                ]),
+                                _ => mat_chain(&[
+                                    mat_translate(0.0, 3.0, 1.0),
+                                    mat_scale(16.0 * 0.55),
+                                ]),
+                            },
+                        );
+                        push_flat_item(&m, held_item, light, &mut remote_sprite);
+                    }
+                }
+            }
         }
         // Third-person player model (§5 geometry, skin texture from the
         // entity cache): posed at the player's feet with body yaw = look
@@ -8813,9 +9351,15 @@ impl App {
                 )
             ) {
             let cell = entity_light_cell(self.player.pos, mob_height(EntityKind::PlayerWide));
+            // Hurt flash: negative block channel = red mix (same marker
+            // mobs use), driven by player_hurt_timer (0.5s window).
             let light = [
                 self.world.light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
-                self.world.block_light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
+                if self.player_hurt_timer > 0.0 {
+                    -(self.player_hurt_timer / 0.5).clamp(0.0, 1.0)
+                } else {
+                    self.world.block_light_at(cell[0], cell[1], cell[2]) as f32 / 15.0
+                },
             ];
             let real_size = self
                 .entity_texture_sizes
@@ -9006,6 +9550,8 @@ impl App {
         // Third-person held items ride the same atlas passes.
         item_cubes.extend_from_slice(&held_cube);
         item_sprites.extend_from_slice(&held_sprite);
+        item_cubes.extend_from_slice(&remote_cube);
+        item_sprites.extend_from_slice(&remote_sprite);
         // Particles ride the flat-item transparent pass; billboards face
         // the player look (exact in first person, approximate in third).
         {
@@ -10174,7 +10720,7 @@ mod tests {
         let mut hits = Vec::new();
         let mut deaths = Vec::new();
         for _ in 0..4 {
-            deaths = step_arrows(&w, &mut arrows, &mut mobs, [0.0, 0.0, 0.0], &mut hits);
+            deaths = step_arrows(&w, &mut arrows, &mut mobs, [0.0, 0.0, 0.0], &mut hits, &mut Vec::new());
             if !deaths.is_empty() || arrows[0].stuck {
                 break;
             }
@@ -10194,7 +10740,7 @@ mod tests {
             age: 0.0,
             base_damage: 2.0,
         };
-        deaths = step_arrows(&w, &mut arrows, &mut mobs, [0.0, 0.0, 0.0], &mut hits);
+        deaths = step_arrows(&w, &mut arrows, &mut mobs, [0.0, 0.0, 0.0], &mut hits, &mut Vec::new());
         assert_eq!(deaths, vec![0], "lethal arrow records the death index");
         assert!(mobs[0].death_timer > 0.0);
     }
@@ -11757,6 +12303,7 @@ mod tests {
 
     fn mob_of(kind: EntityKind, pos: [f32; 3]) -> Mob {
         Mob {
+            id: 0,
             kind,
             pos,
             vel: [0.0; 3],

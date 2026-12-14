@@ -452,6 +452,25 @@ fn piston_head_elements(block: Block) -> Vec<ModelElement> {
     ]
 }
 
+/// Water surface shape (vanilla): 14/16 height when the cell above is
+/// exposed (air), full height when covered by another fluid/block.
+/// The mesher's model-less fallback uses this; pack water models with
+/// their own elements still win when present.
+pub fn water_fallback_elements(exposed: bool) -> Vec<ModelElement> {
+    let tex = tile_path(10, "block/water_still");
+    let mut el = box_element(
+        [0.0, 0.0, 0.0],
+        [16.0, if exposed { 14.0 } else { 16.0 }, 16.0],
+        tex,
+    );
+    // Vanilla liquid top face carries no cullface (never culled by the
+    // block above); keep the std_face cullfaces on the sides/bottom.
+    if let Some(top) = &mut el.faces[1] {
+        top.cullface = None;
+    }
+    vec![el]
+}
+
 /// Hardcoded fallback shapes (dimensions/textures/tints from the v0.7
 /// research table) used when no pack model resolves for `block`.
 /// Face textures are the atlas tile paths for the block's faces (via the

@@ -1,0 +1,54 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.33.0-lan-sync-perf",
+    "previous_version": "0.32.0-boot-lan-worlds",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "61C2ED7273026ECDCBA929C8C4E36F288429AAFDAC10DE25D5EE16AA462B9950",
+        "bytes": 30335443,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "LAN sincronizada de verdade (v0.33.0, protocolo v4): mobs sao simulados so pelo host e espelhados no cliente (MobSpawn/MobPose a cada 100ms/MobDespawn; cliente nao simula nem spawna mobs locais, so conta o tip-over da morte). Flechas de esqueleto do host nascem sincronizadas (ArrowSpawn) e voam igual dos dois lados. Cliente reporta seus hits (melee e flecha) via MobHit pro host aplicar no mob autoritativo (drops/XP nascem no host e ja sincronizavam). Jogador remoto interpola posicao+yaw entre pacotes (ease 100ms) e a mira do PvP usa a pose interpolada que o atacante ve. Item na mao do remoto renderiza (cadeia da mao em 3a pessoa, classes de display por item) + flags aiming_bow. Rachadura de mineracao espelhada (Breaking). Dano no jogador: flash vermelho (canal negativo, 0.5s) + knockback vanilla; critico solta burst de particulas nos dois lados (mob, jogador e via MobHit/Hit)."
+    ],
+    "fixes": [
+        "swing da mao ao colocar bloco e ao usar toggle (doeira/trapdoor/alavanca) — a animacao que antes so tocava no ataque",
+        "agua: superficie rebaixada a 14/16 quando exposta (fallback sem modelo; modelo do pack continua vencendo quando existe), bolhas com tile de agua (nao mais vidro)",
+        "boot: barra mais grossa no formato Mojang (10px total, fill visivel), dwell minimo de 500ms/estagio e estagio de panorama que so termina com o mundo de seed fixa 100% meshado"
+    ],
+    "worlds_packs": [
+        "resourcepacks: discovery agora inclui a pasta do Minecraft Java (%APPDATA%/.minecraft/resourcepacks, read-only) alem da compartilhada ~/.voxel-skeleton/resourcepacks — o pack 26.4 do operador e achado sem copiar nada (era essa a causa de 'versoes novas nao usam meu pack': so se olhava ao lado do exe e no cwd). Botao de abrir pasta e skin.png tambem olham a compartilhada."
+    ],
+    "optimization": [
+        "mesh_batch paralelo com threads de escopo (mesmos meshes, upload continua na thread principal)",
+        "ensure_area orcamentado no streaming: max 3 chunks novos/frame (os mais perto primeiro), sem hitch ao entrar em terreno novo; despejo/expulsao inalterados"
+    ],
+    "tests": {
+        "lib": 353,
+        "bin": 164,
+        "total": 517
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe de qualquer pasta: pack vem da pasta compartilhada ou da pasta do Minecraft automaticamente; LAN: host abre pro LAN, cliente ve mobs/item na mao/remoto animado."
+    },
+    "scope_notes": [
+        "Modelo LAN segue simetrico com host autoritativo de mobs (o servidor integrado do Java e autoritativo de tudo; aqui edits/drops/crack/toggles sincronizam por broadcast). Sem Java<->Rust (1.0, por ultimo).",
+        "Clean-room mantido."
+    ],
+    "known_limitations": [
+        "XP de kill fica no host quando o cliente mata mob sincronizado (drops sincronizam); flechas criticas do cliente nao marcam crit no MobHit",
+        "folhas vazadas do pack em fancy inalteradas; worldgen P2 segue no plano"
+    ],
+    "roadmap": [
+        "comparadores ou baus+cama; P2 densidade"
+    ]
+}

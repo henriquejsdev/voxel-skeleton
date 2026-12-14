@@ -26,7 +26,7 @@ pub const LAN_PORT: u16 = 25565;
 /// sneak, swim) so remote players animate instead of posing stiff.
 /// New fields are `#[serde(default)]` so v1 frames still decode; the
 /// Hello gate rejects protocol mismatches with a chat message.
-pub const LAN_PROTOCOL: u32 = 3;
+pub const LAN_PROTOCOL: u32 = 4;
 /// UDP port for LAN server discovery pings (vanilla uses 25565 too).
 pub const LAN_DISCOVERY_PORT: u16 = 25565;
 const DISCOVERY_PING: &[u8] = b"VOXEL_LAN_PING";
@@ -84,11 +84,23 @@ pub enum NetMsg {
         sneaking: bool,
         #[serde(default)]
         swim: f32,
+        /// Main-hand item canonical name ("" = empty hand) and bow-draw
+        /// state, for the remote held-item render (v0.33).
+        #[serde(default)]
+        held_item: String,
+        #[serde(default)]
+        aiming_bow: bool,
     },
     /// Melee hit dealt BY the sender TO the receiver's player (v0.31
     /// PvP): damage after the attacker's ticker/crit math, knockback
     /// direction from attacker toward victim (unit-ish, xz).
-    Hit { damage: f32, dir: [f32; 2] },
+    /// (Pos also gained `held_item`/`aiming_bow` in v0.33 — see below.)
+    Hit {
+        damage: f32,
+        dir: [f32; 2],
+        #[serde(default)]
+        crit: bool,
+    },
     /// One block edit (block id, `u8` registry id).
     Block { x: i32, y: i32, z: i32, block: u8 },
     /// Chat line: player messages are pre-formatted by the sender.
@@ -106,6 +118,30 @@ pub enum NetMsg {
     /// Block-breaking progress of the sender (stage 0..=9, or -1 to
     /// stop); the receiver mirrors it as the remote crack overlay.
     Breaking { x: i32, y: i32, z: i32, stage: i32 },
+    /// Host→client mob lifecycle (v4): spawn, pose stream, despawn.
+    /// The host simulates mobs; the client mirrors poses and reports
+    /// its melee/arrow hits back via `MobHit`.
+    MobSpawn { id: u64, kind: String, pos: [f32; 3], yaw: f32 },
+    MobPose {
+        id: u64,
+        pos: [f32; 3],
+        yaw: f32,
+        walk_pos: f32,
+        walk_speed: f32,
+        swing: f32,
+    },
+    MobDespawn { id: u64 },
+    /// Client→host hit on a synced mob (damage after attacker's math).
+    MobHit {
+        id: u64,
+        damage: f32,
+        dir: [f32; 2],
+        #[serde(default)]
+        crit: bool,
+    },
+    /// Arrow loosed by the host's skeletons (flight simulates
+    /// identically on both sides from pos+vel).
+    ArrowSpawn { pos: [f32; 3], vel: [f32; 3], base_damage: f32 },
     /// Graceful disconnect notice.
     Bye,
 }
@@ -344,10 +380,39 @@ mod tests {
                 swing: 0.25,
                 sneaking: true,
                 swim: 0.5,
+                held_item: "minecraft:iron_sword".into(),
+                aiming_bow: true,
             },
             NetMsg::Hit {
                 damage: 4.0,
                 dir: [0.6, 0.8],
+                crit: true,
+            },
+            NetMsg::MobSpawn {
+                id: 3,
+                kind: "Pig".into(),
+                pos: [1.0, 2.0, 3.0],
+                yaw: 90.0,
+            },
+            NetMsg::MobPose {
+                id: 3,
+                pos: [1.5, 2.0, 3.0],
+                yaw: 95.0,
+                walk_pos: 2.5,
+                walk_speed: 0.7,
+                swing: 0.0,
+            },
+            NetMsg::MobDespawn { id: 3 },
+            NetMsg::MobHit {
+                id: 3,
+                damage: 2.0,
+                dir: [1.0, 0.0],
+                crit: false,
+            },
+            NetMsg::ArrowSpawn {
+                pos: [0.0, 1.0, 0.0],
+                vel: [1.0, 0.2, 0.0],
+                base_damage: 2.5,
             },
             NetMsg::DropItem {
                 id: 7,
@@ -532,6 +597,8 @@ mod tests {
                 swing: 0.0,
                 sneaking: false,
                 swim: 0.0,
+                held_item: String::new(),
+                aiming_bow: false,
             }]
         );
         let hello_json = r#"{"Hello":{"protocol":1,"name":"Mundo","seed":42,"flat":true,"game_mode":"creative","difficulty":"normal","time_of_day":6000,"spawn":[8.0,4.0,8.0],"pos":[8.0,4.0,8.0],"yaw":0.5,"pitch":-0.25}}"#;
