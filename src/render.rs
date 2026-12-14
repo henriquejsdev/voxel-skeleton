@@ -319,7 +319,12 @@ fn fs_main_cutout(input: VertexOutput) -> @location(0) vec4<f32> {
     if (input.uv.x < 0.0) {
         return vec4<f32>(1.0, 1.0, 1.0, 1.0) * input.shade;
     }
-    let tex = textureSample(atlas_tex, atlas_sampler, input.uv);
+    // Explicit level 0 (v0.35.1): entity textures are single-level
+    // Nearest, so implicit derivatives are meaningless — and on some
+    // drivers they produced NaN samples that silently dropped the
+    // whole player model in third-person front view (magenta-return
+    // builds, which elided the sample, rendered fine).
+    let tex = textureSampleLevel(atlas_tex, atlas_sampler, input.uv, 0.0);
     if (tex.a < 0.5) {
         discard;
     }

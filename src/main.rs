@@ -179,20 +179,15 @@ impl Perspective {
 /// Target third-person camera distance from the player's eye (blocks).
 const THIRD_PERSON_DISTANCE: f32 = 4.0;
 
-/// Shortened camera distance along `dir` from `origin`: exact
-/// Amanatides–Woo voxel traversal (same walk as the block raycast)
-/// stopping just before the first solid block face (`Block::is_solid`,
-/// so glass/leaves shorten but water/air do not). Point sampling at
-/// fixed steps (the old implementation) tunneled through wall corners
-/// diagonally — the camera visibly clipped through blocks in F5.
-/// A clear path returns `max_dist`. Pure/testable.
-fn camera_distance(world: &World, origin: [f32; 3], dir: [f32; 3], max_dist: f32) -> f32 {
-    if !max_dist.is_finite() || max_dist <= 0.0 || dir.iter().any(|d| !d.is_finite()) {
-        return 0.0;
-    }
+/// Exact Amanatides–Woo voxel traversal (same walk as the block
+/// raycast): `Some(t)` = distance along the UNIT direction to the
+/// first solid block face (`Block::is_solid`, so glass/leaves shorten
+/// but water/air do not), `Some(0.0)` when the origin itself is solid,
+/// `None` when nothing is hit within `max_dist`. Pure/testable.
+fn dda_hit_t(world: &World, origin: [f32; 3], dir: [f32; 3], max_dist: f32) -> Option<f32> {
     let dir = normalize(dir);
     if dir == [0.0, 0.0, 0.0] {
-        return 0.0;
+        return None;
     }
     let solid = |c: [i32; 3]| world.get_block(c[0], c[1], c[2]).is_solid();
     let mut voxel = [
@@ -201,7 +196,7 @@ fn camera_distance(world: &World, origin: [f32; 3], dir: [f32; 3], max_dist: f32
         origin[2].floor() as i32,
     ];
     if solid(voxel) {
-        return 0.0;
+        return Some(0.0);
     }
     let step_axis = |d: f32| if d > 0.0 { 1 } else if d < 0.0 { -1 } else { 0 };
     let step = [step_axis(dir[0]), step_axis(dir[1]), step_axis(dir[2])];
@@ -231,55 +226,141 @@ fn camera_distance(world: &World, origin: [f32; 3], dir: [f32; 3], max_dist: f32
         };
         let t = t_max[axis];
         if !t.is_finite() || t > max_dist {
-            return max_dist;
+            return None;
         }
         voxel[axis] += step[axis];
         t_max[axis] += delta[axis];
         if solid(voxel) {
-            // Stop a hair before the face so the near plane does not
-            // slice into the wall (vanilla behaves the same way).
-            return (t - 0.05).clamp(0.0, max_dist);
+            return Some(t);
         }
     }
 }
 
-/// Camera `(eye, view_forward)` for a perspective (no bob; first person
-/// keeps the existing `view_proj` path in the frame code). Back mode
-/// places the eye behind the player eye along `-look` shortened by
-/// [`camera_distance`], view unchanged; front (selfie) places it ahead
-/// along `+look` (same shortening) with the view inverted (the player
-/// looks at the camera).
+/// Shortened camera distance along `dir` from `origin` (single center
+/// ray, stopping a hair before the first solid face so the near plane
+/// does not slice into the wall). Point sampling at fixed steps (the
+/// pre-DDA implementation) tunneled through wall corners diagonally.
+/// A clear path returns `max_dist`. Pure/testable. (The live camera
+/// paths use [`jar_max_zoom`]; this entry stays for the DDA tests.)
+#[allow(dead_code)]
+fn camera_distance(world: &World, origin: [f32; 3], dir: [f32; 3], max_dist: f32) -> f32 {
+    if !max_dist.is_finite() || max_dist <= 0.0 || dir.iter().any(|d| !d.is_finite()) {
+        return 0.0;
+    }
+    match dda_hit_t(world, origin, dir, max_dist) {
+        Some(t) => (t - 0.05).clamp(0.0, max_dist),
+        None => max_dist,
+    }
+}
+
+/// Jar `Camera.getMaxZoom` (26.x source): cast 8 rays from the eye
+/// offset by (±0.1, ±0.1, ±0.1) along `dir` (the direction from the
+/// eye toward the third-person camera), take the smallest distance
+/// from the eye CENTER to any hit point, clamped to `max_dist`. The
+/// offset rays keep the camera out of geometry that only clips a
+/// corner of the view volume, which a single center ray misses.
+fn jar_max_zoom(world: &World, eye: [f32; 3], dir: [f32; 3], max_dist: f32) -> f32 {
+    if !max_dist.is_finite() || max_dist <= 0.0 || dir.iter().any(|d| !d.is_finite()) {
+        return 0.0;
+    }
+    let dir = normalize(dir);
+    if dir == [0.0, 0.0, 0.0] {
+        return 0.0;
+    }
+    let mut best = max_dist;
+    for i in 0..8u32 {
+        let off = [
+            if i & 1 == 0 { -0.1 } else { 0.1 },
+            if i & 2 == 0 { -0.1 } else { 0.1 },
+            if i & 4 == 0 { -0.1 } else { 0.1 },
+        ];
+        let origin = [eye[0] + off[0], eye[1] + off[1], eye[2] + off[2]];
+        if let Some(t) = dda_hit_t(world, origin, dir, max_dist) {
+            let hit = [
+                origin[0] + dir[0] * t,
+                origin[1] + dir[1] * t,
+                origin[2] + dir[2] * t,
+            ];
+            let d = ((hit[0] - eye[0]).powi(2)
+                + (hit[1] - eye[1]).powi(2)
+                + (hit[2] - eye[2]).powi(2))
+                .sqrt();
+            if d < best {
+                best = d;
+            }
+        }
+    }
+    best
+}
+
+/// View direction from yaw/pitch in this engine's convention (yaw 0 =
+/// +Z, pitch positive up) — identical to `Player::look_dir`, kept
+/// local so the camera setup below reads like the jar's
+/// `setRotation(yRot, xRot)` formulations.
+fn look_dir_yaw_pitch(yaw: f32, pitch: f32) -> [f32; 3] {
+    let (sin_yaw, cos_yaw) = yaw.sin_cos();
+    let (sin_pitch, cos_pitch) = pitch.sin_cos();
+    [sin_yaw * cos_pitch, sin_pitch, cos_yaw * cos_pitch]
+}
+
+/// Camera `(position, view_forward)` for a perspective, structured
+/// after the jar `Camera.alignWithEntity` (26.x) for first person and
+/// back third person: the eye starts at the entity eye position with
+/// rotation (yaw, pitch); when detached (third person) the camera
+/// moves back along `-forwards` by the zoom-clipped distance
+/// ([`jar_max_zoom`], the jar's 8-ray clip).
+///
+/// Front (selfie) mode is the operator's requested variant
+/// (v0.35.1): the offset is HORIZONTAL at eye height — the yaw-only
+/// forward direction, so the camera stays at head height in front of
+/// the player instead of diving along the pitch into the ground
+/// when looking down (the old mirrored-full-pitch offset ended up
+/// underground on slopes) — and the view is aimed from there at the
+/// player's chest, so the model is framed front-and-centre at any
+/// pitch. No bob in any third-person mode.
 fn perspective_camera(
     world: &World,
     player: &Player,
     perspective: Perspective,
 ) -> ([f32; 3], [f32; 3]) {
     let eye = player.eye_pos();
-    let forward = player.look_dir();
+    let yaw = player.yaw;
+    let pitch = player.pitch;
     match perspective {
-        Perspective::FirstPerson => (eye, forward),
+        Perspective::FirstPerson => (eye, look_dir_yaw_pitch(yaw, pitch)),
         Perspective::ThirdPersonBack => {
-            let back = [-forward[0], -forward[1], -forward[2]];
-            let dist = camera_distance(world, eye, back, THIRD_PERSON_DISTANCE);
+            let view = look_dir_yaw_pitch(yaw, pitch);
+            let back = [-view[0], -view[1], -view[2]];
+            let dist = jar_max_zoom(world, eye, back, THIRD_PERSON_DISTANCE);
             (
                 [
                     eye[0] + back[0] * dist,
                     eye[1] + back[1] * dist,
                     eye[2] + back[2] * dist,
                 ],
-                forward,
+                view,
             )
         }
         Perspective::ThirdPersonFront => {
-            let dist = camera_distance(world, eye, forward, THIRD_PERSON_DISTANCE);
-            (
-                [
-                    eye[0] + forward[0] * dist,
-                    eye[1] + forward[1] * dist,
-                    eye[2] + forward[2] * dist,
-                ],
-                [-forward[0], -forward[1], -forward[2]],
-            )
+            // Horizontal forward (yaw only): the camera sits in front
+            // of the player AT EYE HEIGHT, never diving along pitch.
+            let (sin_yaw, cos_yaw) = yaw.sin_cos();
+            let horiz = [sin_yaw, 0.0, cos_yaw];
+            let dist = jar_max_zoom(world, eye, horiz, THIRD_PERSON_DISTANCE);
+            let pos = [
+                eye[0] + horiz[0] * dist,
+                eye[1],
+                eye[2] + horiz[2] * dist,
+            ];
+            // Aim at the player's chest so the model frames centre
+            // at any pitch (view direction = target - pos, normalized).
+            let target = [player.pos[0], player.pos[1] + 1.2, player.pos[2]];
+            let view = normalize([
+                target[0] - pos[0],
+                target[1] - pos[1],
+                target[2] - pos[2],
+            ]);
+            (pos, view)
         }
     }
 }
@@ -2326,20 +2407,14 @@ fn ray_aabb(
 /// Arm swing duration in seconds (vanilla default attack animation is
 /// 6 ticks at 20 tps).
 const HAND_SWING_TIME: f32 = 6.0 / 20.0;
-/// Item anchor in camera space (blocks): right 0.56, down 0.38, 0.72
-/// ahead. The jar's `applyItemArmTransform` says down 0.52 (research §8.1),
-/// but that value is authored for the full hand render pass whose extra
-/// scale/offset is an explicit §10 gap ("renderer-internal"); against the
-/// operator's Java screenshot the held block sits higher and much smaller
-/// than 0.52/0.40 would project. The anchor y and the display scales below
-/// are calibrated to that reference (block ~15% of the screen width,
-/// fully visible in the corner). The ARM uses its own jar-literal anchor
-/// (0.64, -0.6, -0.72) inside [`hand_arm_matrix`].
+/// Item anchor in camera space (blocks): right 0.56, down 0.46, 0.72
+/// ahead. The jar's `applyItemArmTransform` anchor is (0.56, -0.52,
+/// -0.72); y sits a touch higher here so the now-unscaled jar display
+/// sizes (0.40 block / 0.68 flat, v0.35.1 — the old 0.42 calibration
+/// on top of them made held items read as tiny flat PNGs) keep the
+/// item's top edge in frame at the default FOV. The ARM uses its own
+/// jar-literal anchor (0.64, -0.6, -0.72) inside [`hand_arm_matrix`].
 const HAND_ANCHOR: [f32; 3] = [0.56, -0.46, -0.72];
-/// Display scale multiplier applied on top of the jar display scales
-/// (0.40 block / 0.68 flat) to match the reference proportions; see
-/// [`HAND_ANCHOR`] for why the jar table alone over-projects.
-const HAND_DISPLAY_CALIBRATION: f32 = 0.42;
 
 /// Row-major 4x4 (same convention as [`mat_mul`] / the view-projection):
 /// points are columns, `m * p`.
@@ -2536,19 +2611,22 @@ fn hand_bow_matrix(side: f32, charge_seconds: f32) -> Mat4 {
 
 /// Block display transform, first person (§8.2 block table): rotation
 /// `[0, 45, 0]` right / `[0, 225, 0]` left, no translation, scale
-/// 0.40 × [`HAND_DISPLAY_CALIBRATION`].
+/// 0.40 (jar `block/block.json` firstperson entries, verified in the
+/// 26.x jar assets).
 fn hand_block_display(side: f32) -> Mat4 {
     let yaw: f32 = if side > 0.0 { 45.0 } else { 225.0 };
     mat_chain(&[
         mat_rot_y(yaw.to_radians()),
-        mat_scale(0.40 * HAND_DISPLAY_CALIBRATION),
+        mat_scale(0.40),
     ])
 }
 
 /// Flat-item display transform, first person (§8.2): generated items
 /// `[0, -90, 25]°` / translate `[1.13, 3.2, 1.13]` px / scale
-/// 0.68 × [`HAND_DISPLAY_CALIBRATION`] (the left hand falls back to the
-/// right entry); handheld tools mirror the left-hand row `[0, 90, -25]°`.
+/// 0.68 (jar `item/generated.json` + `item/handheld.json`
+/// firstperson entries, verified in the 26.x jar assets; the left
+/// hand falls back to the right entry for generated items, handheld
+/// tools mirror the left-hand row `[0, 90, -25]°`).
 fn hand_flat_display(side: f32, is_tool: bool) -> Mat4 {
     let yaw: f32 = if side > 0.0 || !is_tool { -90.0 } else { 90.0 };
     let roll: f32 = if side > 0.0 || !is_tool { 25.0 } else { -25.0 };
@@ -2556,7 +2634,7 @@ fn hand_flat_display(side: f32, is_tool: bool) -> Mat4 {
         mat_translate(1.13 / 16.0, 3.2 / 16.0, 1.13 / 16.0),
         mat_rot_y(yaw.to_radians()),
         mat_rot_z(roll.to_radians()),
-        mat_scale(0.68 * HAND_DISPLAY_CALIBRATION),
+        mat_scale(0.68),
     ])
 }
 
@@ -3014,27 +3092,149 @@ fn push_block_item(
     }
 }
 
-/// Appends one flat item icon as a centred unit quad (XY plane, facing +Z)
-/// through `m` to `sprite` (the transparent pass).
+/// CPU copy of a composed atlas for silhouette extrusion (see
+/// `App::atlas_image`); the aux companion art rides along unused.
+fn clone_atlas(atlas: &voxel_skeleton::texture::AtlasImage) -> voxel_skeleton::texture::AtlasImage {
+    voxel_skeleton::texture::AtlasImage {
+        width: atlas.width,
+        height: atlas.height,
+        rgba: atlas.rgba.clone(),
+        aux: atlas.aux.clone(),
+    }
+}
+
+/// Appends one flat item icon through `m` to `sprite` (the transparent
+/// pass). With the composed atlas available this emits the vanilla
+/// `builtin/generated` slab (jar `item/generated.json` parent): the
+/// sprite's alpha silhouette extruded one texel deep — front/back
+/// faces per solid texel plus side walls along silhouette edges, so
+/// handheld tools and flat items read as thin 3D objects in hand (and
+/// in third person) instead of a flat PNG quad. Without an atlas (or
+/// for a fully transparent tile) it falls back to the single quad.
 fn push_flat_item(
     m: &Mat4,
     item: Item,
     light: [f32; 2],
     sprite: &mut Vec<voxel_skeleton::mesher::Vertex>,
+    atlas: Option<&voxel_skeleton::texture::AtlasImage>,
 ) {
     use voxel_skeleton::mesher::Vertex;
-    let (a, b, c, d) = voxel_skeleton::texture::atlas_uv(item.icon_tile());
-    let v = |sx: f32, sy: f32, uv: [f32; 2]| Vertex {
-        pos: mat_apply(m, [sx * 0.5, sy * 0.5, 0.0]),
-        uv,
-        shade: 1.0,
-        light,
+    let tile = u32::from(item.icon_tile());
+    let (u0, v0, u1, v1) = voxel_skeleton::texture::atlas_uv(item.icon_tile());
+    let legacy = |sprite: &mut Vec<Vertex>| {
+        let v = |sx: f32, sy: f32, uv: [f32; 2]| Vertex {
+            pos: mat_apply(m, [sx * 0.5, sy * 0.5, 0.0]),
+            uv,
+            shade: 1.0,
+            light,
+        };
+        let tl = v(-1.0, 1.0, [u0, v0]);
+        let tr = v(1.0, 1.0, [u1, v0]);
+        let br = v(1.0, -1.0, [u1, v1]);
+        let bl = v(-1.0, -1.0, [u0, v1]);
+        sprite.extend_from_slice(&[tl, tr, br, tl, br, bl]);
     };
-    let tl = v(-1.0, 1.0, [a, b]);
-    let tr = v(1.0, 1.0, [c, b]);
-    let br = v(1.0, -1.0, [c, d]);
-    let bl = v(-1.0, -1.0, [a, d]);
-    sprite.extend_from_slice(&[tl, tr, br, tl, br, bl]);
+    let Some(atlas) = atlas else {
+        legacy(sprite);
+        return;
+    };
+    // Alpha silhouette of this tile (16x16 texels).
+    let col0 = (tile % 16) * 16;
+    let row0 = (tile / 16) * 16;
+    let mut solid = [[false; 16]; 16];
+    let mut any = false;
+    for ty in 0..16u32 {
+        for tx in 0..16u32 {
+            let x = col0 + tx;
+            let y = row0 + ty;
+            let idx = ((y * atlas.width + x) * 4 + 3) as usize;
+            let s = atlas.rgba.get(idx).map(|a| *a >= 16).unwrap_or(false);
+            solid[ty as usize][tx as usize] = s;
+            any |= s;
+        }
+    }
+    if !any {
+        legacy(sprite);
+        return;
+    }
+    let half_d = 1.0f32 / 32.0; // slab thickness: one texel (1/16)
+    let at = |tx: i32, ty: i32| -> bool {
+        if !(0..16).contains(&tx) || !(0..16).contains(&ty) {
+            false
+        } else {
+            solid[ty as usize][tx as usize]
+        }
+    };
+    let mut quad = |corners: [[f32; 3]; 4], uvs: [[f32; 2]; 4], shade: f32| {
+        let vs: Vec<Vertex> = corners
+            .iter()
+            .zip(uvs.iter())
+            .map(|(p, uv)| Vertex {
+                pos: mat_apply(m, *p),
+                uv: *uv,
+                shade,
+                light,
+            })
+            .collect();
+        sprite.extend_from_slice(&[vs[0], vs[1], vs[2], vs[0], vs[2], vs[3]]);
+    };
+    for ty in 0..16i32 {
+        for tx in 0..16i32 {
+            if !at(tx, ty) {
+                continue;
+            }
+            let x0 = -0.5 + tx as f32 / 16.0;
+            let x1 = x0 + 1.0 / 16.0;
+            let y1 = 0.5 - ty as f32 / 16.0;
+            let y0 = y1 - 1.0 / 16.0;
+            // Per-texel UV rect, inset a quarter texel per edge so
+            // neighbouring atlas tiles never bleed in.
+            let tu0 = u0 + (tx as f32 + 0.25) / 16.0 * (u1 - u0);
+            let tu1 = u0 + (tx as f32 + 0.75) / 16.0 * (u1 - u0);
+            let tv0 = v0 + (ty as f32 + 0.25) / 16.0 * (v1 - v0);
+            let tv1 = v0 + (ty as f32 + 0.75) / 16.0 * (v1 - v0);
+            // Front (+Z) and back (−Z) faces.
+            quad(
+                [[x0, y1, half_d], [x1, y1, half_d], [x1, y0, half_d], [x0, y0, half_d]],
+                [[tu0, tv0], [tu1, tv0], [tu1, tv1], [tu0, tv1]],
+                1.0,
+            );
+            quad(
+                [[x1, y1, -half_d], [x0, y1, -half_d], [x0, y0, -half_d], [x1, y0, -half_d]],
+                [[tu1, tv0], [tu0, tv0], [tu0, tv1], [tu1, tv1]],
+                0.8,
+            );
+            // Side walls along silhouette edges (neighbour empty).
+            if !at(tx - 1, ty) {
+                quad(
+                    [[x0, y0, -half_d], [x0, y1, -half_d], [x0, y1, half_d], [x0, y0, half_d]],
+                    [[tu0, tv1], [tu0, tv0], [tu0, tv0], [tu0, tv1]],
+                    0.7,
+                );
+            }
+            if !at(tx + 1, ty) {
+                quad(
+                    [[x1, y1, -half_d], [x1, y0, -half_d], [x1, y0, half_d], [x1, y1, half_d]],
+                    [[tu1, tv0], [tu1, tv1], [tu1, tv1], [tu1, tv0]],
+                    0.7,
+                );
+            }
+            if !at(tx, ty - 1) {
+                quad(
+                    [[x0, y1, -half_d], [x1, y1, -half_d], [x1, y1, half_d], [x0, y1, half_d]],
+                    [[tu0, tv0], [tu1, tv0], [tu1, tv0], [tu0, tv0]],
+                    0.7,
+                );
+            }
+            if !at(tx, ty + 1) {
+                quad(
+                    [[x1, y0, -half_d], [x0, y0, -half_d], [x0, y0, half_d], [x1, y0, half_d]],
+                    [[tu1, tv1], [tu0, tv1], [tu0, tv1], [tu1, tv1]],
+                    0.7,
+                );
+            }
+        }
+    }
 }
 
 /// Rotates world-space vertices about `pivot` around the Z axis by
@@ -3161,28 +3361,23 @@ fn cursor_right_click(cursor: &mut Option<ItemStack>, target: &mut Option<ItemSt
     }
 }
 
-/// Pure inventory-slot click decision (vanilla container semantics with
-/// this game's hotbar-select affordance kept): a left-click on a hotbar
-/// slot (0..9) with an empty cursor selects it and returns `Some(slot)`;
-/// every other click edits the cursor/target pair through
-/// [`cursor_left_click`]/[`cursor_right_click`] and returns `None`.
+/// Pure inventory-slot click (vanilla `AbstractContainerMenu` PICKUP
+/// semantics for every slot, hotbar included): left-click picks up /
+/// merges / swaps through [`cursor_left_click`], right-click through
+/// [`cursor_right_click`]. There is no click-to-select-hotbar in
+/// vanilla either — the held slot changes with the number keys and
+/// the scroll wheel (the v0.35.1 fix: LMB on a hotbar stack used to
+/// only "select" it, so the item could never be picked up by LMB).
 fn inventory_slot_click(
-    slot: usize,
+    _slot: usize,
     button: SlotButton,
     cursor: &mut Option<ItemStack>,
     target: &mut Option<ItemStack>,
-) -> Option<usize> {
-    if button == SlotButton::Left
-        && slot < voxel_skeleton::inventory::HOTBAR_SLOTS
-        && cursor.is_none()
-    {
-        return Some(slot);
-    }
+) {
     match button {
         SlotButton::Left => cursor_left_click(cursor, target),
         SlotButton::Right => cursor_right_click(cursor, target),
     }
-    None
 }
 
 /// Vanilla "click outside to drop": a press that missed the container
@@ -4181,6 +4376,10 @@ struct App {
     boot_env_present: bool,
     boot_dir: Option<PathBuf>,
     boot_atlas: Option<(voxel_skeleton::texture::AtlasImage, HashMap<String, DynamicImage>)>,
+    /// CPU copy of the composed atlas (v0.35.1): retained so held flat
+    /// items can be extruded by their alpha silhouette (vanilla
+    /// `builtin/generated` slab) without a GPU readback.
+    atlas_image: Option<voxel_skeleton::texture::AtlasImage>,
     boot_started: Instant,
     boot_pano_frac: f32,
     /// True once a frame presenting the fully-meshed panorama has
@@ -4344,6 +4543,7 @@ impl App {
             boot_env_present: env_present,
             boot_dir,
             boot_atlas: None,
+            atlas_image: None,
             boot_started: Instant::now(),
             boot_pano_frac: 0.0,
             boot_pano_presented: false,
@@ -5480,7 +5680,7 @@ impl App {
                                 c2w,
                                 mat_mul(item_m, hand_flat_display(side, stack.item.is_tool())),
                             );
-                            push_flat_item(&m, stack.item, light, &mut sprite);
+                            push_flat_item(&m, stack.item, light, &mut sprite, self.atlas_image.as_ref());
                         }
                     }
                 }
@@ -5702,6 +5902,7 @@ impl App {
         self.pack_infos = build_pack_infos(&disabled, &order);
         let (atlas, pack_textures) =
             load_startup_atlas_and_packs_filtered(&disabled, &order);
+        self.atlas_image = Some(clone_atlas(&atlas));
         let packs = filtered_resource_packs(&disabled, &order);
         self.block_models = build_block_models(&packs);
         let device = self.device.clone();
@@ -6590,7 +6791,12 @@ impl App {
             }
             let mut world = World::new(seed);
             world.set_flat(flat);
-            let (scx, scz) = player_chunk(spawn);
+            // Generate around the JOIN position (the host's current
+            // pos), not the world spawn: the client enters through
+            // the progressive Loading screen (below) and streams the
+            // rest — entering play instantly over unmeshed terrain
+            // was the client's severe input lag (v0.35.1).
+            let (scx, scz) = player_chunk(pos);
             world.ensure_area(scx, scz, self.load_radius());
             self.world = world;
             self.player = Player::new(pos);
@@ -6616,7 +6822,7 @@ impl App {
             self.mobs.clear();
             self.particles.clear();
             self.clear_renderer_meshes();
-            self.loading_center = Some(player_chunk(spawn));
+            self.loading_center = Some(player_chunk(pos));
             self.time_accumulator = 0.0;
             // Seed the remote pose from Hello so the host is visible the
             // instant the client joins (first Pos arrives ~0.1s later).
@@ -6653,8 +6859,14 @@ impl App {
                 }
                 .to_string(),
             );
-            self.set_screen(None);
-            self.grab_cursor();
+            // Enter through the progressive Loading screen like a
+            // singleplayer world load: it releases the cursor, meshes
+            // the join area (streaming budget in render_frame), and
+            // hands over to play only when meshed == required. The
+            // host was already in-world; entering play instantly here
+            // made every frame pay generation+meshing+relight.
+            self.release_cursor();
+            self.set_screen(Some(Screen::Loading));
         }
     }
 
@@ -6888,17 +7100,12 @@ impl App {
             }
             return;
         }
-        // Hotbar left-click with an empty cursor selects the slot (the
-        // v0.2 affordance, preserved); with a held stack the same click
-        // places/swaps through the vanilla cursor rules instead.
-        let selected = {
-            let cursor = &mut self.cursor_stack;
-            let target = &mut self.inventory.slots[slot];
-            inventory_slot_click(slot, button, cursor, target)
-        };
-        if let Some(selected) = selected {
-            self.inventory.set_selected(selected);
-        }
+        // Vanilla pickup semantics on every slot (v0.35.1: the old
+        // hotbar-select affordance made LMB never pick a hotbar stack
+        // up; number keys/scroll still change the held slot).
+        let cursor = &mut self.cursor_stack;
+        let target = &mut self.inventory.slots[slot];
+        inventory_slot_click(slot, button, cursor, target);
     }
 
     fn handle_craft_slot_click(&mut self, cell: usize, button: SlotButton) {
@@ -7841,6 +8048,7 @@ impl App {
             }
             2 => {
                 let (atlas, pack_textures) = self.boot_atlas.take().expect("stage 1 atlas");
+                self.atlas_image = Some(clone_atlas(&atlas));
                 let surface = self.surface.as_ref().expect("surface present");
                 let device = self.device.clone().expect("device present");
                 let queue = self.queue.clone().expect("queue present");
@@ -8696,10 +8904,27 @@ impl App {
         let (pcx, pcz) = player_chunk(stream_center_pos);
         self.save_doomed_dirty_before_ensure();
         self.load_missing_saved_chunks(pcx, pcz);
-        // v0.33: budgeted generation (max 3 new chunks/frame, nearest
-        // first) — crossing into fresh terrain no longer hitches.
-        self.world
-            .ensure_area_budgeted(pcx, pcz, self.load_radius(), 3);
+        // v0.35.1 time-budgeted streaming: in play, generation runs
+        // nearest-first one chunk at a time inside a ~4 ms slice (the
+        // old fixed 3/frame could spend tens of ms generating +
+        // lighting, which read as severe input lag on a freshly
+        // joined LAN client crossing ungenerated terrain); the
+        // Loading screen keeps the count budget (no gameplay input
+        // to protect there, and its progress needs the throughput).
+        let stream_t0 = Instant::now();
+        if on_loading {
+            self.world
+                .ensure_area_budgeted(pcx, pcz, self.load_radius(), 3);
+        } else {
+            loop {
+                let remaining =
+                    self.world
+                        .ensure_area_budgeted(pcx, pcz, self.load_radius(), 1);
+                if remaining == 0 || stream_t0.elapsed() >= Duration::from_millis(4) {
+                    break;
+                }
+            }
+        }
 
         // Scan radius = draw radius = render distance; the load radius
         // above only loads chunks one ring further out. Meshing runs in
@@ -8713,7 +8938,11 @@ impl App {
         // Already-meshed chunks whose light changed across a border are
         // remeshed right away; affected chunks without a mesh yet pick
         // up the fresh light when `mesh_batch` builds them below.
-        let affected = self.world.apply_light_dirty_affected();
+        let affected = if on_loading {
+            self.world.apply_light_dirty_affected()
+        } else {
+            self.world.apply_light_dirty_affected_budgeted(2)
+        };
         self.remesh_light_affected(affected, &[]);
         let mesh_radius = self.mesh_scan_radius();
         let mesh_center = if on_loading {
@@ -8721,10 +8950,25 @@ impl App {
         } else {
             (pcx, pcz)
         };
+        // In play, skip this frame's mesh batch once the streaming
+        // slice is spent (the counts only drive the Loading screen);
+        // in play the batch is also halved so a parallel mesh burst
+        // cannot eat the whole frame either.
         let (meshed, required) =
-            self.mesh_batch(mesh_center, mesh_radius, MESH_BATCH_PER_FRAME);
+            if on_loading || stream_t0.elapsed() < Duration::from_millis(8) {
+                self.mesh_batch(
+                    mesh_center,
+                    mesh_radius,
+                    if on_loading { MESH_BATCH_PER_FRAME } else { 4 },
+                )
+            } else {
+                (0, 0)
+            };
         if on_loading {
-            if required == 0 || meshed >= required {
+            // Never dismiss on an unenumerated world (required == 0
+            // passed trivially before the first batch — the same
+            // gate shape as the panorama stage).
+            if required > 0 && meshed >= required {
                 // Complete: enter play and restart the autosave clock
                 // ONLY. No save happened here, so the toast timestamp
                 // stays cleared (on load) until a real autosave succeeds.
@@ -9538,7 +9782,7 @@ impl App {
                                 ]),
                             },
                         );
-                        push_flat_item(&m, held_item, light, &mut remote_sprite);
+                        push_flat_item(&m, held_item, light, &mut remote_sprite, self.atlas_image.as_ref());
                     }
                 }
             }
@@ -9721,7 +9965,7 @@ impl App {
                                 ]),
                             },
                         );
-                        push_flat_item(&m, stack.item, light, &mut sprite);
+                        push_flat_item(&m, stack.item, light, &mut sprite, self.atlas_image.as_ref());
                     }
                 }
             }
@@ -9850,7 +10094,6 @@ impl App {
                 show_crosshair_3d,
             );
         }
-
         // egui pass on top of the 3D frame (own encoder, LoadOp::Load):
         // the open menu screen, or only the survival HUD when playing.
         // The world list is read from disk only for the title screen.
@@ -10553,10 +10796,65 @@ mod tests {
         assert!((eye[2] - (8.5 - 4.0)).abs() < 1e-4, "back eye {eye:?}");
         assert_eq!(fwd, [0.0, 0.0, 1.0]);
 
-        // Front (selfie): camera ahead of the eye (+forward), view inverted.
+        // Front (selfie): camera ahead of the eye at EYE HEIGHT
+        // (horizontal offset, v0.35.1), aimed back at the chest.
         let (eye, fwd) = perspective_camera(&world, &player, Perspective::ThirdPersonFront);
         assert!((eye[2] - (8.5 + 4.0)).abs() < 1e-4, "front eye {eye:?}");
-        assert_eq!(fwd, [0.0, 0.0, -1.0]);
+        assert!((eye[1] - 11.62).abs() < 1e-4, "front camera stays at head height: {eye:?}");
+        // Aim = normalize(chest - cam) = normalize([0, -0.42, -4]).
+        assert!(
+            fwd[0].abs() < 1e-4 && (fwd[1] + 0.1045).abs() < 1e-3 && (fwd[2] + 0.9945).abs() < 1e-3,
+            "front view {fwd:?}"
+        );
+    }
+
+    #[test]
+    fn third_person_front_camera_actually_faces_the_player() {
+        // Regression (v0.35.1): in front/selfie mode the camera moved
+        // ahead of the player but kept looking along +look, so the
+        // player was behind the camera and invisible. The player
+        // centre must project in FRONT of the front-mode camera
+        // (clip w > 0) near the horizontal centre, for any yaw/pitch.
+        let world = World::new(DEFAULT_SEED);
+        let project = |vp: &[[f32; 4]; 4], p: [f32; 3]| -> [f32; 4] {
+            let v = [p[0], p[1], p[2], 1.0];
+            let mut clip = [0.0f32; 4];
+            for (r, row) in vp.iter().enumerate() {
+                clip[r] = (0..4).map(|c| row[c] * v[c]).sum();
+            }
+            clip
+        };
+        for yaw in [0.0f32, 1.57, 3.14, 4.71, 0.7, 2.9] {
+            for pitch in [-0.4f32, 0.0, 0.4] {
+                let mut player = Player::new([8.5, 10.0, 20.5]);
+                player.yaw = yaw;
+                player.pitch = pitch;
+                for mode in [Perspective::ThirdPersonBack, Perspective::ThirdPersonFront] {
+                    let (eye, fwd) = perspective_camera(&world, &player, mode);
+                    if mode == Perspective::ThirdPersonFront {
+                        // Front camera stays at head height at any pitch
+                        // (horizontal offset; never dives to the ground).
+                        assert!(
+                            (eye[1] - player.eye_pos()[1]).abs() < 1e-4,
+                            "front eye height {eye:?} vs eye_pos {:?} (pitch {pitch})",
+                            player.eye_pos()
+                        );
+                    }
+                    let vp = look_at_view_proj(eye, fwd, 16.0 / 9.0, 70.0);
+                    let chest = [player.pos[0], player.pos[1] + 1.2, player.pos[2]];
+                    let clip = project(&vp, chest);
+                    assert!(
+                        clip[3] > 0.5,
+                        "{mode:?} yaw {yaw} pitch {pitch}: player centre behind camera (clip {clip:?}, eye {eye:?}, fwd {fwd:?})"
+                    );
+                    let ndx = clip[0] / clip[3];
+                    assert!(
+                        ndx.abs() < 0.35,
+                        "{mode:?} yaw {yaw} pitch {pitch}: player off-centre x ndc {ndx}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -11524,41 +11822,33 @@ mod tests {
     }
 
     #[test]
-    fn inventory_slot_click_selects_hotbar_only_with_empty_cursor() {
+    fn inventory_slot_click_is_vanilla_pickup_on_every_slot() {
         let dirt = |count: u8| Some(ItemStack::new(Item::Block(Block::Dirt), count));
         let stone = |count: u8| Some(ItemStack::new(Item::Block(Block::Stone), count));
-        // Empty cursor + LMB on a hotbar slot: selects, edits nothing.
+        // Empty cursor + LMB on a hotbar slot: picks the stack up
+        // (vanilla; regression v0.35.1 — the old select-only affordance
+        // made LMB never grab a hotbar item).
         let mut cursor = None;
         let mut target = dirt(5);
-        assert_eq!(
-            inventory_slot_click(3, SlotButton::Left, &mut cursor, &mut target),
-            Some(3)
-        );
-        assert_eq!(cursor, None);
-        assert_eq!(target, dirt(5));
-        // Empty cursor + LMB outside the hotbar: picks the stack up.
-        assert_eq!(
-            inventory_slot_click(20, SlotButton::Left, &mut cursor, &mut target),
-            None
-        );
+        inventory_slot_click(3, SlotButton::Left, &mut cursor, &mut target);
         assert_eq!(cursor, dirt(5));
         assert_eq!(target, None);
-        // Empty cursor + RMB on a hotbar slot: half-pick, no selection.
+        // Empty cursor + LMB outside the hotbar: same pickup.
         let mut cursor = None;
         let mut target = dirt(5);
-        assert_eq!(
-            inventory_slot_click(3, SlotButton::Right, &mut cursor, &mut target),
-            None
-        );
+        inventory_slot_click(20, SlotButton::Left, &mut cursor, &mut target);
+        assert_eq!(cursor, dirt(5));
+        assert_eq!(target, None);
+        // Empty cursor + RMB on a hotbar slot: half-pick.
+        let mut cursor = None;
+        let mut target = dirt(5);
+        inventory_slot_click(3, SlotButton::Right, &mut cursor, &mut target);
         assert_eq!(cursor, dirt(3));
         assert_eq!(target, dirt(2));
-        // Held cursor + LMB on a hotbar slot: swaps, never selects.
+        // Held cursor + LMB on a hotbar slot: swaps.
         let mut cursor = dirt(1);
         let mut target = stone(2);
-        assert_eq!(
-            inventory_slot_click(3, SlotButton::Left, &mut cursor, &mut target),
-            None
-        );
+        inventory_slot_click(3, SlotButton::Left, &mut cursor, &mut target);
         assert_eq!(cursor, stone(2));
         assert_eq!(target, dirt(1));
     }
@@ -12105,10 +12395,11 @@ mod tests {
     }
 
     #[test]
-    fn hand_block_item_stays_small_in_the_lower_right() {
-        // A held block at rest: inside the viewport, lower-right quadrant,
-        // and nowhere near covering the screen (the old bug was a quarter of
-        // the screen).
+    fn hand_block_item_is_jar_sized_in_the_lower_right() {
+        // A held block at rest at the jar display scale (0.40, no
+        // calibration shrink): lower-right quadrant, touching the
+        // right/bottom edges like Java, but never covering the centre
+        // of the screen.
         let m = mat_mul(hand_item_matrix(1.0, 0.0), hand_block_display(1.0));
         let (mut min_x, mut max_x) = (f32::INFINITY, f32::NEG_INFINITY);
         let (mut min_y, mut max_y) = (f32::INFINITY, f32::NEG_INFINITY);
@@ -12123,14 +12414,13 @@ mod tests {
             min_y = min_y.min(p[1]);
             max_y = max_y.max(p[1]);
         }
-        // Java's held item touches the bottom edge; allow the overhang
-        // but never a screen-covering projection. Bound widened from
-        // -1.25: with the jar attack chain's trailing rotateY(-45°)
-        // (cancelling the preswing yaw at rest), the block's near
-        // bottom corner projects slightly lower than the old
-        // preswing-only chain did.
+        // Java's held item touches/passes the bottom-right edges; the
+        // near bottom corner projects well below the viewport, but
+        // the block must stay in the lower-right and never reach the
+        // centre. Measured at jar scale 0.40: x 0.31..1.03,
+        // y -2.16..-0.37 (NDC, y up).
         assert!(
-            min_x >= 0.0 && max_x <= 1.0 && min_y >= -1.4 && max_y <= 0.0,
+            min_x >= 0.15 && max_x <= 1.35 && min_y >= -2.6 && max_y <= -0.1,
             "block item outside the corner: x {min_x}..{max_x} y {min_y}..{max_y}"
         );
         assert!(
@@ -12138,10 +12428,69 @@ mod tests {
             "block item must sit in the lower-right quadrant: x {min_x}..{max_x} y {min_y}..{max_y}"
         );
         assert!(
-            (max_x - min_x) < 0.5,
+            (max_x - min_x) > 0.4 && (max_x - min_x) < 1.0,
             "block item covers {:.0}% of the screen width",
             (max_x - min_x) * 50.0
         );
+    }
+
+    #[test]
+    fn flat_item_extrudes_its_alpha_silhouette() {
+        // Vanilla `builtin/generated` slab (v0.35.1): solid texels get
+        // front+back faces one texel apart, silhouette edges get side
+        // walls; a transparent tile falls back to the single quad.
+        let mut atlas = voxel_skeleton::texture::generate_atlas(0);
+        // Stick tile (13) at col 13, row 0: left half opaque.
+        for ty in 0..16u32 {
+            for tx in 0..16u32 {
+                let idx = (((ty * atlas.width) + (13 * 16 + tx)) * 4 + 3) as usize;
+                atlas.rgba[idx] = if tx < 8 { 255 } else { 0 };
+            }
+        }
+        let mut verts = Vec::new();
+        push_flat_item(
+            &mat_identity(),
+            Item::Stick,
+            [1.0, 0.0],
+            &mut verts,
+            Some(&atlas),
+        );
+        // 128 solid texels * (front+back) = 256 quads = 1536 verts,
+        // plus side walls: west border 16 + east border 16 + north 8
+        // + south 8 = 48 quads = 288 verts.
+        assert_eq!(verts.len(), 1536 + 288, "extruded slab vertex count");
+        // Slab thickness: |z| == 1/32 everywhere (identity matrix).
+        assert!(
+            verts.iter().all(|v| (v.pos[2].abs() - 1.0 / 32.0).abs() < 1e-6),
+            "extrusion depth must be one texel"
+        );
+        // Fully transparent tile (wooden pickaxe tile 14 zeroed):
+        // falls back to the legacy single quad.
+        for ty in 0..16u32 {
+            for tx in 0..16u32 {
+                let idx = (((ty * atlas.width) + (14 * 16 + tx)) * 4 + 3) as usize;
+                atlas.rgba[idx] = 0;
+            }
+        }
+        let mut fallback = Vec::new();
+        push_flat_item(
+            &mat_identity(),
+            Item::WoodenPickaxe,
+            [1.0, 0.0],
+            &mut fallback,
+            Some(&atlas),
+        );
+        assert_eq!(fallback.len(), 6, "transparent tile keeps the legacy quad");
+        // No atlas at all: legacy quad too.
+        let mut no_atlas = Vec::new();
+        push_flat_item(
+            &mat_identity(),
+            Item::Stick,
+            [1.0, 0.0],
+            &mut no_atlas,
+            None,
+        );
+        assert_eq!(no_atlas.len(), 6);
     }
 
     #[test]

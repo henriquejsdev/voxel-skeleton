@@ -4138,46 +4138,64 @@ impl GameMenu {
                     let gap = 4.0 * s;
                     let w3 = (col_w - 2.0 * gap) / 3.0;
                     let w2 = (col_w - gap) / 2.0;
-                    // horizontal_centered: a plain horizontal inside
-                    // vertical_centered sticks to the left edge (the
-                    // reported crooked multiplayer screen).
-                    ui.horizontal_centered(|ui| {
-                        ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
-                        if self
-                            .mc_button_sized(ui, t(lang, "Entrar no servidor", "Join Server"), can_connect, Vec2::new(w3, btn_h))
-                            .clicked()
-                        {
-                            self.mp_status = t(lang, "Conectando ao servidor...", "Connecting to the server...").to_string();
-                            action = MenuAction::ConnectLan(addr.clone());
-                        }
-                        if self
-                            .mc_button_sized(ui, t(lang, "Conexão direta", "Direct Connection"), can_connect, Vec2::new(w3, btn_h))
-                            .clicked()
-                        {
-                            self.mp_status = t(lang, "Conectando ao servidor...", "Connecting to the server...").to_string();
-                            action = MenuAction::ConnectLan(addr.clone());
-                        }
-                        if self
-                            .mc_button_sized(ui, t(lang, "Adicionar servidor", "Add Server"), can_connect, Vec2::new(w3, btn_h))
-                            .clicked()
-                        {
-                            if !self.mp_servers.contains(&addr) {
-                                self.mp_servers.push(addr.clone());
+                    // Centered button rows (v0.35.1 fix): egui's
+                    // `horizontal_centered` centers on the CROSS axis
+                    // (vertical), so a plain horizontal inside
+                    // `vertical_centered` sticks to the left edge —
+                    // the reported crooked multiplayer screen. Allocate
+                    // the exact row width first (the centered layout
+                    // centers the allocation), then lay the buttons
+                    // out inside that rect.
+                    let row_w = 3.0 * w3 + 2.0 * gap;
+                    let (row_rect, _) = ui.allocate_exact_size(
+                        Vec2::new(row_w, btn_h),
+                        egui::Sense::hover(),
+                    );
+                    ui.allocate_ui_at_rect(row_rect, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
+                            if self
+                                .mc_button_sized(ui, t(lang, "Entrar no servidor", "Join Server"), can_connect, Vec2::new(w3, btn_h))
+                                .clicked()
+                            {
+                                self.mp_status = t(lang, "Conectando ao servidor...", "Connecting to the server...").to_string();
+                                action = MenuAction::ConnectLan(addr.clone());
                             }
-                            self.mp_status = t(lang, "Servidor adicionado", "Server added").to_string();
-                        }
+                            if self
+                                .mc_button_sized(ui, t(lang, "Conexão direta", "Direct Connection"), can_connect, Vec2::new(w3, btn_h))
+                                .clicked()
+                            {
+                                self.mp_status = t(lang, "Conectando ao servidor...", "Connecting to the server...").to_string();
+                                action = MenuAction::ConnectLan(addr.clone());
+                            }
+                            if self
+                                .mc_button_sized(ui, t(lang, "Adicionar servidor", "Add Server"), can_connect, Vec2::new(w3, btn_h))
+                                .clicked()
+                            {
+                                if !self.mp_servers.contains(&addr) {
+                                    self.mp_servers.push(addr.clone());
+                                }
+                                self.mp_status = t(lang, "Servidor adicionado", "Server added").to_string();
+                            }
+                        });
                     });
-                    ui.horizontal_centered(|ui| {
-                        ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
-                        self.mc_button_sized(ui, t(lang, "Editar", "Edit"), false, Vec2::new(w3, btn_h));
-                        self.mc_button_sized(ui, t(lang, "Excluir", "Delete"), false, Vec2::new(w3, btn_h));
-                        if self
-                            .mc_button_sized(ui, t(lang, "Atualizar", "Refresh"), true, Vec2::new(w3, btn_h))
-                            .clicked()
-                        {
-                            self.mp_status.clear();
-                            action = MenuAction::LanRefresh;
-                        }
+                    let (row_rect, _) = ui.allocate_exact_size(
+                        Vec2::new(row_w, btn_h),
+                        egui::Sense::hover(),
+                    );
+                    ui.allocate_ui_at_rect(row_rect, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
+                            self.mc_button_sized(ui, t(lang, "Editar", "Edit"), false, Vec2::new(w3, btn_h));
+                            self.mc_button_sized(ui, t(lang, "Excluir", "Delete"), false, Vec2::new(w3, btn_h));
+                            if self
+                                .mc_button_sized(ui, t(lang, "Atualizar", "Refresh"), true, Vec2::new(w3, btn_h))
+                                .clicked()
+                            {
+                                self.mp_status.clear();
+                                action = MenuAction::LanRefresh;
+                            }
+                        });
                     });
                     ui.add_space(6.0 * s);
                     if self

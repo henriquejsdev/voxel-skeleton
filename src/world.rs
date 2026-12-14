@@ -744,13 +744,10 @@ impl World {
     /// remesh exactly these chunks (intersected with loaded/meshed)
     /// after draining, or already-meshed neighbour chunks keep
     /// pre-edit light even though the world values are fresh.
-    pub fn apply_light_dirty_affected(&mut self) -> Vec<(i32, i32)> {
-        let dirty = std::mem::take(&mut self.light_dirty);
-        if dirty.is_empty() {
-            return Vec::new();
-        }
+    /// Loaded 3×3 neighbourhood union of `dirty` chunks, sorted.
+    fn light_targets_for(&self, dirty: &[(i32, i32)]) -> Vec<(i32, i32)> {
         let mut targets: HashSet<(i32, i32)> = HashSet::new();
-        for (cx, cz) in dirty {
+        for &(cx, cz) in dirty {
             for dx in -1..=1_i32 {
                 for dz in -1..=1_i32 {
                     let p = (cx.wrapping_add(dx), cz.wrapping_add(dz));
@@ -762,6 +759,41 @@ impl World {
         }
         let mut targets: Vec<(i32, i32)> = targets.into_iter().collect();
         targets.sort_unstable();
+        targets
+    }
+
+    pub fn apply_light_dirty_affected(&mut self) -> Vec<(i32, i32)> {
+        let dirty: Vec<(i32, i32)> = std::mem::take(&mut self.light_dirty).into_iter().collect();
+        if dirty.is_empty() {
+            return Vec::new();
+        }
+        let targets = self.light_targets_for(&dirty);
+        self.recompute_chunks(&targets)
+    }
+
+    /// Budgeted variant of [`World::apply_light_dirty_affected`]
+    /// (v0.35.1): relights only the neighbourhoods of the first
+    /// `max_dirty` dirty chunks (sorted order) and keeps the rest
+    /// dirty for the next call, so streaming never pays a whole
+    /// region recompute in one frame. Convergence is unchanged:
+    /// every dirty chunk's processing recomputes its full 3×3
+    /// neighbourhood, so a chunk processed early is recomputed again
+    /// when a still-dirty neighbour is processed later — repeat
+    /// until the dirty set is empty to reach the same fixed point
+    /// as the unbudgeted drain.
+    pub fn apply_light_dirty_affected_budgeted(
+        &mut self,
+        max_dirty: usize,
+    ) -> Vec<(i32, i32)> {
+        if max_dirty == 0 || self.light_dirty.len() <= max_dirty {
+            return self.apply_light_dirty_affected();
+        }
+        let mut dirty: Vec<(i32, i32)> = self.light_dirty.iter().copied().collect();
+        dirty.sort_unstable();
+        let (process, rest) = dirty.split_at(max_dirty);
+        let process: Vec<(i32, i32)> = process.to_vec();
+        self.light_dirty = rest.iter().copied().collect();
+        let targets = self.light_targets_for(&process);
         self.recompute_chunks(&targets)
     }
 
@@ -2758,5 +2790,52 @@ mod tests {
         let affected = w.apply_light_dirty_affected();
         assert!(affected.is_empty(), "identical light -> empty, got {affected:?}");
         assert_eq!(w.light_at(8, 10, 8), 15);
+    }
+
+    #[test]
+    fn budgeted_light_drain_converges_to_full_drain() {
+        // Same edits on two identical worlds: one drains the relight
+        // in a single pass, the other drains one dirty chunk per
+        // budgeted call. The fixed points must agree everywhere.
+        fn build() -> World {
+            let mut w = World::new(DEFAULT_SEED);
+            assert!(w.put_chunk_bytes(0, 0, vec![Block::Air.id(); CHUNK_VOLUME]));
+            assert!(w.put_chunk_bytes(1, 0, vec![Block::Air.id(); CHUNK_VOLUME]));
+            for x in 0..=22 {
+                for z in 2..=13 {
+                    assert!(w.set_block(x, 28, z, Block::Stone));
+                    if x != 16 {
+                        assert!(w.set_block(x, 30, z, Block::Stone));
+                    }
+                }
+            }
+            w.apply_light_dirty();
+            for z in 2..=13 {
+                assert!(w.set_block(16, 29, z, Block::Stone));
+            }
+            w
+        }
+        let mut full = build();
+        let _ = full.apply_light_dirty_affected();
+        assert!(full.light_dirty.is_empty());
+        let mut budgeted = build();
+        let mut calls = 0;
+        while !budgeted.light_dirty.is_empty() {
+            let _ = budgeted.apply_light_dirty_affected_budgeted(1);
+            calls += 1;
+            assert!(calls < 50, "budgeted drain must converge");
+        }
+        assert!(calls > 1, "budget of 1 dirty chunk must spread over frames, took {calls}");
+        for x in 0..=22 {
+            for y in [27, 29, 31] {
+                for z in 2..=13 {
+                    assert_eq!(
+                        budgeted.light_at(x, y, z),
+                        full.light_at(x, y, z),
+                        "light mismatch at ({x},{y},{z})"
+                    );
+                }
+            }
+        }
     }
 }

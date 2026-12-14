@@ -34,8 +34,13 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.35.0-chest` (ver
-`versions/v0.35.0-chest/manifest.json`) — baú completo (4 facings,
+Versão atual do snapshot: `v0.35.1-f5-hand-lan` (ver
+`versions/v0.35.1-f5-hand-lan/manifest.json`) — POV refeito no modelo
+do `Camera` do jar (frontal horizontal na altura da cabeça mirando o
+peito, zoom de 8 raios), mão na escala do jar + item flat extrudado
+por silhueta, LMB vanilla no inventário, fileiras do multiplayer
+centradas, cliente LAN pela Loading + streaming orçado por tempo;
+antes: baú completo (4 facings,
 GUI 3×9 nas coords do ChestMenu com painel composto do
 `generic_54.png` do jar, receita any-planks em anel, conteúdo salvo
 no meta, spill ao quebrar, pistão migra o conteúdo); antes: panorama renderizado

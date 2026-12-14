@@ -1,0 +1,56 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.35.1-f5-hand-lan",
+    "previous_version": "0.35.0-chest",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "BE52BA1607EDC95F29D07BF85DDD0373DD878788A0BE53580F90DD2BD811E7E3",
+        "bytes": 30362862,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "POV/F5 refeito no modelo do Camera do jar (26.x alignWithEntity): FP=olho+look; tras=olho-look*zoom com getMaxZoom do jar (8 raios dos cantos ±0.1, distancia medida ao centro do olho, clip por voxel solido via DDA exato); frontal: offset HORIZONTAL na altura do olho (yaw puro, nunca desce pelo pitch — era o 'camera no chao' em declives) e vista mirada no peito do jogador (pos+1.2), entao o modelo fica enquadrado de frente em qualquer pitch. Testes: ciclo F5, inversao/altura da camera frontal, projecao do centro do peito com clip w>0 e ndc x centrado em 18 combinacoes yaw/pitch (back+front).",
+        "mao em primeira pessoa na escala do jar (v0.35.1): removida a calibracao 0.42 sobre os transforms — bloco 0.40 (block/block.json firstperson [0,45,0]), flat 0.68 (item/generated + item/handheld [0,-90,25] / [0,90,-25] espelhado p/ ferramentas na esquerda). Item flat agora e EXTRUDADO por silhueta estilo builtin/generated do jar: texels solidos do tile viram slab (frente/tras + paredes laterais nas bordas da silhueta, espessura 1 texel), usando copia CPU do atlas retida no App (boot+reload); tile transparente ou sem atlas cai pro quad legado. Teste novo conta vertices da extrusao (128 texels -> 1536+288) e o fallback.",
+        "inventario: clique esquerdo voltou a ser pickup vanilla em TODOS os slots (inclusive hotbar) — removida a affordance antiga de 'selecionar slot da hotbar' que impedia pegar item da hotbar com LMB; troca de slot segue nas teclas 1-9 e scroll. Teste renomeado/atualizado p/ semantica vanilla.",
+        "multiplayer: linhas de botoes (Entrar/Direta/Adicionar e Editar/Excluir/Atualizar) agora alocam a largura exata da fileira e dispoem os botoes dentro do retangulo centrado (allocate_ui_at_rect). Causa: horizontal_centered do egui centra no eixo VERTICAL (cross-axis), nao horizontal — a fileira colava na esquerda.",
+        "LAN cliente: entra pela tela de Loading progressiva como no singleplayer (area gerada ao redor da posicao de entrada do host, loading_center no chunk do jogador, sem grab imediato) em vez de cair direto no play sobre terreno nao-meshado; gate da Loading exige required>0 (nunca libera em 0/0). Streaming em jogo vira ORCADO POR TEMPO: geracao 1 chunk por vez ate ~4ms/frame (nearest-first), dreno de luz fatiado (apply_light_dirty_affected_budgeted: max 2 chunks dirty/frame, convergencia identica ao drain completo — teste novo compara os dois ate o fim), mesh batch pulado se a fatia estourar (e metade do tamanho em play). Era a causa do input lag severo do cliente ao cruzar terreno novo.",
+        "fragmento de entidade: textureSampleLevel(...,0.0) explicito no fs_main_cutout (texturas de entidade sao single-level Nearest; derivadas implicitas nao deveriam existir no caminho)."
+    ],
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 357,
+        "bin": 171,
+        "total": 528
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "exe release final lancado pelo shell: log de packs + `boot: panorama meshed 169/169 chunks, presented behind splash; fading out`, processo vivo no Title (build limpo, sem instrumentacao). Capturas PrintWindow nesta rodada (fix da mao): FP com bloco segurado grande no canto inferior direito (escala do jar ✓), tras com jogador visivel ✓. NAO verificado por captura o F5 frontal nesta rodada final (operador usando a maquina; foreground nao disputado)."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room mantido: Camera/getMaxZoom e displays de item re-derivados da fonte/assets do jar 26.x; nenhum asset/codigo Mojang embutido."
+    ],
+    "known_limitations": [
+        "FRENTE/F5: camera (posicao na altura da cabeca a frente + vista mirada no peito, clip math e logs de runtime corretos, sol nas capturas confirma direcao) — mas o MODELO TEXTURIZADO ainda nao rasteriza no modo frontal neste driver (ANGLE/D3D11): experimento magenta (retorno constante) rasteriza a figura inteira no centro, enquanto retorno texturizado/luz some so no frontal (tras/FP ok). Investigacao delegada a subagente (somente leitura) com relatorio pendente; correcao em patch seguinte quando o relatorio chegar. Nao bloqueia FP/tras.",
+        "bau duplo, trapped/ender chest, animacao de tampa, shift-clique, sync de conteudo de containers via LAN: fatias seguintes (ver roadmap da v0.35.0)",
+        "LAN simetrica com host autoritativo de mobs (nao e o servidor integrado do Java); Java<->Rust segue pra 1.0",
+        "base do jogo ainda incompleta (camas, comparadores etc.); 1.0 so comeca quando a base estiver fiel"
+    ],
+    "roadmap": [
+        "aplicar o relatorio do subagente p/ visibilidade do modelo no F5 frontal (readback de GPU se necessario)",
+        "camas a partir do jar; comparadores; bau duplo+tampa animada",
+        "1.0 (worldgen identica por seed + multiplayer Java<->Rust) somente apos a base estar completa/fiel"
+    ]
+}
