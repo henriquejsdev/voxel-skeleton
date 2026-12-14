@@ -50,6 +50,30 @@ pub enum Block {
     LapisOre,
     DiamondOre,
     EmeraldOre,
+    // v0.13 batch (ids 25..=47, append-only for save compatibility).
+    StoneBricks,
+    Pumpkin,
+    Melon,
+    Bookshelf,
+    HayBale,
+    Terracotta,
+    WhiteWool,
+    RedWool,
+    Glowstone,
+    QuartzBlock,
+    PurpurBlock,
+    EndStone,
+    Obsidian,
+    Netherrack,
+    SoulSand,
+    Gravel,
+    Clay,
+    Tnt,
+    BirchLog,
+    BirchPlanks,
+    SpruceLog,
+    SprucePlanks,
+    Ice,
 }
 
 impl Block {
@@ -80,6 +104,29 @@ impl Block {
             22 => Block::LapisOre,
             23 => Block::DiamondOre,
             24 => Block::EmeraldOre,
+            25 => Block::StoneBricks,
+            26 => Block::Pumpkin,
+            27 => Block::Melon,
+            28 => Block::Bookshelf,
+            29 => Block::HayBale,
+            30 => Block::Terracotta,
+            31 => Block::WhiteWool,
+            32 => Block::RedWool,
+            33 => Block::Glowstone,
+            34 => Block::QuartzBlock,
+            35 => Block::PurpurBlock,
+            36 => Block::EndStone,
+            37 => Block::Obsidian,
+            38 => Block::Netherrack,
+            39 => Block::SoulSand,
+            40 => Block::Gravel,
+            41 => Block::Clay,
+            42 => Block::Tnt,
+            43 => Block::BirchLog,
+            44 => Block::BirchPlanks,
+            45 => Block::SpruceLog,
+            46 => Block::SprucePlanks,
+            47 => Block::Ice,
             _ => Block::Air,
         }
     }
@@ -111,6 +158,29 @@ impl Block {
             Block::LapisOre => 22,
             Block::DiamondOre => 23,
             Block::EmeraldOre => 24,
+            Block::StoneBricks => 25,
+            Block::Pumpkin => 26,
+            Block::Melon => 27,
+            Block::Bookshelf => 28,
+            Block::HayBale => 29,
+            Block::Terracotta => 30,
+            Block::WhiteWool => 31,
+            Block::RedWool => 32,
+            Block::Glowstone => 33,
+            Block::QuartzBlock => 34,
+            Block::PurpurBlock => 35,
+            Block::EndStone => 36,
+            Block::Obsidian => 37,
+            Block::Netherrack => 38,
+            Block::SoulSand => 39,
+            Block::Gravel => 40,
+            Block::Clay => 41,
+            Block::Tnt => 42,
+            Block::BirchLog => 43,
+            Block::BirchPlanks => 44,
+            Block::SpruceLog => 45,
+            Block::SprucePlanks => 46,
+            Block::Ice => 47,
         }
     }
 
@@ -141,6 +211,29 @@ impl Block {
             Block::LapisOre => "lapis_ore",
             Block::DiamondOre => "diamond_ore",
             Block::EmeraldOre => "emerald_ore",
+            Block::StoneBricks => "stone_bricks",
+            Block::Pumpkin => "pumpkin",
+            Block::Melon => "melon",
+            Block::Bookshelf => "bookshelf",
+            Block::HayBale => "hay_block",
+            Block::Terracotta => "terracotta",
+            Block::WhiteWool => "white_wool",
+            Block::RedWool => "red_wool",
+            Block::Glowstone => "glowstone",
+            Block::QuartzBlock => "quartz_block",
+            Block::PurpurBlock => "purpur_block",
+            Block::EndStone => "end_stone",
+            Block::Obsidian => "obsidian",
+            Block::Netherrack => "netherrack",
+            Block::SoulSand => "soul_sand",
+            Block::Gravel => "gravel",
+            Block::Clay => "clay",
+            Block::Tnt => "tnt",
+            Block::BirchLog => "birch_log",
+            Block::BirchPlanks => "birch_planks",
+            Block::SpruceLog => "spruce_log",
+            Block::SprucePlanks => "spruce_planks",
+            Block::Ice => "ice",
         }
     }
 
@@ -173,11 +266,34 @@ impl Block {
             Block::LapisOre => "minecraft:lapis_ore",
             Block::DiamondOre => "minecraft:diamond_ore",
             Block::EmeraldOre => "minecraft:emerald_ore",
+            Block::StoneBricks => "minecraft:stone_bricks",
+            Block::Pumpkin => "minecraft:pumpkin",
+            Block::Melon => "minecraft:melon",
+            Block::Bookshelf => "minecraft:bookshelf",
+            Block::HayBale => "minecraft:hay_block",
+            Block::Terracotta => "minecraft:terracotta",
+            Block::WhiteWool => "minecraft:white_wool",
+            Block::RedWool => "minecraft:red_wool",
+            Block::Glowstone => "minecraft:glowstone",
+            Block::QuartzBlock => "minecraft:quartz_block",
+            Block::PurpurBlock => "minecraft:purpur_block",
+            Block::EndStone => "minecraft:end_stone",
+            Block::Obsidian => "minecraft:obsidian",
+            Block::Netherrack => "minecraft:netherrack",
+            Block::SoulSand => "minecraft:soul_sand",
+            Block::Gravel => "minecraft:gravel",
+            Block::Clay => "minecraft:clay",
+            Block::Tnt => "minecraft:tnt",
+            Block::BirchLog => "minecraft:birch_log",
+            Block::BirchPlanks => "minecraft:birch_planks",
+            Block::SpruceLog => "minecraft:spruce_log",
+            Block::SprucePlanks => "minecraft:spruce_planks",
+            Block::Ice => "minecraft:ice",
         }
     }
 
     pub fn is_opaque(self) -> bool {
-        !matches!(self, Block::Air | Block::Glass | Block::Water)
+        !matches!(self, Block::Air | Block::Glass | Block::Water | Block::Ice)
     }
 
     pub fn is_solid(self) -> bool {
@@ -185,7 +301,10 @@ impl Block {
     }
 
     pub fn is_transparent(self) -> bool {
-        matches!(self, Block::Air | Block::Glass | Block::Water)
+        matches!(
+            self,
+            Block::Air | Block::Glass | Block::Water | Block::Ice
+        )
     }
 
     /// Minecraft hardness (minecraft.wiki): -1.0 means unbreakable.
@@ -216,6 +335,29 @@ impl Block {
             Block::LapisOre => 3.0,
             Block::DiamondOre => 3.0,
             Block::EmeraldOre => 3.0,
+            Block::StoneBricks => 1.5,
+            Block::Pumpkin => 1.0,
+            Block::Melon => 1.0,
+            Block::Bookshelf => 1.5,
+            Block::HayBale => 0.5,
+            Block::Terracotta => 1.5,
+            Block::WhiteWool => 0.4,
+            Block::RedWool => 0.4,
+            Block::Glowstone => 0.3,
+            Block::QuartzBlock => 0.8,
+            Block::PurpurBlock => 1.5,
+            Block::EndStone => 3.0,
+            Block::Obsidian => 50.0,
+            Block::Netherrack => 0.4,
+            Block::SoulSand => 0.5,
+            Block::Gravel => 0.6,
+            Block::Clay => 1.5,
+            Block::Tnt => 0.0,
+            Block::BirchLog => 2.0,
+            Block::BirchPlanks => 2.0,
+            Block::SpruceLog => 2.0,
+            Block::SprucePlanks => 2.0,
+            Block::Ice => 0.5,
         }
     }
 
@@ -291,9 +433,117 @@ impl Block {
             Block::LapisOre => 33,
             Block::DiamondOre => 34,
             Block::EmeraldOre => 35,
+            Block::StoneBricks => 48,
+            Block::Pumpkin => match face {
+                Face::Top | Face::Bottom => 50,
+                _ => 49,
+            },
+            Block::Melon => match face {
+                Face::Top | Face::Bottom => 52,
+                _ => 51,
+            },
+            Block::Bookshelf => match face {
+                Face::Top | Face::Bottom => 4,
+                _ => 53,
+            },
+            Block::HayBale => match face {
+                Face::Top | Face::Bottom => 55,
+                _ => 54,
+            },
+            Block::Terracotta => 56,
+            Block::WhiteWool => 57,
+            Block::RedWool => 58,
+            Block::Glowstone => 59,
+            Block::QuartzBlock => match face {
+                Face::Top => 61,
+                Face::Bottom => 62,
+                _ => 60,
+            },
+            Block::PurpurBlock => 63,
+            Block::EndStone => 64,
+            Block::Obsidian => 65,
+            Block::Netherrack => 66,
+            Block::SoulSand => 67,
+            Block::Gravel => 68,
+            Block::Clay => 69,
+            Block::Tnt => match face {
+                Face::Top => 71,
+                Face::Bottom => 72,
+                _ => 70,
+            },
+            Block::BirchLog => match face {
+                Face::Top | Face::Bottom => 74,
+                _ => 73,
+            },
+            Block::BirchPlanks => 75,
+            Block::SpruceLog => match face {
+                Face::Top | Face::Bottom => 77,
+                _ => 76,
+            },
+            Block::SprucePlanks => 78,
+            Block::Ice => 79,
+        }
+    }
+
+    /// Block-light emission level (0..=15), vanilla values.
+    pub fn light_emission(self) -> u8 {
+        match self {
+            Block::Glowstone => 15,
+            _ => 0,
         }
     }
 }
+
+/// Every placeable block (all variants except Air/Water), in id order:
+/// the creative palette source list.
+pub const ALL_PLACEABLE: [Block; 46] = [
+    Block::Grass,
+    Block::Dirt,
+    Block::Stone,
+    Block::Planks,
+    Block::Log,
+    Block::Leaves,
+    Block::Sand,
+    Block::Glass,
+    Block::Bedrock,
+    Block::Cobblestone,
+    Block::CraftingTable,
+    Block::Sandstone,
+    Block::SnowyGrass,
+    Block::Cactus,
+    Block::Deepslate,
+    Block::CoalOre,
+    Block::IronOre,
+    Block::CopperOre,
+    Block::GoldOre,
+    Block::RedstoneOre,
+    Block::LapisOre,
+    Block::DiamondOre,
+    Block::EmeraldOre,
+    Block::StoneBricks,
+    Block::Pumpkin,
+    Block::Melon,
+    Block::Bookshelf,
+    Block::HayBale,
+    Block::Terracotta,
+    Block::WhiteWool,
+    Block::RedWool,
+    Block::Glowstone,
+    Block::QuartzBlock,
+    Block::PurpurBlock,
+    Block::EndStone,
+    Block::Obsidian,
+    Block::Netherrack,
+    Block::SoulSand,
+    Block::Gravel,
+    Block::Clay,
+    Block::Tnt,
+    Block::BirchLog,
+    Block::BirchPlanks,
+    Block::SpruceLog,
+    Block::SprucePlanks,
+    Block::Ice,
+];
 
 pub const HOTBAR: [Block; 9] = [
     Block::Grass,
@@ -311,7 +561,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 25] = [
+    const ALL: [Block; 48] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -337,6 +587,29 @@ mod tests {
         Block::LapisOre,
         Block::DiamondOre,
         Block::EmeraldOre,
+        Block::StoneBricks,
+        Block::Pumpkin,
+        Block::Melon,
+        Block::Bookshelf,
+        Block::HayBale,
+        Block::Terracotta,
+        Block::WhiteWool,
+        Block::RedWool,
+        Block::Glowstone,
+        Block::QuartzBlock,
+        Block::PurpurBlock,
+        Block::EndStone,
+        Block::Obsidian,
+        Block::Netherrack,
+        Block::SoulSand,
+        Block::Gravel,
+        Block::Clay,
+        Block::Tnt,
+        Block::BirchLog,
+        Block::BirchPlanks,
+        Block::SpruceLog,
+        Block::SprucePlanks,
+        Block::Ice,
     ];
 
     #[test]
@@ -345,7 +618,7 @@ mod tests {
             assert_eq!(b.id(), i as u8, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(25), Block::Air);
+        assert_eq!(Block::from_id(48), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 

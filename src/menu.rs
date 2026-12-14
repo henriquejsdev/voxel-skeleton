@@ -1030,6 +1030,7 @@ pub enum MenuAction {
         game_mode: String,
         difficulty: String,
         allow_cheats: bool,
+        flat: bool,
     },
     DeleteWorld(PathBuf),
     RenameWorld { dir: PathBuf, new_name: String },
@@ -1040,6 +1041,9 @@ pub enum MenuAction {
     Quit,
     OptionsChanged(GameOptions),
     InventorySlotClick { slot: usize, button: SlotButton },
+    /// Creative palette pick: put this stack on the cursor (infinite
+    /// source, nothing is decremented).
+    CreativePick(ItemStack),
     CraftSlotClick { cell: usize, button: SlotButton },
     CraftResultClick,
     InventoryHotkey { slot: usize, hotkey: usize },
@@ -1447,6 +1451,7 @@ pub struct GameMenu {
     new_seed_text: String,
     create_initialized: bool,
     create_creative: bool,
+    create_flat: bool,
     create_difficulty: String,
     create_allow_cheats: bool,
     /// Active tab of the Create New World screen (vanilla Jogo/Mundo/Mais).
@@ -1476,6 +1481,9 @@ pub struct GameMenu {
     recipe_tab: RecipeTab,
     recipe_page: usize,
     recipe_only_available: bool,
+    creative_query: String,
+    creative_tab: CreativeTab,
+    creative_page: usize,
     /// Offhand stack drawn in the inventory's offhand slot; main owns the
     /// real one (it holds the cursor) and pushes it with `set_offhand`.
     offhand: Option<ItemStack>,
@@ -1534,6 +1542,7 @@ impl GameMenu {
             new_seed_text: String::new(),
             create_initialized: false,
             create_creative: false,
+            create_flat: false,
             create_difficulty: "normal".to_string(),
             create_allow_cheats: false,
             create_tab: CreateTab::Game,
@@ -1552,6 +1561,9 @@ impl GameMenu {
             recipe_tab: RecipeTab::All,
             recipe_page: 0,
             recipe_only_available: false,
+            creative_query: String::new(),
+            creative_tab: CreativeTab::All,
+            creative_page: 0,
             offhand: None,
             hud_hidden: false,
         }
@@ -3535,21 +3547,26 @@ impl GameMenu {
                                 );
                             }
                             ui.add_space(4.0 * s);
-                            self.mc_button_sized(
-                                ui,
-                                &format!(
-                                    "{}: {}",
-                                    t(lang, "Tipo de mundo", "World Type"),
-                                    t(lang, "Padrão", "Default")
-                                ),
-                                false,
-                                Vec2::new(col_w, h),
-                            )
-                            .on_hover_text(t(
-                                lang,
-                                "Único tipo por enquanto",
-                                "Only type for now",
-                            ));
+                            let flat_now = self.create_flat;
+                            if self
+                                .mc_button_sized(
+                                    ui,
+                                    &format!(
+                                        "{}: {}",
+                                        t(lang, "Tipo de mundo", "World Type"),
+                                        if flat_now {
+                                            t(lang, "Plano", "Flat")
+                                        } else {
+                                            t(lang, "Padrão", "Default")
+                                        }
+                                    ),
+                                    true,
+                                    Vec2::new(col_w, h),
+                                )
+                                .clicked()
+                            {
+                                self.create_flat = !self.create_flat;
+                            }
                         }
                         CreateTab::More => {
                             self.mc_button_sized(
@@ -3621,6 +3638,7 @@ impl GameMenu {
                         game_mode: mode_str.to_string(),
                         difficulty: self.create_difficulty.clone(),
                         allow_cheats: self.create_allow_cheats,
+                        flat: self.create_flat,
                     };
                 }
             });
@@ -4316,6 +4334,9 @@ impl GameMenu {
             recipe_tab: self.recipe_tab,
             recipe_page: self.recipe_page,
             recipe_only_available: self.recipe_only_available,
+            creative_query: std::mem::take(&mut self.creative_query),
+            creative_tab: self.creative_tab,
+            creative_page: self.creative_page,
             offhand: self.offhand,
         };
         let action = show_inventory_panel(ui, ctx, state, &resources, &mut ui_state);
@@ -4325,6 +4346,9 @@ impl GameMenu {
         self.recipe_tab = ui_state.recipe_tab;
         self.recipe_page = ui_state.recipe_page;
         self.recipe_only_available = ui_state.recipe_only_available;
+        self.creative_query = ui_state.creative_query;
+        self.creative_tab = ui_state.creative_tab;
+        self.creative_page = ui_state.creative_page;
         action
     }
 
@@ -4381,6 +4405,9 @@ struct InventoryUiState {
     recipe_tab: RecipeTab,
     recipe_page: usize,
     recipe_only_available: bool,
+    creative_query: String,
+    creative_tab: CreativeTab,
+    creative_page: usize,
     /// Offhand stack. main owns the real offhand (it holds the cursor) and
     /// pushes it here; see [`OFFHAND_SLOT_INDEX`].
     offhand: Option<ItemStack>,
@@ -4405,6 +4432,9 @@ fn show_inventory_panel(
     ui_state: &mut InventoryUiState,
 ) -> MenuAction {
     let crafting_table = state.crafting_table;
+    // Creative inventory: palette replaces doll/crafting/book/main rows
+    // (the crafting-table screen keeps the survival layout, like vanilla).
+    let creative_palette = state.creative && !crafting_table;
     let screen = ctx.screen_rect();
     // Container panel (Java-style): native 176x166 texture px, drawn at up
     // to ~3x and clamped to the screen, or the procedural light-gray panel
@@ -4428,7 +4458,13 @@ fn show_inventory_panel(
         );
         let bevel = !paint_container_panel(ui.painter(), panel, res.container, scale);
 
-        if !crafting_table {
+        if creative_palette {
+            if let Some(stack) = show_creative_palette(ui, panel, scale, res, ui_state) {
+                action = MenuAction::CreativePick(stack);
+            }
+        }
+
+        if !crafting_table && !creative_palette {
             let held = state.inventory.slots[state.inventory.selected.min(35)];
             paint_player_preview(
                 ui.painter(),
@@ -4446,6 +4482,7 @@ fn show_inventory_panel(
         // 20x18, right of the panel content); crafting table keeps its
         // v0.9 position left of the 3x3 grid. Click toggles the recipe
         // panel beside the container.
+        if !creative_palette {
         let (book_x, book_y) = if crafting_table {
             (8.0, 17.0)
         } else {
@@ -4455,6 +4492,7 @@ fn show_inventory_panel(
         if recipe_book_button(ui, book_rect, res.lang, res.recipe_book, ui_state.recipe_book_open)
         {
             ui_state.recipe_book_open = !ui_state.recipe_book_open;
+        }
         }
 
         // Crafting grid (2x2 plain, 3x3 on a crafting table) + result slot.
@@ -4466,6 +4504,13 @@ fn show_inventory_panel(
         // slot background, then the hover highlight, then the item and its
         // decorations). Presses act on press, like Java's slotClicked.
         for slot in inventory_slots(crafting_table) {
+            // Creative palette owns the upper panel: only the hotbar row
+            // (Inventory 0..9) stays interactive below it.
+            if creative_palette
+                && !matches!(slot.kind, InvSlotKind::Inventory(0..=8))
+            {
+                continue;
+            }
             let (frame, item) = slot_screen_rects(panel, scale, slot);
             let stack = match slot.kind {
                 InvSlotKind::Inventory(index) => state.inventory.slots[index],
@@ -4529,7 +4574,7 @@ fn show_inventory_panel(
         // their arrows, so painting one over them would double it).
         let painter = ui.painter();
         let font = egui::FontId::proportional((8.0 * scale).clamp(7.0, 18.0));
-        if !crafting_table {
+        if !crafting_table && !creative_palette {
             painter.text(
                 tex_rect(panel, scale, 98.0, 5.0, 0.0, 0.0).min,
                 Align2::LEFT_TOP,
@@ -4538,7 +4583,7 @@ fn show_inventory_panel(
                 Color32::from_rgb(64, 64, 64),
             );
         }
-        if bevel {
+        if bevel && !creative_palette {
             let (shaft, head) = craft_arrow_geometry(crafting_table);
             // Mid gray, distinct from the 55 slot bevel so it stays
             // identifiable in tests.
@@ -4583,6 +4628,239 @@ fn craft_arrow_geometry(crafting_table: bool) -> (Rect, [Pos2; 3]) {
 /// the crafting grid is owned by the App (main.rs), which `menu.rs`
 /// cannot mutate through `MenuUiState` (read-only grid), so no
 /// `MenuAction` is emitted here.
+/// Creative-inventory tabs (vanilla order: search/all, building blocks,
+/// tools & weapons, food & drink — condensed to what exists here).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum CreativeTab {
+    #[default]
+    All,
+    Blocks,
+    Tools,
+    Food,
+}
+
+impl CreativeTab {
+    const ALL: [CreativeTab; 4] = [
+        CreativeTab::All,
+        CreativeTab::Blocks,
+        CreativeTab::Tools,
+        CreativeTab::Food,
+    ];
+
+    fn recipe_tab(self) -> RecipeTab {
+        match self {
+            CreativeTab::All => RecipeTab::All,
+            CreativeTab::Blocks => RecipeTab::Blocks,
+            CreativeTab::Tools => RecipeTab::Tools,
+            CreativeTab::Food => RecipeTab::Survival,
+        }
+    }
+}
+
+fn creative_tab_name(lang: Lang, tab: CreativeTab) -> &'static str {
+    match tab {
+        CreativeTab::All => t(lang, "Tudo", "All"),
+        CreativeTab::Blocks => t(lang, "Blocos", "Building Blocks"),
+        CreativeTab::Tools => t(lang, "Ferramentas", "Tools & Utilities"),
+        CreativeTab::Food => t(lang, "Comida", "Food & Drinks"),
+    }
+}
+
+/// Creative palette contents for a tab + search query (localized name
+/// match), in book order: placeable blocks, then tools, then food.
+/// Pure; pinned by `creative_palette_tabs_and_search`.
+fn creative_palette(tab: CreativeTab, query: &str, lang: Lang) -> Vec<ItemStack> {
+    let q = query.trim().to_lowercase();
+    let mut out: Vec<ItemStack> = Vec::new();
+    let mut push = |item: Item, out: &mut Vec<ItemStack>| {
+        if q.is_empty() || item_name(lang, item).to_lowercase().contains(&q) {
+            out.push(ItemStack::new(item, if item.is_tool() { 1 } else { 64 }));
+        }
+    };
+    if matches!(tab, CreativeTab::All | CreativeTab::Blocks) {
+        for b in voxel_skeleton::block::ALL_PLACEABLE {
+            push(Item::Block(b), &mut out);
+        }
+    }
+    if matches!(tab, CreativeTab::All | CreativeTab::Tools) {
+        for item in [
+            Item::Stick,
+            Item::WoodenPickaxe,
+            Item::StonePickaxe,
+            Item::WoodenAxe,
+            Item::StoneAxe,
+        ] {
+            push(item, &mut out);
+        }
+    }
+    if matches!(tab, CreativeTab::All | CreativeTab::Food) {
+        push(Item::Apple, &mut out);
+    }
+    out
+}
+
+/// Creative inventory palette painted over the container panel's upper
+/// area (search + tabs + 9×5 grid); returns the picked stack for this
+/// frame's click, if any. The hotbar row below stays the normal slots.
+fn show_creative_palette(
+    ui: &mut egui::Ui,
+    panel: Rect,
+    scale: f32,
+    res: &InventoryResources,
+    ui_state: &mut InventoryUiState,
+) -> Option<ItemStack> {
+    let lang = res.lang;
+    let painter = ui.painter().clone();
+    // Search field with magnifier (same pattern as the recipe book).
+    let search_rect = tex_rect(panel, scale, 8.0, 6.0, 84.0, 18.0);
+    painter.rect_filled(
+        search_rect,
+        egui::CornerRadius::ZERO,
+        Color32::from_rgb(16, 16, 16),
+    );
+    {
+        let c = search_rect.left_center() + Vec2::new(8.0 * scale, -1.0 * scale);
+        let ink = Color32::from_rgb(160, 200, 255);
+        painter.circle_stroke(c, 3.5 * scale, Stroke::new(1.5 * scale, ink));
+        painter.line_segment(
+            [
+                c + Vec2::new(2.5 * scale, 2.5 * scale),
+                c + Vec2::new(6.0 * scale, 6.0 * scale),
+            ],
+            Stroke::new(1.5 * scale, ink),
+        );
+    }
+    let text_rect = Rect::from_min_size(
+        search_rect.min + Vec2::new(16.0 * scale, 0.0),
+        Vec2::new(search_rect.width() - 16.0 * scale, search_rect.height()),
+    );
+    let query_resp = ui.put(
+        text_rect,
+        egui::TextEdit::singleline(&mut ui_state.creative_query)
+            .hint_text(t(lang, "Pesquisar...", "Search..."))
+            .text_color(Color32::WHITE)
+            .background_color(Color32::from_rgb(16, 16, 16)),
+    );
+    if query_resp.changed() {
+        ui_state.creative_page = 0;
+    }
+    // Tabs across the top right.
+    for (i, tab) in CreativeTab::ALL.iter().enumerate() {
+        let rect = tex_rect(panel, scale, 96.0 + 20.0 * i as f32, 6.0, 18.0, 18.0);
+        let active = ui_state.creative_tab == *tab;
+        let resp = ui.interact(
+            rect,
+            egui::Id::new(("creative-tab", i)),
+            egui::Sense::click(),
+        );
+        painter.rect_filled(
+            rect,
+            egui::CornerRadius::ZERO,
+            if active {
+                Color32::from_rgb(150, 150, 150)
+            } else {
+                Color32::from_rgb(198, 198, 198)
+            },
+        );
+        painter.rect_stroke(
+            rect,
+            egui::CornerRadius::ZERO,
+            Stroke::new(1.0, Color32::from_rgb(85, 85, 85)),
+            egui::StrokeKind::Inside,
+        );
+        paint_recipe_tab_icon(&painter, tab.recipe_tab(), rect.center(), scale * 0.7);
+        if resp.clicked() {
+            ui_state.creative_tab = *tab;
+            ui_state.creative_page = 0;
+        }
+        resp.on_hover_text(creative_tab_name(lang, *tab));
+    }
+    // Palette grid: 9×5 cells, 45 per page.
+    let items = creative_palette(ui_state.creative_tab, &ui_state.creative_query, lang);
+    let pages = items.len().div_ceil(45).max(1);
+    if ui_state.creative_page >= pages {
+        ui_state.creative_page = pages - 1;
+    }
+    let mut picked = None;
+    for (slot_i, stack) in items
+        .iter()
+        .skip(ui_state.creative_page * 45)
+        .take(45)
+        .enumerate()
+    {
+        let col = (slot_i % 9) as f32;
+        let row = (slot_i / 9) as f32;
+        let cell = tex_rect(
+            panel,
+            scale,
+            8.0 + 18.0 * col,
+            28.0 + 18.0 * row,
+            18.0,
+            18.0,
+        );
+        let resp = ui.interact(
+            cell,
+            egui::Id::new(("creative-cell", slot_i)),
+            egui::Sense::click(),
+        );
+        painter.rect_filled(
+            cell,
+            egui::CornerRadius::ZERO,
+            Color32::from_rgb(139, 139, 139),
+        );
+        painter.rect_stroke(
+            cell,
+            egui::CornerRadius::ZERO,
+            Stroke::new(1.0, Color32::from_rgb(55, 55, 55)),
+            egui::StrokeKind::Inside,
+        );
+        if resp.hovered() {
+            painter.rect_filled(cell, egui::CornerRadius::ZERO, Color32::from_white_alpha(60));
+        }
+        let icon = Rect::from_min_size(
+            cell.min + Vec2::splat(1.0 * scale),
+            Vec2::splat(16.0 * scale),
+        );
+        paint_item_icon(&painter, res.atlas, icon, *stack, res.block_models);
+        if resp.clicked() {
+            picked = Some(*stack);
+        }
+        resp.on_hover_text(item_name(lang, stack.item));
+    }
+    // Page arrows at the palette's bottom right (sprites when present).
+    if ui_state.creative_page > 0 {
+        let rect = tex_rect(panel, scale, 122.0, 120.0, 18.0, 16.0);
+        if !paint_sprite_opt(&painter, res.recipe_page_bwd, rect, Color32::WHITE) {
+            painter.text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                "<",
+                egui::FontId::proportional((12.0 * scale).clamp(8.0, 18.0)),
+                Color32::WHITE,
+            );
+        }
+        if ui.interact(rect, egui::Id::new("creative-page-prev"), egui::Sense::click()).clicked() {
+            ui_state.creative_page -= 1;
+        }
+    }
+    if ui_state.creative_page + 1 < pages {
+        let rect = tex_rect(panel, scale, 146.0, 120.0, 18.0, 16.0);
+        if !paint_sprite_opt(&painter, res.recipe_page_fwd, rect, Color32::WHITE) {
+            painter.text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                ">",
+                egui::FontId::proportional((12.0 * scale).clamp(8.0, 18.0)),
+                Color32::WHITE,
+            );
+        }
+        if ui.interact(rect, egui::Id::new("creative-page-next"), egui::Sense::click()).clicked() {
+            ui_state.creative_page += 1;
+        }
+    }
+    picked
+}
+
 fn show_recipe_book_panel(
     ui: &mut egui::Ui,
     state: &MenuUiState,
@@ -6247,6 +6525,29 @@ fn block_name(lang: Lang, block: Block) -> &'static str {
         Block::LapisOre => t(lang, "Minério de lápis-lazúli", "Lapis Lazuli Ore"),
         Block::DiamondOre => t(lang, "Minério de diamante", "Diamond Ore"),
         Block::EmeraldOre => t(lang, "Minério de esmeralda", "Emerald Ore"),
+        Block::StoneBricks => t(lang, "Tijolos de pedra", "Stone Bricks"),
+        Block::Pumpkin => t(lang, "Abóbora", "Pumpkin"),
+        Block::Melon => t(lang, "Melão", "Melon"),
+        Block::Bookshelf => t(lang, "Estante de livros", "Bookshelf"),
+        Block::HayBale => t(lang, "Fardo de feno", "Hay Bale"),
+        Block::Terracotta => t(lang, "Terracota", "Terracotta"),
+        Block::WhiteWool => t(lang, "Lã branca", "White Wool"),
+        Block::RedWool => t(lang, "Lã vermelha", "Red Wool"),
+        Block::Glowstone => t(lang, "Glowstone", "Glowstone"),
+        Block::QuartzBlock => t(lang, "Bloco de quartzo", "Quartz Block"),
+        Block::PurpurBlock => t(lang, "Bloco de púrpura", "Purpur Block"),
+        Block::EndStone => t(lang, "Pedra do fim", "End Stone"),
+        Block::Obsidian => t(lang, "Obsidiana", "Obsidian"),
+        Block::Netherrack => t(lang, "Netherrack", "Netherrack"),
+        Block::SoulSand => t(lang, "Areia da alma", "Soul Sand"),
+        Block::Gravel => t(lang, "Cascalho", "Gravel"),
+        Block::Clay => t(lang, "Argila", "Clay"),
+        Block::Tnt => t(lang, "TNT", "TNT"),
+        Block::BirchLog => t(lang, "Tronco de bétula", "Birch Log"),
+        Block::BirchPlanks => t(lang, "Tábuas de bétula", "Birch Planks"),
+        Block::SpruceLog => t(lang, "Tronco de abeto", "Spruce Log"),
+        Block::SprucePlanks => t(lang, "Tábuas de abeto", "Spruce Planks"),
+        Block::Ice => t(lang, "Gelo", "Ice"),
     }
 }
 
@@ -7588,6 +7889,27 @@ mod tests {
                 entry.pattern
             );
         }
+    }
+
+    #[test]
+    fn creative_palette_tabs_and_search() {
+        let all = creative_palette(CreativeTab::All, "", Lang::Pt);
+        assert_eq!(all.len(), 52, "46 blocks + 5 tools/stick + apple");
+        assert_eq!(all[0].item, Item::Block(Block::Grass));
+        assert_eq!(all[0].count, 64);
+        let blocks = creative_palette(CreativeTab::Blocks, "", Lang::Pt);
+        assert_eq!(blocks.len(), 46);
+        let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
+        assert_eq!(tools.len(), 5);
+        assert_eq!(tools[0].item, Item::Stick);
+        assert_eq!(tools[1].item, Item::WoodenPickaxe);
+        assert_eq!(tools[1].count, 1, "tools are single stacks");
+        let food = creative_palette(CreativeTab::Food, "", Lang::Pt);
+        assert_eq!(food.len(), 1);
+        assert_eq!(food[0].item, Item::Apple);
+        let hits = creative_palette(CreativeTab::All, "tijolos", Lang::Pt);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].item, Item::Block(Block::StoneBricks));
     }
 
     #[test]

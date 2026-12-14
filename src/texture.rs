@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use image::imageops::FilterType;
 use image::DynamicImage;
 
-pub const ATLAS_TILES: u32 = 48;
+pub const ATLAS_TILES: u32 = 80;
 pub const TILE_PX: u32 = 16;
 pub const ATLAS_W: u32 = 256;
-pub const ATLAS_H: u32 = 48;
+pub const ATLAS_H: u32 = 80;
 
 /// Plains biome tints applied to pack-sourced grayscale grass/leaves tiles
 /// at compose time (real packs ship those textures grayscale).
@@ -115,7 +115,7 @@ pub struct AuxTextures {
 /// icons and the crafting-table faces in row 1 of the atlas; then the
 /// v0.6 block tiles 22..=35 in row 1/2 of the 16x3 atlas; then the ore item
 /// icons 36..=43 on row 2; then the v0.8 face tiles 44..=47 on row 2).
-pub const TILE_PATHS: [Option<&'static str>; 48] = [
+pub const TILE_PATHS: [Option<&'static str>; 80] = [
     Some("block/grass_block_top.png"),
     Some("block/grass_block_side.png"),
     Some("block/dirt.png"),
@@ -164,6 +164,39 @@ pub const TILE_PATHS: [Option<&'static str>; 48] = [
     Some("block/sandstone_top.png"),
     Some("block/sandstone_bottom.png"),
     Some("block/cactus_bottom.png"),
+    // v0.13 block batch (tiles 48..=79, rows 3-4 of the 16x5 atlas).
+    Some("block/stone_bricks.png"),
+    Some("block/pumpkin_side.png"),
+    Some("block/pumpkin_top.png"),
+    Some("block/melon_side.png"),
+    Some("block/melon_top.png"),
+    Some("block/bookshelf.png"),
+    Some("block/hay_block_side.png"),
+    Some("block/hay_block_top.png"),
+    Some("block/terracotta.png"),
+    Some("block/white_wool.png"),
+    Some("block/red_wool.png"),
+    Some("block/glowstone.png"),
+    Some("block/quartz_block_side.png"),
+    Some("block/quartz_block_top.png"),
+    Some("block/quartz_block_bottom.png"),
+    Some("block/purpur_block.png"),
+    Some("block/end_stone.png"),
+    Some("block/obsidian.png"),
+    Some("block/netherrack.png"),
+    Some("block/soul_sand.png"),
+    Some("block/gravel.png"),
+    Some("block/clay.png"),
+    Some("block/tnt_side.png"),
+    Some("block/tnt_top.png"),
+    Some("block/tnt_bottom.png"),
+    Some("block/birch_log.png"),
+    Some("block/birch_log_top.png"),
+    Some("block/birch_planks.png"),
+    Some("block/spruce_log.png"),
+    Some("block/spruce_log_top.png"),
+    Some("block/spruce_planks.png"),
+    Some("block/ice.png"),
 ];
 
 /// Deterministic per-pixel hash (xorshift/multiply avalanche, no external RNG).
@@ -764,6 +797,283 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
             }
             rgb(38 + d, 98 + d, 38 + d, 255)
         }
+        48 => {
+            // Stone bricks: regular courses with dark mortar.
+            let course = y / 4;
+            let joint = (x + (course % 2) * 4) % 8 == 7;
+            let mut d = jitter(n, 10);
+            if y % 4 == 3 || joint {
+                d -= 45;
+            }
+            rgb(122 + d, 122 + d, 124 + d, 255)
+        }
+        49 => {
+            // Pumpkin side: orange with darker vertical ribs.
+            let mut d = jitter(n, 12);
+            if x % 4 == 0 {
+                d -= 42;
+            } else if x % 4 == 2 {
+                d += 14;
+            }
+            rgb(198 + d, 128 + d, 18 + d, 255)
+        }
+        50 => {
+            // Pumpkin top: orange wedges + brown stem patch.
+            let d = jitter(n, 10);
+            if (6..=9).contains(&x) && (6..=9).contains(&y) {
+                rgb(96 + d, 78 + d, 28 + d, 255)
+            } else if x == y || x + y == 15 {
+                rgb(170 + d, 108 + d, 14 + d, 255)
+            } else {
+                rgb(198 + d, 128 + d, 18 + d, 255)
+            }
+        }
+        51 => {
+            // Melon side: green with pale vertical stripes.
+            let mut d = jitter(n, 10);
+            if x % 4 >= 2 {
+                d += 26;
+            }
+            rgb(168 + d, 190 + d, 48 + d, 255)
+        }
+        52 => {
+            // Melon top: green with stem lines from the center.
+            let d = jitter(n, 9);
+            if x == 7 || y == 7 || x == y || x + y == 15 {
+                rgb(120 + d, 150 + d, 34 + d, 255)
+            } else {
+                rgb(172 + d, 196 + d, 52 + d, 255)
+            }
+        }
+        53 => {
+            // Bookshelf: plank frame with colorful book spines between.
+            if y < 2 || y > 12 || x == 0 || x == 15 {
+                let d = jitter(n, 8);
+                rgb(150 + d, 116 + d, 68 + d, 255)
+            } else {
+                let d = jitter(n, 10);
+                match (x / 3) % 4 {
+                    0 => rgb(168 + d, 52 + d, 44 + d, 255),
+                    1 => rgb(52 + d, 88 + d, 168 + d, 255),
+                    2 => rgb(64 + d, 128 + d, 64 + d, 255),
+                    _ => rgb(196 + d, 176 + d, 120 + d, 255),
+                }
+            }
+        }
+        54 => {
+            // Hay side: golden vertical streaks.
+            let mut d = jitter(n, 14);
+            if x % 3 == 0 {
+                d -= 30;
+            }
+            rgb(196 + d, 168 + d, 52 + d, 255)
+        }
+        55 => {
+            // Hay top: concentric bands.
+            let dx = x as f32 - 7.5;
+            let dy = y as f32 - 7.5;
+            let dist = (dx * dx + dy * dy).sqrt();
+            let mut d = jitter(n, 10);
+            if (dist * 1.3) as u32 % 2 == 0 {
+                d -= 24;
+            }
+            rgb(206 + d, 176 + d, 56 + d, 255)
+        }
+        56 => {
+            // Terracotta: warm reddish brown, faint horizontal bands.
+            let mut d = jitter(n, 10);
+            if y % 5 == 4 {
+                d -= 14;
+            }
+            rgb(158 + d, 96 + d, 72 + d, 255)
+        }
+        57 => {
+            let d = jitter(n, 9);
+            rgb(232 + d, 232 + d, 228 + d, 255)
+        }
+        58 => {
+            let d = jitter(n, 11);
+            rgb(172 + d, 38 + d, 34 + d, 255)
+        }
+        59 => {
+            // Glowstone: bright mottled cells.
+            let cell = hash_pixel(seed, tile + 100, x / 4, y / 4);
+            let mut d = jitter(n, 16);
+            if cell % 3 == 0 {
+                d -= 55;
+            }
+            rgb(255, 196 + d, 92 + d, 255)
+        }
+        60 => {
+            // Quartz side: smooth white with one faint seam.
+            let mut d = jitter(n, 5);
+            if y == 7 {
+                d -= 12;
+            }
+            rgb(238 + d, 236 + d, 228 + d, 255)
+        }
+        61 => {
+            // Quartz top: smooth white, inset square seam.
+            let mut d = jitter(n, 5);
+            if x == 3 || x == 12 || y == 3 || y == 12 {
+                d -= 14;
+            }
+            rgb(240 + d, 238 + d, 230 + d, 255)
+        }
+        62 => {
+            // Quartz bottom: plain smooth white.
+            let d = jitter(n, 5);
+            rgb(234 + d, 232 + d, 224 + d, 255)
+        }
+        63 => {
+            // Purpur: purple blocky noise in 2x2 cells.
+            let cell = jitter(hash_pixel(seed, tile + 100, x / 2, y / 2), 18);
+            let d = cell + jitter(n, 8);
+            rgb(158 + d, 96 + d, 168 + d, 255)
+        }
+        64 => {
+            // End stone: pale yellow with darker blotches.
+            let mut d = jitter(n, 12);
+            if n % 7 == 0 {
+                d -= 38;
+            }
+            rgb(222 + d, 226 + d, 162 + d, 255)
+        }
+        65 => {
+            // Obsidian: near-black glossy purple.
+            let d = jitter(n, 7);
+            rgb(22 + d, 14 + d, 30 + d, 255)
+        }
+        66 => {
+            // Netherrack: dark red gore patches.
+            let cell = jitter(hash_pixel(seed, tile + 100, x / 3, y / 3), 22);
+            let d = cell + jitter(n, 9);
+            rgb(112 + d, 46 + d, 42 + d, 255)
+        }
+        67 => {
+            // Soul sand: brown with darker face-like blobs.
+            let mut d = jitter(n, 11);
+            let eye = (3..=5).contains(&x) || (10..=12).contains(&x);
+            if eye && (5..=7).contains(&y) {
+                d -= 55;
+            } else if n % 9 == 0 {
+                d -= 24;
+            }
+            rgb(92 + d, 70 + d, 54 + d, 255)
+        }
+        68 => {
+            // Gravel: coarse grey/tan/brown speckle.
+            let cell = hash_pixel(seed, tile + 100, x / 2, y / 2);
+            let d = jitter(n, 12);
+            match cell % 3 {
+                0 => rgb(122 + d, 118 + d, 116 + d, 255),
+                1 => rgb(142 + d, 128 + d, 112 + d, 255),
+                _ => rgb(104 + d, 96 + d, 98 + d, 255),
+            }
+        }
+        69 => {
+            let d = jitter(n, 7);
+            rgb(150 + d, 164 + d, 176 + d, 255)
+        }
+        70 => {
+            // TNT side: red with a pale band and dark lettering block.
+            let d = jitter(n, 10);
+            if (6..=9).contains(&y) {
+                if (4..=11).contains(&x) {
+                    rgb(52 + d, 40 + d, 32 + d, 255)
+                } else {
+                    rgb(232 + d, 222 + d, 206 + d, 255)
+                }
+            } else {
+                rgb(196 + d, 74 + d, 42 + d, 255)
+            }
+        }
+        71 => {
+            // TNT top: red with dark cross fuse.
+            let d = jitter(n, 10);
+            if x == 7 || y == 7 {
+                rgb(84 + d, 64 + d, 48 + d, 255)
+            } else {
+                rgb(200 + d, 78 + d, 44 + d, 255)
+            }
+        }
+        72 => {
+            let d = jitter(n, 10);
+            rgb(176 + d, 66 + d, 38 + d, 255)
+        }
+        73 => {
+            // Birch bark: pale with short dark dashes.
+            let mut d = jitter(n, 9);
+            if y % 4 == 2 && x % 3 == 0 {
+                d -= 80;
+            }
+            rgb(216 + d, 212 + d, 198 + d, 255)
+        }
+        74 => {
+            // Birch top: pale rings.
+            let dx = x as f32 - 7.5;
+            let dy = y as f32 - 7.5;
+            let dist = (dx * dx + dy * dy).sqrt();
+            let mut d = jitter(n, 7);
+            if dist > 7.0 {
+                d -= 60;
+            } else if (dist * 1.4) as u32 % 2 == 0 {
+                d += 6;
+            }
+            rgb(214 + d, 202 + d, 160 + d, 255)
+        }
+        75 => {
+            // Birch planks: pale boards.
+            let board = y / 4;
+            let bd = jitter(hash_pixel(seed, tile + 100, board, 0), 10);
+            let mut d = bd + jitter(n, 7);
+            if y % 4 == 3 {
+                d -= 42;
+            }
+            rgb(208 + d, 192 + d, 142 + d, 255)
+        }
+        76 => {
+            // Spruce bark: dark vertical veins.
+            let col = jitter(hash_pixel(seed, tile + 100, x, 0), 8);
+            let mut d = jitter(n, 9) + col;
+            if x % 4 == 0 {
+                d -= 24;
+            }
+            rgb(92 + d, 72 + d, 46 + d, 255)
+        }
+        77 => {
+            // Spruce top: dark rings.
+            let dx = x as f32 - 7.5;
+            let dy = y as f32 - 7.5;
+            let dist = (dx * dx + dy * dy).sqrt();
+            let d = jitter(n, 7);
+            if dist > 7.0 {
+                rgb(92 + d, 72 + d, 46 + d, 255)
+            } else if (dist * 1.4) as u32 % 2 == 0 {
+                rgb(158 + d, 126 + d, 80 + d, 255)
+            } else {
+                rgb(120 + d, 94 + d, 58 + d, 255)
+            }
+        }
+        78 => {
+            // Spruce planks: dark boards.
+            let board = y / 4;
+            let bd = jitter(hash_pixel(seed, tile + 100, board, 0), 10);
+            let mut d = bd + jitter(n, 7);
+            if y % 4 == 3 {
+                d -= 36;
+            }
+            rgb(124 + d, 98 + d, 62 + d, 255)
+        }
+        79 => {
+            // Ice: pale blue with white cracks.
+            let d = jitter(n, 8);
+            if (x + y) % 7 == 0 {
+                rgb(238, 250, 255, 190)
+            } else {
+                rgb(168 + d, 206 + d, 232 + d, 190)
+            }
+        }
         _ => [255, 0, 255, 255],
     }
 }
@@ -958,7 +1268,7 @@ fn celestial_disc(size: u32, core: [u8; 3], crater: [u8; 3], craters: &[(u32, u3
             let dx = x as f32 - centre;
             let dy = y as f32 - centre;
             let dist = (dx * dx + dy * dy).sqrt();
-            let alpha = ((radius - dist) * 48.0).clamp(0.0, 255.0) as u8;
+            let alpha = ((radius - dist) * 80.0).clamp(0.0, 255.0) as u8;
             if alpha == 0 {
                 continue;
             }
@@ -1333,14 +1643,14 @@ mod tests {
     fn generated_atlas_has_expected_dimensions() {
         let atlas = generate_atlas(1337);
         assert_eq!(atlas.width, 256);
-        assert_eq!(atlas.height, 48);
+        assert_eq!(atlas.height, 80);
         assert_eq!(atlas.width, ATLAS_W);
         assert_eq!(atlas.height, ATLAS_H);
-        assert_eq!(ATLAS_TILES, 48);
-        assert_eq!(ATLAS_H, 48);
+        assert_eq!(ATLAS_TILES, 80);
+        assert_eq!(ATLAS_H, 80);
         assert_eq!(ATLAS_W, 256);
         assert_eq!(TILE_PX, 16);
-        assert_eq!(atlas.rgba.len(), 256 * 48 * 4);
+        assert_eq!(atlas.rgba.len(), 256 * 80 * 4);
     }
 
     #[test]
@@ -1380,8 +1690,8 @@ mod tests {
         // Half-texel inset: tile 1 spans x in [16, 32) of a 256-wide atlas.
         assert!((u0 - 16.5 / 256.0).abs() < 1e-6, "u0={u0}");
         assert!((u1 - 31.5 / 256.0).abs() < 1e-6, "u1={u1}");
-        assert!((v0 - 0.5 / 48.0).abs() < 1e-6, "v0={v0}");
-        assert!((v1 - 15.5 / 48.0).abs() < 1e-6, "v1={v1}");
+        assert!((v0 - 0.5 / 80.0).abs() < 1e-6, "v0={v0}");
+        assert!((v1 - 15.5 / 80.0).abs() < 1e-6, "v1={v1}");
         let (last_u0, _, last_u1, _) = atlas_uv(47);
         assert!(last_u0 < 1.0 && last_u1 <= 1.0 && last_u1 > last_u0);
     }
@@ -1396,19 +1706,19 @@ mod tests {
             let t = tile as f32;
             assert!((u0 - (t * 16.0 + 0.5) / 256.0).abs() < 1e-6, "tile {tile} u0={u0}");
             assert!((u1 - ((t + 1.0) * 16.0 - 0.5) / 256.0).abs() < 1e-6, "tile {tile} u1={u1}");
-            assert!((v0 - 0.5 / 48.0).abs() < 1e-6, "tile {tile} v0={v0}");
-            assert!((v1 - 15.5 / 48.0).abs() < 1e-6, "tile {tile} v1={v1}");
-            assert!(v1 < 1.0 / 3.0, "tile {tile} must be in row 0");
+            assert!((v0 - 0.5 / 80.0).abs() < 1e-6, "tile {tile} v0={v0}");
+            assert!((v1 - 15.5 / 80.0).abs() < 1e-6, "tile {tile} v1={v1}");
+            assert!(v1 < 1.0 / 5.0, "tile {tile} must be in row 0");
         }
     }
 
     #[test]
     fn atlas_uv_row_major_second_row() {
         let (u0_16, v0_16, u1_16, v1_16) = atlas_uv(16);
-        assert!(v0_16 >= 1.0 / 3.0, "tile 16 must fall in row 1, v0={v0_16}");
-        assert!(v1_16 < 2.0 / 3.0, "tile 16 must stay in row 1, v1={v1_16}");
-        assert!((v0_16 - 16.5 / 48.0).abs() < 1e-6, "v0_16={v0_16}");
-        assert!((v1_16 - 31.5 / 48.0).abs() < 1e-6, "v1_16={v1_16}");
+        assert!(v0_16 >= 1.0 / 5.0, "tile 16 must fall in row 1, v0={v0_16}");
+        assert!(v1_16 < 2.0 / 5.0, "tile 16 must stay in row 1, v1={v1_16}");
+        assert!((v0_16 - 16.5 / 80.0).abs() < 1e-6, "v0_16={v0_16}");
+        assert!((v1_16 - 31.5 / 80.0).abs() < 1e-6, "v1_16={v1_16}");
         assert!((u0_16 - 0.5 / 256.0).abs() < 1e-6, "u0_16={u0_16}");
         assert!((u1_16 - 15.5 / 256.0).abs() < 1e-6, "u1_16={u1_16}");
         let (u0_17, v0_17, u1_17, v1_17) = atlas_uv(17);
@@ -1421,21 +1731,21 @@ mod tests {
     fn atlas_uv_third_row_and_tile0_texel_equivalence() {
         // Tile 32 is the first tile of row 2 in the 16x3 grid.
         let (u0, v0, u1, v1) = atlas_uv(32);
-        assert!(v0 >= 2.0 / 3.0, "tile 32 must fall in row 2, v0={v0}");
+        assert!(v0 >= 2.0 / 5.0, "tile 32 must fall in row 2, v0={v0}");
         assert!((u0 - 0.5 / 256.0).abs() < 1e-6, "u0={u0}");
         assert!((u1 - 15.5 / 256.0).abs() < 1e-6, "u1={u1}");
-        assert!((v0 - 32.5 / 48.0).abs() < 1e-6, "v0={v0}");
-        assert!((v1 - 47.5 / 48.0).abs() < 1e-6, "v1={v1}");
+        assert!((v0 - 32.5 / 80.0).abs() < 1e-6, "v0={v0}");
+        assert!((v1 - 47.5 / 80.0).abs() < 1e-6, "v1={v1}");
         // Tile 0 keeps the same texel-space spans as the old 256x32 atlas:
         // u in [0.5, 15.5] texels, v in [0.5, 15.5] texels (denominator now 48).
         let (u0, v0, u1, v1) = atlas_uv(0);
         assert!((u0 * 256.0 - 0.5).abs() < 1e-4, "tile0 u0 texel={}", u0 * 256.0);
         assert!((u1 * 256.0 - 15.5).abs() < 1e-4, "tile0 u1 texel={}", u1 * 256.0);
-        assert!((v0 * 48.0 - 0.5).abs() < 1e-4, "tile0 v0 texel={}", v0 * 48.0);
-        assert!((v1 * 48.0 - 15.5).abs() < 1e-4, "tile0 v1 texel={}", v1 * 48.0);
-        // Out-of-range tiles clamp to the last tile (47).
-        assert_eq!(atlas_uv(48), atlas_uv(47));
-        assert_eq!(atlas_uv(u16::MAX), atlas_uv(47));
+        assert!((v0 * 80.0 - 0.5).abs() < 1e-4, "tile0 v0 texel={}", v0 * 80.0);
+        assert!((v1 * 80.0 - 15.5).abs() < 1e-4, "tile0 v1 texel={}", v1 * 80.0);
+        // Out-of-range tiles clamp to the last tile (79).
+        assert_eq!(atlas_uv(80), atlas_uv(79));
+        assert_eq!(atlas_uv(u16::MAX), atlas_uv(79));
     }
 
     #[test]
@@ -1674,6 +1984,38 @@ mod tests {
             Some("block/sandstone_top.png"),
             Some("block/sandstone_bottom.png"),
             Some("block/cactus_bottom.png"),
+            Some("block/stone_bricks.png"),
+            Some("block/pumpkin_side.png"),
+            Some("block/pumpkin_top.png"),
+            Some("block/melon_side.png"),
+            Some("block/melon_top.png"),
+            Some("block/bookshelf.png"),
+            Some("block/hay_block_side.png"),
+            Some("block/hay_block_top.png"),
+            Some("block/terracotta.png"),
+            Some("block/white_wool.png"),
+            Some("block/red_wool.png"),
+            Some("block/glowstone.png"),
+            Some("block/quartz_block_side.png"),
+            Some("block/quartz_block_top.png"),
+            Some("block/quartz_block_bottom.png"),
+            Some("block/purpur_block.png"),
+            Some("block/end_stone.png"),
+            Some("block/obsidian.png"),
+            Some("block/netherrack.png"),
+            Some("block/soul_sand.png"),
+            Some("block/gravel.png"),
+            Some("block/clay.png"),
+            Some("block/tnt_side.png"),
+            Some("block/tnt_top.png"),
+            Some("block/tnt_bottom.png"),
+            Some("block/birch_log.png"),
+            Some("block/birch_log_top.png"),
+            Some("block/birch_planks.png"),
+            Some("block/spruce_log.png"),
+            Some("block/spruce_log_top.png"),
+            Some("block/spruce_planks.png"),
+            Some("block/ice.png"),
         ];
         assert_eq!(TILE_PATHS, expected);
         // Ore item icons (tiles 36..=43) pinned individually too.
@@ -1734,8 +2076,8 @@ mod tests {
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let loaded = loaded.expect("override atlas should load");
         assert_eq!(loaded.width, 256);
-        assert_eq!(loaded.height, 48);
-        assert_eq!(loaded.rgba.len(), 256 * 48 * 4);
+        assert_eq!(loaded.height, 80);
+        assert_eq!(loaded.rgba.len(), 256 * 80 * 4);
         assert_eq!(loaded.rgba, atlas.rgba);
 
         // A smaller atlas.png is resized (nearest) to 256x48. An old
@@ -1749,7 +2091,7 @@ mod tests {
         let resized = load_atlas_override();
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let resized = resized.expect("small override should load and resize");
-        assert_eq!((resized.width, resized.height), (256, 48));
+        assert_eq!((resized.width, resized.height), (256, 80));
 
         // Nonexistent override dir => None, no panic (and no exe-side atlas in tests).
         std::env::set_var(
@@ -1777,7 +2119,7 @@ mod tests {
             solid_image(16, 64, [0, 0, 255, 255]),
         );
         let atlas = compose_atlas(1337, &map);
-        assert_eq!((atlas.width, atlas.height), (256, 48));
+        assert_eq!((atlas.width, atlas.height), (256, 80));
         for y in 0..16 {
             for x in 0..16 {
                 assert_eq!(tile_pixel(&atlas, 2, x, y), [255, 0, 0, 255], "dirt tile");
@@ -2122,7 +2464,7 @@ mod tests {
         let _lock = env_lock();
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let atlas = load_startup_atlas();
-        assert_eq!((atlas.width, atlas.height), (256, 48));
-        assert_eq!(atlas.rgba.len(), 256 * 48 * 4);
+        assert_eq!((atlas.width, atlas.height), (256, 80));
+        assert_eq!(atlas.rgba.len(), 256 * 80 * 4);
     }
 }

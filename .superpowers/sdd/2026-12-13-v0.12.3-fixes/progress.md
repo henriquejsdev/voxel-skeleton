@@ -26,3 +26,8 @@ Base: v0.12.2-fixes (9380F0F7…).
 - Java<->voxel multiplayer: por ultimo, depois da base completa (LAN Rust<->Rust antes como fundacao).
 - Renderizacao pode ser refeita se for mais rapida/melhor, sem perder features.
 - Base completa primeiro: blocos, biomas, mobs+features, criativo completo, opcoes de mundo (plano etc.), chat, LAN local.
+
+## 0.13.0-blocks-creative (2026-12-13)
+- 23 blocos (ids 25-47), atlas 80 tiles, glowstone emite luz (BFS de bloco), inventario criativo (paleta+busca+abas+pick meio), mundo plano persistido no meta.
+- Suites: 315 lib + 137 bin (452). Snapshot E21204EE…, 29552702 bytes.
+- Plano de worldgen 1.0 recebido do subagente (P0 RNG → P1 noise → P2 densidade → P3 prova de biomas → P4 altura 384/save v2).

@@ -133,6 +133,8 @@ pub struct World {
     /// edited chunk). Drained by `take_light_dirty`/`apply_light_dirty`;
     /// see `set_block` for why relight is deferred instead of synchronous.
     light_dirty: HashSet<(i32, i32)>,
+    /// Superflat generation (bedrock/dirt/dirt/grass everywhere).
+    flat: bool,
 }
 
 /// SplitMix64 finalizer (the mixer the original `tree_hash` inlined).
@@ -316,10 +318,22 @@ impl World {
             chunks: HashMap::new(),
             dirty: HashSet::new(),
             light_dirty: HashSet::new(),
+            flat: false,
         }
     }
 
+    pub fn set_flat(&mut self, flat: bool) {
+        self.flat = flat;
+    }
+
+    pub fn is_flat(&self) -> bool {
+        self.flat
+    }
+
     pub fn height_at(&self, x: i32, z: i32) -> i32 {
+        if self.flat {
+            return 3;
+        }
         let h =
             34 + (self.noise.fbm(x as f32 * 0.012, z as f32 * 0.012, 4) * 10.0) as i32;
         h.clamp(4, 56)
@@ -334,6 +348,9 @@ impl World {
     }
 
     pub fn biome_at(&self, x: i32, z: i32) -> Biome {
+        if self.flat {
+            return Biome::Plains;
+        }
         biome_for(
             self.temperature_at(x, z),
             self.downfall_at(x, z),
@@ -386,9 +403,10 @@ impl World {
         }
     }
 
-    /// Block light (0..=15) at a world cell. Reserved: always 0 today
-    /// (the array exists per chunk but nothing emits or propagates block
-    /// light yet). Unloaded/out-of-world cells also read 0.
+    /// Block light (0..=15) at a world cell, propagated from emitting
+    /// blocks (`Block::light_emission`, glowstone today) by the same
+    /// recompute that maintains sky light. Unloaded/out-of-world
+    /// cells also read 0.
     pub fn block_light_at(&self, x: i32, y: i32, z: i32) -> u8 {
         if !(0..CHUNK_Y as i32).contains(&y) {
             return 0;
@@ -517,7 +535,8 @@ impl World {
     ///    (re-enqueue on improvement); stepping into an opaque cell
     ///    stores the entry value but never enqueues it — opaque cells
     ///    receive, they do not spread.
-    /// Cells never reached stay 0. Block light is untouched (reserved 0).
+    /// Cells never reached stay 0. Block light runs the same shape
+    /// afterwards: emission seeds + border inflow + -1 BFS.
     ///
     /// Returns the target chunks whose stored `sky_light` array changed
     /// under this recompute, sorted ascending (see
@@ -659,12 +678,153 @@ impl World {
             }
         }
 
+        // 4) Block light: emission seeds, border inflow from stored
+        //    neighbour values, then the same -1 BFS (opaque cells are
+        //    terminals for spread, but an emitting cell always spreads).
+        let mut new_block: HashMap<(i32, i32), Vec<u8>> = HashMap::with_capacity(targets.len());
+        for &coord in targets {
+            new_block.insert(coord, vec![0; CHUNK_VOLUME]);
+        }
+        let mut bqueue: VecDeque<(i32, i32, i32)> = VecDeque::new();
+        for &(cx, cz) in targets {
+            let chunk = &self.chunks[&(cx, cz)];
+            let base_x = cx.wrapping_mul(CHUNK_X as i32);
+            let base_z = cz.wrapping_mul(CHUNK_Z as i32);
+            let block = new_block.get_mut(&(cx, cz)).expect("target chunk present");
+            for lx in 0..CHUNK_X {
+                for lz in 0..CHUNK_Z {
+                    for y in 0..CHUNK_Y {
+                        let e = chunk.get(lx, y, lz).light_emission();
+                        if e > 0 {
+                            block[chunk.index(lx, y, lz)] = e;
+                            bqueue.push_back((
+                                base_x.wrapping_add(lx as i32),
+                                y as i32,
+                                base_z.wrapping_add(lz as i32),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        // Border inflow: any loaded non-target neighbour cell with a
+        // stored value seeds the target border (value-1 spread,
+        // terminal store into opaque cells).
+        for &(cx, cz) in targets {
+            let chunk = &self.chunks[&(cx, cz)];
+            let base_x = cx.wrapping_mul(CHUNK_X as i32);
+            let base_z = cz.wrapping_mul(CHUNK_Z as i32);
+            for lx in 0..CHUNK_X as i32 {
+                for lz in 0..CHUNK_Z as i32 {
+                    for (dx, dz) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                        let (wx, wz) = (
+                            base_x.wrapping_add(lx).wrapping_add(dx),
+                            base_z.wrapping_add(lz).wrapping_add(dz),
+                        );
+                        let nc = (wx.div_euclid(CHUNK_X as i32), wz.div_euclid(CHUNK_Z as i32));
+                        if nc == (cx, cz) || target_set.contains(&nc) {
+                            continue;
+                        }
+                        let Some(nchunk) = self.chunks.get(&nc) else {
+                            continue;
+                        };
+                        let nlx = wx.rem_euclid(CHUNK_X as i32) as usize;
+                        let nlz = wz.rem_euclid(CHUNK_Z as i32) as usize;
+                        for y in 0..CHUNK_Y {
+                            let v = nchunk.block_light[nchunk.index(nlx, y, nlz)];
+                            if v == 0 {
+                                continue;
+                            }
+                            let idx = chunk.index(lx as usize, y, lz as usize);
+                            let block =
+                                new_block.get_mut(&(cx, cz)).expect("target chunk present");
+                            if chunk.get(lx as usize, y, lz as usize).is_opaque()
+                                && chunk.get(lx as usize, y, lz as usize).light_emission() == 0
+                            {
+                                if v > block[idx] {
+                                    block[idx] = v;
+                                }
+                            } else if v > 1 && v - 1 > block[idx] {
+                                block[idx] = v - 1;
+                                bqueue.push_back((
+                                    base_x.wrapping_add(lx),
+                                    y as i32,
+                                    base_z.wrapping_add(lz),
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        while let Some((x, y, z)) = bqueue.pop_front() {
+            let cc = (x.div_euclid(CHUNK_X as i32), z.div_euclid(CHUNK_Z as i32));
+            let (lx, lz) = (
+                x.rem_euclid(CHUNK_X as i32) as usize,
+                z.rem_euclid(CHUNK_Z as i32) as usize,
+            );
+            let here = self.chunks[&cc].get(lx, y as usize, lz);
+            if here.is_opaque() && here.light_emission() == 0 {
+                continue; // terminal: receives, never spreads
+            }
+            let v = new_block[&cc][self.chunks[&cc].index(lx, y as usize, lz)];
+            if v == 0 {
+                continue;
+            }
+            for (dx, dy, dz) in [
+                (1, 0, 0),
+                (-1, 0, 0),
+                (0, 1, 0),
+                (0, -1, 0),
+                (0, 0, 1),
+                (0, 0, -1),
+            ] {
+                let (nx, ny, nz) = (
+                    x.wrapping_add(dx),
+                    y.wrapping_add(dy),
+                    z.wrapping_add(dz),
+                );
+                if !(0..CHUNK_Y as i32).contains(&ny) {
+                    continue;
+                }
+                let nc = (nx.div_euclid(CHUNK_X as i32), nz.div_euclid(CHUNK_Z as i32));
+                if !target_set.contains(&nc) {
+                    continue;
+                }
+                let nlx = nx.rem_euclid(CHUNK_X as i32) as usize;
+                let nlz = nz.rem_euclid(CHUNK_Z as i32) as usize;
+                let nidx = self.chunks[&nc].index(nlx, ny as usize, nlz);
+                let nblock = new_block.get_mut(&nc).expect("target chunk present");
+                if self.chunks[&nc].get(nlx, ny as usize, nlz).is_opaque() {
+                    if v > nblock[nidx] {
+                        nblock[nidx] = v;
+                    }
+                } else {
+                    let cand = v.saturating_sub(1);
+                    if cand > nblock[nidx] {
+                        nblock[nidx] = cand;
+                        bqueue.push_back((nx, ny, nz));
+                    }
+                }
+            }
+        }
+
         let mut changed = Vec::new();
         for (coord, sky) in new_light {
             if let Some(chunk) = self.chunks.get_mut(&coord) {
                 if chunk.sky_light != sky {
                     chunk.sky_light = sky;
                     changed.push(coord);
+                }
+            }
+        }
+        for (coord, block) in new_block {
+            if let Some(chunk) = self.chunks.get_mut(&coord) {
+                if chunk.block_light != block {
+                    chunk.block_light = block;
+                    if !changed.contains(&coord) {
+                        changed.push(coord);
+                    }
                 }
             }
         }
@@ -898,6 +1058,20 @@ impl World {
         let mut chunk = Chunk::new();
         let base_x = cx.wrapping_mul(CHUNK_X as i32);
         let base_z = cz.wrapping_mul(CHUNK_Z as i32);
+
+        if self.flat {
+            // Superflat (vanilla default layers): bedrock, dirt, dirt,
+            // grass — no ores, trees or terrain variation.
+            for lx in 0..CHUNK_X {
+                for lz in 0..CHUNK_Z {
+                    chunk.set(lx, 0, lz, Block::Bedrock);
+                    chunk.set(lx, 1, lz, Block::Dirt);
+                    chunk.set(lx, 2, lz, Block::Dirt);
+                    chunk.set(lx, 3, lz, Block::Grass);
+                }
+            }
+            return chunk;
+        }
 
         // Terrain, one column at a time. `h` is the y of the surface block.
         // Recipe (report §7.2), first match wins: Ocean floor, then Beach
@@ -1759,6 +1933,52 @@ mod tests {
             }
         }
         w.apply_light_dirty();
+    }
+
+    #[test]
+    fn flat_world_generates_superflat_layers() {
+        let mut w = World::new(42);
+        w.set_flat(true);
+        w.ensure_chunk(0, 0);
+        assert_eq!(w.height_at(3, 5), 3);
+        assert_eq!(w.biome_at(3, 5), Biome::Plains);
+        assert_eq!(w.get_block(3, 0, 5), Block::Bedrock);
+        assert_eq!(w.get_block(3, 1, 5), Block::Dirt);
+        assert_eq!(w.get_block(3, 2, 5), Block::Dirt);
+        assert_eq!(w.get_block(3, 3, 5), Block::Grass);
+        assert_eq!(w.get_block(3, 4, 5), Block::Air);
+        // Every column identical (no ores/trees in superflat).
+        assert_eq!(w.get_block(15, 3, 15), Block::Grass);
+        assert_eq!(w.get_block(15, 10, 15), Block::Air);
+    }
+
+    #[test]
+    #[test]
+    fn glowstone_emits_block_light_that_decays_and_dies_with_the_source() {
+        let mut w = air_world();
+        assert!(w.set_block(8, 10, 8, Block::Glowstone));
+        w.apply_light_dirty();
+        assert_eq!(w.block_light_at(8, 10, 8), 15, "source cell");
+        assert_eq!(w.block_light_at(9, 10, 8), 14, "one step");
+        assert_eq!(w.block_light_at(11, 10, 8), 12, "three steps");
+        assert_eq!(w.block_light_at(8, 13, 8), 12, "three up");
+        // Fully enclosed air cell stays dark (opaque cells never spread).
+        for (x, y, z) in [
+            (10, 10, 8),
+            (12, 10, 8),
+            (11, 10, 7),
+            (11, 10, 9),
+            (11, 9, 8),
+            (11, 11, 8),
+        ] {
+            assert!(w.set_block(x, y, z, Block::Stone));
+        }
+        w.apply_light_dirty();
+        assert_eq!(w.block_light_at(11, 10, 8), 0, "enclosed cell gets nothing");
+        // Removing the source kills the light (from-scratch recompute).
+        assert!(w.set_block(8, 10, 8, Block::Air));
+        w.apply_light_dirty();
+        assert_eq!(w.block_light_at(9, 10, 8), 0, "source removed");
     }
 
     #[test]

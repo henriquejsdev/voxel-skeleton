@@ -286,6 +286,35 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
                 Vec::new()
             }
         }
+        // v0.13 batch: stone-like blocks need the correct tool (pickaxe);
+        // the rest drop themselves by hand. Glowstone dust / clay balls /
+        // flint from gravel and ice->water are deferred (no such items yet).
+        Block::StoneBricks | Block::EndStone | Block::Obsidian | Block::QuartzBlock => {
+            if correct_tool {
+                vec![Item::Block(block)]
+            } else {
+                Vec::new()
+            }
+        }
+        Block::Pumpkin
+        | Block::Melon
+        | Block::Bookshelf
+        | Block::HayBale
+        | Block::Terracotta
+        | Block::WhiteWool
+        | Block::RedWool
+        | Block::Glowstone
+        | Block::PurpurBlock
+        | Block::Netherrack
+        | Block::SoulSand
+        | Block::Gravel
+        | Block::Clay
+        | Block::Tnt
+        | Block::BirchLog
+        | Block::BirchPlanks
+        | Block::SpruceLog
+        | Block::SprucePlanks
+        | Block::Ice => vec![Item::Block(block)],
         Block::Leaves | Block::Glass | Block::Bedrock | Block::Air | Block::Water => Vec::new(),
     }
 }

@@ -69,6 +69,9 @@ pub struct WorldMeta {
     pub difficulty: String,
     #[serde(default)]
     pub allow_cheats: bool,
+    /// Superflat world (v0.13+); old saves default to normal terrain.
+    #[serde(default)]
+    pub flat: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -315,6 +318,7 @@ mod tests {
             game_mode: GameMode::Survival,
             difficulty: "normal".to_string(),
             allow_cheats: false,
+            flat: false,
         }
     }
 

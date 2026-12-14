@@ -1,0 +1,53 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.13.0-blocks-creative",
+    "previous_version": "0.12.3-fixes",
+    "snapshot_date": "2026-12-13",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "E21204EE23C2DC75BE4BC1F9DE977096B2F5BFB4E134847BE69502F5D55AEB65",
+        "bytes": 29552702,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "23 blocos novos (v0.13.0, ids 25-47 append-only): tijolos de pedra, abobora, melao, estante, fardo de feno, terracota, las brancas/vermelhas, glowstone, quartzo, purpur, pedra do fim, obsidiana, netherrack, areia da alma, cascalho, argila, TNT, troncos/tabuas de betula e abeto, gelo. Atlas 16x3 -> 16x5 (80 tiles) com procedurais novos por tile; tiles do pack verificados no zip 26.4",
+        "luz de bloco implementada (v0.13.0): glowstone emite 15 e propaga por BFS no mesmo recompute do ceu (antes a camada existia mas nada emitia). Inclui teste de emissao/decay/remocao",
+        "inventario criativo completo (v0.13.0): paleta com busca por nome localizado + abas (Tudo/Blocos/Ferramentas/Comida), grade 9x5 paginada com sprites de seta do pack, clique poe o stack no cursor (fonte infinita); hotbar continua editavel abaixo",
+        "pick-block com botao do meio (v0.13.0): criativo preenche o slot selecionado (64); sobrevivencia seleciona/troca/cria 1 como no vanilla",
+        "tipo de mundo Plano (v0.13.0): botao Tipo de mundo cicla Padrao/Plano na aba Mundo; superflat com camadas bedrock/terra/terra/grama, bioma Plains, persistido no meta (serde default = false, saves antigos intactos)",
+        "base v0.12.3 (menus com sprites, mao 70°, item 3a pessoa, lag cabeca/corpo, particulas, swing continuo): versions/v0.12.3-fixes/manifest.json"
+    ],
+    "tests": {
+        "lib": 315,
+        "bin": 137,
+        "total": 452
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; resourcepacks/ aqui ao lado ou no cwd; mundos em saves/ sob VOXEL_WORLDS_DIR ou cwd; atualizacoes via GitHub Releases pelo updater do launcher."
+    },
+    "scope_notes": [
+        "Primeira fatia da jornada pos-0.12.3 rumo a base completa (diretrizes do operador anotadas em .superpowers/sdd/2026-12-13-v0.12.3-fixes/).",
+        "Blocos novos so aparecem em mundos novos via criativo/paleta ou comandos futuros — a geracao normal ainda nao os distribui (exceto glowstone colocada pelo jogador).",
+        "Clean-room mantido; atlas maior (256x80) com fallback procedural por tile."
+    ],
+    "known_limitations": [
+        "TNT nao explode ainda; glowstone dropa o bloco (poeira de glowstone nao existe); cascalho nao dropa pederneira; gelo dropa gelo (vanilla: nada/agua)",
+        "areia da alma sem reducao de velocidade; sem escadas/lajes/cercas/portas (tipos nao-cubo)",
+        "paleta criativa simplificada (4 abas; vanilla tem 12+ com sub-abas)",
+        "drops de mob vazios; hostis ainda nao existem",
+        "mobs/itens jogados seguem runtime-only"
+    ],
+    "roadmap": [
+        "0.14.x: chat (historico/comandos), LAN local Rust<->Rust, hostis (zumbi/esqueleto) + espadas + drops",
+        "0.15.x: otimizacao (meshing/render), mais blocos/familias (escadas/lajes/portas), biomas",
+        "1.0: worldgen identico por seed ao Java 1.21.11 (plano em .superpowers/sdd/2026-12-13-v1.0-worldgen-plan/), Java<->Rust por ultimo"
+    ]
+}

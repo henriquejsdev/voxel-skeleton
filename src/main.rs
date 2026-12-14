@@ -2573,6 +2573,7 @@ struct NewWorldMeta {
     game_mode: GameMode,
     difficulty: String,
     allow_cheats: bool,
+    flat: bool,
 }
 
 fn load_world_from(dir: &Path, seed_override: Option<u64>, load_radius: i32) -> LoadedWorld {
@@ -2697,7 +2698,14 @@ fn load_world_from_inner(
             .map(|creation| creation.allow_cheats)
             .unwrap_or(false)
     });
+    let flat = meta.as_ref().map(|m| m.flat).unwrap_or_else(|| {
+        new_meta
+            .as_ref()
+            .map(|creation| creation.flat)
+            .unwrap_or(false)
+    });
     let mut world = World::new(seed);
+    world.set_flat(flat);
     for (cx, cz) in chunk_file_names(dir) {
         load_chunk_into(&mut world, dir, cx, cz);
     }
@@ -3465,6 +3473,42 @@ impl App {
         best.map(|(i, _)| i)
     }
 
+    /// Middle-click pick (vanilla): creative fills the selected hotbar
+    /// slot with a full stack of the aimed block; survival selects the
+    /// slot holding it (swapping out of the backpack if needed), else
+    /// puts one in the first empty hotbar slot.
+    fn pick_block(&mut self) {
+        let Some(hit) = self.aim_hit() else { return };
+        let block = self.world.get_block(hit.block[0], hit.block[1], hit.block[2]);
+        if block == Block::Air || block == Block::Water {
+            return;
+        }
+        let want = Item::Block(block);
+        if self.game_mode == GameMode::Creative {
+            let sel = self.inventory.selected;
+            self.inventory.slots[sel] = Some(ItemStack::new(want, 64));
+            return;
+        }
+        let selected = self.inventory.selected;
+        if let Some(i) = self
+            .inventory
+            .slots
+            .iter()
+            .position(|s| s.map(|st| st.item) == Some(want))
+        {
+            if i < 9 {
+                self.inventory.set_selected(i);
+            } else {
+                self.inventory.slots.swap(selected, i);
+            }
+            return;
+        }
+        if let Some(i) = self.inventory.slots[..9].iter().position(|s| s.is_none()) {
+            self.inventory.slots[i] = Some(ItemStack::new(want, 1));
+            self.inventory.set_selected(i);
+        }
+    }
+
     /// Left-click attack: one hit on the aimed mob (hurt flash, knockback,
     /// flee). A killing hit starts the death timer (tip-over); the drop
     /// table is empty until the item atlas grows (see the 0.11 ledger).
@@ -3912,6 +3956,7 @@ impl App {
         game_mode_value: &str,
         difficulty_value: &str,
         allow_cheats: bool,
+        flat: bool,
     ) {
         let display_name = display_name.trim();
         if display_name.is_empty() {
@@ -3939,6 +3984,7 @@ impl App {
             game_mode,
             difficulty,
             allow_cheats,
+            flat,
         };
         // Return cursor/grid leftovers to the outgoing inventory first
         // (so they persist in its save), then save it (no-op while
@@ -3972,6 +4018,9 @@ impl App {
 
     fn handle_menu_action(&mut self, action: MenuAction) {
         match action {
+            MenuAction::CreativePick(stack) => {
+                self.cursor_stack = Some(stack);
+            }
             MenuAction::None => {}
             MenuAction::ContinueSelected => {
                 // From the title, Continue enters the most-recently-
@@ -4018,7 +4067,7 @@ impl App {
             }
             MenuAction::NewWorld { name, seed } => {
                 // Legacy action: plain Survival/normal creation.
-                self.create_new_world(&name, seed, "survival", "normal", false);
+                self.create_new_world(&name, seed, "survival", "normal", false, false);
             }
             MenuAction::NewWorldData {
                 name,
@@ -4026,8 +4075,9 @@ impl App {
                 game_mode,
                 difficulty,
                 allow_cheats,
+                flat,
             } => {
-                self.create_new_world(&name, seed, &game_mode, &difficulty, allow_cheats);
+                self.create_new_world(&name, seed, &game_mode, &difficulty, allow_cheats, flat);
             }
             MenuAction::DeleteWorld(dir) => self.delete_world(&dir),
             MenuAction::RenameWorld { dir, new_name } => {
@@ -4230,6 +4280,7 @@ impl App {
             game_mode: self.game_mode,
             difficulty: self.difficulty.clone(),
             allow_cheats: self.allow_cheats,
+            flat: self.world.is_flat(),
             spawn: self.spawn_pos,
             time_of_day: self.time_of_day,
             player: SavedPlayer {
@@ -5911,6 +5962,11 @@ impl ApplicationHandler for App {
                             self.attack_mob();
                         } else {
                             self.grab_cursor();
+                        }
+                    }
+                    (MouseButton::Middle, ElementState::Pressed) => {
+                        if self.captured {
+                            self.pick_block();
                         }
                     }
                     (MouseButton::Left, ElementState::Released) => {
