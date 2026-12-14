@@ -98,7 +98,7 @@ fn fps_average(frames: u32, window_secs: f32) -> f32 {
 }
 
 /// F6 entity-preview cycle: off -> Pig -> Cow -> Sheep -> Chicken ->
-/// Zombie -> Skeleton -> off. Pure so the cycle order is testable.
+/// Zombie -> Skeleton -> Creeper -> Spider -> off. Pure for testing.
 fn next_entity_preview(current: Option<EntityKind>) -> Option<EntityKind> {
     match current {
         None => Some(EntityKind::Pig),
@@ -107,7 +107,9 @@ fn next_entity_preview(current: Option<EntityKind>) -> Option<EntityKind> {
         Some(EntityKind::Sheep) => Some(EntityKind::Chicken),
         Some(EntityKind::Chicken) => Some(EntityKind::Zombie),
         Some(EntityKind::Zombie) => Some(EntityKind::Skeleton),
-        Some(EntityKind::Skeleton) => None,
+        Some(EntityKind::Skeleton) => Some(EntityKind::Creeper),
+        Some(EntityKind::Creeper) => Some(EntityKind::Spider),
+        Some(EntityKind::Spider) => None,
         // The F6 preview never yields the player model; keep off.
         Some(EntityKind::PlayerWide) => None,
     }
@@ -1144,6 +1146,7 @@ enum MobState {
     Flee,
     Follow,
     Chase,
+    Fuse,
 }
 
 const MOB_CAP: usize = 12;
@@ -1226,6 +1229,8 @@ fn mob_height(kind: EntityKind) -> f32 {
         EntityKind::PlayerWide => 1.8,
         EntityKind::Zombie => 1.95,
         EntityKind::Skeleton => 1.99,
+        EntityKind::Creeper => 1.7,
+        EntityKind::Spider => 0.9,
     }
 }
 
@@ -1247,6 +1252,7 @@ fn entity_light_cell(pos: [f32; 3], height: f32) -> [i32; 3] {
 fn mob_half_width(kind: EntityKind) -> f32 {
     match kind {
         EntityKind::Chicken => 0.2,
+        EntityKind::Spider => 0.7,
         _ => 0.45,
     }
 }
@@ -1257,7 +1263,8 @@ fn mob_max_health(kind: EntityKind) -> f32 {
         EntityKind::Sheep => 8.0,
         EntityKind::Chicken => 4.0,
         EntityKind::PlayerWide => 20.0,
-        EntityKind::Zombie | EntityKind::Skeleton => 20.0,
+        EntityKind::Zombie | EntityKind::Skeleton | EntityKind::Creeper => 20.0,
+        EntityKind::Spider => 16.0,
     }
 }
 
@@ -1297,7 +1304,10 @@ fn mob_rand_f32(state: &mut u64) -> f32 {
 fn mob_xp(kind: EntityKind, roll: u64) -> u32 {
     match kind {
         EntityKind::Chicken => 1,
-        EntityKind::Zombie | EntityKind::Skeleton => 5,
+        EntityKind::Zombie
+        | EntityKind::Skeleton
+        | EntityKind::Creeper
+        | EntityKind::Spider => 5,
         _ => 1 + (roll % 3) as u32,
     }
 }
@@ -1326,6 +1336,8 @@ fn mob_drops(kind: EntityKind, roll: u64) -> Vec<(Item, u8)> {
             (Item::Bone, at(0, 3)),
             (Item::Arrow, at(8, 3)),
         ]),
+        EntityKind::Creeper => nz(vec![(Item::Gunpowder, at(0, 3))]),
+        EntityKind::Spider => nz(vec![(Item::StringItem, at(0, 3))]),
         EntityKind::PlayerWide => Vec::new(),
     }
 }
@@ -1456,14 +1468,14 @@ fn mob_tick(world: &World, mob: &mut Mob) {
         MobState::Wander => MOB_WALK_PER_TICK,
         MobState::Follow => MOB_FOLLOW_PER_TICK,
         MobState::Flee => MOB_FLEE_PER_TICK,
-        // Vanilla ground speeds: zombie ~2.3 m/s, skeleton ~2.5 m/s.
-        MobState::Chase => {
-            if mob.kind == EntityKind::Skeleton {
-                0.125
-            } else {
-                0.115
-            }
-        }
+        // Vanilla ground speeds: zombie ~2.3 m/s, skeleton ~2.5 m/s,
+        // spider ~3 m/s; creepers freeze while the fuse burns.
+        MobState::Chase => match mob.kind {
+            EntityKind::Skeleton => 0.125,
+            EntityKind::Spider => 0.15,
+            _ => 0.115,
+        },
+        MobState::Fuse => 0.0,
         MobState::Idle | MobState::Graze => 0.0,
     };
     let has_input = speed > 0.0;
@@ -1536,6 +1548,113 @@ fn yaw_delta(from: f32, to: f32) -> f32 {
     }
 }
 
+/// One flying/stuck arrow (blocks/tick velocities, vanilla units).
+#[derive(Clone, Copy, Debug)]
+struct Arrow {
+    pos: [f32; 3],
+    vel: [f32; 3],
+    from_player: bool,
+    stuck: bool,
+    age: f32,
+}
+
+/// What one mob tick produced for the caller to apply: player hits
+/// `(attacker_pos, damage)` and creeper explosions `(centre, kind)`.
+#[derive(Default)]
+struct MobEvents {
+    hits: Vec<([f32; 3], f32)>,
+    explosions: Vec<([f32; 3], EntityKind)>,
+}
+
+/// Arrow physics (3 substeps per frame call): gravity 0.05/tick^2,
+/// drag 0.99/tick^1. Player arrows damage mobs (6); hostile arrows
+/// damage the player (reported via `player_hits`). Returns indices of
+/// mobs killed by arrows this call (rewards are the caller's job).
+fn step_arrows(
+    world: &World,
+    arrows: &mut Vec<Arrow>,
+    mobs: &mut Vec<Mob>,
+    player_pos: [f32; 3],
+    player_hits: &mut Vec<([f32; 3], f32)>,
+) -> Vec<usize> {
+    let mut deaths = Vec::new();
+    for a in arrows.iter_mut() {
+        a.age += 1.0 / 60.0;
+        if a.stuck {
+            continue;
+        }
+        for _ in 0..3 {
+            let step = 1.0 / 3.0;
+            a.pos[0] += a.vel[0] * step;
+            a.pos[1] += a.vel[1] * step;
+            a.pos[2] += a.vel[2] * step;
+            a.vel[1] -= 0.05 * step;
+            let drag = 0.99f32.powf(step);
+            a.vel[0] *= drag;
+            a.vel[1] *= drag;
+            a.vel[2] *= drag;
+            let (bx, by, bz) = (
+                a.pos[0].floor() as i32,
+                a.pos[1].floor() as i32,
+                a.pos[2].floor() as i32,
+            );
+            if world.get_block(bx, by, bz).is_solid() {
+                a.stuck = true;
+                break;
+            }
+            if a.from_player {
+                for (i, m) in mobs.iter_mut().enumerate() {
+                    if m.death_timer > 0.0 {
+                        continue;
+                    }
+                    let hw = mob_half_width(m.kind) + 0.1;
+                    if a.pos[0] > m.pos[0] - hw
+                        && a.pos[0] < m.pos[0] + hw
+                        && a.pos[1] > m.pos[1]
+                        && a.pos[1] < m.pos[1] + mob_height(m.kind)
+                        && a.pos[2] > m.pos[2] - hw
+                        && a.pos[2] < m.pos[2] + hw
+                    {
+                        m.health -= 6.0;
+                        m.hurt_timer = MOB_HURT_TIME;
+                        if m.kind.is_hostile() {
+                            m.state = MobState::Chase;
+                        } else {
+                            m.state = MobState::Flee;
+                            m.state_timer = 3.0;
+                        }
+                        m.vel[0] += a.vel[0] * 0.1;
+                        m.vel[2] += a.vel[2] * 0.1;
+                        a.stuck = true;
+                        if m.health <= 0.0 {
+                            m.death_timer = MOB_DEATH_TIME;
+                            deaths.push(i);
+                        }
+                        break;
+                    }
+                }
+            } else {
+                let hw = 0.4;
+                if a.pos[0] > player_pos[0] - hw
+                    && a.pos[0] < player_pos[0] + hw
+                    && a.pos[1] > player_pos[1]
+                    && a.pos[1] < player_pos[1] + 1.8
+                    && a.pos[2] > player_pos[2] - hw
+                    && a.pos[2] < player_pos[2] + hw
+                {
+                    player_hits.push((a.pos, 4.0));
+                    a.stuck = true;
+                }
+            }
+            if a.stuck {
+                break;
+            }
+        }
+    }
+    arrows.retain(|a| !(a.stuck && a.age > 60.0) && a.age < 120.0 && a.pos[1] >= -10.0);
+    deaths
+}
+
 /// Per-frame mob simulation: state machine (idle/wander/graze/flee/follow),
 /// physics via [`step_mob`], walk-animation accumulation (research §1) and
 /// despawn. `holding_apple` tempts animals within 8 blocks (apple stands in
@@ -1549,8 +1668,11 @@ fn update_mobs(
     holding_apple: bool,
     dt: f32,
     rng: &mut u64,
-) -> Vec<([f32; 3], f32)> {
+    arrows: &mut Vec<Arrow>,
+    night: bool,
+) -> MobEvents {
     let mut hits: Vec<([f32; 3], f32)> = Vec::new();
+    let mut explosions: Vec<([f32; 3], EntityKind)> = Vec::new();
     let dt = dt.clamp(0.0, MAX_DT);
     let lerp = 1.0 - 0.6f32.powf(dt * MOB_TICK_HZ); // 0.4/tick approach
     for m in mobs.iter_mut() {
@@ -1566,10 +1688,59 @@ fn update_mobs(
         let dz = player_pos[2] - m.pos[2];
         let dist = (dx * dx + dz * dz).sqrt();
 
-        // Hostile AI: chase within 16 blocks, melee on a 1 s cooldown
-        // (zombie 3 dmg, skeleton 2 dmg — arrows deferred).
-        if m.kind.is_hostile() && m.death_timer <= 0.0 {
-            if dist < 16.0 {
+        // Hostile AI: chase within 16 blocks. Skeletons shoot from range
+        // (and back off when crowded), creepers fuse at close quarters,
+        // the rest melee on a 1 s cooldown. Spiders stay neutral unless
+        // it is night or their cell is dark (vanilla rule).
+        let spider_active = m.kind != EntityKind::Spider
+            || night
+            || world.light_at(
+                m.pos[0].floor() as i32,
+                m.pos[1].floor() as i32,
+                m.pos[2].floor() as i32,
+            ) <= 7;
+        if m.kind.is_hostile() && spider_active && m.death_timer <= 0.0 {
+            if m.kind == EntityKind::Skeleton {
+                if dist < 16.0 {
+                    if dist < 3.0 {
+                        m.target_yaw = (dx.atan2(dz).to_degrees() + 180.0).rem_euclid(360.0);
+                    } else if dist > 1.0 {
+                        m.target_yaw = dx.atan2(dz).to_degrees();
+                    }
+                    m.state = MobState::Chase;
+                    m.attack_cooldown -= dt;
+                    if (2.0..=16.0).contains(&dist) && m.attack_cooldown <= 0.0 {
+                        let from = [m.pos[0], m.pos[1] + 1.6, m.pos[2]];
+                        let to = [player_pos[0], player_pos[1] + 1.0, player_pos[2]];
+                        let d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+                        let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-3);
+                        arrows.push(Arrow {
+                            pos: from,
+                            vel: [d[0] / len * 1.6, d[1] / len * 1.6, d[2] / len * 1.6],
+                            from_player: false,
+                            stuck: false,
+                            age: 0.0,
+                        });
+                        m.attack_cooldown = 2.0;
+                    }
+                } else if m.state == MobState::Chase {
+                    m.state = MobState::Idle;
+                    m.state_timer = 0.0;
+                }
+            } else if m.kind == EntityKind::Creeper && dist < 16.0 {
+                if dist < 3.0 {
+                    if m.state != MobState::Fuse {
+                        m.state = MobState::Fuse;
+                        m.state_timer = 1.5;
+                    }
+                } else if m.state == MobState::Fuse {
+                    m.state = MobState::Idle;
+                    m.state_timer = 0.0;
+                } else {
+                    m.state = MobState::Chase;
+                    m.target_yaw = dx.atan2(dz).to_degrees();
+                }
+            } else if dist < 16.0 {
                 if m.state != MobState::Chase {
                     m.state = MobState::Chase;
                 }
@@ -1611,6 +1782,11 @@ fn update_mobs(
         m.state_timer -= dt;
         if m.state_timer <= 0.0 {
             match m.state {
+                MobState::Fuse => {
+                    explosions.push((m.pos, m.kind));
+                    m.health = 0.0;
+                    m.death_timer = MOB_DEATH_TIME;
+                }
                 MobState::Chase => {
                     m.state_timer = 0.5;
                 }
@@ -1680,7 +1856,7 @@ fn update_mobs(
         let dz = m.pos[2] - player_pos[2];
         dx * dx + dz * dz <= limit_sq
     });
-    hits
+    MobEvents { hits, explosions }
 }
 
 /// Spawn attempt: keep up to [`MOB_CAP`] mobs alive in a ring around the
@@ -1748,11 +1924,7 @@ fn try_spawn_hostile(
     let r = 18.0 + mob_rand_f32(rng) * 14.0;
     let x = player_pos[0] + angle.cos() * r;
     let z = player_pos[2] + angle.sin() * r;
-    let kind = if mob_rand_f32(rng) < 0.5 {
-        EntityKind::Zombie
-    } else {
-        EntityKind::Skeleton
-    };
+    let kind = EntityKind::HOSTILE[(mob_rand_f32(rng) * 4.0) as usize % 4];
     let top = mob_ground_top(world, x, z, CHUNK_Y as i32 - 1)?;
     let (bx, by, bz) = (x.floor() as i32, top as i32, z.floor() as i32);
     if world.light_at(bx, by, bz) > 7 {
@@ -2277,6 +2449,20 @@ fn tilt_vertices_z(vertices: &mut [voxel_skeleton::mesher::Vertex], pivot: [f32;
         let y = v.pos[1] - pivot[1];
         v.pos[0] = pivot[0] + x * cos - y * sin;
         v.pos[1] = pivot[1] + x * sin + y * cos;
+    }
+}
+
+/// Scales vertices about `centre` (creeper fuse swell, renderer-side
+/// in vanilla; the exact swell curve is clone-side by fuse progress).
+fn scale_vertices_about(
+    vertices: &mut [voxel_skeleton::mesher::Vertex],
+    centre: [f32; 3],
+    k: f32,
+) {
+    for v in vertices.iter_mut() {
+        for a in 0..3 {
+            v.pos[a] = centre[a] + (v.pos[a] - centre[a]) * k;
+        }
     }
 }
 
@@ -3298,6 +3484,10 @@ struct App {
     lan_hosting: bool,
     remote_player: Option<RemotePose>,
     net_pos_acc: f32,
+    /// Live arrows (player + skeleton shots); runtime-only.
+    arrows: Vec<Arrow>,
+    bow_charging: bool,
+    bow_charge: f32,
     /// Lagged body yaw (degrees, player-yaw convention) for the
     /// third-person model: chases the look yaw per §2.2. `None` until the
     /// first world tick (snaps to the look yaw then).
@@ -3434,6 +3624,9 @@ impl App {
             lan_hosting: false,
             remote_player: None,
             net_pos_acc: 0.0,
+            arrows: Vec::new(),
+            bow_charging: false,
+            bow_charge: 0.0,
             body_yaw_deg: None,
             body_tick_acc: 0.0,
             entity_texture_sizes: HashMap::new(),
@@ -3671,28 +3864,225 @@ impl App {
     }
 
     /// Per-frame mob simulation + spawn attempts (play only).
+    /// Shared death rewards (melee, arrows, blasts): XP in survival,
+    /// poof particles, and the drop table as item entities.
+    fn mob_death_rewards(&mut self, kind: EntityKind, pos: [f32; 3]) {
+        let roll = mob_rand(&mut self.mob_rng);
+        if !self.is_creative() {
+            self.xp = self.xp.saturating_add(mob_xp(kind, roll));
+        }
+        for k in 0..6 {
+            spawn_particle(
+                &mut self.particles,
+                ParticleKind::Poof,
+                pos,
+                self.mob_rng.wrapping_add(k),
+            );
+        }
+        if !self.is_creative() {
+            for (item, count) in mob_drops(kind, roll) {
+                let vel = drop_toss(&mut self.rng_state);
+                self.spawn_dropped_item(item, count, pos, vel);
+            }
+        }
+    }
+
+    /// Creeper blast: radius-3 terrain destruction (bedrock immune),
+    /// distance-scaled damage + knockback to player and mobs, chunk
+    /// remesh in parallel, LAN broadcast per changed block.
+    fn explode(&mut self, centre: [f32; 3]) {
+        let (cx0, cy0, cz0) = (
+            centre[0].floor() as i32,
+            centre[1].floor() as i32,
+            centre[2].floor() as i32,
+        );
+        let mut chunks: std::collections::HashSet<(i32, i32)> = std::collections::HashSet::new();
+        for x in cx0 - 3..=cx0 + 3 {
+            for y in cy0 - 3..=cy0 + 3 {
+                for z in cz0 - 3..=cz0 + 3 {
+                    let d2 = ((x - cx0) as f32).powi(2)
+                        + ((y - cy0) as f32).powi(2)
+                        + ((z - cz0) as f32).powi(2);
+                    if d2 > 9.0 {
+                        continue;
+                    }
+                    let b = self.world.get_block(x, y, z);
+                    if b == Block::Air || b == Block::Bedrock {
+                        continue;
+                    }
+                    if self.world.set_block(x, y, z, Block::Air) {
+                        chunks.insert((
+                            x.div_euclid(voxel_skeleton::world::CHUNK_X as i32),
+                            z.div_euclid(voxel_skeleton::world::CHUNK_Z as i32),
+                        ));
+                        self.net_send(net::NetMsg::Block {
+                            x,
+                            y,
+                            z,
+                            block: Block::Air.id(),
+                        });
+                    }
+                }
+            }
+        }
+        let dist_to = |p: [f32; 3]| {
+            ((p[0] - centre[0]).powi(2)
+                + (p[1] - centre[1]).powi(2)
+                + (p[2] - centre[2]).powi(2))
+            .sqrt()
+        };
+        if !self.is_creative() {
+            let pc = [
+                self.player.pos[0],
+                self.player.pos[1] + 0.9,
+                self.player.pos[2],
+            ];
+            let d = dist_to(pc);
+            if d < 6.0 {
+                let dmg = (1.0 - d / 6.0) * 25.0;
+                self.survival.damage(dmg);
+                let dir = [
+                    (pc[0] - centre[0]) / d.max(1e-3),
+                    0.0,
+                    (pc[2] - centre[2]) / d.max(1e-3),
+                ];
+                self.player.vel[0] += dir[0] * 0.5;
+                self.player.vel[2] += dir[2] * 0.5;
+                self.player.vel[1] = (self.player.vel[1] + 0.4).min(0.5);
+            }
+        }
+        let mut dead: Vec<usize> = Vec::new();
+        for (i, m) in self.mobs.iter_mut().enumerate() {
+            if m.death_timer > 0.0 {
+                continue;
+            }
+            let d = dist_to([m.pos[0], m.pos[1] + 0.9, m.pos[2]]);
+            if d < 6.0 {
+                m.health -= (1.0 - d / 6.0) * 25.0;
+                m.hurt_timer = MOB_HURT_TIME;
+                if m.health <= 0.0 {
+                    m.death_timer = MOB_DEATH_TIME;
+                    dead.push(i);
+                }
+            }
+        }
+        for i in dead {
+            let (kind, pos) = {
+                let m = &self.mobs[i];
+                (m.kind, [m.pos[0], m.pos[1] + 0.4, m.pos[2]])
+            };
+            self.mob_death_rewards(kind, pos);
+        }
+        self.world.apply_light_dirty();
+        let coords: Vec<(i32, i32)> = chunks.into_iter().collect();
+        for ((cx, cz), mesh) in self.mesh_chunks_parallel(&coords) {
+            if let Some(renderer) = &mut self.renderer {
+                renderer.set_chunk_mesh(cx, cz, &mesh);
+            }
+        }
+        for k in 0..24 {
+            spawn_particle(
+                &mut self.particles,
+                ParticleKind::Poof,
+                centre,
+                self.rng_state.wrapping_add(k),
+            );
+        }
+    }
+
+    /// Releases a charged bow shot (survival consumes one arrow).
+    fn fire_player_arrow(&mut self) {
+        let charge = self.bow_charge.clamp(0.1, 1.0);
+        if !self.is_creative() {
+            let mut consumed = false;
+            for slot in self.inventory.slots.iter_mut() {
+                if let Some(st) = slot {
+                    if st.item == Item::Arrow && st.count >= 1 {
+                        st.count -= 1;
+                        if st.count == 0 {
+                            *slot = None;
+                        }
+                        consumed = true;
+                        break;
+                    }
+                }
+            }
+            if !consumed {
+                return;
+            }
+        }
+        let eye = self.player.eye_pos();
+        let dir = self.player.look_dir();
+        let speed = 1.0 + charge * 2.0;
+        self.arrows.push(Arrow {
+            pos: [
+                eye[0] + dir[0] * 0.5,
+                eye[1] + dir[1] * 0.5,
+                eye[2] + dir[2] * 0.5,
+            ],
+            vel: [dir[0] * speed, dir[1] * speed, dir[2] * speed],
+            from_player: true,
+            stuck: false,
+            age: 0.0,
+        });
+        if !self.is_creative() {
+            self.inventory.damage_selected_tool();
+        }
+    }
+
     fn tick_mobs(&mut self, dt: f32) {
         let holding_apple = matches!(
             self.inventory.selected_stack().map(|s| s.item),
             Some(Item::Apple)
         );
-        let hits = update_mobs(
+        let night = (13000..23000).contains(&self.time_of_day);
+        let events = update_mobs(
             &self.world,
             &mut self.mobs,
             self.player.pos,
             holding_apple,
             dt,
             &mut self.mob_rng,
+            &mut self.arrows,
+            night,
         );
         if !self.is_creative() {
-            for (from, dmg) in hits {
-                self.survival.damage(dmg);
+            for (from, dmg) in &events.hits {
+                self.survival.damage(*dmg);
                 let dx = self.player.pos[0] - from[0];
                 let dz = self.player.pos[2] - from[2];
                 let len = (dx * dx + dz * dz).sqrt().max(1e-3);
                 self.player.vel[0] += dx / len * MOB_KNOCKBACK * 0.5;
                 self.player.vel[2] += dz / len * MOB_KNOCKBACK * 0.5;
                 self.player.vel[1] = (self.player.vel[1] + MOB_KNOCKBACK).min(0.4);
+            }
+        }
+        for (pos, kind) in events.explosions {
+            self.explode(pos);
+            self.mob_death_rewards(kind, [pos[0], pos[1] + 0.4, pos[2]]);
+        }
+        let mut arrow_player_hits: Vec<([f32; 3], f32)> = Vec::new();
+        let arrow_deaths = step_arrows(
+            &self.world,
+            &mut self.arrows,
+            &mut self.mobs,
+            self.player.pos,
+            &mut arrow_player_hits,
+        );
+        if !self.is_creative() {
+            for (from, dmg) in arrow_player_hits {
+                self.survival.damage(dmg);
+                let dx = self.player.pos[0] - from[0];
+                let dz = self.player.pos[2] - from[2];
+                let len = (dx * dx + dz * dz).sqrt().max(1e-3);
+                self.player.vel[0] += dx / len * 0.2;
+                self.player.vel[2] += dz / len * 0.2;
+            }
+        }
+        for i in arrow_deaths {
+            if let Some(m) = self.mobs.get(i) {
+                let (kind, pos) = (m.kind, [m.pos[0], m.pos[1] + 0.4, m.pos[2]]);
+                self.mob_death_rewards(kind, pos);
             }
         }
         self.mob_spawn_timer -= dt;
@@ -3830,25 +4220,7 @@ impl App {
             mob.death_timer = MOB_DEATH_TIME;
             let pos = [mob.pos[0], mob.pos[1] + 0.4, mob.pos[2]];
             let kind = mob.kind;
-            let seed = self.mob_rng;
-            let roll = mob_rand(&mut self.mob_rng);
-            if !creative {
-                self.xp = self.xp.saturating_add(mob_xp(kind, roll));
-            }
-            for k in 0..6 {
-                spawn_particle(
-                    &mut self.particles,
-                    ParticleKind::Poof,
-                    pos,
-                    seed.wrapping_add(k),
-                );
-            }
-            if !creative {
-                for (item, count) in mob_drops(kind, roll) {
-                    let vel = drop_toss(&mut self.rng_state);
-                    self.spawn_dropped_item(item, count, pos, vel);
-                }
-            }
+            self.mob_death_rewards(kind, pos);
         }
     }
 
@@ -6057,6 +6429,9 @@ impl App {
             respawn_if_fallen(&mut self.player, &self.world);
 
             self.update_eating(dt);
+            if self.bow_charging && self.rmb_held {
+                self.bow_charge = (self.bow_charge + dt).min(1.0);
+            }
             self.update_breaking(dt);
             self.tick_item_entities(dt);
             self.tick_mobs(dt);
@@ -6353,6 +6728,14 @@ impl App {
                         tilt_vertices_z(w, m.pos, angle);
                     }
                 }
+                if m.kind == EntityKind::Creeper && m.state == MobState::Fuse {
+                    let swell = 1.0 + 0.35 * (1.0 - (m.state_timer / 1.5).clamp(0.0, 1.0));
+                    let centre = [m.pos[0], m.pos[1] + 0.85, m.pos[2]];
+                    scale_vertices_about(&mut base, centre, swell);
+                    if let Some(w) = wool.as_mut() {
+                        scale_vertices_about(w, centre, swell);
+                    }
+                }
                 entity_preview.push((m.kind, base, wool));
             }
         }
@@ -6555,6 +6938,61 @@ impl App {
             let right = v_norm(v_cross(forward, [0.0, 1.0, 0.0]));
             let up = v_cross(right, forward);
             append_particle_vertices(&self.particles, right, up, &mut item_sprites);
+        }
+        // Arrows: two crossed quads along the shaft (tile 84).
+        {
+            use voxel_skeleton::mesher::Vertex;
+            let (u0, v0, u1, v1) = voxel_skeleton::texture::atlas_uv(84);
+            for a in &self.arrows {
+                let mut fwd = v_norm(a.vel);
+                if fwd == [0.0, 0.0, 0.0] {
+                    fwd = [1.0, 0.0, 0.0];
+                }
+                let up_ref = if fwd[1].abs() > 0.9 {
+                    [1.0, 0.0, 0.0]
+                } else {
+                    [0.0, 1.0, 0.0]
+                };
+                let right = v_norm(v_cross(fwd, up_ref));
+                let up2 = v_cross(right, fwd);
+                let cell = [
+                    a.pos[0].floor() as i32,
+                    a.pos[1].floor() as i32,
+                    a.pos[2].floor() as i32,
+                ];
+                let light = [
+                    self.world.light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
+                    self.world.block_light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
+                ];
+                let tip = [
+                    a.pos[0] + fwd[0] * 0.28,
+                    a.pos[1] + fwd[1] * 0.28,
+                    a.pos[2] + fwd[2] * 0.28,
+                ];
+                let tail = [
+                    a.pos[0] - fwd[0] * 0.28,
+                    a.pos[1] - fwd[1] * 0.28,
+                    a.pos[2] - fwd[2] * 0.28,
+                ];
+                for axis in [right, up2] {
+                    let off = |p: [f32; 3], s: f32| {
+                        [p[0] + axis[0] * s, p[1] + axis[1] * s, p[2] + axis[2] * s]
+                    };
+                    let mk = |p: [f32; 3], uv: [f32; 2]| Vertex {
+                        pos: p,
+                        uv,
+                        shade: 1.0,
+                        light,
+                    };
+                    let q = [
+                        mk(off(tip, 0.05), [u1, v0]),
+                        mk(off(tail, 0.05), [u0, v0]),
+                        mk(off(tail, -0.05), [u0, v1]),
+                        mk(off(tip, -0.05), [u1, v1]),
+                    ];
+                    item_sprites.extend_from_slice(&[q[0], q[1], q[2], q[0], q[2], q[3]]);
+                }
+            }
         }
         let (hand_arm, hand_cube, hand_sprite) = self.build_hand_vertices();
         if let Some(renderer) = &mut self.renderer {
@@ -6895,9 +7333,19 @@ impl ApplicationHandler for App {
                     (MouseButton::Right, ElementState::Pressed) => {
                         if self.captured {
                             self.rmb_held = true;
-                            // Feeding a mob (apple in hand, mob aimed)
-                            // owns the click over placement.
-                            if !self.feed_mob() {
+                            // Bow draw owns the click while held (release
+                            // fires); feeding a mob next, then placement.
+                            let bow_ready = matches!(
+                                self.inventory.selected_stack().map(|s| s.item),
+                                Some(Item::Bow)
+                            ) && (self.is_creative()
+                                || self.inventory.slots.iter().any(|s| {
+                                    s.map(|st| st.item) == Some(Item::Arrow)
+                                }));
+                            if bow_ready {
+                                self.bow_charging = true;
+                                self.bow_charge = 0.0;
+                            } else if !self.feed_mob() {
                                 let aiming_table = self.aim_hit().is_some_and(|hit| {
                                     self.world.get_block(hit.block[0], hit.block[1], hit.block[2])
                                         == Block::CraftingTable
@@ -6917,6 +7365,11 @@ impl ApplicationHandler for App {
                         }
                     }
                     (MouseButton::Right, ElementState::Released) => {
+                        if self.bow_charging {
+                            self.fire_player_arrow();
+                            self.bow_charging = false;
+                            self.bow_charge = 0.0;
+                        }
                         self.rmb_held = false;
                         self.eat_progress = 0.0;
                     }
@@ -7046,7 +7499,7 @@ mod tests {
     }
 
     #[test]
-    fn entity_preview_cycle_order_is_off_pig_cow_sheep_chicken_zombie_skeleton_off() {
+    fn entity_preview_cycle_order_is_off_pig_cow_sheep_chicken_zombie_skeleton_creeper_spider_off() {
         assert_eq!(next_entity_preview(None), Some(EntityKind::Pig));
         assert_eq!(
             next_entity_preview(Some(EntityKind::Pig)),
@@ -7068,7 +7521,15 @@ mod tests {
             next_entity_preview(Some(EntityKind::Zombie)),
             Some(EntityKind::Skeleton)
         );
-        assert_eq!(next_entity_preview(Some(EntityKind::Skeleton)), None);
+        assert_eq!(
+            next_entity_preview(Some(EntityKind::Skeleton)),
+            Some(EntityKind::Creeper)
+        );
+        assert_eq!(
+            next_entity_preview(Some(EntityKind::Creeper)),
+            Some(EntityKind::Spider)
+        );
+        assert_eq!(next_entity_preview(Some(EntityKind::Spider)), None);
     }
 
     #[test]
@@ -7538,6 +7999,89 @@ mod tests {
         // Non-ores never grant XP, whatever the tool.
         assert_eq!(ore_break_xp(Block::Stone, pick), 0);
         assert_eq!(ore_break_xp(Block::Dirt, None), 0);
+    }
+
+    #[test]
+    fn creeper_fuses_and_explodes_at_close_range() {
+        let w = item_floor_world();
+        let mut mobs = vec![mob_of(EntityKind::Creeper, [8.5, 11.0, 8.5])];
+        let mut rng = 1u64;
+        let mut arrows = Vec::new();
+        let mut events = MobEvents::default();
+        for _ in 0..40 {
+            events = update_mobs(
+                &w,
+                &mut mobs,
+                [10.0, 11.0, 8.5],
+                false,
+                0.05,
+                &mut rng,
+                &mut arrows,
+                true,
+            );
+            if !events.explosions.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(events.explosions.len(), 1, "fuse must blow at close range");
+        assert_eq!(events.explosions[0].1, EntityKind::Creeper);
+    }
+
+    #[test]
+    fn skeleton_looses_arrows_at_range() {
+        let w = item_floor_world();
+        let mut mobs = vec![mob_of(EntityKind::Skeleton, [8.5, 11.0, 8.5])];
+        let mut rng = 1u64;
+        let mut arrows: Vec<Arrow> = Vec::new();
+        update_mobs(
+            &w,
+            &mut mobs,
+            [16.5, 11.0, 8.5],
+            false,
+            0.05,
+            &mut rng,
+            &mut arrows,
+            false,
+        );
+        assert_eq!(arrows.len(), 1, "skeleton must loose an arrow");
+        assert!(!arrows[0].from_player);
+        assert!(arrows[0].vel[0] > 0.5, "arrow flies toward the player");
+    }
+
+    #[test]
+    fn player_arrow_damages_and_kills_mobs() {
+        let w = item_floor_world();
+        let mut mobs = vec![mob_of(EntityKind::Pig, [10.5, 11.0, 8.5])];
+        let mut arrows = vec![Arrow {
+            pos: [8.5, 11.5, 8.5],
+            vel: [3.0, 0.0, 0.0],
+            from_player: true,
+            stuck: false,
+            age: 0.0,
+        }];
+        let mut hits = Vec::new();
+        let mut deaths = Vec::new();
+        for _ in 0..4 {
+            deaths = step_arrows(&w, &mut arrows, &mut mobs, [0.0, 0.0, 0.0], &mut hits);
+            if !deaths.is_empty() || arrows[0].stuck {
+                break;
+            }
+        }
+        assert!(arrows[0].stuck, "arrow must stick in the pig");
+        assert_eq!(mobs[0].health, 4.0, "6 damage from a player arrow");
+        assert!(deaths.is_empty());
+        // Second arrow finishes it.
+        mobs[0].health = 5.0;
+        arrows[0] = Arrow {
+            pos: [8.5, 11.5, 8.5],
+            vel: [3.0, 0.0, 0.0],
+            from_player: true,
+            stuck: false,
+            age: 0.0,
+        };
+        deaths = step_arrows(&w, &mut arrows, &mut mobs, [0.0, 0.0, 0.0], &mut hits);
+        assert_eq!(deaths, vec![0], "lethal arrow records the death index");
+        assert!(mobs[0].death_timer > 0.0);
     }
 
     #[test]
@@ -9111,7 +9655,7 @@ mod tests {
         let mut rng = 1u64;
         let start_x = mobs[0].pos[0];
         for _ in 0..30 {
-            update_mobs(&w, &mut mobs, [0.5, 11.0, 8.5], false, 1.0 / 60.0, &mut rng);
+            update_mobs(&w, &mut mobs, [0.5, 11.0, 8.5], false, 1.0 / 60.0, &mut rng, &mut Vec::new(), false);
         }
         assert!(mobs[0].pos[0] > start_x, "fled east: {}", mobs[0].pos[0]);
     }
@@ -9196,15 +9740,15 @@ mod tests {
             mob_of(EntityKind::Cow, [200.0, 11.0, 8.5]),
         ];
         let mut rng = 1u64;
-        update_mobs(&w, &mut mobs, [8.5, 11.0, 8.5], false, 0.0, &mut rng);
+        update_mobs(&w, &mut mobs, [8.5, 11.0, 8.5], false, 0.0, &mut rng, &mut Vec::new(), false);
         assert_eq!(mobs.len(), 1, "far mob despawned");
         // A killed mob: health 0 + death timer; it is removed when the
         // tip-over timer expires (kept while dying).
         mobs[0].health = 0.0;
         mobs[0].death_timer = 0.05;
-        update_mobs(&w, &mut mobs, [8.5, 11.0, 8.5], false, 0.02, &mut rng);
+        update_mobs(&w, &mut mobs, [8.5, 11.0, 8.5], false, 0.02, &mut rng, &mut Vec::new(), false);
         assert_eq!(mobs.len(), 1, "still kept while the death timer runs");
-        update_mobs(&w, &mut mobs, [8.5, 11.0, 8.5], false, 0.1, &mut rng);
+        update_mobs(&w, &mut mobs, [8.5, 11.0, 8.5], false, 0.1, &mut rng, &mut Vec::new(), false);
         assert!(mobs.is_empty(), "death timer expired");
     }
 

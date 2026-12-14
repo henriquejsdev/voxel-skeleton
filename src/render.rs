@@ -1380,6 +1380,8 @@ impl Renderer {
             (EntityKind::PlayerWide, _) => "entity-player",
             (EntityKind::Zombie, _) => "entity-zombie",
             (EntityKind::Skeleton, _) => "entity-skeleton",
+            (EntityKind::Creeper, _) => "entity-creeper",
+            (EntityKind::Spider, _) => "entity-spider",
         };
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some(label),

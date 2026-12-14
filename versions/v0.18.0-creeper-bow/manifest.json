@@ -1,0 +1,48 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.18.0-creeper-bow",
+    "previous_version": "0.17.0-opt",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "9A255A82333CB24E7EF2CD03BB5FD69E946FD7AB0D0F0ABE058DAF1D005CAE2F",
+        "bytes": 29789698,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "creeper (v0.18.0): modelo extraido do jar (6 partes/6 caixas, tabelas em .superpowers/sdd/2026-12-13-v0.18-creeper-spider/), persegue ate 3 blocos, funde 1.5s inchando (escala no render) e explode: raio 3 destroi terreno (exceto bedrock), dano por distancia no jogador e nos mobs, remesh em paralelo, broadcast LAN bloco a bloco; defusa se o jogador fugir",
+        "aranha (v0.18.0): modelo extraido do jar (11 partes, 8 pernas com drives de onda 2p), persegue rapido (0.15/tick) so no escuro/noite (neutra de dia, regra vanilla), vida 16, drop barbante",
+        "arco e flechas (v0.18.0): segurar botao direito carrega (1s), soltar atira (velocidade por carga, gravidade 0.05/tick, arrasto 0.99), consome 1 flecha e desgasta o arco; esqueletos atiram de 2-16 blocos (recuo de curta distancia, cooldown 2s); flechas grudam no mundo e nos mobs",
+        "base v0.17.0 (otimizacao): versions/v0.17.0-opt/manifest.json"
+    ],
+    "tests": {
+        "lib": 315,
+        "bin": 147,
+        "total": 462
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; cuidado com creepers a noite."
+    },
+    "scope_notes": [
+        "Modelos de creeper/aranha transcritos de extracao bytecode do jar 1.21.11 (relatorio no repo); Euler da aranha e ponto de apoio sao TODOs documentados no relatorio.",
+        "Clean-room mantido."
+    ],
+    "known_limitations": [
+        "inchaco do creeper e escala uniforme aproximada (curva exata do renderer nao extraida); sem flash branco",
+        "aranha nao sobe paredes; olho brilhante emissivo nao reproduzido",
+        "arco sem animacao de uso em 1a pessoa; flecha de jogador dano fixo 6 (sem escala de velocidade/critico)"
+    ],
+    "roadmap": [
+        "0.19.x: fornalha + ferro (lingote, ferramentas de ferro), escadas/lajes/cercas",
+        "0.20.x: mundo P0/P1 do plano de worldgen (RNG Java + ruido ImprovedNoise exatos, vetores-oraculo)",
+        "1.0: worldgen identico por seed; Java<->Rust por ultimo"
+    ]
+}

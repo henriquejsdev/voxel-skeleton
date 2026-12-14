@@ -77,6 +77,8 @@ pub enum EntityKind {
     PlayerWide,
     Zombie,
     Skeleton,
+    Creeper,
+    Spider,
 }
 
 impl EntityKind {
@@ -89,10 +91,21 @@ impl EntityKind {
 
     /// Hostile species (night spawns, chase AI). Kept out of [`Self::ALL`]
     /// so passive spawn pools never pick them.
-    pub const HOSTILE: [EntityKind; 2] = [EntityKind::Zombie, EntityKind::Skeleton];
+    pub const HOSTILE: [EntityKind; 4] = [
+        EntityKind::Zombie,
+        EntityKind::Skeleton,
+        EntityKind::Creeper,
+        EntityKind::Spider,
+    ];
 
     pub fn is_hostile(self) -> bool {
-        matches!(self, EntityKind::Zombie | EntityKind::Skeleton)
+        matches!(
+            self,
+            EntityKind::Zombie
+                | EntityKind::Skeleton
+                | EntityKind::Creeper
+                | EntityKind::Spider
+        )
     }
 
     /// Jar `LayerDefinition.create(mesh, W, H)` texture size (research §2.1):
@@ -104,7 +117,10 @@ impl EntityKind {
             | EntityKind::PlayerWide
             | EntityKind::Zombie
             | EntityKind::Skeleton => (64, 64),
-            EntityKind::Sheep | EntityKind::Chicken => (64, 32),
+            EntityKind::Sheep
+            | EntityKind::Chicken
+            | EntityKind::Creeper
+            | EntityKind::Spider => (64, 32),
         }
     }
 
@@ -133,6 +149,8 @@ impl EntityKind {
             EntityKind::PlayerWide => &["entity/player/wide/steve.png"],
             EntityKind::Zombie => &["entity/zombie/zombie.png"],
             EntityKind::Skeleton => &["entity/skeleton/skeleton.png"],
+            EntityKind::Creeper => &["entity/creeper/creeper.png"],
+            EntityKind::Spider => &["entity/spider/spider.png"],
         }
     }
 
@@ -152,6 +170,8 @@ impl EntityKind {
             (EntityKind::PlayerWide, _) => [0, 170, 170, 255],
             (EntityKind::Zombie, _) => [76, 105, 70, 255],
             (EntityKind::Skeleton, _) => [192, 192, 192, 255],
+            (EntityKind::Creeper, _) => [70, 140, 60, 255],
+            (EntityKind::Spider, _) => [60, 50, 45, 255],
         }
     }
 }
@@ -332,6 +352,8 @@ pub fn model_for(kind: EntityKind) -> EntityModel {
         // Zombies/skeletons use the humanoid player geometry with their
         // own 64x64 textures (same UV layout, vanilla HumanoidModel).
         EntityKind::Zombie | EntityKind::Skeleton => player_model(false),
+        EntityKind::Creeper => creeper_model(),
+        EntityKind::Spider => spider_model(),
     }
 }
 
@@ -479,6 +501,45 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
                 pose[child] = pose[parent];
             }
         }
+        EntityKind::Creeper => {
+            // Order: head, body, right_hind, left_hind, right_front,
+            // left_front. Diagonal trot (constructor field-swap resolved
+            // by actual part name, research §5.1): left_hind +
+            // right_front in phase, the other pair antiphase.
+            pose[0] = head_rot;
+            pose[3][0] = ph.cos() * 1.4 * s;
+            pose[4][0] = ph.cos() * 1.4 * s;
+            pose[2][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s;
+            pose[5][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s;
+        }
+        EntityKind::Spider => {
+            // Order: head, body0, body1, then leg pairs hind /
+            // middle-hind / middle-front / front (right,left each).
+            // Waves run on 2p (research §5.2): yRot/zRot deltas on the
+            // §4 base rotations, right legs negative, left positive.
+            pose[0] = head_rot;
+            let p2 = ph * 2.0;
+            let w = [
+                p2.cos() * 0.4 * s,
+                (p2 + std::f32::consts::PI).cos() * 0.4 * s,
+                (p2 + std::f32::consts::FRAC_PI_2).cos() * 0.4 * s,
+                (p2 + 3.0 * std::f32::consts::FRAC_PI_2).cos() * 0.4 * s,
+            ];
+            let a = [
+                p2.sin().abs() * 0.4 * s,
+                (p2 + std::f32::consts::PI).sin().abs() * 0.4 * s,
+                (p2 + std::f32::consts::FRAC_PI_2).sin().abs() * 0.4 * s,
+                (p2 + 3.0 * std::f32::consts::FRAC_PI_2).sin().abs() * 0.4 * s,
+            ];
+            for i in 0..4 {
+                let r = 3 + i * 2;
+                let l = r + 1;
+                pose[r][1] -= w[i];
+                pose[r][2] -= a[i];
+                pose[l][1] += w[i];
+                pose[l][2] += a[i];
+            }
+        }
         EntityKind::Pig | EntityKind::Cow | EntityKind::Sheep => {
             // Base order: head, body, right_hind, left_hind, right_front,
             // left_front. Sheep appends the wool layer at 6..12 with the
@@ -535,6 +596,70 @@ pub fn player_crouch_offsets(crouch: f32) -> Vec<[f32; 3]> {
     vec![
         head, head, body, body, arm, arm, arm, arm, leg, leg, leg, leg,
     ]
+}
+
+/// Creeper: 64x32, 6 parts, 6 boxes, no base rotations (body built
+/// upright). Transcribed from the v0.18 extraction report §3/§6 (jar
+/// `CreeperModel.createBodyLayer`); deform assumed NONE (TODO-1 there).
+fn creeper_model() -> EntityModel {
+    let leg = || bx([-2.0, 0.0, -2.0], [4.0, 6.0, 4.0], [0, 16, 16, 26], false);
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, 6.0, 0.0],
+                NO_ROT,
+                vec![bx([-4.0, -8.0, -4.0], [8.0, 8.0, 8.0], [0, 0, 32, 16], false)],
+            ), // head
+            part(
+                [0.0, 6.0, 0.0],
+                NO_ROT,
+                vec![bx([-4.0, 0.0, -2.0], [8.0, 12.0, 4.0], [16, 16, 40, 32], false)],
+            ), // body
+            part([-2.0, 18.0, 4.0], NO_ROT, vec![leg()]), // right_hind_leg
+            part([2.0, 18.0, 4.0], NO_ROT, vec![leg()]),  // left_hind_leg
+            part([-2.0, 18.0, -4.0], NO_ROT, vec![leg()]), // right_front_leg
+            part([2.0, 18.0, -4.0], NO_ROT, vec![leg()]),  // left_front_leg
+        ],
+    }
+}
+
+/// Spider: 64x32, 11 parts, 11 boxes (jar `SpiderModel`): head, body0,
+/// body1 and eight rotated leg segments (four right unmirrored extending
+/// -X, four left mirrored extending +X). Base leg rotations are literal
+/// (xRot=0, yRot/zRot pairs) — transcribed at full precision.
+fn spider_model() -> EntityModel {
+    let right_leg = || bx([-15.0, -1.0, -1.0], [16.0, 2.0, 2.0], [18, 0, 54, 4], false);
+    let left_leg = || bx([-1.0, -1.0, -1.0], [16.0, 2.0, 2.0], [18, 0, 54, 4], true);
+    const P4: f32 = 0.7853981852531433;
+    const P8: f32 = 0.39269909262657166;
+    const MID: f32 = 0.5811946392059326;
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, 15.0, -3.0],
+                NO_ROT,
+                vec![bx([-4.0, -4.0, -8.0], [8.0, 8.0, 8.0], [32, 4, 64, 20], false)],
+            ), // head
+            part(
+                [0.0, 15.0, 0.0],
+                NO_ROT,
+                vec![bx([-3.0, -3.0, -3.0], [6.0, 6.0, 6.0], [0, 0, 24, 12], false)],
+            ), // body0
+            part(
+                [0.0, 15.0, 9.0],
+                NO_ROT,
+                vec![bx([-5.0, -4.0, -6.0], [10.0, 8.0, 12.0], [0, 12, 44, 32], false)],
+            ), // body1
+            part([-4.0, 15.0, 2.0], [0.0, P4, -P4], vec![right_leg()]),
+            part([4.0, 15.0, 2.0], [0.0, -P4, P4], vec![left_leg()]),
+            part([-4.0, 15.0, 1.0], [0.0, P8, -MID], vec![right_leg()]),
+            part([4.0, 15.0, 1.0], [0.0, -P8, MID], vec![left_leg()]),
+            part([-4.0, 15.0, 0.0], [0.0, -P8, -MID], vec![right_leg()]),
+            part([4.0, 15.0, 0.0], [0.0, P8, MID], vec![left_leg()]),
+            part([-4.0, 15.0, -1.0], [0.0, -P4, -P4], vec![right_leg()]),
+            part([4.0, 15.0, -1.0], [0.0, P4, P4], vec![left_leg()]),
+        ],
+    }
 }
 
 /// Research §3: quadruped helper (legSize 6), head replaced. 6 parts, 7 boxes.

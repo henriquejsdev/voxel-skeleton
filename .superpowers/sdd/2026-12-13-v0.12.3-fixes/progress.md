@@ -45,3 +45,7 @@ Base: v0.12.2-fixes (9380F0F7…).
 ## 0.17.0-opt (2026-12-14)
 - Meshing paralelo em lote (std::thread::scope, ate 4 threads) no reload de packs e no remesh de luz; caches tile_lookup estatico + fallback_elements por bloco no mesher.
 - Suites iguais (315+144): saidas de malha identicas. Snapshot 6EF40136….
+
+## 0.18.0-creeper-bow (2026-12-14)
+- Creeper (modelo do jar via subagente+relatorio) funde/incha/explode (terreno+dano+remesh paralelo+broadcast LAN); aranha 11 partes neutra de dia.
+- Arco: carga 1s no RMB, flechas com gravidade/arrasto, esqueletos atirando (cooldown 2s). Suites 315+147. Snapshot 9A255A82….
