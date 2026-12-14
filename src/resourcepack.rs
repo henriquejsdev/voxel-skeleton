@@ -96,17 +96,24 @@ fn is_zip_path(path: &Path) -> bool {
 
 /// GUI button sprite keys consumed by the menu, in addition to the tile
 /// textures in `crate::texture::TILE_PATHS`.
-const GUI_BUTTON_TEXTURE_KEYS: [&'static str; 3] = [
+const GUI_BUTTON_TEXTURE_KEYS: [&'static str; 8] = [
     "gui/sprites/widget/button.png",
     "gui/sprites/widget/button_highlighted.png",
     "gui/sprites/widget/button_disabled.png",
+    // Title-screen bottom-row glyphs (15x15, jar `gui/sprites/icon/`).
+    "gui/sprites/icon/language.png",
+    "gui/sprites/icon/accessibility.png",
+    // Create-world tab sprites (130x24 widget tabs).
+    "gui/sprites/widget/tab.png",
+    "gui/sprites/widget/tab_selected.png",
+    "gui/sprites/widget/tab_highlighted.png",
 ];
 
 /// HUD sprite keys consumed by the menu's sprite HUD (crosshair, hotbar
 /// frame + selection, heart trio, food trio, XP bar track + progress).
 /// Both XP entries verified present in `minecraft-assets-26.4.zip` under
 /// `assets/minecraft/textures/gui/sprites/hud/` (182x5 each).
-const HUD_TEXTURE_KEYS: [&'static str; 11] = [
+const HUD_TEXTURE_KEYS: [&'static str; 17] = [
     "gui/sprites/hud/crosshair.png",
     "gui/sprites/hud/hotbar.png",
     "gui/sprites/hud/hotbar_selection.png",
@@ -118,14 +125,32 @@ const HUD_TEXTURE_KEYS: [&'static str; 11] = [
     "gui/sprites/hud/food_full.png",
     "gui/sprites/hud/experience_bar_background.png",
     "gui/sprites/hud/experience_bar_progress.png",
+    // Air-bubble row (jar `gui/sprites/hud/air*.png`, 9x9 each).
+    "gui/sprites/hud/air.png",
+    "gui/sprites/hud/air_empty.png",
+    "gui/sprites/hud/air_bursting.png",
+    // Crosshair attack indicator (jar `gui/sprites/hud/crosshair_attack_indicator_*.png`).
+    "gui/sprites/hud/crosshair_attack_indicator_background.png",
+    "gui/sprites/hud/crosshair_attack_indicator_progress.png",
+    "gui/sprites/hud/crosshair_attack_indicator_full.png",
 ];
 
 /// Container panel texture keys consumed by the menu's inventory /
 /// crafting-table screens (`container_sprites_from_pack` in menu.rs).
-const CONTAINER_TEXTURE_KEYS: [&'static str; 3] = [
+const CONTAINER_TEXTURE_KEYS: [&'static str; 10] = [
     "gui/container/inventory.png",
     "gui/container/crafting_table.png",
     "gui/container/furnace.png",
+    // Furnace progress sprites (jar `gui/sprites/container/furnace/`:
+    // lit flame 14x14, burn arrow 24x16).
+    "gui/sprites/container/furnace/lit_progress.png",
+    "gui/sprites/container/furnace/burn_progress.png",
+    // Empty armor/offhand slot ghost icons (jar slot sprites, 16x16).
+    "gui/sprites/container/slot/helmet.png",
+    "gui/sprites/container/slot/chestplate.png",
+    "gui/sprites/container/slot/leggings.png",
+    "gui/sprites/container/slot/boots.png",
+    "gui/sprites/container/slot/shield.png",
 ];
 
 /// Creative-inventory textures consumed by the menu's creative palette
@@ -190,7 +215,7 @@ pub const RECIPE_BOOK_TEXTURE_KEYS: [&'static str; 2] = [
 /// category tab backgrounds, slot state frames, the craftable-only
 /// overlay button and the pagination arrows. Each is independent; the
 /// menu paints the procedural fallback when a sprite is absent.
-pub const RECIPE_SPRITE_KEYS: [&'static str; 9] = [
+pub const RECIPE_SPRITE_KEYS: [&'static str; 14] = [
     "gui/sprites/recipe_book/tab.png",
     "gui/sprites/recipe_book/tab_selected.png",
     "gui/sprites/recipe_book/page_forward.png",
@@ -200,6 +225,14 @@ pub const RECIPE_SPRITE_KEYS: [&'static str; 9] = [
     "gui/sprites/recipe_book/slot_highlight_front.png",
     "gui/sprites/recipe_book/crafting_overlay.png",
     "gui/sprites/recipe_book/crafting_overlay_highlighted.png",
+    // Craftable-only filter toggle (jar sprites are 26x16, exactly the
+    // vanilla RecipeBookComponent filter button) and the 147x166 panel
+    // sheet slice of `gui/recipe_book.png`.
+    "gui/sprites/recipe_book/filter_enabled.png",
+    "gui/sprites/recipe_book/filter_disabled.png",
+    "gui/sprites/recipe_book/filter_enabled_highlighted.png",
+    "gui/sprites/recipe_book/filter_disabled_highlighted.png",
+    "gui/recipe_book.png",
 ];
 
 /// Player skin keys consumed by the menu's inventory doll

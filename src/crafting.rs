@@ -46,6 +46,8 @@ const SHAPED: &[(&[&str], Item, u8)] = &[
     // v0.28 pistons (vanilla patterns; sticky needs a slime ball).
     (&["III", "CRC", "CCC"], Item::Block(Block::PistonNorth), 1),
     (&["Q", "X"], Item::Block(Block::StickyPistonNorth), 1),
+    // v0.29 repeater (vanilla uses a STONE slab; we have cobble slab).
+    (&["RGR", "_c_", "_S_"], Item::Block(Block::RepeaterNorth), 1),
 ];
 
 /// A matched recipe: the result stack plus the original grid indices of
@@ -75,6 +77,8 @@ fn legend(ch: char) -> Option<Item> {
         'K' => Some(Item::Block(Block::Stone)),
         'Q' => Some(Item::SlimeBall),
         'X' => Some(Item::Block(Block::PistonNorth)),
+        'c' => Some(Item::Block(Block::CobbleSlab)),
+        'G' => Some(Item::Block(Block::RedstoneTorch)),
         _ => None,
     }
 }
@@ -641,6 +645,20 @@ mod tests {
         assert_eq!(
             match_recipe(&grid, 3),
             Some(ItemStack::new(Item::Block(Block::StickyPistonNorth), 1))
+        );
+    }
+
+    #[test]
+    fn v029_repeater_recipe() {
+        let red = |c: u8| s(Item::Redstone, c);
+        let grid = [
+            red(1), s(Item::Block(Block::RedstoneTorch), 1), red(1),
+            None, s(Item::Block(Block::CobbleSlab), 1), None,
+            None, stick_item(1), None,
+        ];
+        assert_eq!(
+            match_recipe(&grid, 3),
+            Some(ItemStack::new(Item::Block(Block::RepeaterNorth), 1))
         );
     }
 

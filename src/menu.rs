@@ -84,6 +84,16 @@ pub struct GuiButtons {
     /// Pack `gui/menu_list_background.png` behind list widgets
     /// (optional, same delivery caveat as `background`).
     pub list_background: Option<egui::TextureHandle>,
+    /// Title bottom-row glyphs (15x15 `gui/sprites/icon/language.png` /
+    /// `accessibility.png` in the jar), painted centered in their 20px
+    /// square buttons instead of text. Independent optionals: a pack
+    /// without them keeps the PT/EN text (language) / empty (accessibility).
+    pub language_icon: Option<egui::TextureHandle>,
+    pub accessibility_icon: Option<egui::TextureHandle>,
+    /// Create-world tab sprites (130x24 `gui/sprites/widget/tab*.png`).
+    pub tab: Option<egui::TextureHandle>,
+    pub tab_selected: Option<egui::TextureHandle>,
+    pub tab_highlighted: Option<egui::TextureHandle>,
     /// Source size (px) of the normal sprite; hover/disabled are assumed
     /// to share it. Drives the 9-slice button background.
     pub size: Vec2,
@@ -128,6 +138,21 @@ pub fn gui_buttons_from_pack(
         list_background: textures
             .get("gui/menu_list_background.png")
             .and_then(|img| load("gui/menu_list_background.png", img)),
+        language_icon: textures
+            .get("gui/sprites/icon/language.png")
+            .and_then(|img| load("gui/sprites/icon/language.png", img)),
+        accessibility_icon: textures
+            .get("gui/sprites/icon/accessibility.png")
+            .and_then(|img| load("gui/sprites/icon/accessibility.png", img)),
+        tab: textures
+            .get("gui/sprites/widget/tab.png")
+            .and_then(|img| load("gui/sprites/widget/tab.png", img)),
+        tab_selected: textures
+            .get("gui/sprites/widget/tab_selected.png")
+            .and_then(|img| load("gui/sprites/widget/tab_selected.png", img)),
+        tab_highlighted: textures
+            .get("gui/sprites/widget/tab_highlighted.png")
+            .and_then(|img| load("gui/sprites/widget/tab_highlighted.png", img)),
         size,
     })
 }
@@ -218,6 +243,12 @@ pub struct HudSprites {
     /// XP bar pair: `gui/sprites/hud/experience_bar_background.png` +
     /// `gui/sprites/hud/experience_bar_progress.png`.
     pub xp_bar: Option<HudXpBarSprites>,
+    /// `[full, empty, bursting]` air bubbles (jar
+    /// `gui/sprites/hud/air.png` / `air_empty.png` / `air_bursting.png`).
+    pub air: Option<[egui::TextureHandle; 3]>,
+    /// `[background, progress, full]` crosshair attack indicator (jar
+    /// `gui/sprites/hud/crosshair_attack_indicator_*.png`).
+    pub attack_indicator: Option<[egui::TextureHandle; 3]>,
 }
 
 /// Builds the HUD sprite handles from a pack-texture map. Each group is
@@ -312,12 +343,47 @@ pub fn hud_sprites_from_pack(
         None
     };
 
+    let air = if textures.contains_key("gui/sprites/hud/air.png")
+        && textures.contains_key("gui/sprites/hud/air_empty.png")
+        && textures.contains_key("gui/sprites/hud/air_bursting.png")
+    {
+        match (
+            load(ctx, textures, "gui/sprites/hud/air.png"),
+            load(ctx, textures, "gui/sprites/hud/air_empty.png"),
+            load(ctx, textures, "gui/sprites/hud/air_bursting.png"),
+        ) {
+            (Some(full), Some(empty), Some(bursting)) => Some([full, empty, bursting]),
+            _ => None,
+        }
+    } else {
+        None
+    };
+
+    let attack_indicator = if textures
+        .contains_key("gui/sprites/hud/crosshair_attack_indicator_background.png")
+        && textures.contains_key("gui/sprites/hud/crosshair_attack_indicator_progress.png")
+        && textures.contains_key("gui/sprites/hud/crosshair_attack_indicator_full.png")
+    {
+        match (
+            load(ctx, textures, "gui/sprites/hud/crosshair_attack_indicator_background.png"),
+            load(ctx, textures, "gui/sprites/hud/crosshair_attack_indicator_progress.png"),
+            load(ctx, textures, "gui/sprites/hud/crosshair_attack_indicator_full.png"),
+        ) {
+            (Some(background), Some(progress), Some(full)) => Some([background, progress, full]),
+            _ => None,
+        }
+    } else {
+        None
+    };
+
     HudSprites {
         crosshair,
         hotbar,
         hearts,
         food,
         xp_bar,
+        air,
+        attack_indicator,
     }
 }
 
@@ -345,6 +411,24 @@ pub struct ContainerSprites {
     pub recipe_slot_hl: Option<egui::TextureHandle>,
     pub recipe_overlay: Option<egui::TextureHandle>,
     pub recipe_overlay_hl: Option<egui::TextureHandle>,
+    /// Craftable-only filter toggle sprites (26x16 jar sprites:
+    /// `filter_enabled/disabled[_highlighted].png`).
+    pub recipe_filter_on: Option<egui::TextureHandle>,
+    pub recipe_filter_off: Option<egui::TextureHandle>,
+    pub recipe_filter_on_hl: Option<egui::TextureHandle>,
+    pub recipe_filter_off_hl: Option<egui::TextureHandle>,
+    /// Recipe-book panel sheet (`gui/recipe_book.png`, 147x166 panel
+    /// slice at the sheet's top-left).
+    pub recipe_panel: Option<egui::TextureHandle>,
+    /// Furnace progress sprites (jar `gui/sprites/container/furnace/`:
+    /// 14x14 lit flame, 24x16 burn arrow).
+    pub furnace_lit: Option<egui::TextureHandle>,
+    pub furnace_burn: Option<egui::TextureHandle>,
+    /// Empty armor-slot ghost icons by slot index (helmet, chestplate,
+    /// leggings, boots; jar `gui/sprites/container/slot/*.png`, 16x16)
+    /// plus the offhand shield ghost.
+    pub slot_ghost_armor: [Option<egui::TextureHandle>; 4],
+    pub slot_ghost_offhand: Option<egui::TextureHandle>,
     /// Creative-inventory panel sheets (195x136 on a 256x256 sheet):
     /// `tab_items.png` for the item-group tabs and `tab_item_search.png`
     /// for the Search tab (`CREATIVE_INVENTORY_TEXTURE_KEYS`).
@@ -437,6 +521,44 @@ pub fn container_sprites_from_pack(
             textures,
             "gui/sprites/recipe_book/crafting_overlay_highlighted.png",
         ),
+        recipe_filter_on: load(
+            ctx,
+            textures,
+            "gui/sprites/recipe_book/filter_enabled.png",
+        ),
+        recipe_filter_off: load(
+            ctx,
+            textures,
+            "gui/sprites/recipe_book/filter_disabled.png",
+        ),
+        recipe_filter_on_hl: load(
+            ctx,
+            textures,
+            "gui/sprites/recipe_book/filter_enabled_highlighted.png",
+        ),
+        recipe_filter_off_hl: load(
+            ctx,
+            textures,
+            "gui/sprites/recipe_book/filter_disabled_highlighted.png",
+        ),
+        recipe_panel: load(ctx, textures, "gui/recipe_book.png"),
+        furnace_lit: load(
+            ctx,
+            textures,
+            "gui/sprites/container/furnace/lit_progress.png",
+        ),
+        furnace_burn: load(
+            ctx,
+            textures,
+            "gui/sprites/container/furnace/burn_progress.png",
+        ),
+        slot_ghost_armor: [
+            load(ctx, textures, "gui/sprites/container/slot/helmet.png"),
+            load(ctx, textures, "gui/sprites/container/slot/chestplate.png"),
+            load(ctx, textures, "gui/sprites/container/slot/leggings.png"),
+            load(ctx, textures, "gui/sprites/container/slot/boots.png"),
+        ],
+        slot_ghost_offhand: load(ctx, textures, "gui/sprites/container/slot/shield.png"),
         creative_items_panel: load(
             ctx,
             textures,
@@ -1158,6 +1280,13 @@ pub struct MenuUiState<'a> {
     pub inventory: &'a Inventory,
     pub health: f32,
     pub food: i32,
+    /// Remaining air supply in ticks (vanilla max 300; the HUD bubble
+    /// row shows only below max). main fills it from `Player::air_supply`.
+    pub air_supply: i32,
+    /// Melee attack-strength charge 0..1 (1 = fully charged, the
+    /// vanilla attack indicator's full state). main derives it from
+    /// its attack ticker; 1.0 when never attacked.
+    pub attack_progress: f32,
     /// Total-XP level and progress into it (0..1), derived by
     /// [`level_from_total_xp`]; drives the HUD XP bar.
     pub xp_level: u32,
@@ -1196,6 +1325,7 @@ enum OptionsPage {
     Main,
     Video,
     Controls,
+    Mouse,
     Language,
     Accessibility,
     ResourcePacks,
@@ -2032,8 +2162,9 @@ impl GameMenu {
     /// capped at the 340px options column so sliders align with the
     /// toggle rows beside them. Only a horizontal drag changes the
     /// value — pointer position over the rect, snapped by `step` and
-    /// clamped to `min..=max`; a click without dragging leaves it
-    /// untouched. Returns `true` if the value changed.
+    /// clamped to `min..=max`; like vanilla, a click jumps to the
+    /// clicked position and dragging follows the pointer.
+    /// Returns `true` if the value changed.
     fn mc_slider(
         &self,
         ui: &mut egui::Ui,
@@ -2066,7 +2197,9 @@ impl GameMenu {
             ui.allocate_exact_size(Vec2::new(width, 26.0), egui::Sense::click_and_drag());
         let before = *value;
         let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
-        if response.dragged() {
+        // Vanilla AbstractSliderButton jumps to the click position as
+        // well as following drags; a plain click sets the value too.
+        if response.dragged() || response.clicked() {
             if let Some(pointer) = response.interact_pointer_pos() {
                 if rect.width() > 0.0 {
                     let frac = ((pointer.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
@@ -2248,7 +2381,10 @@ impl GameMenu {
     /// layout) over a translucent black panel, with the frametime
     /// minigraph strip at the bottom of the column. Painted from the
     /// HUD pass, so it only ever shows with no screen open.
-    fn paint_debug_overlay(&self, painter: &egui::Painter, screen: Rect, lang: Lang) {
+    fn paint_debug_overlay(&self, painter: &egui::Painter, screen: Rect, _lang: Lang) {
+        // Vanilla DebugScreenOverlay strings are hardcoded English in
+        // the jar (not lang keys), so this overlay stays English at
+        // any menu language, like the real F3 screen.
         if !self.debug_overlay {
             return;
         }
@@ -2261,73 +2397,43 @@ impl GameMenu {
             info.pos[2].floor() as i32,
         ];
         let mut lines: Vec<String> = vec![
-            format!(
-                "{}: {:.0} fps ({:.1} ms)",
-                t(lang, "FPS", "FPS"),
-                info.fps,
-                info.frame_ms
-            ),
+            // Vanilla's first debug line is the game version string.
+            "Voxel Skeleton 0.10.0-engine".to_string(),
+            format!("{:.0} fps ({:.1} ms)", info.fps, info.frame_ms),
             format!(
                 "XYZ: {:.2} / {:.2} / {:.2}",
                 info.pos[0], info.pos[1], info.pos[2]
             ),
+            format!("Chunk: {} {}", info.chunk.0, info.chunk.1),
             format!(
-                "{}: {} {}",
-                t(lang, "Chunk", "Chunk"),
-                info.chunk.0, info.chunk.1
-            ),
-            format!(
-                "{}: {} {} {}",
-                t(lang, "Bloco", "Block"),
+                "Block: {} {} {}",
                 block_xyz[0], block_xyz[1], block_xyz[2]
             ),
             format!(
-                "{}: {} ({:.1}°, {:.1}°)",
-                t(lang, "Direção", "Facing"),
+                "Facing: {} ({:.1}°, {:.1}°)",
                 info.cardinal,
                 info.yaw_deg,
                 info.pitch_deg
             ),
+            format!("Biome: {}", info.biome_label),
             format!(
-                "{}: {}",
-                t(lang, "Bioma", "Biome"),
-                info.biome_label
-            ),
-            format!(
-                "{}: {}",
-                t(lang, "Bloco alvo", "Targeted Block"),
+                "Targeted Block: {}",
                 info.target.as_deref().unwrap_or("—")
             ),
-            format!("{}: {}", t(lang, "Seed", "Seed"), info.seed),
-            format!(
-                "{}: {}",
-                t(lang, "Hora", "Time"),
-                info.time_label
-            ),
-            format!(
-                "{}: {}",
-                t(lang, "Modo", "Mode"),
-                info.mode_label
-            ),
+            format!("Seed: {}", info.seed),
+            format!("Time: {}", info.time_label),
+            format!("Mode: {}", info.mode_label),
         ];
         if !info.difficulty_label.is_empty() {
-            lines.push(format!(
-                "{}: {}",
-                t(lang, "Dificuldade", "Difficulty"),
-                info.difficulty_label
-            ));
+            lines.push(format!("Difficulty: {}", info.difficulty_label));
         }
         lines.push(format!(
-            "{}: {} / {}",
-            t(lang, "Luz (céu/bloco)", "Light (sky/block)"),
-            info.light_sky,
-            info.light_block
+            "Light (sky/block): {} / {}",
+            info.light_sky, info.light_block
         ));
         lines.push(format!(
-            "{}: {} / {}",
-            t(lang, "Chunks (carregados/malhados)", "Chunks (loaded/meshed)"),
-            info.chunks_loaded,
-            info.chunks_meshed
+            "Chunks (loaded/meshed): {} / {}",
+            info.chunks_loaded, info.chunks_meshed
         ));
 
         let font = egui::FontId::proportional(13.0);
@@ -2516,6 +2622,52 @@ impl GameMenu {
             painter.rect_filled(v_rect, egui::CornerRadius::ZERO, Color32::WHITE);
         }
 
+        // Attack indicator (vanilla, survival only): while attack
+        // strength charges, a 16x4 bar fills below the crosshair; at
+        // full charge the 16x16 full sprite marks the crosshair.
+        if !state.creative {
+            let progress = state.attack_progress.clamp(0.0, 1.0);
+            let u = frame_scale.max(0.1);
+            match &self.hud_sprites.attack_indicator {
+                Some([background, progress_tex, full]) => {
+                    if progress >= 1.0 {
+                        let rect = Rect::from_center_size(center, Vec2::splat(16.0 * u));
+                        painter.image(full.id(), rect, full_uv, Color32::WHITE);
+                    } else {
+                        let bar = Rect::from_min_size(
+                            Pos2::new(center.x - 8.0 * u, center.y + 8.0 * u),
+                            Vec2::new(16.0 * u, 4.0 * u),
+                        );
+                        painter.image(background.id(), bar, full_uv, Color32::WHITE);
+                        if progress > 0.0 {
+                            let fill = Rect::from_min_size(
+                                bar.min,
+                                Vec2::new(bar.width() * progress, bar.height()),
+                            );
+                            let uv = Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(progress, 1.0));
+                            painter.image(progress_tex.id(), fill, uv, Color32::WHITE);
+                        }
+                    }
+                }
+                None => {
+                    if progress < 1.0 {
+                        let bar = Rect::from_min_size(
+                            Pos2::new(center.x - 8.0 * u, center.y + 8.0 * u),
+                            Vec2::new(16.0 * u, 4.0 * u),
+                        );
+                        painter.rect_filled(bar, egui::CornerRadius::ZERO, Color32::from_black_alpha(160));
+                        if progress > 0.0 {
+                            let fill = Rect::from_min_size(
+                                bar.min,
+                                Vec2::new(bar.width() * progress, bar.height()),
+                            );
+                            painter.rect_filled(fill, egui::CornerRadius::ZERO, Color32::from_rgb(255, 255, 255));
+                        }
+                    }
+                }
+            }
+        }
+
         if !state.creative {
             let (icon, _) = hud_icon_metrics(anchor_rect);
             // Vertical stack above the hotbar: XP bar directly on top of
@@ -2572,6 +2724,37 @@ impl GameMenu {
                         }
                     }
                     None => draw_hunger(&painter, icon_center, icon, level),
+                }
+            }
+
+            // Air-bubble row (vanilla): only while air is below max,
+            // one 9x9 row above the hunger icons, filled right-to-left
+            // like food. Pack sprites win; pale rings are the fallback.
+            if state.air_supply < HUD_MAX_AIR {
+                let air_center_y = row_y - icon - anchor_rect.width() / 182.0;
+                for i in 0..10usize {
+                    let bubble = air_bubble(state.air_supply, i);
+                    let center = food_icon_center(anchor_rect, air_center_y, i);
+                    match &self.hud_sprites.air {
+                        Some([full, empty, bursting]) => {
+                            let tex = match bubble {
+                                AirBubble::Full => full,
+                                AirBubble::Empty => empty,
+                                AirBubble::Bursting => bursting,
+                            };
+                            let rect = Rect::from_center_size(center, Vec2::splat(icon));
+                            painter.image(tex.id(), rect, full_uv, Color32::WHITE);
+                        }
+                        None => {
+                            let (fill, ring) = match bubble {
+                                AirBubble::Full => (Color32::from_rgb(170, 220, 255), Color32::from_rgb(230, 245, 255)),
+                                AirBubble::Empty => (Color32::from_black_alpha(40), Color32::from_gray(120)),
+                                AirBubble::Bursting => (Color32::from_rgb(255, 220, 170), Color32::from_rgb(255, 240, 210)),
+                            };
+                            painter.circle_filled(center, icon * 0.32, fill);
+                            painter.circle_stroke(center, icon * 0.42, Stroke::new(1.0, ring));
+                        }
+                    }
                 }
             }
         }
@@ -2631,7 +2814,7 @@ impl GameMenu {
         self.paint_debug_overlay(&painter, screen, state.options.lang);
 
         if state.show_autosave_toast && state.options.autosave_indicator {
-            let text = t(state.options.lang, "Salvando…", "Saving…");
+            let text = t(state.options.lang, "Salvando mundo", "Saving world");
             let galley =
                 painter.layout_no_wrap(text.to_string(), egui::FontId::proportional(13.0), Color32::WHITE);
             let pad = Vec2::new(10.0, 6.0);
@@ -2661,9 +2844,18 @@ impl GameMenu {
         }
 
         // Dim the 3D view behind the translucent central window.
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(Color32::from_black_alpha(110)))
-            .show(ctx, |_ui| {});
+        // Vanilla container screens (inventory/crafting/furnace) do
+        // NOT dim the world; the death screen tints it red instead.
+        if screen != Screen::Inventory {
+            let dim = if screen == Screen::Dead {
+                Color32::from_rgba_unmultiplied(140, 10, 10, 110)
+            } else {
+                Color32::from_black_alpha(110)
+            };
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE.fill(dim))
+                .show(ctx, |_ui| {});
+        }
 
         let in_options = self.show_options && matches!(screen, Screen::Title | Screen::Paused);
         // Inventory/crafting-table is the centered container panel itself
@@ -2776,8 +2968,21 @@ impl GameMenu {
             .as_ref()
             .and_then(|b| b.list_background.as_ref())
         {
+            // Vanilla tiles the 16px list tile (32 logical px) instead
+            // of stretching one tile over the whole list rect.
             let full_uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-            painter.image(bg.id(), rect, full_uv, Color32::WHITE);
+            const TILE: f32 = 32.0;
+            let (cols, rows) = dirt_tile_count(rect, TILE);
+            let clipped = painter.with_clip_rect(rect);
+            for row in 0..rows {
+                for col in 0..cols {
+                    let tile_rect = Rect::from_min_size(
+                        Pos2::new(rect.left() + col as f32 * TILE, rect.top() + row as f32 * TILE),
+                        Vec2::splat(TILE),
+                    );
+                    clipped.image(bg.id(), tile_rect, full_uv, Color32::WHITE);
+                }
+            }
         } else {
             painter.rect_filled(rect, egui::CornerRadius::ZERO, Color32::from_black_alpha(120));
         }
@@ -2811,19 +3016,9 @@ impl GameMenu {
                     font,
                     Color32::WHITE,
                 );
-                // The bar is gone (vanilla has none); the meshing percent
-                // stays as small low-contrast text, only while incomplete.
-                if let Some((pct, _status)) = &state.loading {
-                    if *pct < 100 {
-                        painter.text(
-                            pos + Vec2::new(0.0, 22.0 * s),
-                            Align2::CENTER_TOP,
-                            format!("{}%", pct),
-                            egui::FontId::proportional(11.0 * s),
-                            Color32::from_gray(170),
-                        );
-                    }
-                }
+                // No bar and no percent on the receiving-level screen
+                // (the meshing progress in `state.loading` stays
+                // internal state only).
             });
         MenuAction::None
     }
@@ -2942,8 +3137,29 @@ impl GameMenu {
                 Lang::Pt => "PT",
                 Lang::En => "EN",
             };
-            let lang_resp =
-                self.mc_button_at(ui, base_id.with("title-lang"), lang_rect, lang_label, true);
+            // Vanilla square buttons carry 15px glyphs (language /
+            // accessibility icons), not text; the PT/EN text remains
+            // the fallback when the pack lacks the icon sprites.
+            let lang_icon = self
+                .gui_buttons
+                .as_ref()
+                .and_then(|b| b.language_icon.as_ref());
+            let lang_resp = self.mc_button_at(
+                ui,
+                base_id.with("title-lang"),
+                lang_rect,
+                if lang_icon.is_some() { "" } else { lang_label },
+                true,
+            );
+            if let Some(icon) = lang_icon {
+                let size = 15.0 * s;
+                ui.painter().image(
+                    icon.id(),
+                    Rect::from_center_size(lang_rect.center(), Vec2::splat(size)),
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            }
             lang_resp.clone().on_hover_text(t(lang, "Idioma", "Language"));
             if lang_resp.clicked() {
                 let mut options = state.options.clone().clamped();
@@ -2977,10 +3193,22 @@ impl GameMenu {
             {
                 action = MenuAction::Quit;
             }
-            // Empty-label square (the reference shows a glyph-less
-            // button here); the tooltip gives the full name.
+            // Accessibility square: the jar's 15px accessibility glyph
+            // when the pack provides it (vanilla), empty otherwise.
             let access_resp =
                 self.mc_button_at(ui, base_id.with("title-accessibility"), access_rect, "", true);
+            if let Some(icon) = self
+                .gui_buttons
+                .as_ref()
+                .and_then(|b| b.accessibility_icon.as_ref())
+            {
+                ui.painter().image(
+                    icon.id(),
+                    Rect::from_center_size(access_rect.center(), Vec2::splat(15.0 * s)),
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            }
             access_resp
                 .clone()
                 .on_hover_text(t(lang, "Acessibilidade", "Accessibility"));
@@ -3498,11 +3726,7 @@ impl GameMenu {
                         Vec2::new(list_w, list_h),
                         egui::Sense::hover(),
                     );
-                    painter.rect_filled(
-                        list_rect,
-                        egui::CornerRadius::ZERO,
-                        Color32::from_black_alpha(120),
-                    );
+                    self.paint_menu_list_background(&painter, list_rect);
                     painter.rect_stroke(
                         list_rect,
                         egui::CornerRadius::ZERO,
@@ -3547,7 +3771,9 @@ impl GameMenu {
                     );
                     ui.add_space(10.0 * s);
                     // Direct-connection address field (Join/Direct below
-                    // dial whatever is typed here).
+                    // dial whatever is typed here), labeled like vanilla's
+                    // Direct Connection screen (`addServer.enterIp`).
+                    ui.label(t(lang, "Endereço do servidor", "Server Address"));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.mp_address)
                             .desired_width(320.0 * s)
@@ -3581,14 +3807,14 @@ impl GameMenu {
                             .mc_button_sized(ui, t(lang, "Entrar no servidor", "Join Server"), can_connect, Vec2::new(w3, btn_h))
                             .clicked()
                         {
-                            self.mp_status = t(lang, "Conectando...", "Connecting...").to_string();
+                            self.mp_status = t(lang, "Conectando ao servidor...", "Connecting to the server...").to_string();
                             action = MenuAction::ConnectLan(addr.clone());
                         }
                         if self
                             .mc_button_sized(ui, t(lang, "Conexão direta", "Direct Connection"), can_connect, Vec2::new(w3, btn_h))
                             .clicked()
                         {
-                            self.mp_status = t(lang, "Conectando...", "Connecting...").to_string();
+                            self.mp_status = t(lang, "Conectando ao servidor...", "Connecting to the server...").to_string();
                             action = MenuAction::ConnectLan(addr.clone());
                         }
                         if self
@@ -3669,17 +3895,72 @@ impl GameMenu {
                     (CreateTab::World, t(lang, "Mundo", "World")),
                     (CreateTab::More, t(lang, "Mais", "More")),
                 ];
+                // Vanilla tabs are widget tab sprites (130x24): selected
+                // tab merges into the content, hover highlights. Without
+                // the pack sprites the buttons + white underline remain.
+                let tab_sprites = self.gui_buttons.as_ref().map(|b| {
+                    (
+                        b.tab.clone(),
+                        b.tab_selected.clone(),
+                        b.tab_highlighted.clone(),
+                    )
+                });
+                let use_tab_sprites = tab_sprites
+                    .as_ref()
+                    .is_some_and(|(normal, selected, _)| normal.is_some() || selected.is_some());
                 for (i, (tab, label)) in tabs.iter().enumerate() {
-                    if self
-                        .mc_button_at(
-                            ui,
+                    let rect = layout.tabs[i];
+                    let active = self.create_tab == *tab;
+                    let clicked = if use_tab_sprites {
+                        let (normal, selected, highlighted) = tab_sprites.as_ref().unwrap();
+                        let resp = ui.interact(
+                            rect,
                             base_id.with(("cw-tab", i)),
-                            layout.tabs[i],
-                            label,
-                            true,
-                        )
-                        .clicked()
-                    {
+                            egui::Sense::click(),
+                        );
+                        let tex = if active {
+                            selected.as_ref().or(normal.as_ref())
+                        } else if resp.hovered() {
+                            highlighted.as_ref().or(normal.as_ref())
+                        } else {
+                            normal.as_ref()
+                        };
+                        match tex {
+                            Some(tex) => {
+                                ui.painter().image(
+                                    tex.id(),
+                                    rect,
+                                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                                    Color32::WHITE,
+                                );
+                                let font = egui::FontId::proportional(
+                                    (rect.height() * 0.55).clamp(11.0, 16.0),
+                                );
+                                ui.painter().text(
+                                    rect.center() + Vec2::new(1.0, 1.0),
+                                    Align2::CENTER_CENTER,
+                                    *label,
+                                    font.clone(),
+                                    Color32::BLACK,
+                                );
+                                ui.painter().text(
+                                    rect.center(),
+                                    Align2::CENTER_CENTER,
+                                    *label,
+                                    font,
+                                    Color32::WHITE,
+                                );
+                            }
+                            None => {
+                                self.paint_mc_button(ui.painter(), rect, label, true, resp.hovered());
+                            }
+                        }
+                        resp.clicked()
+                    } else {
+                        self.mc_button_at(ui, base_id.with(("cw-tab", i)), rect, label, true)
+                            .clicked()
+                    };
+                    if clicked {
                         self.create_tab = *tab;
                     }
                 }
@@ -3688,15 +3969,17 @@ impl GameMenu {
                     CreateTab::World => 1,
                     CreateTab::More => 2,
                 };
-                let active_rect = layout.tabs[active];
-                ui.painter().rect_filled(
-                    Rect::from_min_size(
-                        Pos2::new(active_rect.left(), active_rect.bottom()),
-                        Vec2::new(active_rect.width(), 2.0 * s),
-                    ),
-                    egui::CornerRadius::ZERO,
-                    Color32::WHITE,
-                );
+                if !use_tab_sprites {
+                    let active_rect = layout.tabs[active];
+                    ui.painter().rect_filled(
+                        Rect::from_min_size(
+                            Pos2::new(active_rect.left(), active_rect.bottom()),
+                            Vec2::new(active_rect.width(), 2.0 * s),
+                        ),
+                        egui::CornerRadius::ZERO,
+                        Color32::WHITE,
+                    );
+                }
 
                 let mut submit = false;
                 ui.scope_builder(egui::UiBuilder::new().max_rect(layout.content), |ui| {
@@ -3712,15 +3995,15 @@ impl GameMenu {
                             let slug = slug_preview(&self.new_world_name, &state.worlds);
                             ui.label(
                                 egui::RichText::new(format!(
-                                    "{}: {}",
-                                    t(lang, "Pasta", "Folder"),
+                                    "{} {}",
+                                    t(lang, "Será salvo em:", "Will be saved in:"),
                                     slug
                                 ))
                                 .small()
                                 .color(Color32::LIGHT_GRAY),
                             );
                             ui.add_space(4.0 * s);
-                            let mode_label_now = game_mode_label(
+                            let mode_label_now = game_mode_button_label(
                                 lang,
                                 if self.create_creative {
                                     "creative"
@@ -3767,7 +4050,7 @@ impl GameMenu {
                             }
                             let cheats = format!(
                                 "{}: {}",
-                                t(lang, "Permitir trapaças", "Allow Cheats"),
+                                t(lang, "Permitir comandos", "Allow Commands"),
                                 if self.create_allow_cheats {
                                     t(lang, "Sim", "ON")
                                 } else {
@@ -3816,7 +4099,7 @@ impl GameMenu {
                                         if flat_now {
                                             t(lang, "Plano", "Flat")
                                         } else {
-                                            t(lang, "Padrão", "Default")
+                                            t(lang, "Normal", "Normal")
                                         }
                                     ),
                                     true,
@@ -3917,9 +4200,17 @@ impl GameMenu {
                 let mut percent =
                     (((self.opt.brightness - 0.5) / 1.5) * 100.0).round().clamp(0.0, 100.0) as i32;
                 let mut percent_value = percent as f32;
+                // Vanilla gamma readout: Moody/Default/Bright at the
+                // 0/50/100 stops, plain percent elsewhere.
+                let brightness_text = match percent {
+                    0 => t(lang, "Sombrio", "Moody").to_string(),
+                    50 => t(lang, "Padrão", "Default").to_string(),
+                    100 => t(lang, "Claro", "Bright").to_string(),
+                    v => format!("{v}%"),
+                };
                 if self.mc_slider(
                     ui,
-                    &format!("{}: {}%", t(lang, "Brilho", "Brightness"), percent),
+                    &format!("{}: {}", t(lang, "Brilho", "Brightness"), brightness_text),
                     &mut percent_value,
                     0.0,
                     100.0,
@@ -3994,15 +4285,6 @@ impl GameMenu {
                 ) {
                     self.opt.autosave_indicator = !self.opt.autosave_indicator;
                 }
-                if self.toggle_button(
-                    ui,
-                    lang,
-                    t(lang, "Balanço da Câmera", "View Bobbing"),
-                    self.opt.view_bobbing,
-                    340.0,
-                ) {
-                    self.opt.view_bobbing = !self.opt.view_bobbing;
-                }
                 if self
                     .mc_button_sized(ui, t(lang, "Concluído", "Done"), true, Vec2::new(340.0, 28.0))
                     .clicked()
@@ -4045,51 +4327,45 @@ impl GameMenu {
                 let lang = self.opt.lang;
                 self.mc_options_title(ui, t(lang, "Controles", "Controls"));
                 ui.separator();
-                if self.toggle_button(
-                    ui,
-                    lang,
-                    t(lang, "Inverter mouse", "Invert Mouse"),
-                    self.opt.invert_y,
-                    340.0,
-                ) {
-                    self.opt.invert_y = !self.opt.invert_y;
-                }
-                let mut sensitivity = self.opt.sensitivity;
-                if self.mc_slider(
-                    ui,
-                    &format!(
-                        "{} ({:.2}×)",
-                        t(lang, "Sensibilidade", "Sensitivity"),
-                        sensitivity
-                    ),
-                    &mut sensitivity,
-                    0.5,
-                    2.5,
-                    0.05,
-                ) {
-                    self.opt.sensitivity = sensitivity;
+                // Vanilla Controls screen: Mouse Settings button up top,
+                // then the (here read-only) key-bind list. Sensitivity
+                // and axis inversion live on the Mouse page, as vanilla.
+                if self
+                    .mc_button_sized(
+                        ui,
+                        t(lang, "Configurações do mouse...", "Mouse Settings..."),
+                        true,
+                        Vec2::new(340.0, 26.0),
+                    )
+                    .clicked()
+                {
+                    self.options_page = OptionsPage::Mouse;
                 }
                 for (pt, en) in [
-                    ("Andar: W A S D", "Move: W A S D"),
+                    ("Andar para a frente: W", "Walk Forward: W"),
+                    ("Andar para trás: S", "Walk Backward: S"),
+                    ("Desviar para a esquerda: A", "Strafe Left: A"),
+                    ("Desviar para a direita: D", "Strafe Right: D"),
                     ("Pular: Espaço", "Jump: Space"),
                     (
-                        "Correr: Ctrl esquerdo ou W duas vezes",
-                        "Sprint: Left Ctrl or double-tap W",
+                        "Correr: Ctrl esquerdo (ou W duas vezes)",
+                        "Sprint: Left Ctrl (or double-tap W)",
                     ),
                     (
-                        "Descer (voo): Shift esquerdo",
-                        "Down (fly): Left Shift",
+                        "Abaixar (descer no voo): Shift esquerdo",
+                        "Sneak (fly down): Left Shift",
                     ),
-                    ("Inventário: E", "Inventory: E"),
+                    ("Abrir/fechar inventário: E", "Open/Close Inventory: E"),
                     ("Pausar: Esc", "Pause: Esc"),
-                    ("Alternar voo: F", "Toggle fly: F"),
+                    ("Alternar voo (Criativo): F", "Toggle fly (Creative): F"),
+                    ("Abrir bate-papo: T", "Open Chat: T"),
                     (
-                        "Quebrar bloco: botão esquerdo do mouse (segurar)",
-                        "Break block: left mouse button (hold)",
+                        "Atacar/destruir: botão esquerdo (segurar)",
+                        "Attack/Destroy: Left Button (hold)",
                     ),
                     (
-                        "Colocar bloco: botão direito do mouse",
-                        "Place block: right mouse button",
+                        "Usar item/colocar bloco: botão direito",
+                        "Use Item/Place Block: Right Button",
                     ),
                     (
                         "Selecionar slot: 1–9 ou rodinha do mouse",
@@ -4097,25 +4373,6 @@ impl GameMenu {
                     ),
                 ] {
                     ui.label(t(lang, pt, en));
-                }
-                ui.separator();
-                if self.toggle_button(
-                    ui,
-                    lang,
-                    t(lang, "Inverter Mouse X", "Invert Mouse X"),
-                    self.opt.invert_x,
-                    340.0,
-                ) {
-                    self.opt.invert_x = !self.opt.invert_x;
-                }
-                if self.toggle_button(
-                    ui,
-                    lang,
-                    t(lang, "Inverter mouse", "Invert Mouse"),
-                    self.opt.invert_y,
-                    340.0,
-                ) {
-                    self.opt.invert_y = !self.opt.invert_y;
                 }
                 ui.label(
                     egui::RichText::new(t(
@@ -4134,16 +4391,80 @@ impl GameMenu {
                     self.options_page = OptionsPage::Main;
                 }
             }
+            OptionsPage::Mouse => {
+                let lang = self.opt.lang;
+                self.mc_options_title(ui, t(lang, "Configurações do mouse", "Mouse Settings"));
+                ui.separator();
+                // Vanilla sensitivity readout: percent normally, with
+                // joke labels at the extremes (`*yawn*` / `HYPERSPEED!!!`).
+                let mut sensitivity = self.opt.sensitivity;
+                let sens_text = if sensitivity <= 0.5 {
+                    "*yawn*".to_string()
+                } else if sensitivity >= 2.5 {
+                    "HYPERSPEED!!!".to_string()
+                } else {
+                    format!("{}%", (sensitivity * 100.0).round() as i32)
+                };
+                if self.mc_slider(
+                    ui,
+                    &format!(
+                        "{}: {}",
+                        t(lang, "Sensibilidade", "Sensitivity"),
+                        sens_text
+                    ),
+                    &mut sensitivity,
+                    0.5,
+                    2.5,
+                    0.05,
+                ) {
+                    self.opt.sensitivity = sensitivity;
+                }
+                if self.toggle_button(
+                    ui,
+                    lang,
+                    t(lang, "Inverter Mouse X", "Invert Mouse X"),
+                    self.opt.invert_x,
+                    340.0,
+                ) {
+                    self.opt.invert_x = !self.opt.invert_x;
+                }
+                if self.toggle_button(
+                    ui,
+                    lang,
+                    t(lang, "Inverter Mouse Y", "Invert Mouse Y"),
+                    self.opt.invert_y,
+                    340.0,
+                ) {
+                    self.opt.invert_y = !self.opt.invert_y;
+                }
+                if self
+                    .mc_button_sized(ui, t(lang, "Concluído", "Done"), true, Vec2::new(340.0, 28.0))
+                    .clicked()
+                {
+                    action = self.emit_options();
+                    self.options_page = OptionsPage::Controls;
+                }
+            }
             OptionsPage::Language => {
                 self.mc_options_title(ui, t(self.opt.lang, "Idioma", "Language"));
                 ui.separator();
-                ui.radio_value(&mut self.opt.lang, Lang::Pt, "Português");
-                ui.radio_value(&mut self.opt.lang, Lang::En, "English");
+                // Vanilla language list rows (native name, selected row
+                // highlighted): our two languages as full-width buttons,
+                // the active one painted in the disabled (dimmer) plate.
+                for (value, label) in [(Lang::Pt, "Português (Brasil)"), (Lang::En, "English (US)")] {
+                    let active = self.opt.lang == value;
+                    if self
+                        .mc_button_sized(ui, label, !active, Vec2::new(340.0, 26.0))
+                        .clicked()
+                    {
+                        self.opt.lang = value;
+                    }
+                }
                 ui.label(
                     egui::RichText::new(t(
                         self.opt.lang,
-                        "Aplica aos rótulos dos menus.",
-                        "Applies to menu labels.",
+                        "(As traduções dos idiomas podem não ser 100% precisas)",
+                        "(Language translations may not be 100% accurate)",
                     ))
                     .small()
                     .color(Color32::LIGHT_GRAY),
@@ -4183,15 +4504,6 @@ impl GameMenu {
                 ) {
                     self.opt.fov_effects = !self.opt.fov_effects;
                 }
-                if self.toggle_button(
-                    ui,
-                    lang,
-                    t(lang, "Inverter mouse", "Invert Mouse"),
-                    self.opt.invert_y,
-                    340.0,
-                ) {
-                    self.opt.invert_y = !self.opt.invert_y;
-                }
                 if self
                     .mc_button_sized(ui, t(lang, "Concluído", "Done"), true, Vec2::new(340.0, 28.0))
                     .clicked()
@@ -4215,7 +4527,7 @@ impl GameMenu {
     fn show_resource_packs_ui(&mut self, ui: &mut egui::Ui, _state: &MenuUiState) -> MenuAction {
         let lang = self.opt.lang;
         let mut action = MenuAction::None;
-        self.mc_options_title(ui, t(lang, "Pacotes de Recursos", "Resource Packs"));
+        self.mc_options_title(ui, t(lang, "Selecionar pacotes de recursos", "Select Resource Packs"));
         ui.separator();
 
         if self.packs_draft.is_empty() {
@@ -4281,7 +4593,7 @@ impl GameMenu {
             if self
                 .mc_button_sized(
                     ui,
-                    t(lang, "Abrir pasta", "Open Folder"),
+                    t(lang, "Abrir pasta de pacotes", "Open Pack Folder"),
                     true,
                     Vec2::new(104.0, 26.0),
                 )
@@ -4395,7 +4707,7 @@ impl GameMenu {
                 self.options_page = OptionsPage::Video;
             }
             if self
-                .mc_button_sized(ui, t(lang, "Controles…", "Controls…"), true, Vec2::new(pair_w, 26.0))
+                .mc_button_sized(ui, t(lang, "Controles...", "Controls..."), true, Vec2::new(pair_w, 26.0))
                 .clicked()
             {
                 self.options_page = OptionsPage::Controls;
@@ -4428,7 +4740,7 @@ impl GameMenu {
             if self
                 .mc_button_sized(
                     ui,
-                    t(lang, "Acessibilidade...", "Accessibility..."),
+                    t(lang, "Acessibilidade...", "Accessibility Settings..."),
                     true,
                     Vec2::new(pair_w, 26.0),
                 )
@@ -4546,7 +4858,6 @@ impl GameMenu {
                 ui.set_max_width((screen.width() * 0.6).min(520.0));
                 let resp = ui.add(
                     egui::TextEdit::singleline(&mut self.chat_draft)
-                        .hint_text("...")
                         .text_color(Color32::WHITE)
                         .background_color(Color32::from_black_alpha(160)),
                 );
@@ -4638,21 +4949,28 @@ impl GameMenu {
         let lang = self.effective_lang(state);
         let mut action = MenuAction::None;
         ui.colored_label(
-            Color32::LIGHT_RED,
+            Color32::from_rgb(170, 0, 0),
             egui::RichText::new(t(lang, "Você morreu!", "You died!"))
                 .size(24.0)
                 .strong(),
         );
         ui.separator();
-        if self.mc_button(ui, t(lang, "Renascer", "Respawn"), true).clicked() {
-            action = MenuAction::Respawn;
-        }
-        if self
-            .mc_button(ui, t(lang, "Menu principal", "Title Screen"), true)
-            .clicked()
-        {
-            action = MenuAction::ExitToTitle;
-        }
+        // Vanilla DeathScreen: two centered 200px buttons (Respawn,
+        // Title Screen) stacked below the dark-red title.
+        ui.vertical_centered(|ui| {
+            if self
+                .mc_button_sized(ui, t(lang, "Renascer", "Respawn"), true, Vec2::new(200.0, 26.0))
+                .clicked()
+            {
+                action = MenuAction::Respawn;
+            }
+            if self
+                .mc_button_sized(ui, t(lang, "Tela inicial", "Title Screen"), true, Vec2::new(200.0, 26.0))
+                .clicked()
+            {
+                action = MenuAction::ExitToTitle;
+            }
+        });
         action
     }
 
@@ -4682,6 +5000,15 @@ impl GameMenu {
             recipe_slot_hl: self.container_sprites.recipe_slot_hl.as_ref(),
             recipe_overlay: self.container_sprites.recipe_overlay.as_ref(),
             recipe_overlay_hl: self.container_sprites.recipe_overlay_hl.as_ref(),
+            recipe_filter_on: self.container_sprites.recipe_filter_on.as_ref(),
+            recipe_filter_off: self.container_sprites.recipe_filter_off.as_ref(),
+            recipe_filter_on_hl: self.container_sprites.recipe_filter_on_hl.as_ref(),
+            recipe_filter_off_hl: self.container_sprites.recipe_filter_off_hl.as_ref(),
+            recipe_panel: self.container_sprites.recipe_panel.as_ref(),
+            furnace_lit: self.container_sprites.furnace_lit.as_ref(),
+            furnace_burn: self.container_sprites.furnace_burn.as_ref(),
+            slot_ghost_armor: &self.container_sprites.slot_ghost_armor,
+            slot_ghost_offhand: self.container_sprites.slot_ghost_offhand.as_ref(),
             creative_items_panel: self.container_sprites.creative_items_panel.as_ref(),
             creative_search_panel: self.container_sprites.creative_search_panel.as_ref(),
             creative_scroller: self.container_sprites.creative_scroller.as_ref(),
@@ -4764,6 +5091,17 @@ struct InventoryResources<'a> {
     recipe_slot_hl: Option<&'a egui::TextureHandle>,
     recipe_overlay: Option<&'a egui::TextureHandle>,
     recipe_overlay_hl: Option<&'a egui::TextureHandle>,
+    /// Recipe-book filter toggle sprites (26x16) + panel sheet slice.
+    recipe_filter_on: Option<&'a egui::TextureHandle>,
+    recipe_filter_off: Option<&'a egui::TextureHandle>,
+    recipe_filter_on_hl: Option<&'a egui::TextureHandle>,
+    recipe_filter_off_hl: Option<&'a egui::TextureHandle>,
+    recipe_panel: Option<&'a egui::TextureHandle>,
+    /// Furnace progress sprites + empty-slot ghost icons.
+    furnace_lit: Option<&'a egui::TextureHandle>,
+    furnace_burn: Option<&'a egui::TextureHandle>,
+    slot_ghost_armor: &'a [Option<egui::TextureHandle>; 4],
+    slot_ghost_offhand: Option<&'a egui::TextureHandle>,
     /// Pack creative-inventory panel sheets (items / search variants).
     creative_items_panel: Option<&'a egui::TextureHandle>,
     creative_search_panel: Option<&'a egui::TextureHandle>,
@@ -4967,6 +5305,18 @@ fn show_inventory_panel(
             }
             paint_slot_hover(ui.painter(), item, hovered);
             paint_slot_stack(ui.painter(), item, res.atlas, stack, res.block_models);
+            // Empty armor/offhand slots carry their vanilla ghost icons
+            // (helmet/chestplate/leggings/boots/shield slot sprites).
+            if stack.is_none() {
+                let ghost = match slot.kind {
+                    InvSlotKind::Armor(index) => res.slot_ghost_armor[index.min(3)].as_ref(),
+                    InvSlotKind::Offhand => res.slot_ghost_offhand,
+                    _ => None,
+                };
+                if let Some(tex) = ghost {
+                    ui.painter().image(tex.id(), item, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+                }
+            }
             paint_stack_hover(&response, res.lang, stack);
             if slot.kind == InvSlotKind::Result && stack.is_none() {
                 response
@@ -5000,6 +5350,17 @@ fn show_inventory_panel(
             }
         }
 
+        // Furnace slots + progress sprites (input/fuel/output cells sit
+        // outside `inventory_slots`); the main-inventory rows above stay
+        // interactive in furnace mode, like vanilla.
+        if furnace_mode {
+            if let Some(furnace_action) = show_furnace_slots(ui, panel, scale, res, state) {
+                if action == MenuAction::None {
+                    action = furnace_action;
+                }
+            }
+        }
+
         // Labels vanilla paints over the slots (`renderLabels`): the
         // "Crafting" title above the 2x2 grid and, only on the procedural
         // fallback panel, the arrow between the grid and the result slot
@@ -5012,6 +5373,24 @@ fn show_inventory_panel(
                 tex_rect(panel, scale, 98.0, 5.0, 0.0, 0.0).min,
                 Align2::LEFT_TOP,
                 t(res.lang, "Criação", "Crafting"),
+                font.clone(),
+                Color32::from_rgb(64, 64, 64),
+            );
+        }
+        // Container titles vanilla paints at (8,6) for block containers:
+        // the crafting table and the furnace show their block name.
+        let container_title = if furnace_mode {
+            Some(block_name(res.lang, Block::Furnace))
+        } else if crafting_table {
+            Some(block_name(res.lang, Block::CraftingTable))
+        } else {
+            None
+        };
+        if let Some(title_text) = container_title {
+            painter.text(
+                tex_rect(panel, scale, 8.0, 6.0, 0.0, 0.0).min,
+                Align2::LEFT_TOP,
+                title_text,
                 font,
                 Color32::from_rgb(64, 64, 64),
             );
@@ -5084,7 +5463,7 @@ impl CreativeTab {
 
 fn creative_tab_name(lang: Lang, tab: CreativeTab) -> &'static str {
     match tab {
-        CreativeTab::All => t(lang, "Tudo", "All"),
+        CreativeTab::All => t(lang, "Pesquisar itens", "Search Items"),
         CreativeTab::Blocks => t(lang, "Blocos", "Building Blocks"),
         CreativeTab::Tools => t(lang, "Ferramentas", "Tools & Utilities"),
         CreativeTab::Food => t(lang, "Comida", "Food & Drinks"),
@@ -5130,11 +5509,13 @@ fn creative_palette(tab: CreativeTab, query: &str, lang: Lang) -> Vec<ItemStack>
     out
 }
 
-/// Creative inventory palette painted over the container panel's upper
-/// area (search + tabs + 9×5 grid); returns the picked stack for this
-/// frame's click, if any. The hotbar row below stays the normal slots.
 /// Furnace GUI slots (input top, fuel bottom-left, output right) plus
-/// flame/arrow progress fills. Returns the slot action for this frame.
+/// flame/arrow progress fills painted from the jar progress sprites
+/// (`gui/sprites/container/furnace/lit_progress.png` 14x14 at panel
+/// (56,36) growing upward from the bottom, `burn_progress.png` 24x16
+/// at (79,34) filling left-to-right; placements verified pixel-exact
+/// against the baked outlines in `gui/container/furnace.png`).
+/// Returns the slot action for this frame.
 fn show_furnace_slots(
     ui: &mut egui::Ui,
     panel: Rect,
@@ -5154,45 +5535,92 @@ fn show_furnace_slots(
         let frame = tex_rect(panel, scale, x - 1.0, y - 1.0, 18.0, 18.0);
         let item = tex_rect(panel, scale, x, y, 16.0, 16.0);
         if bevel {
-            painter.rect_filled(
-                frame,
-                egui::CornerRadius::ZERO,
-                Color32::from_rgb(139, 139, 139),
-            );
-            painter.rect_stroke(
-                frame,
-                egui::CornerRadius::ZERO,
-                Stroke::new(1.0, Color32::from_rgb(55, 55, 55)),
-                egui::StrokeKind::Inside,
-            );
+            paint_beveled_slot(&painter, frame, scale);
         }
+        let response = ui.interact(
+            item,
+            egui::Id::new(("furnace-cell", which)),
+            egui::Sense::click(),
+        );
+        paint_slot_hover(&painter, item, pointer_over(ui, item));
+        paint_slot_stack(&painter, item, res.atlas, stack, res.block_models);
+        paint_stack_hover(&response, res.lang, stack);
         if let Some(button) = pressed_slot_button(ui, item) {
             action = Some(MenuAction::FurnaceSlotClick { which, button });
         }
-        if let Some(stack) = stack {
-            paint_item_icon(&painter, res.atlas, item, stack, res.block_models);
+    }
+    // Lit flame: 14x14 at (56,36), height = burn fraction, anchored to
+    // the bottom (sprite UV cropped to its bottom slice).
+    let burn = state.furnace_burn.clamp(0.0, 1.0);
+    if burn > 0.0 {
+        let full = tex_rect(panel, scale, 56.0, 36.0, 14.0, 14.0);
+        let shown = Rect::from_min_max(
+            Pos2::new(full.left(), full.bottom() - full.height() * burn),
+            full.right_bottom(),
+        );
+        match res.furnace_lit {
+            Some(tex) => {
+                let uv = Rect::from_min_max(
+                    Pos2::new(0.0, 1.0 - burn),
+                    Pos2::new(1.0, 1.0),
+                );
+                painter.image(tex.id(), shown, uv, Color32::WHITE);
+            }
+            None => {
+                // Procedural flame: orange teardrop polygon clipped to
+                // the shown height (the panel outline sits behind it).
+                let clipped = painter.with_clip_rect(shown);
+                let cx = full.center().x;
+                let flame = vec![
+                    Pos2::new(cx - 4.0 * scale, full.bottom()),
+                    Pos2::new(cx - 5.0 * scale, full.bottom() - 6.0 * scale),
+                    Pos2::new(cx - 1.0 * scale, full.bottom() - 10.0 * scale),
+                    Pos2::new(cx + 1.5 * scale, full.bottom() - 7.0 * scale),
+                    Pos2::new(cx + 4.0 * scale, full.bottom() - 4.0 * scale),
+                    Pos2::new(cx + 3.0 * scale, full.bottom()),
+                ];
+                clipped.add(egui::Shape::convex_polygon(
+                    flame,
+                    Color32::from_rgb(255, 140, 0),
+                    Stroke::NONE,
+                ));
+            }
         }
     }
-    // Flame under the input (burn fraction rises from the bottom) and
-    // the cook arrow filling left-to-right.
-    let flame_full = tex_rect(panel, scale, 62.0, 36.0, 14.0, 12.0);
-    let fh = 12.0 * scale * state.furnace_burn.clamp(0.0, 1.0);
-    if fh > 0.5 {
-        let r = Rect::from_min_max(
-            Pos2::new(flame_full.left(), flame_full.bottom() - fh),
-            Pos2::new(flame_full.right(), flame_full.bottom()),
+    // Burn arrow: 24x16 at (79,34), width = cook fraction (sprite UV
+    // cropped to its left slice).
+    let cook = state.furnace_cook.clamp(0.0, 1.0);
+    if cook > 0.0 {
+        let full = tex_rect(panel, scale, 79.0, 34.0, 24.0, 16.0);
+        let shown = Rect::from_min_size(
+            full.min,
+            Vec2::new(full.width() * cook, full.height()),
         );
-        painter.rect_filled(r, egui::CornerRadius::ZERO, Color32::from_rgb(255, 140, 0));
-    }
-    let arrow_full = tex_rect(panel, scale, 88.0, 35.0, 24.0, 17.0);
-    let aw = 24.0 * scale * state.furnace_cook.clamp(0.0, 1.0);
-    if aw > 0.5 {
-        let r = Rect::from_min_size(arrow_full.min, Vec2::new(aw, arrow_full.height()));
-        painter.rect_filled(
-            r,
-            egui::CornerRadius::ZERO,
-            Color32::from_rgb(150, 170, 200),
-        );
+        match res.furnace_burn {
+            Some(tex) => {
+                let uv = Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(cook, 1.0));
+                painter.image(tex.id(), shown, uv, Color32::WHITE);
+            }
+            None => {
+                // Procedural arrow (shaft + head) clipped to the shown
+                // width, matching the baked panel outline.
+                let clipped = painter.with_clip_rect(shown);
+                let (sx, sy) = (full.min.x, full.min.y);
+                let u = |x: f32| sx + x * scale;
+                let v = |y: f32| sy + y * scale;
+                let shaft = Rect::from_min_max(Pos2::new(u(1.0), v(7.0)), Pos2::new(u(17.0), v(10.0)));
+                clipped.rect_filled(shaft, egui::CornerRadius::ZERO, Color32::from_rgb(104, 104, 104));
+                clipped.add(egui::Shape::convex_polygon(
+                    vec![
+                        Pos2::new(u(15.0), v(1.0)),
+                        Pos2::new(u(23.0), v(8.0)),
+                        Pos2::new(u(15.0), v(15.0)),
+                    ],
+                    Color32::from_rgb(104, 104, 104),
+                    Stroke::NONE,
+                ));
+            }
+        }
     }
     action
 }
@@ -5593,24 +6021,53 @@ fn show_recipe_book_panel(
         egui::Sense::hover(),
     );
     let painter = ui.painter().clone();
-    // Vanilla recipe-book panel: light outer bevel, dark inner field.
-    painter.rect_filled(
-        panel,
-        egui::CornerRadius::ZERO,
-        Color32::from_rgb(198, 198, 198),
-    );
-    let field = Rect::from_min_size(
-        panel.min + Vec2::splat(3.0 * scale),
-        Vec2::new(
-            (RECIPE_BOOK_PANEL_W - 6.0) * scale,
-            (CONTAINER_PANEL_H - 6.0) * scale,
-        ),
-    );
-    painter.rect_filled(
-        field,
-        egui::CornerRadius::ZERO,
-        Color32::from_rgb(56, 56, 56),
-    );
+    // Vanilla recipe-book panel: the pack's `gui/recipe_book.png`
+    // 147x166 panel slice (28px tab column to its left) when present,
+    // else the procedural light bevel + dark inner field.
+    let panel_tex_painted = match res.recipe_panel {
+        Some(tex) => {
+            painter.rect_filled(
+                panel,
+                egui::CornerRadius::ZERO,
+                Color32::from_rgb(198, 198, 198),
+            );
+            let slice = Rect::from_min_size(
+                panel.min + Vec2::new(28.0 * scale, 0.0),
+                Vec2::new(147.0 * scale, CONTAINER_PANEL_H * scale),
+            );
+            let src = tex.size_vec2();
+            let uv = if src.x >= 148.0 && src.y >= 167.0 {
+                Rect::from_min_max(
+                    Pos2::ZERO,
+                    Pos2::new(148.0 / src.x, 167.0 / src.y),
+                )
+            } else {
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0))
+            };
+            painter.image(tex.id(), slice, uv, Color32::WHITE);
+            true
+        }
+        None => false,
+    };
+    if !panel_tex_painted {
+        painter.rect_filled(
+            panel,
+            egui::CornerRadius::ZERO,
+            Color32::from_rgb(198, 198, 198),
+        );
+        let field = Rect::from_min_size(
+            panel.min + Vec2::splat(3.0 * scale),
+            Vec2::new(
+                (RECIPE_BOOK_PANEL_W - 6.0) * scale,
+                (CONTAINER_PANEL_H - 6.0) * scale,
+            ),
+        );
+        painter.rect_filled(
+            field,
+            egui::CornerRadius::ZERO,
+            Color32::from_rgb(56, 56, 56),
+        );
+    }
     // Category tabs down the left edge (vanilla order: search/all, tools,
     // building blocks, survival, redstone).
     for (i, tab) in RecipeTab::ALL.iter().enumerate() {
@@ -5685,17 +6142,31 @@ fn show_recipe_book_panel(
     if query_resp.changed() {
         ui_state.recipe_page = 0;
     }
-    let toggle_rect = tex_rect(panel, scale, 132.0, 8.0, 26.0, 18.0);
+    let toggle_rect = tex_rect(panel, scale, 132.0, 8.0, 26.0, 16.0);
     let toggle_resp = ui.interact(
         toggle_rect,
         egui::Id::new("recipe-only-available"),
         egui::Sense::click(),
     );
-    let overlay_tex = if ui_state.recipe_only_available || toggle_resp.hovered() {
+    // Vanilla filter button sprites are exactly 26x16
+    // (`filter_enabled/disabled[_highlighted]`); the 24x24 crafting
+    // overlay is only a fallback for packs missing the filter set.
+    let filter_tex = if ui_state.recipe_only_available {
+        if toggle_resp.hovered() {
+            res.recipe_filter_on_hl.or(res.recipe_filter_on)
+        } else {
+            res.recipe_filter_on
+        }
+    } else if toggle_resp.hovered() {
+        res.recipe_filter_off_hl.or(res.recipe_filter_off)
+    } else {
+        res.recipe_filter_off
+    };
+    let overlay_tex = filter_tex.or(if ui_state.recipe_only_available || toggle_resp.hovered() {
         res.recipe_overlay_hl.or(res.recipe_overlay)
     } else {
         res.recipe_overlay
-    };
+    });
     if !paint_sprite_opt(&painter, overlay_tex, toggle_rect, Color32::WHITE) {
         painter.rect_filled(
             toggle_rect,
@@ -6135,7 +6606,7 @@ struct RecipeBookEntry {
 }
 
 /// The game's 7 recipes in display form (see [`RecipeBookEntry`]).
-const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 36] = [
+const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 37] = [
     RecipeBookEntry { pattern: &["L"], result: Item::Block(Block::Planks), result_count: 4, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["P", "P"], result: Item::Stick, result_count: 4, tab: RecipeTab::Tools },
     RecipeBookEntry { pattern: &["PP", "PP"], result: Item::Block(Block::CraftingTable), result_count: 1, tab: RecipeTab::Blocks },
@@ -6172,6 +6643,7 @@ const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 36] = [
     RecipeBookEntry { pattern: &["PP"], result: Item::Block(Block::WoodenPressurePlate), result_count: 1, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["III", "CRC", "CCC"], result: Item::Block(Block::PistonNorth), result_count: 1, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["Q", "X"], result: Item::Block(Block::StickyPistonNorth), result_count: 1, tab: RecipeTab::Blocks },
+    RecipeBookEntry { pattern: &["RGR", "_c_", "_S_"], result: Item::Block(Block::RepeaterNorth), result_count: 1, tab: RecipeTab::Blocks },
 ];
 
 /// Item for one pattern character (`L` = log, the shapeless recipe's
@@ -6191,6 +6663,8 @@ fn recipe_legend_item(ch: char) -> Option<Item> {
         'K' => Some(Item::Block(Block::Stone)),
         'Q' => Some(Item::SlimeBall),
         'X' => Some(Item::Block(Block::PistonNorth)),
+        'c' => Some(Item::Block(Block::CobbleSlab)),
+        'G' => Some(Item::Block(Block::RedstoneTorch)),
         _ => None,
     }
 }
@@ -7384,6 +7858,7 @@ fn block_name(lang: Lang, block: Block) -> &'static str {
         Block::PistonNorth | Block::PistonSouth | Block::PistonWest | Block::PistonEast | Block::PistonUp | Block::PistonDown => t(lang, "Pistão", "Piston"),
         Block::StickyPistonNorth | Block::StickyPistonSouth | Block::StickyPistonWest | Block::StickyPistonEast | Block::StickyPistonUp | Block::StickyPistonDown => t(lang, "Pistão grudento", "Sticky Piston"),
         Block::PistonHeadNorth | Block::PistonHeadSouth | Block::PistonHeadWest | Block::PistonHeadEast | Block::PistonHeadUp | Block::PistonHeadDown => t(lang, "Cabeça de pistão", "Piston Head"),
+        Block::RepeaterNorth | Block::RepeaterNorthOn | Block::RepeaterSouth | Block::RepeaterSouthOn | Block::RepeaterWest | Block::RepeaterWestOn | Block::RepeaterEast | Block::RepeaterEastOn => t(lang, "Repetidor de redstone", "Redstone Repeater"),
     }
 }
 
@@ -7391,6 +7866,17 @@ pub(crate) fn game_mode_label(lang: Lang, mode: &str) -> String {
     match mode {
         "creative" => t(lang, "Criativo", "Creative").to_string(),
         "survival" => t(lang, "Sobrevivência", "Survival").to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// Create-world mode button readout: vanilla uses the `gameMode.*`
+/// keys ("Survival Mode" / "Creative Mode"), unlike the world-list
+/// rows which use the shorter `selectWorld.gameMode.*` names.
+fn game_mode_button_label(lang: Lang, mode: &str) -> String {
+    match mode {
+        "creative" => t(lang, "Modo Criativo", "Creative Mode").to_string(),
+        "survival" => t(lang, "Modo Sobrevivência", "Survival Mode").to_string(),
         other => other.to_string(),
     }
 }
@@ -7582,6 +8068,38 @@ fn xp_bar_rect(anchor: Rect) -> Rect {
     )
 }
 
+/// Vanilla maximum air supply (ticks): the bubble row appears only
+/// below this (`Player::air_supply` in player.rs uses the same 300).
+pub const HUD_MAX_AIR: i32 = 300;
+
+/// One air-bubble icon state for the HUD row: full bubble, empty
+/// (air lost), or bursting (the last full bubble at an exact multiple
+/// of 30 ticks of air, vanilla `Gui.renderAirBubbles`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AirBubble {
+    Full,
+    Empty,
+    Bursting,
+}
+
+/// Bubble state for icon `index_from_right` (0 = rightmost, above the
+/// hunger row) at `air` ticks remaining. Vanilla shows one bubble per
+/// started 30-tick unit (`ceil(air/30)`, clamped to 10 icons); the
+/// last full bubble bursts at exact 30-tick boundaries.
+fn air_bubble(air: i32, index_from_right: usize) -> AirBubble {
+    let air = air.clamp(0, HUD_MAX_AIR);
+    let full_count = ((air + 29) / 30).min(10) as usize;
+    if index_from_right < full_count {
+        if air > 0 && air % 30 == 0 && index_from_right == full_count - 1 {
+            AirBubble::Bursting
+        } else {
+            AirBubble::Full
+        }
+    } else {
+        AirBubble::Empty
+    }
+}
+
 /// Vanilla HUD icon metrics derived from the 182-px hotbar frame:
 /// `(icon, stride)` = the 9x9 heart/food sprite and its 8-px pitch, both
 /// scaled by `anchor.width() / 182` (icons overlap by one frame px, as in
@@ -7760,6 +8278,31 @@ mod tests {
         // Sprite mode: the drawn frame wins verbatim.
         let frame = Rect::from_min_size(Pos2::new(275.0, 739.0), Vec2::new(450.0, 61.0));
         assert_eq!(hud_anchor_rect(screen, Some(frame)), frame);
+    }
+
+    #[test]
+    fn air_bubbles_follow_vanilla_ceil_and_burst_rules() {
+        // Full supply: bubbles 0..9 full; at exactly 300 the last one
+        // satisfies the burst boundary, but the caller hides the whole
+        // row at max air so it never paints.
+        for i in 0..9 {
+            assert_eq!(air_bubble(HUD_MAX_AIR, i), AirBubble::Full);
+        }
+        assert_eq!(air_bubble(HUD_MAX_AIR, 9), AirBubble::Bursting);
+        // 285 ticks: ceil(285/30) = 10 full bubbles, last not bursting
+        // (285 % 30 != 0).
+        assert_eq!(air_bubble(285, 9), AirBubble::Full);
+        // 270 ticks: 9 full, but the last full one bursts (270 % 30 == 0)
+        // and index 9 (rightmost counted from right... 0-based from the
+        // right edge) is empty.
+        assert_eq!(air_bubble(270, 8), AirBubble::Bursting);
+        assert_eq!(air_bubble(270, 9), AirBubble::Empty);
+        // 0 air: all empty; negative (drown cycle) clamps to empty.
+        assert_eq!(air_bubble(0, 0), AirBubble::Empty);
+        assert_eq!(air_bubble(-19, 0), AirBubble::Empty);
+        // 1 tick: one full bubble.
+        assert_eq!(air_bubble(1, 0), AirBubble::Full);
+        assert_eq!(air_bubble(1, 1), AirBubble::Empty);
     }
 
     #[test]
@@ -8715,7 +9258,7 @@ mod tests {
     fn recipe_book_entries_mirror_crafting() {
         // The panel lists the game's 7 recipes and every mirrored pattern
         // really matches through the real crafting matcher.
-        assert_eq!(RECIPE_BOOK_ENTRIES.len(), 36, "the game has 36 recipes");
+        assert_eq!(RECIPE_BOOK_ENTRIES.len(), 37, "the game has 37 recipes");
         for entry in &RECIPE_BOOK_ENTRIES {
             let grid = recipe_grid(entry.pattern);
             assert_eq!(
@@ -8730,11 +9273,11 @@ mod tests {
     #[test]
     fn creative_palette_tabs_and_search() {
         let all = creative_palette(CreativeTab::All, "", Lang::Pt);
-        assert_eq!(all.len(), 93, "81 blocks + 11 tools/stick/bow + apple");
+        assert_eq!(all.len(), 94, "82 blocks + 11 tools/stick/bow + apple");
         assert_eq!(all[0].item, Item::Block(Block::Grass));
         assert_eq!(all[0].count, 64);
         let blocks = creative_palette(CreativeTab::Blocks, "", Lang::Pt);
-        assert_eq!(blocks.len(), 81);
+        assert_eq!(blocks.len(), 82);
         let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
         assert_eq!(tools.len(), 11);
         assert_eq!(tools[0].item, Item::Stick);
@@ -8785,12 +9328,12 @@ mod tests {
         // All tab, no query: every entry in book order.
         assert_eq!(
             recipe_book_visible(RecipeTab::All, "", false, Lang::Pt, &inventory, &grid),
-            vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35]
+            vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]
         );
-        // Blocks tab: tábuas (0) + mesa de trabalho (2) + v0.22..v0.28 blocks.
+        // Blocks tab: tábuas (0) + mesa de trabalho (2) + v0.22.. blocks.
         assert_eq!(
             recipe_book_visible(RecipeTab::Blocks, "", false, Lang::Pt, &inventory, &grid),
-            vec![0, 2, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35]
+            vec![0, 2, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]
         );
         // Tools tab: graveto + picaretas + machados.
         assert_eq!(
@@ -8989,6 +9532,8 @@ mod tests {
             inventory,
             health: 20.0,
             food: 20,
+            air_supply: HUD_MAX_AIR,
+            attack_progress: 1.0,
             xp_level: 0,
             xp_progress: 0.0,
             fov: 70,
@@ -9072,6 +9617,7 @@ mod tests {
             };
             let no_creative_tabs: [Option<egui::TextureHandle>; 7] =
                 [None, None, None, None, None, None, None];
+            let no_slot_ghosts: [Option<egui::TextureHandle>; 4] = [None, None, None, None];
             let resources = InventoryResources {
                 atlas: egui::TextureId::default(),
                 container: self.container.as_ref(),
@@ -9085,6 +9631,15 @@ mod tests {
                 recipe_slot_hl: None,
                 recipe_overlay: None,
                 recipe_overlay_hl: None,
+                recipe_filter_on: None,
+                recipe_filter_off: None,
+                recipe_filter_on_hl: None,
+                recipe_filter_off_hl: None,
+                recipe_panel: None,
+                furnace_lit: None,
+                furnace_burn: None,
+                slot_ghost_armor: &no_slot_ghosts,
+                slot_ghost_offhand: None,
                 creative_items_panel: None,
                 creative_search_panel: None,
                 creative_scroller: None,

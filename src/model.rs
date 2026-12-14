@@ -697,6 +697,37 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
         | Block::PistonHeadEast
         | Block::PistonHeadUp
         | Block::PistonHeadDown => piston_head_elements(block),
+        // v0.29 repeater: stone slab + center emitter (red when on).
+        Block::RepeaterNorth
+        | Block::RepeaterSouth
+        | Block::RepeaterWest
+        | Block::RepeaterEast => vec![
+            box_element(
+                [1.0, 0.0, 1.0],
+                [15.0, 2.0, 15.0],
+                tile_path(block.tile(Face::North), "block/stone"),
+            ),
+            box_element(
+                [6.0, 2.0, 6.0],
+                [10.0, 4.0, 10.0],
+                tile_path(block.tile(Face::North), "block/stone"),
+            ),
+        ],
+        Block::RepeaterNorthOn
+        | Block::RepeaterSouthOn
+        | Block::RepeaterWestOn
+        | Block::RepeaterEastOn => vec![
+            box_element(
+                [1.0, 0.0, 1.0],
+                [15.0, 2.0, 15.0],
+                tile_path(block.tile(Face::North), "block/stone"),
+            ),
+            box_element(
+                [6.0, 2.0, 6.0],
+                [10.0, 4.0, 10.0],
+                tile_path(40, "item/redstone"),
+            ),
+        ],
         _ => {
             // Full cube_all blocks (dirt, stone, planks, sand, glass,
             // bedrock, cobblestone, ores): one texture on every face,

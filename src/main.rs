@@ -2480,6 +2480,10 @@ fn cell_powered(world: &World, x: i32, y: i32, z: i32) -> bool {
         if b == Block::RedstoneDust && world.dust_level(nx, ny, nz) > 0 {
             return true;
         }
+        // v0.29 diode: an ON repeater powers only the cell it faces.
+        if b.is_repeater_on() && b.repeater_facing() == Some([-dx, -dy, -dz]) {
+            return true;
+        }
     }
     false
 }
@@ -3777,6 +3781,9 @@ struct App {
     /// Ambient particle emitter accumulator + water-entry edge (v0.28).
     particle_emit_acc: f32,
     was_in_water: bool,
+    /// Live repeater registry (v0.29): positions + pending switches.
+    repeater_cells: std::collections::HashSet<(i32, i32, i32)>,
+    repeater_pending: std::collections::HashMap<(i32, i32, i32), (bool, Instant)>,
     /// Live arrows (player + skeleton shots); runtime-only.
     arrows: Vec<Arrow>,
     bow_charging: bool,
@@ -3925,6 +3932,8 @@ impl App {
             last_attack_at: None,
             particle_emit_acc: 0.0,
             was_in_water: false,
+            repeater_cells: std::collections::HashSet::new(),
+            repeater_pending: std::collections::HashMap::new(),
             arrows: Vec::new(),
             bow_charging: false,
             bow_charge: 0.0,
@@ -4862,6 +4871,7 @@ impl App {
         let loaded = load_world_from_inner(dir, seed_override, self.load_radius(), new_meta);
         let is_new_world = loaded.is_new_world;
         self.world = loaded.world;
+        self.scan_repeaters();
         self.player = loaded.player;
         self.survival = loaded.survival;
         self.xp = loaded.xp;
@@ -5462,7 +5472,7 @@ impl App {
         if let Some(menu) = &mut self.menu {
             let pt = self.options.lang == menu::Lang::Pt;
             menu.set_mp_status(
-                if pt { "Conectando..." } else { "Connecting..." }.to_string(),
+                if pt { "Conectando ao servidor..." } else { "Connecting to the server..." }.to_string(),
             );
         }
     }
@@ -5521,6 +5531,11 @@ impl App {
                     let b = Block::from_id(block);
                     if self.world.get_block(x, y, z) != b && self.world.set_block(x, y, z, b) {
                         self.remesh_dirty(x, z);
+                        if b.is_repeater() {
+                            self.register_repeater((x, y, z));
+                        } else {
+                            self.unregister_repeater((x, y, z));
+                        }
                         // v0.26: remote power edits drive local doors too.
                         self.refresh_powered_around(x, y, z);
                     }
@@ -5646,6 +5661,7 @@ impl App {
             self.current_world_dir = None;
             self.is_lan_client = true;
             self.net_connect_deadline = None;
+            self.scan_repeaters();
             self.item_entities.clear();
             self.mobs.clear();
             self.particles.clear();
@@ -6554,6 +6570,9 @@ impl App {
                         });
                     }
                 }
+                if block.is_repeater() {
+                    self.unregister_repeater((hit.block[0], hit.block[1], hit.block[2]));
+                }
                 // v0.25: breaking a power source closes its doors.
                 self.refresh_powered_around(hit.block[0], hit.block[1], hit.block[2]);
                 if !self.is_creative() {
@@ -6617,6 +6636,18 @@ impl App {
     /// Placement variant for stairs/slabs: stairs take the player's
     /// horizontal facing; slabs become top-half on a bottom-face click.
     fn placed_block_variant(block: Block, player: &Player, normal: [i32; 3]) -> Block {
+        // v0.29 repeaters output away from the player (horizontal).
+        if block.is_repeater() {
+            let look = player.look_dir();
+            let dir = if look[0].abs() > look[2].abs() {
+                if look[0] > 0.0 { [1, 0, 0] } else { [-1, 0, 0] }
+            } else if look[2] > 0.0 {
+                [0, 0, 1]
+            } else {
+                [0, 0, -1]
+            };
+            return Block::repeater_variant(dir, false);
+        }
         // v0.28 pistons face the way the player looks (dominant axis,
         // including up/down when aiming steeply).
         if block.is_piston_base() {
@@ -6683,6 +6714,87 @@ impl App {
             Block::SpruceTrapdoor if normal == [0, -1, 0] => Block::SpruceTrapdoorTop,
             Block::BirchTrapdoor if normal == [0, -1, 0] => Block::BirchTrapdoorTop,
             _ => block,
+        }
+    }
+
+    /// Rebuilds the repeater registry from loaded chunk data (world
+    /// entry): clears pending switches, registers every repeater.
+    fn scan_repeaters(&mut self) {
+        self.repeater_cells.clear();
+        self.repeater_pending.clear();
+        for (cx, cz) in self.world.loaded_chunk_positions() {
+            let Some(bytes) = self.world.chunk_bytes(cx, cz) else {
+                continue;
+            };
+            for (i, &id) in bytes.iter().enumerate() {
+                let b = Block::from_id(id);
+                if b.is_repeater() {
+                    let lx = (i % 16) as i32;
+                    let lz = ((i / 16) % 16) as i32;
+                    let y = (i / 256) as i32;
+                    self.repeater_cells
+                        .insert((cx * 16 + lx, y, cz * 16 + lz));
+                }
+            }
+        }
+    }
+
+    fn register_repeater(&mut self, pos: (i32, i32, i32)) {
+        self.repeater_cells.insert(pos);
+    }
+
+    fn unregister_repeater(&mut self, pos: (i32, i32, i32)) {
+        self.repeater_cells.remove(&pos);
+        self.repeater_pending.remove(&pos);
+    }
+
+    /// Repeater input (v0.29): the cell BEHIND the repeater — active
+    /// source, powered dust on it, or a chained repeater feeding it.
+    fn repeater_input_on(&self, pos: (i32, i32, i32), facing: [i32; 3]) -> bool {
+        let behind = (pos.0 - facing[0], pos.1 - facing[1], pos.2 - facing[2]);
+        let b = self.world.get_block(behind.0, behind.1, behind.2);
+        b.is_power_source_on()
+            || (b == Block::RedstoneDust && self.world.dust_level(behind.0, behind.1, behind.2) > 0)
+            || (b.is_repeater_on() && b.repeater_facing() == Some(facing))
+    }
+
+    /// Per-frame repeater evaluation: schedule output flips after the
+    /// configured delay (1 tick = 0.1s per step, vanilla), apply when
+    /// due if the input still wants them, then refresh power around.
+    fn tick_repeaters(&mut self) {
+        if self.repeater_cells.is_empty() {
+            return;
+        }
+        let now = Instant::now();
+        let cells: Vec<(i32, i32, i32)> = self.repeater_cells.iter().copied().collect();
+        for pos in cells {
+            let cur = self.world.get_block(pos.0, pos.1, pos.2);
+            let Some(facing) = cur.repeater_facing() else {
+                self.unregister_repeater(pos);
+                continue;
+            };
+            let cur_on = cur.is_repeater_on();
+            let want = self.repeater_input_on(pos, facing);
+            if want == cur_on {
+                self.repeater_pending.remove(&pos);
+                continue;
+            }
+            let due = match self.repeater_pending.get(&pos) {
+                Some(&(target, at)) if target == want => at,
+                _ => {
+                    let delay = self.world.repeater_delay_at(pos.0, pos.1, pos.2);
+                    let at = now + Duration::from_millis(u64::from(delay) * 100);
+                    self.repeater_pending.insert(pos, (want, at));
+                    continue;
+                }
+            };
+            if now >= due {
+                self.repeater_pending.remove(&pos);
+                let variant = Block::repeater_variant(facing, want);
+                if self.set_block_synced(pos.0, pos.1, pos.2, variant) {
+                    self.refresh_powered_around(pos.0, pos.1, pos.2);
+                }
+            }
         }
     }
 
@@ -6860,6 +6972,14 @@ impl App {
         // lit<->unlit — unless sneaking, which places a block instead.
         if !self.input.sneak {
             let aimed = self.world.get_block(hit.block[0], hit.block[1], hit.block[2]);
+            // v0.29: right-clicking a repeater cycles its delay 1→4.
+            if aimed.is_repeater() {
+                let cur = self.world.repeater_delay_at(hit.block[0], hit.block[1], hit.block[2]);
+                let next = cur % 4 + 1;
+                self.world
+                    .set_repeater_delay(hit.block[0], hit.block[1], hit.block[2], next);
+                return;
+            }
             if let Some(toggled) = aimed
                 .toggled_open()
                 .or_else(|| aimed.candle_toggled())
@@ -6947,6 +7067,9 @@ impl App {
             let block = Self::placed_block_variant(block, &self.player, hit.normal);
             if self.world.set_block(target[0], target[1], target[2], block) {
                 self.place_door_upper(target, block);
+                if block.is_repeater() {
+                    self.register_repeater((target[0], target[1], target[2]));
+                }
                 self.refresh_powered_around(target[0], target[1], target[2]);
                 self.remesh_dirty(target[0], target[2]);
                 self.net_send(net::NetMsg::Block {
@@ -6978,6 +7101,9 @@ impl App {
         let block = Self::placed_block_variant(block, &self.player, hit.normal);
         if self.world.set_block(target[0], target[1], target[2], block) {
             self.place_door_upper(target, block);
+            if block.is_repeater() {
+                self.register_repeater((target[0], target[1], target[2]));
+            }
             self.refresh_powered_around(target[0], target[1], target[2]);
             self.remesh_dirty(target[0], target[2]);
             self.net_send(net::NetMsg::Block {
@@ -7525,6 +7651,9 @@ impl App {
                     }
                 }
             }
+            // v0.29: repeaters evaluate every frame (cheap: registry
+            // is empty unless repeaters exist in loaded chunks).
+            self.tick_repeaters();
             // v0.25: release due buttons (stone 1.0s / wooden 1.5s),
             // then re-evaluate their doors.
             if !self.button_expiries.is_empty() {
@@ -8151,6 +8280,16 @@ impl App {
             inventory: &self.inventory,
             health: self.survival.health,
             food: self.survival.food,
+            air_supply: self.player.air_supply,
+            attack_progress: {
+                let held = self.inventory.selected_stack().map(|s| s.item);
+                let delay_ticks = 20.0 / attack_speed(held);
+                let ticker_ticks = self
+                    .last_attack_at
+                    .map(|t| t.elapsed().as_secs_f32() * 20.0)
+                    .unwrap_or(f32::INFINITY);
+                ((ticker_ticks + 0.5) / delay_ticks).clamp(0.0, 1.0)
+            },
             xp_level,
             xp_progress,
             fov: self.options.fov,
@@ -10654,6 +10793,22 @@ mod tests {
         assert_eq!(
             App::placed_block_variant(Block::PistonEast, &p, [0, 1, 0]),
             Block::PistonNorth
+        );
+    }
+
+    #[test]
+    fn placed_repeaters_output_away_from_player() {
+        let mut p = Player::new([0.5, 40.0, 0.5]);
+        p.yaw = 0.0; // faces +Z (south)
+        p.pitch = 0.0;
+        assert_eq!(
+            App::placed_block_variant(Block::RepeaterNorth, &p, [0, 1, 0]),
+            Block::RepeaterSouth
+        );
+        p.yaw = std::f32::consts::FRAC_PI_2; // faces +X (east) per stairs test
+        assert_eq!(
+            App::placed_block_variant(Block::RepeaterNorthOn, &p, [0, 1, 0]),
+            Block::RepeaterEast
         );
     }
 

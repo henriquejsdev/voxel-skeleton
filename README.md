@@ -34,8 +34,12 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.28.0-pistons-particles` (ver
-`versions/v0.28.0-pistons-particles/manifest.json`) — **pistões**
+Versão atual do snapshot: `v0.29.0-repeaters-gui` (ver
+`versions/v0.29.0-repeaters-gui/manifest.json`) — **repetidores de
+redstone** (atraso 1–4 por clique direito, diodo direcional) e
+**auditoria completa de telas vs jar**: fornalha religada com sprites
+reais, bolhas de ar e indicador de ataque no HUD, strings cotadas do
+`en_us.json`, F3 no formato vanilla; antes: **pistões**
 (normal/grudento, 6 direções, empurram até 12 blocos, puxam com slime)
 e **partículas vanilla** (chamas de vela/tocha, fumaça de fornalha,
 faiscas de poeira, bolhas, splash e poeira de pouso); antes:

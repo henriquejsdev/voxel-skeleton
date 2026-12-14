@@ -163,6 +163,16 @@ pub enum Block {
     PistonHeadEast,
     PistonHeadUp,
     PistonHeadDown,
+    // v0.29 repeaters (ids 125..=132): Off/On pairs per facing;
+    // facing = output direction, delay 1-4 stored in the World map.
+    RepeaterNorth,
+    RepeaterNorthOn,
+    RepeaterSouth,
+    RepeaterSouthOn,
+    RepeaterWest,
+    RepeaterWestOn,
+    RepeaterEast,
+    RepeaterEastOn,
 }
 
 impl Block {
@@ -293,6 +303,14 @@ impl Block {
             122 => Block::PistonHeadEast,
             123 => Block::PistonHeadUp,
             124 => Block::PistonHeadDown,
+            125 => Block::RepeaterNorth,
+            126 => Block::RepeaterNorthOn,
+            127 => Block::RepeaterSouth,
+            128 => Block::RepeaterSouthOn,
+            129 => Block::RepeaterWest,
+            130 => Block::RepeaterWestOn,
+            131 => Block::RepeaterEast,
+            132 => Block::RepeaterEastOn,
             _ => Block::Air,
         }
     }
@@ -424,6 +442,14 @@ impl Block {
             Block::PistonHeadEast => 122,
             Block::PistonHeadUp => 123,
             Block::PistonHeadDown => 124,
+            Block::RepeaterNorth => 125,
+            Block::RepeaterNorthOn => 126,
+            Block::RepeaterSouth => 127,
+            Block::RepeaterSouthOn => 128,
+            Block::RepeaterWest => 129,
+            Block::RepeaterWestOn => 130,
+            Block::RepeaterEast => 131,
+            Block::RepeaterEastOn => 132,
         }
     }
 
@@ -554,6 +580,14 @@ impl Block {
             Block::PistonHeadEast => "piston_head_east",
             Block::PistonHeadUp => "piston_head_up",
             Block::PistonHeadDown => "piston_head_down",
+            Block::RepeaterNorth => "repeater_north",
+            Block::RepeaterNorthOn => "repeater_north_on",
+            Block::RepeaterSouth => "repeater_south",
+            Block::RepeaterSouthOn => "repeater_south_on",
+            Block::RepeaterWest => "repeater_west",
+            Block::RepeaterWestOn => "repeater_west_on",
+            Block::RepeaterEast => "repeater_east",
+            Block::RepeaterEastOn => "repeater_east_on",
         }
     }
 
@@ -680,6 +714,14 @@ impl Block {
             | Block::PistonHeadEast
             | Block::PistonHeadUp
             | Block::PistonHeadDown => "minecraft:piston_head",
+            Block::RepeaterNorth
+            | Block::RepeaterNorthOn
+            | Block::RepeaterSouth
+            | Block::RepeaterSouthOn
+            | Block::RepeaterWest
+            | Block::RepeaterWestOn
+            | Block::RepeaterEast
+            | Block::RepeaterEastOn => "minecraft:repeater",
         }
     }
 
@@ -742,6 +784,14 @@ impl Block {
                 | Block::PistonHeadEast
                 | Block::PistonHeadUp
                 | Block::PistonHeadDown
+                | Block::RepeaterNorth
+                | Block::RepeaterNorthOn
+                | Block::RepeaterSouth
+                | Block::RepeaterSouthOn
+                | Block::RepeaterWest
+                | Block::RepeaterWestOn
+                | Block::RepeaterEast
+                | Block::RepeaterEastOn
         )
     }
 
@@ -853,12 +903,6 @@ impl Block {
                 | Block::WoodenButtonPressed
                 | Block::StonePressurePlatePressed
                 | Block::WoodenPressurePlatePressed
-                | Block::PistonHeadNorth
-                | Block::PistonHeadSouth
-                | Block::PistonHeadWest
-                | Block::PistonHeadEast
-                | Block::PistonHeadUp
-                | Block::PistonHeadDown
         )
     }
 
@@ -970,6 +1014,45 @@ impl Block {
         }
     }
 
+    /// Output direction for repeaters (v0.29).
+    pub fn repeater_facing(self) -> Option<[i32; 3]> {
+        match self {
+            Block::RepeaterNorth | Block::RepeaterNorthOn => Some([0, 0, -1]),
+            Block::RepeaterSouth | Block::RepeaterSouthOn => Some([0, 0, 1]),
+            Block::RepeaterWest | Block::RepeaterWestOn => Some([-1, 0, 0]),
+            Block::RepeaterEast | Block::RepeaterEastOn => Some([1, 0, 0]),
+            _ => None,
+        }
+    }
+
+    pub fn is_repeater(self) -> bool {
+        self.repeater_facing().is_some()
+    }
+
+    pub fn is_repeater_on(self) -> bool {
+        matches!(
+            self,
+            Block::RepeaterNorthOn
+                | Block::RepeaterSouthOn
+                | Block::RepeaterWestOn
+                | Block::RepeaterEastOn
+        )
+    }
+
+    /// Repeater variant for an output direction + on/off state.
+    pub fn repeater_variant(facing: [i32; 3], on: bool) -> Block {
+        match (facing, on) {
+            ([0, 0, -1], true) => Block::RepeaterNorthOn,
+            ([0, 0, 1], true) => Block::RepeaterSouthOn,
+            ([-1, 0, 0], true) => Block::RepeaterWestOn,
+            ([1, 0, 0], true) => Block::RepeaterEastOn,
+            ([0, 0, 1], false) => Block::RepeaterSouth,
+            ([-1, 0, 0], false) => Block::RepeaterWest,
+            ([1, 0, 0], false) => Block::RepeaterEast,
+            _ => Block::RepeaterNorth,
+        }
+    }
+
     /// Can a piston push this block? (Vanilla movability subset: no
     /// bedrock/obsidian, no piston parts; air/water handled by caller.)
     pub fn is_pushable(self) -> bool {
@@ -997,6 +1080,14 @@ impl Block {
                 | Block::PistonHeadEast
                 | Block::PistonHeadUp
                 | Block::PistonHeadDown
+                | Block::RepeaterNorth
+                | Block::RepeaterNorthOn
+                | Block::RepeaterSouth
+                | Block::RepeaterSouthOn
+                | Block::RepeaterWest
+                | Block::RepeaterWestOn
+                | Block::RepeaterEast
+                | Block::RepeaterEastOn
         )
     }
 
@@ -1056,6 +1147,12 @@ impl Block {
                     | Block::SpruceTrapdoorTopOpen
                     | Block::BirchTrapdoorOpen
                     | Block::BirchTrapdoorTopOpen
+                    | Block::PistonHeadNorth
+                    | Block::PistonHeadSouth
+                    | Block::PistonHeadWest
+                    | Block::PistonHeadEast
+                    | Block::PistonHeadUp
+                    | Block::PistonHeadDown
             )
     }
 
@@ -1118,6 +1215,14 @@ impl Block {
                 | Block::PistonHeadEast
                 | Block::PistonHeadUp
                 | Block::PistonHeadDown
+                | Block::RepeaterNorth
+                | Block::RepeaterNorthOn
+                | Block::RepeaterSouth
+                | Block::RepeaterSouthOn
+                | Block::RepeaterWest
+                | Block::RepeaterWestOn
+                | Block::RepeaterEast
+                | Block::RepeaterEastOn
         )
     }
 
@@ -1248,6 +1353,14 @@ impl Block {
             | Block::PistonHeadEast
             | Block::PistonHeadUp
             | Block::PistonHeadDown => 1.5,
+            Block::RepeaterNorth
+            | Block::RepeaterNorthOn
+            | Block::RepeaterSouth
+            | Block::RepeaterSouthOn
+            | Block::RepeaterWest
+            | Block::RepeaterWestOn
+            | Block::RepeaterEast
+            | Block::RepeaterEastOn => 0.5,
         }
     }
 
@@ -1452,6 +1565,14 @@ impl Block {
             | Block::PistonHeadEast
             | Block::PistonHeadUp
             | Block::PistonHeadDown => 112,
+            Block::RepeaterNorth
+            | Block::RepeaterNorthOn
+            | Block::RepeaterSouth
+            | Block::RepeaterSouthOn
+            | Block::RepeaterWest
+            | Block::RepeaterWestOn
+            | Block::RepeaterEast
+            | Block::RepeaterEastOn => 3,
         }
     }
 
@@ -1469,7 +1590,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 81] = [
+pub const ALL_PLACEABLE: [Block; 82] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -1551,6 +1672,7 @@ pub const ALL_PLACEABLE: [Block; 81] = [
     Block::WoodenPressurePlate,
     Block::PistonNorth,
     Block::StickyPistonNorth,
+    Block::RepeaterNorth,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -1569,7 +1691,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 125] = [
+    const ALL: [Block; 133] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -1695,6 +1817,14 @@ mod tests {
         Block::PistonHeadEast,
         Block::PistonHeadUp,
         Block::PistonHeadDown,
+        Block::RepeaterNorth,
+        Block::RepeaterNorthOn,
+        Block::RepeaterSouth,
+        Block::RepeaterSouthOn,
+        Block::RepeaterWest,
+        Block::RepeaterWestOn,
+        Block::RepeaterEast,
+        Block::RepeaterEastOn,
     ];
 
     #[test]
@@ -1703,7 +1833,7 @@ mod tests {
             assert_eq!(b.id(), i as u8, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(125), Block::Air);
+        assert_eq!(Block::from_id(133), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 
@@ -2196,5 +2326,31 @@ mod tests {
         assert_eq!(Block::PistonUp.tile(Face::Top), 113);
         assert_eq!(Block::PistonHeadNorth.tile(Face::North), 112);
         assert_eq!(Block::PistonNorth.hardness(), 1.5);
+    }
+
+    #[test]
+    fn block_v029_repeaters() {
+        assert_eq!(Block::RepeaterNorth.id(), 125);
+        assert_eq!(Block::RepeaterEastOn.id(), 132);
+        assert_eq!(Block::RepeaterSouth.repeater_facing(), Some([0, 0, 1]));
+        assert_eq!(Block::RepeaterWestOn.repeater_facing(), Some([-1, 0, 0]));
+        assert!(Block::RepeaterNorthOn.is_repeater_on());
+        assert!(!Block::RepeaterNorth.is_repeater_on());
+        assert!(!Block::RepeaterNorth.is_power_source_on(), "diode: direction matters");
+        assert!(!Block::PistonHeadEast.is_power_source_on(), "heads never emit power");
+        assert!(!Block::PistonHeadEast.is_piston_head() == false);
+        assert_eq!(
+            Block::repeater_variant([1, 0, 0], true),
+            Block::RepeaterEastOn
+        );
+        assert_eq!(
+            Block::repeater_variant([0, 0, -1], false),
+            Block::RepeaterNorth
+        );
+        assert_eq!(Block::RepeaterNorthOn.canonical_name(), "minecraft:repeater");
+        assert!(!Block::RepeaterNorth.is_solid());
+        assert!(Block::PistonHeadEast.is_solid(), "heads are standable");
+        assert!(!Block::RepeaterNorth.is_pushable());
+        assert_eq!(Block::RepeaterSouth.hardness(), 0.5);
     }
 }

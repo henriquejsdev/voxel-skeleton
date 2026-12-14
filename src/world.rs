@@ -172,6 +172,9 @@ pub struct World {
     /// edits (`recompute_dust_around`), never serialized — loaded
     /// dust re-lights on the first nearby power edit.
     dust_power: HashMap<(i32, i32, i32), u8>,
+    /// Repeater delay in redstone ticks (1..=4, default 1; v0.29).
+    /// Derived from right-clicks; not serialized (resets to 1 on load).
+    repeater_delay: HashMap<(i32, i32, i32), u8>,
 }
 
 /// SplitMix64 finalizer (the mixer the original `tree_hash` inlined).
@@ -369,6 +372,21 @@ impl World {
             flat: false,
             furnaces: HashMap::new(),
             dust_power: HashMap::new(),
+            repeater_delay: HashMap::new(),
+        }
+    }
+
+    /// Repeater delay (redstone ticks 1..=4) at a cell; default 1.
+    pub fn repeater_delay_at(&self, x: i32, y: i32, z: i32) -> u8 {
+        self.repeater_delay.get(&(x, y, z)).copied().unwrap_or(1)
+    }
+
+    pub fn set_repeater_delay(&mut self, x: i32, y: i32, z: i32, delay: u8) {
+        let delay = delay.clamp(1, 4);
+        if delay == 1 {
+            self.repeater_delay.remove(&(x, y, z));
+        } else {
+            self.repeater_delay.insert((x, y, z), delay);
         }
     }
 
@@ -397,7 +415,12 @@ impl World {
                         let powered = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
                             .iter()
                             .any(|&(dx, dy, dz)| {
-                                self.get_block(x + dx, y + dy, z + dz).is_power_source_on()
+                                let nb = self.get_block(x + dx, y + dy, z + dz);
+                                nb.is_power_source_on()
+                                    // v0.29 diode: an ON repeater seeds
+                                    // only the dust cell it faces into.
+                                    || (nb.is_repeater_on()
+                                        && nb.repeater_facing() == Some([-dx, -dy, -dz]))
                             });
                         if powered {
                             self.dust_power.insert((x, y, z), 15);

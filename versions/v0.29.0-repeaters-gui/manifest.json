@@ -1,0 +1,45 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.29.0-repeaters-gui",
+    "previous_version": "0.28.0-pistons-particles",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "DC7222986806BEEE6FD70CDE21EEE9243F5F5CA6C02101BD0320B590E5FE36FA",
+        "bytes": 30044470,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "repetidores de redstone (v0.29.0): 8 blocos novos (ids 125-132, Off/On x 4 facings). Clique direito cicla o atraso 1-4 ticks de redstone (0.1s cada). Diodo: le energia so da celula atras (fonte, poeira alimentada ou repetidor em cadeia) e alimenta so a celula que encara — encadear repetidor+poeira ultrapassa o alcance de 15 da poeira. Registry com scan no load, tick por frame so nos registrados, sync na LAN. Receita vanilla (poeira + tocha + laje de pedra substituida por laje de cobble ate o bloco existir). Atraso reseta pra 1 ao recarregar o mundo (nao serializado ainda)."
+    ],
+    "gui": [
+        "auditoria completa de telas vs jar 1.21.11 (subagente, texturas medidas + lang keys): fornalha religada (show_furnace_slots era codigo morto — itens invisiveis e slots mortos; progresso com sprites reais recortados nos contornos assados da textura), bolhas de ar no HUD (sprite do jar, regra ceil(aire/30) + burst), indicador de ataque sob a mira (novo campo plumbing do ticker), icones fantasma de armadura/offhand, sem dim atras de container, titulos de container, sprites das abas do Create World, fundo de lista em tile (nao esticado), filtro do livro de receitas com sprites reais do jar, Controls/Mouse Settings separados (Invert Mouse duplicado removido), brilho Moody/Default/Bright, sliders com clique-junto-ao-clique, strings EN cotadas do en_us.json (titulos/botoes de todas as telas), F3 com versao na primeira linha e labels EN literais do vanilla, morte com tint vermelho e botoes centrados, loading sem % inventado, toast 'Saving world'. Restam documentados: largura exata da pausa (nao verificada no bytecode), slots de armadura so pintados (sem sistema de armadura), Progressos/Estatisticas stub, 4/13 abas do criativo, PT sem evidencia no jar (so existe en_us)."
+    ],
+    "tests": {
+        "lib": 346,
+        "bin": 163,
+        "total": 509
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; repetidor: alavanca -> repetidor -> poeira -> porta, clique direito muda o atraso; fornalha agora mostra itens e progresso."
+    },
+    "scope_notes": [
+        "Repetidor sem lock por comparador e sem leitura de forca forte atraves de bloco (leitura simplificada documentada).",
+        "Clean-room mantido."
+    ],
+    "known_limitations": [
+        "sem comparadores/observadores; poeira sem slopes; tocha sem burnout",
+        "worldgen P2/P3 (densidade Java) e P5 seguem no plano; auditoria de animacoes (subagente 3) na fila"
+    ],
+    "roadmap": [
+        "animacoes 1:1 do jar (subagente); depois comparadores ou baus+cama; P2 densidade"
+    ]
+}

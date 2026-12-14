@@ -221,6 +221,7 @@ impl Item {
             "minecraft:piston" => Some(Item::Block(Block::PistonNorth)),
             "minecraft:sticky_piston" => Some(Item::Block(Block::StickyPistonNorth)),
             "minecraft:slime_ball" => Some(Item::SlimeBall),
+            "minecraft:repeater" => Some(Item::Block(Block::RepeaterNorth)),
             _ => None,
         }
     }
@@ -693,6 +694,19 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::StickyPistonEast
         | Block::StickyPistonUp
         | Block::StickyPistonDown => vec![Item::Block(block)],
+        // Repeaters drop their OFF variant (placement re-faces anyway).
+        Block::RepeaterNorth | Block::RepeaterNorthOn => {
+            vec![Item::Block(Block::RepeaterNorth)]
+        }
+        Block::RepeaterSouth | Block::RepeaterSouthOn => {
+            vec![Item::Block(Block::RepeaterSouth)]
+        }
+        Block::RepeaterWest | Block::RepeaterWestOn => {
+            vec![Item::Block(Block::RepeaterWest)]
+        }
+        Block::RepeaterEast | Block::RepeaterEastOn => {
+            vec![Item::Block(Block::RepeaterEast)]
+        }
         Block::StonePressurePlatePressed => vec![Item::Block(Block::StonePressurePlate)],
         Block::WoodenPressurePlatePressed => vec![Item::Block(Block::WoodenPressurePlate)],
         Block::LeverOn => vec![Item::Block(Block::Lever)],
