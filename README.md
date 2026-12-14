@@ -34,16 +34,44 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.10.0-engine` (ver
-`versions/v0.10.0-engine/manifest.json`) — fecha a fatia v0.10 sobre a
-árvore cumulativa da `v0.9.0-gui` (que fechou as fatias v0.8 (modelos) e
-v0.9 (GUI) na mesma árvore, sem snapshot v0.8 separado).
+Versão atual do snapshot: `v0.12.1-visual-parity` (ver
+`versions/v0.12.1-visual-parity/manifest.json`) — patch de paridade visual
+sobre a `v0.12.0-fidelity`: mão em 1ª/3ª pessoa fiel ao jar, offhand,
+agachar, drops de bloco como itens no chão, mob apanhando (vermelho +
+knockback), voo por duplo Espaço, **F1** escondendo o HUD, sprites da barra
+de XP do pack e os inputs restantes do inventário. A 1.0 (worldgen
+idêntico a seeds do Java, cavernas, mobs hostis, otimização medida) segue
+adiada por decisão do operador.
 
 **Clean-room:** todo o código e todos os assets visuais deste repositório
 foram escritos do zero para este projeto. Nenhum código ou asset da Mojang
 (Minecraft) está incluído no repo — os nomes de arquivos de textura do
 Minecraft são usados apenas como *chaves de mapeamento* para o sistema de
 resource packs (ver seção abaixo), do mesmo jeito que um mod externo faria.
+
+## GitHub (privado) e atualizações
+
+O projeto vive num repo **privado** (`henriquejsdev/voxel-skeleton`): o git
+guarda código, docs, relatórios e manifestos das versões; **binários vão
+para GitHub Releases** (exe + `SHA256SUMS.txt`), nunca para o histórico.
+Resource packs do usuário, saves, skins e PNGs de evidência ficam só
+localmente (ver `.gitignore`) — nada de asset de terceiro ou dado pessoal
+sobe pro repo.
+
+Publicar uma versão nova:
+
+```powershell
+.\tools\publish-release.ps1 -Tag v0.12.2-nome -Title "v0.12.2 - nome"
+```
+
+O **launcher** tem updater embutido (Configurações → *Atualizações do
+jogo*): ele consulta a release mais nova, confere o SHA-256 (digest do
+asset ou `SHA256SUMS.txt`) e só então substitui o exe da versão
+selecionada, guardando o anterior como `.bak`. Como o repo é privado, o
+download usa um **token somente-leitura** (PAT fine-grained, permissão
+*Contents: Read*) — salvo só no `launcher-settings.json` local (fora do
+git) ou na variável de ambiente `VOXEL_GITHUB_TOKEN`. Nunca versione o
+token.
 
 ## Como rodar nesta máquina (Windows)
 

@@ -158,6 +158,10 @@ pub struct LauncherSettings {
     pub lang: Lang,
     pub memory_mb: u32,
     pub on_launch: OnLaunch,
+    /// Token somente-leitura pro updater (GitHub Releases privado).
+    /// Fica só neste arquivo local (fora do git); vazio = sem token.
+    #[serde(default)]
+    pub github_token: String,
 }
 
 impl Default for LauncherSettings {
@@ -166,6 +170,7 @@ impl Default for LauncherSettings {
             lang: Lang::Pt,
             memory_mb: MEMORY_MB_DEFAULT,
             on_launch: OnLaunch::Keep,
+            github_token: String::new(),
         }
     }
 }
@@ -569,6 +574,7 @@ mod tests {
             lang: Lang::En,
             memory_mb: 8192,
             on_launch: OnLaunch::Close,
+            github_token: "tok-de-teste".to_string(),
         };
         save_launcher_settings(&path, &settings).expect("save launcher settings");
         let raw = std::fs::read_to_string(&path).unwrap();

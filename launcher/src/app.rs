@@ -23,6 +23,7 @@ use voxel_launcher::skin::{
     decode_skin_rgba, fetch_minotar_skin, is_slim_skin_rgba, load_skin_model, minotar_url,
     remove_skin, save_skin_model, skin_png_path, skin_resourcepacks_dir, SkinModel,
 };
+use voxel_launcher::updater::{check_and_update, UpdateOutcome};
 
 const ACCENT: Color32 = Color32::from_rgb(0x4c, 0xaf, 0x50);
 const ACCENT_DARK: Color32 = Color32::from_rgb(0x2e, 0x7d, 0x32);
@@ -190,6 +191,8 @@ pub struct LauncherApp {
     skin_download_rx: Option<std::sync::mpsc::Receiver<Result<SkinModel, String>>>,
     skin_download_profile: String,
     skin_download_dir: Option<PathBuf>,
+    update_rx: Option<std::sync::mpsc::Receiver<Result<UpdateOutcome, String>>>,
+    update_status: String,
 }
 
 impl LauncherApp {
@@ -215,6 +218,8 @@ impl LauncherApp {
             skin_download_rx: None,
             skin_download_profile: String::new(),
             skin_download_dir: None,
+            update_rx: None,
+            update_status: String::new(),
         };
         // Startup: descobre versões nos candidatos padrão e seleciona a primeira.
         // (Se a raiz for descoberta, refresh_versions também lê launcher-settings.json.)
@@ -1279,6 +1284,67 @@ impl LauncherApp {
         );
     }
 
+    fn poll_update(&mut self) {
+        let done = match &self.update_rx {
+            Some(rx) => match rx.try_recv() {
+                Ok(r) => Some(r),
+                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    Some(Err("Atualização encerrada sem resposta.".to_string()))
+                }
+            },
+            None => None,
+        };
+        let Some(result) = done else { return };
+        self.update_rx = None;
+        let lang = self.launcher_settings.lang;
+        self.update_status = match result {
+            Ok(UpdateOutcome::UpToDate { version }) => match lang {
+                Lang::Pt => format!("Já está na versão mais nova: {version}."),
+                Lang::En => format!("Already on the latest version: {version}."),
+            },
+            Ok(UpdateOutcome::Updated { from, to }) => match lang {
+                Lang::Pt => format!("Atualizado: {from} → {to} (exe anterior salvo como .bak)."),
+                Lang::En => format!("Updated: {from} → {to} (previous exe saved as .bak)."),
+            },
+            Err(e) => match lang {
+                Lang::Pt => format!("Falha ao atualizar: {e}"),
+                Lang::En => format!("Update failed: {e}"),
+            },
+        };
+        self.refresh_versions();
+    }
+
+    fn start_update(&mut self) {
+        if self.update_rx.is_some() {
+            return;
+        }
+        let lang = self.launcher_settings.lang;
+        let Some(entry) = self.selected_entry().cloned() else {
+            self.update_status = match lang {
+                Lang::Pt => "Selecione uma versão na aba Versões antes de atualizar.".into(),
+                Lang::En => "Select a version on the Versions tab before updating.".into(),
+            };
+            return;
+        };
+        // Token: env tem prioridade; senão o campo local (launcher-settings.json).
+        let env_tok = std::env::var("VOXEL_GITHUB_TOKEN").unwrap_or_default();
+        let token = if !env_tok.trim().is_empty() {
+            env_tok
+        } else {
+            self.launcher_settings.github_token.clone()
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.update_rx = Some(rx);
+        self.update_status = match lang {
+            Lang::Pt => "Verificando atualizações…".into(),
+            Lang::En => "Checking for updates…".into(),
+        };
+        std::thread::spawn(move || {
+            let _ = tx.send(check_and_update(&token, &entry));
+        });
+    }
+
     fn show_config_page(&mut self, ui: &mut egui::Ui) {
         let lang = self.launcher_settings.lang;
         ui.heading(t(lang, "Configurações do launcher", "Launcher settings"));
@@ -1373,6 +1439,41 @@ impl LauncherApp {
         );
 
         ui.add_space(14.0);
+        ui.label(
+            RichText::new(t(lang, "Atualizações do jogo (GitHub)", "Game updates (GitHub)"))
+                .strong(),
+        );
+        ui.label(
+            RichText::new(t(
+                lang,
+                "Baixa a release mais nova do repo privado, confere o SHA-256 e atualiza o exe da versão selecionada (com backup .bak).",
+                "Downloads the latest release from the private repo, verifies the SHA-256 and updates the selected version's exe (with .bak backup).",
+            ))
+            .color(MUTED),
+        );
+        ui.label(t(
+            lang,
+            "Token (somente leitura; fica só neste PC, nunca sobe pro git):",
+            "Token (read-only; stays on this PC, never committed):",
+        ));
+        ui.add(
+            egui::TextEdit::singleline(&mut self.launcher_settings.github_token).password(true),
+        );
+        let busy = self.update_rx.is_some();
+        if ui
+            .add_enabled(
+                !busy,
+                egui::Button::new(t(lang, "Verificar e atualizar", "Check and update")),
+            )
+            .clicked()
+        {
+            self.start_update();
+        }
+        if !self.update_status.is_empty() {
+            ui.label(&self.update_status);
+        }
+
+        ui.add_space(14.0);
         let save = egui::Button::new(
             RichText::new(t(lang, "Salvar", "Save"))
                 .strong()
@@ -1398,6 +1499,10 @@ impl eframe::App for LauncherApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.show_header(ctx);
         self.poll_skin_download();
+        self.poll_update();
+        if self.update_rx.is_some() {
+            ctx.request_repaint();
+        }
         self.show_footer(ctx);
         match self.page {
             Page::Versoes => {
