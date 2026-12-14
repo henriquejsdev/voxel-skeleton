@@ -41,3 +41,7 @@ Base: v0.12.2-fixes (9380F0F7…).
 - Zumbi/esqueleto (texturas do pack, geometria humanoide), IA de perseguicao + melee com cooldown, spawn noturno escuro cap 6.
 - Espadas madeira/pedra (dano 4/5, durabilidade, receita+livro) e dano por item no ataque (machados 7/9, picaretas 2/3).
 - Drops de mob completos (porco/vaca/ovelha/galinha/zumbi/esqueleto); atlas 96 tiles. Suites 315+144. Snapshot 5ABB31EF….
+
+## 0.17.0-opt (2026-12-14)
+- Meshing paralelo em lote (std::thread::scope, ate 4 threads) no reload de packs e no remesh de luz; caches tile_lookup estatico + fallback_elements por bloco no mesher.
+- Suites iguais (315+144): saidas de malha identicas. Snapshot 6EF40136….

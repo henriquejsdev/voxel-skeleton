@@ -194,17 +194,20 @@ fn rotated_uv_corners(rect: (f32, f32, f32, f32), rotation: u16) -> [[f32; 2]; 4
 /// Both the `TILE_PATHS` entry (with `.png`) and its bare form (the shape
 /// `crate::model::ModelFace::texture` carries for pack-resolved faces,
 /// e.g. `"block/dirt"`) map to the same tile.
-fn tile_lookup() -> HashMap<&'static str, u16> {
-    let mut map = HashMap::with_capacity(TILE_PATHS.len() * 2);
-    for (i, path) in TILE_PATHS.iter().enumerate() {
-        if let Some(path) = path {
-            map.insert(*path, i as u16);
-            if let Some(bare) = path.strip_suffix(".png") {
-                map.entry(bare).or_insert(i as u16);
+fn tile_lookup() -> &'static HashMap<&'static str, u16> {
+    static LOOKUP: std::sync::OnceLock<HashMap<&'static str, u16>> = std::sync::OnceLock::new();
+    LOOKUP.get_or_init(|| {
+        let mut map = HashMap::with_capacity(TILE_PATHS.len() * 2);
+        for (i, path) in TILE_PATHS.iter().enumerate() {
+            if let Some(path) = path {
+                map.insert(*path, i as u16);
+                if let Some(bare) = path.strip_suffix(".png") {
+                    map.entry(bare).or_insert(i as u16);
+                }
             }
         }
-    }
-    map
+        map
+    })
 }
 
 /// Tile for an element face: the reverse `TILE_PATHS` lookup of
@@ -369,6 +372,14 @@ pub fn build_chunk_mesh_with_models(
 ) -> MeshData {
     let mut mesh = MeshData::default();
     let tile_by_path = tile_lookup();
+    // Fallback element sets per block id, built once (they were rebuilt
+    // per cell for every unmodelled block).
+    static FALLBACKS: std::sync::OnceLock<Vec<Vec<ModelElement>>> = std::sync::OnceLock::new();
+    let fallbacks = FALLBACKS.get_or_init(|| {
+        (0..48)
+            .map(|i| fallback_elements(Block::from_id(i as u8)))
+            .collect::<Vec<_>>()
+    });
     let base_x = cx * CHUNK_X as i32;
     let base_z = cz * CHUNK_Z as i32;
 
@@ -391,11 +402,10 @@ pub fn build_chunk_mesh_with_models(
                             wz,
                             block,
                             &model.elements,
-                            &tile_by_path,
+                            tile_by_path,
                         );
                     }
                     _ => {
-                        let fallback = fallback_elements(block);
                         emit_elements(
                             &mut mesh,
                             world,
@@ -403,8 +413,8 @@ pub fn build_chunk_mesh_with_models(
                             wy,
                             wz,
                             block,
-                            &fallback,
-                            &tile_by_path,
+                            &fallbacks[block.id() as usize],
+                            tile_by_path,
                         );
                     }
                 }

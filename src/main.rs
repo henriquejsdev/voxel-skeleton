@@ -29,7 +29,7 @@ use voxel_skeleton::entity::{
     AnimState, EntityKind,
 };
 use voxel_skeleton::inventory::{break_drops, Inventory, Item, ItemStack};
-use voxel_skeleton::mesher::{build_chunk_mesh_with_models, dirty_chunks_for_edit};
+use voxel_skeleton::mesher::{build_chunk_mesh_with_models, dirty_chunks_for_edit, MeshData};
 use voxel_skeleton::model::{resolve_block_model, ResolvedModel};
 use voxel_skeleton::player::{block_cell_intersects_player, InputState, Player};
 use voxel_skeleton::raycast::raycast;
@@ -4209,16 +4209,18 @@ impl App {
         let _affected = self.world.apply_light_dirty_affected();
         // Remesh every loaded chunk that already has a mesh in memory so
         // the new model map applies without a restart.
-        for (cx, cz) in self.world.loaded_chunk_positions() {
-            let has_mesh = self
-                .renderer
-                .as_ref()
-                .map(|r| r.has_mesh(cx, cz))
-                .unwrap_or(false);
-            if !has_mesh {
-                continue;
-            }
-            let mesh = build_chunk_mesh_with_models(&self.world, cx, cz, &self.block_models);
+        let coords: Vec<(i32, i32)> = self
+            .world
+            .loaded_chunk_positions()
+            .into_iter()
+            .filter(|&(cx, cz)| {
+                self.renderer
+                    .as_ref()
+                    .map(|r| r.has_mesh(cx, cz))
+                    .unwrap_or(false)
+            })
+            .collect();
+        for ((cx, cz), mesh) in self.mesh_chunks_parallel(&coords) {
             if let Some(renderer) = &mut self.renderer {
                 renderer.set_chunk_mesh(cx, cz, &mesh);
             }
@@ -5408,20 +5410,66 @@ impl App {
     /// Bounded: only affected chunks that are loaded AND already have
     /// a mesh (unmeshed chunks get fresh light when `mesh_batch` later
     /// builds them); `skip` lists chunks the caller just rebuilt.
+    /// Builds meshes for many chunks across worker threads (bulk paths:
+    /// pack reload, light-affected remesh). Results keep input order.
+    /// Falls back to sequential for tiny batches.
+    fn mesh_chunks_parallel(&self, coords: &[(i32, i32)]) -> Vec<((i32, i32), MeshData)> {
+        let threads = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1)
+            .min(4)
+            .max(1);
+        if coords.len() <= 1 || threads == 1 {
+            return coords
+                .iter()
+                .map(|&(cx, cz)| {
+                    (
+                        (cx, cz),
+                        build_chunk_mesh_with_models(&self.world, cx, cz, &self.block_models),
+                    )
+                })
+                .collect();
+        }
+        let chunk_size = coords.len().div_ceil(threads);
+        std::thread::scope(|scope| {
+            let mut handles = Vec::new();
+            for slice in coords.chunks(chunk_size) {
+                let world = &self.world;
+                let models = &self.block_models;
+                handles.push(scope.spawn(move || {
+                    slice
+                        .iter()
+                        .map(|&(cx, cz)| {
+                            (
+                                (cx, cz),
+                                build_chunk_mesh_with_models(world, cx, cz, models),
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                }));
+            }
+            let mut out = Vec::with_capacity(coords.len());
+            for h in handles {
+                out.extend(h.join().expect("mesh worker panicked"));
+            }
+            out
+        })
+    }
+
     fn remesh_light_affected(&mut self, affected: Vec<(i32, i32)>, skip: &[(i32, i32)]) {
-        for (cx, cz) in affected {
-            if skip.contains(&(cx, cz)) || !self.world.loaded(cx, cz) {
-                continue;
-            }
-            let has_mesh = self
-                .renderer
-                .as_ref()
-                .map(|r| r.has_mesh(cx, cz))
-                .unwrap_or(false);
-            if !has_mesh {
-                continue;
-            }
-            let mesh = build_chunk_mesh_with_models(&self.world, cx, cz, &self.block_models);
+        let coords: Vec<(i32, i32)> = affected
+            .into_iter()
+            .filter(|&(cx, cz)| {
+                !skip.contains(&(cx, cz))
+                    && self.world.loaded(cx, cz)
+                    && self
+                        .renderer
+                        .as_ref()
+                        .map(|r| r.has_mesh(cx, cz))
+                        .unwrap_or(false)
+            })
+            .collect();
+        for ((cx, cz), mesh) in self.mesh_chunks_parallel(&coords) {
             if let Some(renderer) = &mut self.renderer {
                 renderer.set_chunk_mesh(cx, cz, &mesh);
             }

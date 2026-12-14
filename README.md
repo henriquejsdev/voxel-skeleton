@@ -34,13 +34,14 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.16.0-hostiles` (ver
-`versions/v0.16.0-hostiles/manifest.json`) — **zumbis e esqueletos** à
-noite (perseguição, golpes com knockback), **espadas** de madeira/pedra
-com dano e durabilidade por item, e **drops completos** de todos os mobs.
-Antes: LAN local Rust↔Rust sincronizando blocos/poses/chat, chat com
-comandos, 23 blocos novos, luz de bloco real, criativo completo e mundo
-Plano. A jornada continua: mais hostis/arco, fornalha, otimização e a 1.0.
+Versão atual do snapshot: `v0.17.0-opt` (ver
+`versions/v0.17.0-opt/manifest.json`) — **otimização do meshing**:
+construção de malhas em paralelo (até 4 threads) nos caminhos em lote e
+caches por bloco no mesher, sem nenhuma mudança visual. Antes: zumbis e
+esqueletos à noite, espadas com dano/durabilidade, drops completos de
+todos os mobs, LAN local Rust↔Rust, chat com comandos, 23 blocos novos
+com luz de bloco real, criativo completo e mundo Plano. A jornada
+continua: creeper/aranha/arco, fornalha e a 1.0 (worldgen Java).
 
 **Clean-room:** todo o código e todos os assets visuais deste repositório
 foram escritos do zero para este projeto. Nenhum código ou asset da Mojang
