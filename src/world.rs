@@ -2,14 +2,27 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::block::Block;
 use crate::inventory::ItemStack;
-use crate::noise::Noise2;
+use crate::javarandom::JavaRandom;
+use crate::noise::{ImprovedNoise, Noise2};
 
 /// World convention: x = east, y = up, z = south.
+///
+/// v0.24 (worldgen P4-lite): internal Y is the chunk-column index
+/// 0..383 (0 = bedrock). Java 1.21.11 spans Y −64..319, so
+/// `java_y = index + MIN_Y` and `index = java_y − MIN_Y`; sea level
+/// index 127 == Java 63. Public block coordinates in this codebase
+/// stay index-based for now (density/P2 becomes the Y authority later);
+/// generation targets Java heights through that mapping.
 pub const CHUNK_X: usize = 16;
-pub const CHUNK_Y: usize = 64;
+pub const CHUNK_Y: usize = 384;
 pub const CHUNK_Z: usize = 16;
 pub const CHUNK_VOLUME: usize = CHUNK_X * CHUNK_Y * CHUNK_Z;
-pub const SEA_LEVEL: i32 = 30;
+pub const MIN_Y: i32 = -64;
+pub const SEA_LEVEL: i32 = 127;
+/// Pre-v0.24 chunk image size (64 layers × 256). `put_chunk_bytes`
+/// still accepts it and pads with air above (bedrock-anchored, so old
+/// columns keep their shape; regenerated neighbours grow taller).
+pub const OLD_CHUNK_VOLUME: usize = 16 * 64 * 16;
 pub const DEFAULT_SEED: u64 = 1337;
 /// Global ore-density tuning knob: multiplies every row's expected tries.
 pub const ORE_DENSITY_SCALE: f64 = 1.0;
@@ -141,6 +154,10 @@ pub struct World {
     noise: Noise2,
     temp_noise: Noise2,
     hum_noise: Noise2,
+    /// Cave-carve fields (v0.24 interim until the P5 density caves):
+    /// two Java-exact ImprovedNoise fields from the P1 extraction.
+    cave_noise_a: ImprovedNoise,
+    cave_noise_b: ImprovedNoise,
     chunks: HashMap<(i32, i32), Chunk>,
     dirty: HashSet<(i32, i32)>,
     /// Chunks whose sky light may be stale (edited or bordering a new/
@@ -239,28 +256,35 @@ struct OreRow {
 /// (emerald extinct world-wide). At h>=40 the gate is rare but reachable:
 /// count(h>=40) ≈ 0.70% of columns (count(h>=41) ≈ 0.14%), first found
 /// near (-2084, 1500) for seed 1337.
-const EMERALD_MOUNTAIN_MIN_HEIGHT: i32 = 40;
+/// v0.24: the old gate (h >= 40 of a 4..=56 field) becomes the same
+/// highland fraction of the 65..=352 field: at/above SEA_LEVEL + 70
+/// (index 197 == Java Y 133). Reachability is pinned by
+/// `emerald_engages_in_highland_chunk`.
+const EMERALD_MOUNTAIN_MIN_HEIGHT: i32 = SEA_LEVEL + 70;
 
+/// Bands remapped old-index → v0.24 index by `old * 4 + 2` (bedrock
+/// stays at the bottom, deep bands stay deep, high bands reach true
+/// Java heights); tries/sizes/discards unchanged.
 const ORE_ROWS: &[OreRow] = &[
-    OreRow { block: Block::CoalOre, min_y: 12, max_y: 50, expected_tries: 4.0, size: 17, discard: 0.5, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::CoalOre, min_y: 45, max_y: 62, expected_tries: 2.9, size: 17, discard: 0.0, trapezoid: false, mountain_only: false },
-    OreRow { block: Block::IronOre, min_y: 34, max_y: 62, expected_tries: 10.9, size: 9, discard: 0.0, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::IronOre, min_y: 8, max_y: 28, expected_tries: 2.5, size: 9, discard: 0.0, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::IronOre, min_y: 1, max_y: 32, expected_tries: 2.3, size: 4, discard: 0.0, trapezoid: false, mountain_only: false },
-    OreRow { block: Block::CopperOre, min_y: 9, max_y: 41, expected_tries: 1.2, size: 10, discard: 0.0, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::CopperOre, min_y: 9, max_y: 41, expected_tries: 1.2, size: 20, discard: 0.0, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::GoldOre, min_y: 1, max_y: 21, expected_tries: 0.8, size: 9, discard: 0.5, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::GoldOre, min_y: 1, max_y: 4, expected_tries: 0.1, size: 9, discard: 0.5, trapezoid: false, mountain_only: false },
-    OreRow { block: Block::GoldOre, min_y: 21, max_y: 56, expected_tries: 1.95, size: 9, discard: 0.0, trapezoid: false, mountain_only: false },
-    OreRow { block: Block::RedstoneOre, min_y: 1, max_y: 16, expected_tries: 0.8, size: 8, discard: 0.0, trapezoid: false, mountain_only: false },
-    OreRow { block: Block::RedstoneOre, min_y: 1, max_y: 7, expected_tries: 0.8, size: 8, discard: 0.0, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::LapisOre, min_y: 7, max_y: 21, expected_tries: 0.4, size: 7, discard: 0.0, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::LapisOre, min_y: 1, max_y: 30, expected_tries: 0.9, size: 7, discard: 1.0, trapezoid: false, mountain_only: false },
-    OreRow { block: Block::DiamondOre, min_y: 1, max_y: 17, expected_tries: 0.7, size: 4, discard: 0.5, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::DiamondOre, min_y: 1, max_y: 17, expected_tries: 0.4, size: 8, discard: 1.0, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::DiamondOre, min_y: 1, max_y: 11, expected_tries: 0.3, size: 8, discard: 0.5, trapezoid: false, mountain_only: false },
-    OreRow { block: Block::DiamondOre, min_y: 1, max_y: 17, expected_tries: 0.01, size: 12, discard: 0.7, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::EmeraldOre, min_y: 9, max_y: 62, expected_tries: 2.0, size: 3, discard: 0.0, trapezoid: true, mountain_only: true },
+    OreRow { block: Block::CoalOre, min_y: 50, max_y: 202, expected_tries: 4.0, size: 17, discard: 0.5, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::CoalOre, min_y: 182, max_y: 250, expected_tries: 2.9, size: 17, discard: 0.0, trapezoid: false, mountain_only: false },
+    OreRow { block: Block::IronOre, min_y: 138, max_y: 250, expected_tries: 10.9, size: 9, discard: 0.0, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::IronOre, min_y: 34, max_y: 114, expected_tries: 2.5, size: 9, discard: 0.0, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::IronOre, min_y: 6, max_y: 130, expected_tries: 2.3, size: 4, discard: 0.0, trapezoid: false, mountain_only: false },
+    OreRow { block: Block::CopperOre, min_y: 38, max_y: 166, expected_tries: 1.2, size: 10, discard: 0.0, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::CopperOre, min_y: 38, max_y: 166, expected_tries: 1.2, size: 20, discard: 0.0, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::GoldOre, min_y: 6, max_y: 86, expected_tries: 0.8, size: 9, discard: 0.5, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::GoldOre, min_y: 6, max_y: 18, expected_tries: 0.1, size: 9, discard: 0.5, trapezoid: false, mountain_only: false },
+    OreRow { block: Block::GoldOre, min_y: 86, max_y: 226, expected_tries: 1.95, size: 9, discard: 0.0, trapezoid: false, mountain_only: false },
+    OreRow { block: Block::RedstoneOre, min_y: 6, max_y: 66, expected_tries: 0.8, size: 8, discard: 0.0, trapezoid: false, mountain_only: false },
+    OreRow { block: Block::RedstoneOre, min_y: 6, max_y: 30, expected_tries: 0.8, size: 8, discard: 0.0, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::LapisOre, min_y: 30, max_y: 86, expected_tries: 0.4, size: 7, discard: 0.0, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::LapisOre, min_y: 6, max_y: 122, expected_tries: 0.9, size: 7, discard: 1.0, trapezoid: false, mountain_only: false },
+    OreRow { block: Block::DiamondOre, min_y: 6, max_y: 70, expected_tries: 0.7, size: 4, discard: 0.5, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::DiamondOre, min_y: 6, max_y: 70, expected_tries: 0.4, size: 8, discard: 1.0, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::DiamondOre, min_y: 6, max_y: 46, expected_tries: 0.3, size: 8, discard: 0.5, trapezoid: false, mountain_only: false },
+    OreRow { block: Block::DiamondOre, min_y: 6, max_y: 70, expected_tries: 0.01, size: 12, discard: 0.7, trapezoid: true, mountain_only: false },
+    OreRow { block: Block::EmeraldOre, min_y: 38, max_y: 250, expected_tries: 2.0, size: 3, discard: 0.0, trapezoid: true, mountain_only: true },
 ];
 
 fn set_leaf(chunk: &mut Chunk, x: i32, y: i32, z: i32) {
@@ -325,11 +349,15 @@ fn build_spruce_cone(chunk: &mut Chunk, lx: i32, lz: i32, top: i32) {
 
 impl World {
     pub fn new(seed: u64) -> Self {
+        let mut cave_rng_a = JavaRandom::new((seed ^ 0xCA11_1A17) as i64);
+        let mut cave_rng_b = JavaRandom::new((seed ^ 0xCA11_1B22) as i64);
         Self {
             seed,
             noise: Noise2::new(seed),
             temp_noise: Noise2::new(seed ^ 0x7E57),
             hum_noise: Noise2::new(seed ^ 0x8BAD),
+            cave_noise_a: ImprovedNoise::new(&mut cave_rng_a),
+            cave_noise_b: ImprovedNoise::new(&mut cave_rng_b),
             chunks: HashMap::new(),
             dirty: HashSet::new(),
             light_dirty: HashSet::new(),
@@ -382,9 +410,16 @@ impl World {
         if self.flat {
             return 3;
         }
-        let h =
-            34 + (self.noise.fbm(x as f32 * 0.012, z as f32 * 0.012, 4) * 10.0) as i32;
-        h.clamp(4, 56)
+        // v0.24 rescale of the legacy field onto Java heights: the fbm
+        // term (was 34 ± 10 over sea 30) now spans sea 127 ± 45, plus a
+        // mountain boost from a second, wider field so highland columns
+        // reach Java-like peaks (index ~260+ == Java Y ~200). The exact
+        // P2 density evaluator replaces this shaping later; the column
+        // range and sea level are already the Java ones.
+        let v = self.noise.fbm(x as f32 * 0.012, z as f32 * 0.012, 4);
+        let m = self.noise.fbm(x as f32 * 0.004 + 913.7, z as f32 * 0.004 + 913.7, 3);
+        let boost = ((m - 0.45).max(0.0) * 160.0) as i32;
+        (SEA_LEVEL + (v * 45.0) as i32 + boost).clamp(65, 352)
     }
 
     pub fn temperature_at(&self, x: i32, z: i32) -> f32 {
@@ -614,11 +649,57 @@ impl World {
                         if chunk.get(lx, y, lz).is_opaque() {
                             break;
                         }
-                        queue.push_back((
-                            base_x.wrapping_add(lx as i32),
-                            y as i32,
-                            base_z.wrapping_add(lz as i32),
-                        ));
+                    }
+                }
+            }
+        }
+
+        // 1b) Frontier queue (v0.24 optimization, provably equivalent to
+        // pushing every seeded cell): a seeded cell enters the BFS only
+        // if it can actually improve some neighbour in a target chunk —
+        // opaque neighbour storing `v`, or open neighbour taking `v-1`.
+        // Pure-sky neighbourhoods (15 next to 15) change nothing, which
+        // at height 384 is ~250 wasted queue entries per column. Cells
+        // improved later are queued by the BFS itself exactly as before.
+        for &(cx, cz) in targets {
+            let base_x = cx.wrapping_mul(CHUNK_X as i32);
+            let base_z = cz.wrapping_mul(CHUNK_Z as i32);
+            let sky = new_light.get(&(cx, cz)).expect("target chunk present");
+            let chunk = &self.chunks[&(cx, cz)];
+            for lx in 0..CHUNK_X as i32 {
+                for lz in 0..CHUNK_Z as i32 {
+                    for y in 0..CHUNK_Y as i32 {
+                        let idx = chunk.index(lx as usize, y as usize, lz as usize);
+                        let v = sky[idx];
+                        if v == 0 || chunk.get(lx as usize, y as usize, lz as usize).is_opaque() {
+                            continue;
+                        }
+                        let (wx, wy, wz) = (base_x + lx, y, base_z + lz);
+                        let improves = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
+                            .iter()
+                            .any(|&(dx, dy, dz)| {
+                                let (nx, ny, nz) = (wx + dx, wy + dy, wz + dz);
+                                if !(0..CHUNK_Y as i32).contains(&ny) {
+                                    return false;
+                                }
+                                let nc = (nx.div_euclid(CHUNK_X as i32), nz.div_euclid(CHUNK_Z as i32));
+                                if !target_set.contains(&nc) {
+                                    return false;
+                                }
+                                let nlx = nx.rem_euclid(CHUNK_X as i32) as usize;
+                                let nlz = nz.rem_euclid(CHUNK_Z as i32) as usize;
+                                let nchunk = &self.chunks[&nc];
+                                let nidx = nchunk.index(nlx, ny as usize, nlz);
+                                let nsky = new_light[&nc][nidx];
+                                if nchunk.get(nlx, ny as usize, nlz).is_opaque() {
+                                    nsky < v
+                                } else {
+                                    nsky < v.saturating_sub(1)
+                                }
+                            });
+                        if improves {
+                            queue.push_back((wx, wy, wz));
+                        }
                     }
                 }
             }
@@ -982,9 +1063,18 @@ impl World {
     /// chunk starts zeroed and is recomputed immediately, with its
     /// neighbourhood queued for a converged `apply_light_dirty` pass.
     pub fn put_chunk_bytes(&mut self, cx: i32, cz: i32, data: Vec<u8>) -> bool {
-        if data.len() != CHUNK_VOLUME {
+        // v0.24: accept the pre-384 image (64 layers, same per-layer
+        // layout) and pad with air above — old saves keep their shape
+        // bedrock-anchored; anything else is rejected untouched.
+        let data = if data.len() == CHUNK_VOLUME {
+            data
+        } else if data.len() == OLD_CHUNK_VOLUME {
+            let mut padded = vec![Block::Air.id(); CHUNK_VOLUME];
+            padded[..OLD_CHUNK_VOLUME].copy_from_slice(&data);
+            padded
+        } else {
             return false;
-        }
+        };
         self.chunks.insert((cx, cz), Chunk::from_data(data));
         self.dirty.remove(&(cx, cz));
         self.recompute_light(cx, cz);
@@ -994,6 +1084,27 @@ impl World {
 
     pub fn mark_clean(&mut self, cx: i32, cz: i32) {
         self.dirty.remove(&(cx, cz));
+    }
+
+    /// Topmost non-air Y index in a column (−1 when the chunk is not
+    /// loaded or the column is all air). Mesher fast path: at height
+    /// 384 most cells are air, so meshing stops at the column top
+    /// instead of visiting every layer (identical output — air emits
+    /// no faces).
+    pub fn column_top(&self, x: i32, z: i32) -> i32 {
+        let cx = x.div_euclid(CHUNK_X as i32);
+        let cz = z.div_euclid(CHUNK_Z as i32);
+        let lx = x.rem_euclid(CHUNK_X as i32) as usize;
+        let lz = z.rem_euclid(CHUNK_Z as i32) as usize;
+        let Some(chunk) = self.chunks.get(&(cx, cz)) else {
+            return -1;
+        };
+        for y in (0..CHUNK_Y).rev() {
+            if chunk.data[chunk.index(lx, y, lz)] != Block::Air.id() {
+                return y as i32;
+            }
+        }
+        -1
     }
 
     /// Ore pass (report §7.3): per row, fractional tries (`floor` plus a
@@ -1102,7 +1213,7 @@ impl World {
                     // out of band.
                     if (0..CHUNK_X as i32).contains(&nx)
                         && (0..CHUNK_Z as i32).contains(&nz)
-                        && (1..=62).contains(&ny)
+                        && (1..CHUNK_Y as i32 - 1).contains(&ny)
                         && ny >= row.min_y
                         && ny <= row.max_y
                     {
@@ -1168,26 +1279,65 @@ impl World {
                         _ => (Block::Grass, &[Block::Dirt, Block::Dirt, Block::Dirt]),
                     }
                 };
-                for y in 0..CHUNK_Y as i32 {
+                // Fill only up to the waterline/surface: cells above are
+                // already Air in a fresh chunk (the 384-tall loop used to
+                // visit them all — pure waste at the new height).
+                let fill_top = h.max(SEA_LEVEL);
+                for y in 0..=fill_top {
                     let block = if y == 0 {
                         Block::Bedrock
                     } else if y > h {
-                        if h < SEA_LEVEL && y <= SEA_LEVEL {
-                            Block::Water
-                        } else {
-                            Block::Air
-                        }
+                        Block::Water
                     } else if y == h {
                         top_block
                     } else if (h - y - 1) < subsoil.len() as i32 {
                         subsoil[(h - y - 1) as usize]
-                    } else if y <= 11 {
+                    } else if y <= SEA_LEVEL - 55 {
+                        // Java stone->deepslate boundary at Y 8 (index 72).
                         Block::Deepslate
                     } else {
                         Block::Stone
                     };
                     if block != Block::Air {
                         chunk.set(lx, y as usize, lz, block);
+                    }
+                }
+            }
+        }
+
+        // Caves (v0.24 interim; P5 replaces this with the Java density
+        // cave graph): worm tunnels where both ImprovedNoise fields run
+        // high, clamped away from the surface (5) and the bedrock floor.
+        // Runs before ores so veins can re-fill cave-adjacent stone the
+        // same way Java's density+ore order does.
+        for lx in 0..CHUNK_X {
+            for lz in 0..CHUNK_Z {
+                let wx = base_x + lx as i32;
+                let wz = base_z + lz as i32;
+                let h = self.height_at(wx, wz);
+                let top = h - 5;
+                if top <= 6 {
+                    continue;
+                }
+                for y in 6..top {
+                    let n1 = self.cave_noise_a.noise(
+                        wx as f64 * 0.05,
+                        y as f64 * 0.11,
+                        wz as f64 * 0.05,
+                    );
+                    if n1 <= 0.58 {
+                        continue;
+                    }
+                    let n2 = self.cave_noise_b.noise(
+                        wx as f64 * 0.021,
+                        y as f64 * 0.05,
+                        wz as f64 * 0.021,
+                    );
+                    if n2 > 0.35 {
+                        let cell = chunk.get(lx, y as usize, lz);
+                        if cell == Block::Stone || cell == Block::Deepslate {
+                            chunk.set(lx, y as usize, lz, Block::Air);
+                        }
                     }
                 }
             }
@@ -1225,7 +1375,7 @@ impl World {
                         Biome::Forest if surface == Block::Grass => (0.035, 4, 7, false),
                         Biome::Taiga if surface == Block::Grass => (0.035, 5, 8, true),
                         Biome::SnowyPlains if surface == Block::SnowyGrass => (0.001, 5, 8, true),
-                        Biome::Jungle if surface == Block::Grass && h <= 46 => (0.10, 4, 12, false),
+                        Biome::Jungle if surface == Block::Grass && h <= SEA_LEVEL + 40 => (0.10, 4, 12, false),
                         _ => continue,
                     };
                 if biome == Biome::Forest {
@@ -1324,9 +1474,10 @@ mod tests {
     #[test]
     fn constants_match_brief() {
         assert_eq!(CHUNK_X, 16);
-        assert_eq!(CHUNK_Y, 64);
+        assert_eq!(CHUNK_Y, 384);
         assert_eq!(CHUNK_Z, 16);
-        assert_eq!(SEA_LEVEL, 30);
+        assert_eq!(SEA_LEVEL, 127);
+        assert_eq!(MIN_Y, -64);
         assert_eq!(DEFAULT_SEED, 1337);
         assert_eq!(ORE_DENSITY_SCALE, 1.0);
     }
@@ -1336,13 +1487,13 @@ mod tests {
         let mut chunk = Chunk::new();
         // Fresh chunk is all Air.
         assert_eq!(chunk.get(0, 0, 0), Block::Air);
-        assert_eq!(chunk.get(15, 63, 15), Block::Air);
+        assert_eq!(chunk.get(15, 383, 15), Block::Air);
 
         chunk.set(1, 2, 3, Block::Stone);
-        chunk.set(15, 63, 15, Block::Glass);
+        chunk.set(15, 383, 15, Block::Glass);
         chunk.set(0, 0, 0, Block::Bedrock);
         assert_eq!(chunk.get(1, 2, 3), Block::Stone);
-        assert_eq!(chunk.get(15, 63, 15), Block::Glass);
+        assert_eq!(chunk.get(15, 383, 15), Block::Glass);
         assert_eq!(chunk.get(0, 0, 0), Block::Bedrock);
         // Distinct local coords must not alias.
         assert_eq!(chunk.get(2, 2, 3), Block::Air);
@@ -1428,10 +1579,10 @@ mod tests {
             }
         }
         assert_eq!(count, 25);
-        // Outside any loaded chunk -> Air; y outside 0..64 -> Air.
+        // Outside any loaded chunk -> Air; y outside 0..384 -> Air.
         assert_eq!(w.get_block(1000, 10, 1000), Block::Air);
         assert_eq!(w.get_block(0, -1, 0), Block::Air);
-        assert_eq!(w.get_block(0, 64, 0), Block::Air);
+        assert_eq!(w.get_block(0, 384, 0), Block::Air);
     }
 
     #[test]
@@ -1465,7 +1616,7 @@ mod tests {
         // set_block fails cleanly when chunk is absent or y is outside.
         assert!(!w.set_block(1000, 10, 1000, Block::Stone));
         assert!(!w.set_block(-1, -1, -1, Block::Stone));
-        assert!(!w.set_block(-1, 64, -1, Block::Stone));
+        assert!(!w.set_block(-1, 384, -1, Block::Stone));
     }
 
     #[test]
@@ -1475,8 +1626,8 @@ mod tests {
             for z in (-200..200).step_by(7) {
                 let h = w.height_at(x, z);
                 assert!(
-                    (4..=56).contains(&h),
-                    "height {h} out of 4..=56 at ({x}, {z})"
+                    (65..=352).contains(&h),
+                    "height {h} out of 65..=352 at ({x}, {z})"
                 );
             }
         }
@@ -1529,7 +1680,7 @@ mod tests {
 
         // Failed edits must not mark anything dirty.
         assert!(!w.set_block(1000, 10, 1000, Block::Stone));
-        assert!(!w.set_block(3, 64, 4, Block::Stone));
+        assert!(!w.set_block(3, 384, 4, Block::Stone));
         assert_eq!(w.dirty_chunks(), vec![(-1, 0), (0, 0)]);
 
         w.mark_clean(0, 0);
@@ -1577,42 +1728,42 @@ mod tests {
     fn biome_for_threshold_table() {
         // Ocean wins by height, whatever the climate says.
         assert_eq!(biome_for(0.8, 0.4, SEA_LEVEL - 1), Biome::Ocean);
-        assert_eq!(biome_for(2.0, 0.0, 4), Biome::Ocean);
-        assert_eq!(biome_for(0.0, 1.0, 29), Biome::Ocean);
+        assert_eq!(biome_for(2.0, 0.0, 65), Biome::Ocean);
+        assert_eq!(biome_for(0.0, 1.0, SEA_LEVEL - 1), Biome::Ocean);
         // surface_y == SEA_LEVEL is land, not ocean.
         assert_ne!(biome_for(0.8, 0.4, SEA_LEVEL), Biome::Ocean);
 
         // Desert: temp >= 1.35 && down <= 0.35 (both bounds inclusive).
-        assert_eq!(biome_for(1.35, 0.35, 40), Biome::Desert);
-        assert_eq!(biome_for(2.0, 0.0, 40), Biome::Desert);
-        assert_eq!(biome_for(1.34, 0.0, 40), Biome::Plains);
-        assert_eq!(biome_for(1.35, 0.36, 40), Biome::Plains);
+        assert_eq!(biome_for(1.35, 0.35, SEA_LEVEL + 10), Biome::Desert);
+        assert_eq!(biome_for(2.0, 0.0, SEA_LEVEL + 10), Biome::Desert);
+        assert_eq!(biome_for(1.34, 0.0, SEA_LEVEL + 10), Biome::Plains);
+        assert_eq!(biome_for(1.35, 0.36, SEA_LEVEL + 10), Biome::Plains);
 
         // SnowyPlains: temp <= 0.18, checked before Taiga/Forest.
-        assert_eq!(biome_for(0.18, 0.0, 40), Biome::SnowyPlains);
-        assert_eq!(biome_for(0.0, 0.9, 40), Biome::SnowyPlains);
-        assert_eq!(biome_for(0.19, 0.9, 40), Biome::Taiga);
+        assert_eq!(biome_for(0.18, 0.0, SEA_LEVEL + 10), Biome::SnowyPlains);
+        assert_eq!(biome_for(0.0, 0.9, SEA_LEVEL + 10), Biome::SnowyPlains);
+        assert_eq!(biome_for(0.19, 0.9, SEA_LEVEL + 10), Biome::Taiga);
 
         // Taiga: temp < 0.48 && down >= 0.50.
-        assert_eq!(biome_for(0.47, 0.50, 40), Biome::Taiga);
-        assert_eq!(biome_for(0.25, 0.8, 40), Biome::Taiga);
-        assert_eq!(biome_for(0.47, 0.49, 40), Biome::Plains);
+        assert_eq!(biome_for(0.47, 0.50, SEA_LEVEL + 10), Biome::Taiga);
+        assert_eq!(biome_for(0.25, 0.8, SEA_LEVEL + 10), Biome::Taiga);
+        assert_eq!(biome_for(0.47, 0.49, SEA_LEVEL + 10), Biome::Plains);
         // temp == 0.48 exits Taiga; wet enough there falls through to Forest.
-        assert_eq!(biome_for(0.48, 0.8, 40), Biome::Forest);
+        assert_eq!(biome_for(0.48, 0.8, SEA_LEVEL + 10), Biome::Forest);
 
         // Jungle: temp >= 0.82 && down >= 0.62.
-        assert_eq!(biome_for(0.82, 0.62, 40), Biome::Jungle);
-        assert_eq!(biome_for(0.95, 0.9, 40), Biome::Jungle);
-        assert_eq!(biome_for(0.82, 0.61, 40), Biome::Forest);
-        assert_eq!(biome_for(0.81, 0.9, 40), Biome::Forest);
+        assert_eq!(biome_for(0.82, 0.62, SEA_LEVEL + 10), Biome::Jungle);
+        assert_eq!(biome_for(0.95, 0.9, SEA_LEVEL + 10), Biome::Jungle);
+        assert_eq!(biome_for(0.82, 0.61, SEA_LEVEL + 10), Biome::Forest);
+        assert_eq!(biome_for(0.81, 0.9, SEA_LEVEL + 10), Biome::Forest);
 
         // Forest: down >= 0.58 && temp >= 0.42 (and not Jungle above).
-        assert_eq!(biome_for(0.70, 0.58, 40), Biome::Forest);
-        assert_eq!(biome_for(0.70, 0.57, 40), Biome::Plains);
+        assert_eq!(biome_for(0.70, 0.58, SEA_LEVEL + 10), Biome::Forest);
+        assert_eq!(biome_for(0.70, 0.57, SEA_LEVEL + 10), Biome::Plains);
 
         // Else Plains (vanilla plains climate and a mild temperate cell).
-        assert_eq!(biome_for(0.8, 0.4, 40), Biome::Plains);
-        assert_eq!(biome_for(0.5, 0.5, 40), Biome::Plains);
+        assert_eq!(biome_for(0.8, 0.4, SEA_LEVEL + 10), Biome::Plains);
+        assert_eq!(biome_for(0.5, 0.5, SEA_LEVEL + 10), Biome::Plains);
     }
 
     #[test]
@@ -1730,15 +1881,16 @@ mod tests {
                                 y < surface,
                                 "ore {b:?} at/above surface ({x}, {z}) y={y} h={surface}"
                             );
+                            // v0.24 bands: unions of the remapped ORE_ROWS.
                             let in_band = match b {
-                                Block::CoalOre => (12..=62).contains(&y),
-                                Block::IronOre => (1..=32).contains(&y) || (34..=62).contains(&y),
-                                Block::CopperOre => (9..=41).contains(&y),
-                                Block::GoldOre => (1..=56).contains(&y),
-                                Block::RedstoneOre => (1..=16).contains(&y),
-                                Block::LapisOre => (1..=30).contains(&y),
-                                Block::DiamondOre => y <= 17,
-                                Block::EmeraldOre => (9..=62).contains(&y),
+                                Block::CoalOre => (50..=250).contains(&y),
+                                Block::IronOre => (6..=250).contains(&y),
+                                Block::CopperOre => (38..=166).contains(&y),
+                                Block::GoldOre => (6..=226).contains(&y),
+                                Block::RedstoneOre => (6..=66).contains(&y),
+                                Block::LapisOre => (6..=122).contains(&y),
+                                Block::DiamondOre => (6..=70).contains(&y),
+                                Block::EmeraldOre => (38..=250).contains(&y),
                                 _ => unreachable!(),
                             };
                             assert!(in_band, "ore {b:?} out of remapped band at y={y} ({x}, {z})");
@@ -1785,7 +1937,7 @@ mod tests {
                 for lx in 0..16 {
                     for lz in 0..16 {
                         let (x, z) = (cx * 16 + lx, cz * 16 + lz);
-                        for y in 0..64 {
+                        for y in 0..CHUNK_Y as i32 {
                             let b = w2.get_block(x, y, z);
                             if is_ore_block(b) {
                                 *counts2.entry(b).or_default() += 1;
@@ -1964,6 +2116,68 @@ mod tests {
 
         assert!(!w.put_chunk_bytes(4, 4, vec![0u8; 100]));
         assert!(!w.loaded(4, 4));
+    }
+
+    #[test]
+    fn caves_carve_air_pockets_below_surface() {
+        // v0.24: the ImprovedNoise worm carve must remove a real volume
+        // of stone below the surface (and never breach the top 5 cells
+        // or the bedrock floor). Count over a 3x3-chunk fixture.
+        let mut w = World::new(DEFAULT_SEED);
+        let mut carved = 0usize;
+        for cx in -1..=1 {
+            for cz in -1..=1 {
+                w.ensure_chunk(cx, cz);
+            }
+        }
+        for x in -16..32 {
+            for z in -16..32 {
+                let h = w.height_at(x, z);
+                for y in 6..h - 5 {
+                    let b = w.get_block(x, y, z);
+                    assert_ne!(b, Block::Bedrock, "caves must not reach bedrock");
+                    if b == Block::Air {
+                        carved += 1;
+                    }
+                }
+                // Surface band untouched by the carve.
+                assert_ne!(w.get_block(x, h, z), Block::Air, "surface intact");
+            }
+        }
+        assert!(carved > 0, "expected carved cave pockets, got 0");
+    }
+
+    #[test]
+    fn put_chunk_bytes_migrates_old_64_high_image() {
+        // Pre-v0.24 image: 64 layers; the same cell must land at the
+        // same index, air above, and oversize/garbage stays rejected.
+        let mut w = World::new(DEFAULT_SEED);
+        let mut old = vec![Block::Air.id(); OLD_CHUNK_VOLUME];
+        // (x=1,y=2,z=3) in the (y*16+z)*16+x layout.
+        old[(2 * 16 + 3) * 16 + 1] = Block::Stone.id();
+        old[(0 * 16 + 0) * 16 + 0] = Block::Bedrock.id();
+        assert!(w.put_chunk_bytes(0, 0, old));
+        assert_eq!(w.get_block(1, 2, 3), Block::Stone);
+        assert_eq!(w.get_block(0, 0, 0), Block::Bedrock);
+        assert_eq!(w.get_block(1, 200, 3), Block::Air, "padded air above old top");
+        assert_eq!(w.column_top(1, 3), 2);
+        assert!(!w.put_chunk_bytes(1, 1, vec![0u8; OLD_CHUNK_VOLUME + 1]));
+    }
+
+    #[test]
+    fn column_top_matches_surface_and_edits() {
+        let mut w = World::new(DEFAULT_SEED);
+        w.ensure_chunk(0, 0);
+        let scan_top = |w: &World, x: i32, z: i32| {
+            (0..CHUNK_Y as i32)
+                .rev()
+                .find(|&y| w.get_block(x, y, z) != Block::Air)
+                .unwrap_or(-1)
+        };
+        assert_eq!(w.column_top(3, 4), scan_top(&w, 3, 4));
+        assert!(w.set_block(3, 383, 4, Block::Glass));
+        assert_eq!(w.column_top(3, 4), 383);
+        assert_eq!(w.column_top(1000, 1000), -1, "unloaded chunk");
     }
 
     // ---- Sky-light propagation (v0.10 Task 3) ----
@@ -2190,7 +2404,7 @@ mod tests {
         let w = World::new(DEFAULT_SEED);
         // Documented rule: unloaded chunk -> 15 at/above CHUNK_Y, else 0.
         assert_eq!(w.light_at(1000, CHUNK_Y as i32, 1000), 15);
-        assert_eq!(w.light_at(1000, 200, 1000), 15);
+        assert_eq!(w.light_at(1000, 200, 1000), 0, "inside build height, unloaded chunk");
         assert_eq!(w.light_at(1000, CHUNK_Y as i32 - 1, 1000), 0);
         assert_eq!(w.light_at(1000, 10, 1000), 0);
         assert_eq!(w.light_at(1000, -1, 1000), 0);

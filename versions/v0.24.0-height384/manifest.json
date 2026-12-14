@@ -1,0 +1,50 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.24.0-height384",
+    "previous_version": "0.23.0-interactions",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "67AA5E48F6130C7894BDDAB58101DA73D25476F190AFEC3AC6168575F53BD333",
+        "bytes": 29905993,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "altura 384 (v0.24.0-height384, worldgen P4-lite): mundo vai de 64 para 384 de altura nos moldes do Java 1.21.11 (MIN_Y=-64..319; indice interno 0=bedrock, mar no indice 127 = Java Y63). Terreno remapeado: planicies perto do mar Java, montanhas com boost de segunda noise ate indice ~352 (Java ~288). Fronteira pedra->deepslate no indice 72 (Java Y8). Minérios remapeados (banda antiga x4+2) e gate de esmeralda em SEA+70.",
+        "cavernas (interim ate P5): tuneis escavados por dois campos ImprovedNoise (extracao P1, bit-exatos): worm onde noiseA>0.58 e noiseB>0.35, longe da superficie (5) e do bedrock. Antes dos minerios, igual a ordem do Java.",
+        "compatibilidade: saves antigos (chunk de 16384 bytes, 64 camadas) continuam carregando — put_chunk_bytes aceita a imagem antiga e completa com ar acima (bedrock ancorado); chunks novos geram na altura nova (costuras possiveis na borda de mundo antigo). Seeds e ids de bloco inalterados."
+    ],
+    "optimization": [
+        "mesher para no topo de cada coluna (World::column_top): a 384 de altura a maior parte das celulas e ar — saida identica, sem visitar camada vazia",
+        "geracao preenche so ate a superficie/linha d'agua (antes visitava as 384 camadas)",
+        "sky-light: seed por coluna sem enfileirar o ceu inteiro — so celulas de fronteira que podem melhorar um vizinho entram na BFS (equivalencia provada pelos testes de luz existentes: valores exatos mantidos)"
+    ],
+    "tests": {
+        "lib": 330,
+        "bin": 157,
+        "total": 487
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; mundo novo ja nasce com 384 de altura e cavernas; saves antigos abrem normalmente."
+    },
+    "scope_notes": [
+        "Coordenadas publicas seguem indice 0..383 (Java Y = indice - 64); a troca completa para Y Java e o avaliador de densidade P2/P3 seguem no plano. Cavernas sao placeholder comportamental ate o grafo de densidade P5.",
+        "Clean-room mantido."
+    ],
+    "known_limitations": [
+        "sem avaliador de densidade Java (P2/P3) ainda: mesma seed nao gera o mesmo relevo que o Java — alturas/faixas sao as do Java, o campo e o nosso",
+        "sem lava/aquiferos/carvers (P5); colisao segue cubo cheio",
+        "JavaRandom/ImprovedNoise sao primitivas exatas (P1), mas ainda nao alimentam o relevo/biomas/clima"
+    ],
+    "roadmap": [
+        "P2 avaliador de densidade + P3 clima/biomas por coluna (prova seed-identical); P5 cavernas/aquiferos/carvers verdadeiros; depois blocos/redstone/baus (prioridade 2 do levantamento)"
+    ]
+}

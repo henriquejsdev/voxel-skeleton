@@ -9175,7 +9175,7 @@ mod tests {
         let mut w = World::new(DEFAULT_SEED);
         w.ensure_chunk(0, 0);
         for x in 0..16 {
-            for y in 0..64 {
+            for y in 0..384 {
                 for z in 0..16 {
                     assert!(w.set_block(x, y, z, Block::Air));
                 }

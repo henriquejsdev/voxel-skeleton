@@ -408,7 +408,11 @@ pub fn build_chunk_mesh_with_models(
 
     for lx in 0..CHUNK_X as i32 {
         for lz in 0..CHUNK_Z as i32 {
-            for ly in 0..CHUNK_Y as i32 {
+            // Stop at the column top: air above emits no faces, and at
+            // height 384 most layers are air (identical mesh, far less
+            // work — get_block also stops hash-probing empty space).
+            let top = world.column_top(base_x + lx, base_z + lz);
+            for ly in 0..=top {
                 let (wx, wy, wz) = (base_x + lx, ly, base_z + lz);
                 let block = world.get_block(wx, wy, wz);
                 if block == Block::Air {

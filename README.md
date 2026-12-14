@@ -34,8 +34,15 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.23.0-interactions` (ver
-`versions/v0.23.0-interactions/manifest.json`) — **interações de uso**:
+Versão atual do snapshot: `v0.24.0-height384` (ver
+`versions/v0.24.0-height384/manifest.json`) — **mundo de 384 de altura**
+nos moldes do Java 1.21.11 (MIN_Y −64, mar em Java Y63, montanhas
+altas, fronteira deepslate em Java Y8), **cavernas** escavadas por
+noise 3D, minérios remapeados pras faixas verdadeiras e saves antigos
+migrados automaticamente (chunk de 64 camadas completado com ar);
+otimizações por trás dos panos (mesher para no topo da coluna, luz de
+céu só enfileira fronteiras) sem mudar nenhum observável; antes:
+**interações de uso**:
 clique direito abre/fecha portas e trapdoors (as duas metades juntas,
 ids 80-91) e acende/apaga velas (ids 92-94, luz 3), sneak coloca bloco;
 antes: **portas**
