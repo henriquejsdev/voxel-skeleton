@@ -949,6 +949,8 @@ struct Particle {
     vel: [f32; 3],
     age: f32,
     life: f32,
+    /// Atlas tile override (block debris / crumbs); `None` = kind default.
+    tile: Option<u16>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -957,6 +959,8 @@ enum ParticleKind {
     Heart,
     /// Grey poof when a mob dies/despawns (stone tile).
     Poof,
+    /// Block debris / crumbs: always carries an explicit tile.
+    BlockDebris,
 }
 
 const PARTICLE_GRAVITY: f32 = 9.0;
@@ -965,6 +969,7 @@ fn particle_tile(kind: ParticleKind) -> u16 {
     match kind {
         ParticleKind::Heart => 40, // redstone item icon (red)
         ParticleKind::Poof => 3,   // stone (grey)
+        ParticleKind::BlockDebris => 3, // explicit tile always set
     }
 }
 
@@ -982,7 +987,67 @@ fn spawn_particle(particles: &mut Vec<Particle>, kind: ParticleKind, pos: [f32; 
         vel: [r(0, 1.2), 1.6 + r(1, 0.6), r(2, 1.2)],
         age: 0.0,
         life: 0.7,
+        tile: None,
     });
+}
+
+/// Particle with explicit velocity/life/tile (block debris, crumbs, dust).
+fn spawn_particle_ex(
+    particles: &mut Vec<Particle>,
+    kind: ParticleKind,
+    pos: [f32; 3],
+    vel: [f32; 3],
+    life: f32,
+    tile: Option<u16>,
+) {
+    particles.push(Particle {
+        kind,
+        pos,
+        vel,
+        age: 0.0,
+        life,
+        tile,
+    });
+}
+
+/// Vanilla block-break burst: debris in the broken block's own face
+/// textures, scattering outward from the block centre.
+fn spawn_block_break_particles(
+    particles: &mut Vec<Particle>,
+    block: Block,
+    centre: [f32; 3],
+    seed: u64,
+) {
+    let faces = [
+        Face::Top,
+        Face::Bottom,
+        Face::North,
+        Face::South,
+        Face::East,
+        Face::West,
+    ];
+    for i in 0..24u64 {
+        let mut st = seed.wrapping_add(i.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let v = mob_rand(&mut st);
+        let vel = [
+            (((v & 0xFF) as f32 / 255.0) - 0.5) * 4.0,
+            (((v >> 8) & 0xFF) as f32 / 255.0) * 3.0 + 0.5,
+            ((((v >> 16) & 0xFF) as f32 / 255.0) - 0.5) * 4.0,
+        ];
+        let pos = [
+            centre[0] + (((v >> 24) & 0xFF) as f32 / 255.0 - 0.5) * 0.6,
+            centre[1] + (((v >> 5) & 0xFF) as f32 / 255.0 - 0.5) * 0.6,
+            centre[2] + (((v >> 13) & 0xFF) as f32 / 255.0 - 0.5) * 0.6,
+        ];
+        spawn_particle_ex(
+            particles,
+            ParticleKind::BlockDebris,
+            pos,
+            vel,
+            0.7,
+            Some(block.tile(faces[(i % 6) as usize])),
+            );
+    }
 }
 
 fn update_particles(particles: &mut Vec<Particle>, dt: f32) {
@@ -1008,7 +1073,8 @@ fn append_particle_vertices(
     for p in particles {
         let fade = (1.0 - p.age / p.life).clamp(0.0, 1.0);
         let size = 0.09 * (0.5 + 0.5 * fade);
-        let (u0, v0, u1, v1) = voxel_skeleton::texture::atlas_uv(particle_tile(p.kind));
+        let (u0, v0, u1, v1) =
+            voxel_skeleton::texture::atlas_uv(p.tile.unwrap_or_else(|| particle_tile(p.kind)));
         let corner = |sx: f32, sy: f32| -> [f32; 3] {
             [
                 p.pos[0] + right[0] * sx * size + up[0] * sy * size,
@@ -1823,6 +1889,20 @@ fn camera_to_world(eye: [f32; 3], right: [f32; 3], up: [f32; 3], back: [f32; 3])
         [right[2], up[2], back[2], eye[2]],
         [0.0, 0.0, 0.0, 1.0],
     ]
+}
+
+/// One vanilla `LivingEntity.tickHeadTurn` step (degrees, §2.2):
+/// `body += wrap(head-body) * 0.3`, then drag the body so the remaining
+/// relative yaw never exceeds the ±50° head limit.
+fn tick_head_turn(body_deg: f32, head_deg: f32) -> f32 {
+    let wrap = |d: f32| (d + 180.0).rem_euclid(360.0) - 180.0;
+    let mut body = body_deg + wrap(head_deg - body_deg) * 0.3;
+    let rel = wrap(head_deg - body);
+    let max_head = voxel_skeleton::entity::HEAD_YAW_LIMIT.to_degrees();
+    if rel.abs() > max_head {
+        body += rel - rel.signum() * max_head;
+    }
+    body
 }
 
 /// Relative head yaw for the third-person player model (§2.2): the head may
@@ -2965,6 +3045,11 @@ struct App {
     /// Seconds the current world has been played, for
     /// `AnimState.age_ticks` (`age * 20`) on the player pose.
     player_age: f32,
+    /// Lagged body yaw (degrees, player-yaw convention) for the
+    /// third-person model: chases the look yaw per §2.2. `None` until the
+    /// first world tick (snaps to the look yaw then).
+    body_yaw_deg: Option<f32>,
+    body_tick_acc: f32,
     /// Real pixel size of each uploaded entity texture layer
     /// `(kind, wool_layer)`, filled at boot/reload for UV scaling.
     entity_texture_sizes: HashMap<(EntityKind, bool), (u32, u32)>,
@@ -3089,6 +3174,8 @@ impl App {
             player_anim_pos: 0.0,
             player_anim_speed: 0.0,
             player_age: 0.0,
+            body_yaw_deg: None,
+            body_tick_acc: 0.0,
             entity_texture_sizes: HashMap::new(),
             player_skin_slim: false,
         };
@@ -3232,6 +3319,24 @@ impl App {
             return;
         }
         self.eat_progress += dt;
+        // Crumbs at the mouth while eating (vanilla item-use particles).
+        if mob_rand(&mut self.rng_state) % 1000 < (dt * 12000.0) as u64 {
+            let eye = self.player.eye_pos();
+            let look = self.player.look_dir();
+            let pos = [
+                eye[0] + look[0] * 0.4,
+                eye[1] - 0.15 + look[1] * 0.4,
+                eye[2] + look[2] * 0.4,
+            ];
+            spawn_particle_ex(
+                &mut self.particles,
+                ParticleKind::BlockDebris,
+                pos,
+                [look[0] * 0.3, -0.4, look[2] * 0.3],
+                0.5,
+                Some(Item::Apple.icon_tile()),
+            );
+        }
         if self.eat_progress >= EAT_SECONDS {
             self.eat_progress = 0.0;
             try_eat(&mut self.inventory, &mut self.survival);
@@ -4644,6 +4749,13 @@ impl App {
                     self.inventory.damage_selected_tool();
                     self.survival.add_exhaustion(0.005);
                     self.xp = self.xp.saturating_add(ore_break_xp(block, held));
+                    // Block-break debris in the block's own textures.
+                    spawn_block_break_particles(
+                        &mut self.particles,
+                        block,
+                        centre,
+                        self.rng_state.wrapping_add(0xB10C),
+                    );
                 }
             }
             self.reset_breaking();
@@ -4949,6 +5061,34 @@ impl App {
                 dt,
             );
             self.player_age += dt;
+            // Sprint foot dust (vanilla sprint particles at the feet).
+            if self.player.sprinting
+                && self.player.on_ground
+                && horizontal > 0.1
+                && mob_rand(&mut self.rng_state) % 1000 < (dt * 8000.0) as u64
+            {
+                let pos = [
+                    self.player.pos[0],
+                    self.player.pos[1] + 0.08,
+                    self.player.pos[2],
+                ];
+                spawn_particle_ex(
+                    &mut self.particles,
+                    ParticleKind::Poof,
+                    pos,
+                    [0.0, 0.4, 0.0],
+                    0.5,
+                    None,
+                );
+            }
+            // Body yaw chase (§2.2): 20 Hz ticks like the entity tick.
+            self.body_tick_acc += dt;
+            while self.body_tick_acc >= 0.05 {
+                self.body_tick_acc -= 0.05;
+                let head_deg = self.player.yaw.to_degrees();
+                let body = self.body_yaw_deg.unwrap_or(head_deg);
+                self.body_yaw_deg = Some(tick_head_turn(body, head_deg));
+            }
 
             if !self.is_creative() {
                 // Survival loop: price this frame's movement events
@@ -4993,6 +5133,12 @@ impl App {
             self.tick_mobs(dt);
             update_particles(&mut self.particles, dt);
             self.swing_timer = (self.swing_timer - dt).max(0.0);
+            // Holding attack keeps swinging like vanilla: the swing
+            // restarts every HAND_SWING_TIME while LMB is held (breaking
+            // a block or swinging at the air), not just on the press.
+            if self.lmb_held && self.captured && self.swing_timer <= 0.0 {
+                self.swing_timer = HAND_SWING_TIME;
+            }
 
             // Dynamic FOV: lerp toward base + 10 (capped at 110) while
             // sprinting, back to base else.
@@ -5106,6 +5252,13 @@ impl App {
             eye[1] += bob_y;
             (view_proj(&self.player, aspect, self.fov_current, bob_y), eye)
         };
+        // Hand pass at the jar's fixed 70° (`getFov(camera, pt, false)`):
+        // same eye/look as the frame camera, fixed vertical FOV, so the
+        // hand and held item keep their size at any world FOV setting.
+        let hand_vp = look_at_view_proj(camera_pos, self.player.look_dir(), aspect, 70.0);
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_hand_view_proj(hand_vp);
+        }
         let hud = HudData {
             selected: self.inventory.selected,
             tiles: hud_tiles(&self.inventory),
@@ -5294,17 +5447,18 @@ impl App {
                 .get(&(EntityKind::PlayerWide, false))
                 .map(|&(w, h)| (w as u16, h as u16))
                 .unwrap_or_else(|| EntityKind::PlayerWide.texture_size());
-            let yaw_deg = self.player.yaw.to_degrees();
+            let yaw_deg = self
+                .body_yaw_deg
+                .unwrap_or_else(|| self.player.yaw.to_degrees());
             let anim = AnimState {
                 walk_pos: self.player_anim_pos,
                 walk_speed: self.player_anim_speed,
                 // Swing progress shares the hand's clock: 0 at the click,
                 // 1 at rest (the pose curve is zero at both ends).
                 swing: 1.0 - (self.swing_timer / HAND_SWING_TIME).clamp(0.0, 1.0),
-                // The body follows the look direction, so the head's
-                // relative offset is 0 (§2.2 clamp only matters when the
-                // body lags the look).
-                head_yaw: relative_head_yaw(self.player.yaw, self.player.yaw),
+                // Body yaw lags the look (§2.2 tickHeadTurn); the head
+                // takes the remaining relative yaw, clamped ±50°.
+                head_yaw: relative_head_yaw(yaw_deg.to_radians(), self.player.yaw),
                 // `pose_at` rotates the head part about part-space X, whose
                 // positive direction tips the face DOWN (part Y points
                 // down); `Player::pitch` is positive looking UP (`look_dir`
@@ -5351,7 +5505,10 @@ impl App {
                     ),
                     mat_rot_x(-90f32.to_radians()),
                     mat_rot_y(180f32.to_radians()),
-                    mat_translate(j / 16.0, 0.125, -0.625),
+                    // Jar translate (j/16, 0.125, -0.625) blocks, in part
+                    // px here: our part matrix scales px by 1/16, so the
+                    // values go in ×16 or the item stays at the shoulder.
+                    mat_translate(j, 2.0, -10.0),
                 ]);
                 match stack.item {
                     Item::Block(block) if block != Block::Air && block != Block::Water => {
@@ -5360,10 +5517,10 @@ impl App {
                         let m = mat_mul(
                             base,
                             mat_chain(&[
-                                mat_translate(0.0, 2.5 / 16.0, 0.0),
+                                mat_translate(0.0, 2.5, 0.0),
                                 mat_rot_x(75f32.to_radians()),
                                 mat_rot_y(45f32.to_radians()),
-                                mat_scale(0.375),
+                                mat_scale(16.0 * 0.375),
                             ]),
                         );
                         push_block_item(&m, block, light, &mut cube, &mut sprite);
@@ -5375,10 +5532,10 @@ impl App {
                         let m = mat_mul(
                             base,
                             mat_chain(&[
-                                mat_translate(0.0, 4.0 / 16.0, 0.5 / 16.0),
+                                mat_translate(0.0, 4.0, 0.5),
                                 mat_rot_y(-j * 90f32.to_radians()),
                                 mat_rot_z(j * 55f32.to_radians()),
-                                mat_scale(0.85),
+                                mat_scale(16.0 * 0.85),
                             ]),
                         );
                         push_flat_item(&m, stack.item, light, &mut sprite);
@@ -7618,6 +7775,65 @@ mod tests {
             (64, 64),
         );
         assert_eq!(rest, plain);
+    }
+
+    #[test]
+    fn third_person_held_item_sits_at_the_wrist() {
+        // The jar chain (part → Rx(-90°)·Ry(180°) → translate(j/16, .125,
+        // -.625) → display) must land the item centre at the wrist end of
+        // the arm box (part space [0,12,0]px), not inside the body or at
+        // the shoulder. Regression (0.12.3): the item vanished in F5.
+        let geo = voxel_skeleton::entity::model_for_player(false);
+        let pose = pose_at(EntityKind::PlayerWide, &AnimState::default());
+        let offsets = voxel_skeleton::entity::player_crouch_offsets(0.0);
+        for (arm_part, j) in [(4usize, 1.0f32), (6usize, -1.0f32)] {
+            let pivot = geo.parts[arm_part].pivot;
+            let part_m = player_part_matrix(
+                [0.0, 0.0, 0.0],
+                0.0,
+                pivot,
+                pose[arm_part],
+                offsets[arm_part],
+            );
+            let wrist = mat_apply(&part_m, [0.0, 12.0, 0.0]);
+            let base = mat_chain(&[
+                part_m,
+                mat_rot_x(-90f32.to_radians()),
+                mat_rot_y(180f32.to_radians()),
+                mat_translate(j, 2.0, -10.0),
+            ]);
+            let m = mat_mul(
+                base,
+                mat_chain(&[
+                    mat_translate(0.0, 2.5, 0.0),
+                    mat_rot_x(75f32.to_radians()),
+                    mat_rot_y(45f32.to_radians()),
+                    mat_scale(16.0 * 0.375),
+                ]),
+            );
+            let centre = mat_apply(&m, [0.0, 0.0, 0.0]);
+            let d = ((centre[0] - wrist[0]).powi(2)
+                + (centre[1] - wrist[1]).powi(2)
+                + (centre[2] - wrist[2]).powi(2))
+                .sqrt();
+            assert!(
+                d < 0.35,
+                "arm {arm_part}: item centre {centre:?} vs wrist {wrist:?} (d={d:.3})"
+            );
+        }
+    }
+
+    #[test]
+    fn tick_head_turn_chases_then_drags_at_fifty_degrees() {
+        // Small turn: pure 0.3 chase.
+        assert!((tick_head_turn(0.0, 10.0) - 3.0).abs() < 1e-4);
+        // Big snap: chase to 27, then drag so the head sits at +50.
+        assert!((tick_head_turn(0.0, 90.0) - 40.0).abs() < 1e-4);
+        assert!((tick_head_turn(0.0, -90.0) + 40.0).abs() < 1e-4);
+        // Wrap: 170 → -170 is a +20 turn, not -340.
+        assert!((tick_head_turn(170.0, -170.0) - 176.0).abs() < 1e-4);
+        // Settled: no motion.
+        assert!((tick_head_turn(45.0, 45.0) - 45.0).abs() < 1e-4);
     }
 
     #[test]

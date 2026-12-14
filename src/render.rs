@@ -452,6 +452,14 @@ pub struct Renderer {
     hand_cube_vertices: Vec<Vertex>,
     hand_sprite_vertices: Vec<Vertex>,
     uniform_buffer: wgpu::Buffer,
+    /// Second uniform buffer for the first-person hand pass only: same
+    /// layout/fields, but its view-proj is built at the jar's fixed hand
+    /// FOV of 70° (`GameRenderer.getFov(camera, pt, false)`), so the
+    /// hand/arm/item keep their size at any world FOV setting.
+    hand_uniform_buffer: wgpu::Buffer,
+    hand_bind_group: wgpu::BindGroup,
+    hand_entity_bind_groups: HashMap<(EntityKind, bool), wgpu::BindGroup>,
+    hand_view_proj: Option<[[f32; 4]; 4]>,
     crack_buffer: wgpu::Buffer,
     depth_view: Option<wgpu::TextureView>,
     chunks: HashMap<(i32, i32), ChunkMesh>,
@@ -876,6 +884,13 @@ impl Renderer {
             mapped_at_creation: false,
         });
 
+        let hand_uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("hand-view-proj-uniform"),
+            size: UNIFORM_BYTES,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
         let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("world-bind-group-layout"),
             entries: &[
@@ -916,6 +931,26 @@ impl Renderer {
                 wgpu::BindGroupEntry {
                     binding: 0,
                     resource: uniform_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&atlas_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&sampler),
+                },
+            ],
+        });
+
+        // Hand-pass bind group: atlas texture, hand uniform buffer.
+        let hand_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hand-bind-group"),
+            layout: &bind_group_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: hand_uniform_buffer.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
@@ -1186,6 +1221,10 @@ impl Renderer {
             hand_cube_vertices: Vec::new(),
             hand_sprite_vertices: Vec::new(),
             uniform_buffer,
+            hand_uniform_buffer,
+            hand_bind_group,
+            hand_entity_bind_groups: HashMap::new(),
+            hand_view_proj: None,
             crack_buffer,
             depth_view: None,
             chunks: HashMap::new(),
@@ -1394,6 +1433,27 @@ impl Renderer {
         });
         self.entity_textures.insert((kind, wool_layer), texture);
         self.entity_bind_groups.insert((kind, wool_layer), bind_group);
+        // Hand-pass twin on the hand uniform buffer (fixed 70° VP).
+        let hand_bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some(label),
+            layout: &self.bind_group_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: self.hand_uniform_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&self.atlas_sampler),
+                },
+            ],
+        });
+        self.hand_entity_bind_groups
+            .insert((kind, wool_layer), hand_bind_group);
         (width, height)
     }
 
@@ -1435,6 +1495,13 @@ impl Renderer {
         self.hand_arm_vertices = arm;
         self.hand_cube_vertices = cube;
         self.hand_sprite_vertices = sprite;
+    }
+
+    /// Sets this frame's hand-pass view-proj (built by main at the jar's
+    /// fixed hand FOV of 70°). The hand uniform buffer mirrors the world
+    /// uniforms with this matrix swapped in.
+    pub fn set_hand_view_proj(&mut self, vp: [[f32; 4]; 4]) {
+        self.hand_view_proj = Some(vp);
     }
 
     /// Registers (or replaces) a chunk mesh. An empty mesh is registered
@@ -1569,6 +1636,20 @@ impl Renderer {
         flat[25] = self.fog_far;
         flat[28..31].copy_from_slice(&self.camera_pos);
         queue.write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&flat));
+        // Hand pass: same uniforms, hand VP (fixed 70°) when main set one.
+        let mut hand_flat = flat;
+        if let Some(hvp) = &self.hand_view_proj {
+            for row in 0..4 {
+                for col in 0..4 {
+                    hand_flat[col * 4 + row] = hvp[row][col];
+                }
+            }
+        }
+        queue.write_buffer(
+            &self.hand_uniform_buffer,
+            0,
+            bytemuck::cast_slice(&hand_flat),
+        );
 
         // Sky geometry for this frame: sun/moon camera-facing billboards
         // (orbiting with the world time) and the flat cloud layer.
@@ -1730,8 +1811,9 @@ impl Renderer {
             // skin, then the held block cube back on the atlas pipeline.
             if !self.hand_arm_vertices.is_empty() {
                 if let Some(bg) = self
-                    .entity_bind_groups
+                    .hand_entity_bind_groups
                     .get(&(EntityKind::PlayerWide, false))
+                    .or_else(|| self.entity_bind_groups.get(&(EntityKind::PlayerWide, false)))
                 {
                     if let Some(buffer) =
                         make_vertex_buffer(device, "hand-arm", &self.hand_arm_vertices)
@@ -1740,7 +1822,7 @@ impl Renderer {
                         pass.set_bind_group(0, bg, &[]);
                         pass.set_vertex_buffer(0, buffer.slice(..));
                         pass.draw(0..self.hand_arm_vertices.len() as u32, 0..1);
-                        pass.set_bind_group(0, &self.bind_group, &[]);
+                        pass.set_bind_group(0, &self.hand_bind_group, &[]);
                     }
                 }
             }
@@ -1749,7 +1831,7 @@ impl Renderer {
                     make_vertex_buffer(device, "hand-cube", &self.hand_cube_vertices)
                 {
                     pass.set_pipeline(&self.pipeline_opaque);
-                    pass.set_bind_group(0, &self.bind_group, &[]);
+                    pass.set_bind_group(0, &self.hand_bind_group, &[]);
                     pass.set_vertex_buffer(0, buffer.slice(..));
                     pass.draw(0..self.hand_cube_vertices.len() as u32, 0..1);
                 }
@@ -1771,11 +1853,13 @@ impl Renderer {
                     make_vertex_buffer(device, "hand-sprite", &self.hand_sprite_vertices)
                 {
                     pass.set_pipeline(&self.pipeline_transparent);
-                    pass.set_bind_group(0, &self.bind_group, &[]);
+                    pass.set_bind_group(0, &self.hand_bind_group, &[]);
                     pass.set_vertex_buffer(0, buffer.slice(..));
                     pass.draw(0..self.hand_sprite_vertices.len() as u32, 0..1);
                 }
             }
+            // Transparent chunks below rely on the world bind group.
+            pass.set_bind_group(0, &self.bind_group, &[]);
 
             pass.set_pipeline(&self.pipeline_transparent);
             for (&(cx, cz), chunk) in self.chunks.iter() {

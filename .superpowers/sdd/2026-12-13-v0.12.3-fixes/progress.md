@@ -1,0 +1,28 @@
+# SDD ledger — v0.12.3 (correções sobre a 0.12.2; 1.0 adiada de novo)
+Base: v0.12.2-fixes (9380F0F7…).
+
+## Backlog do operador (2026-12-13, screenshots image-1..6)
+1. Livro de receitas nosso (image-1) não está idêntico ao vanilla (image-2): abas/painel/busca/grade/paginação.
+2. Menu de pausa nosso (image-3) ≠ vanilla (image-4): painel com caixa arredondada sai; título fora, botões vanilla.
+3. Menu de opções nosso (image-5) ≠ vanilla (image-6): layout 2 colunas vanilla (FOV slider|Online, Skin|Music, Video|Controls, Language|Chat, ResourcePacks|Accessibility, Telemetry|Credits, Done).
+4. Bloco na mão em 1ª pessoa pequeno demais → referência real do jar (projeção da mão).
+5. Item na mão do personagem em 3ª pessoa SUMIU (cadeia nova da 0.12.2 errou âncora/orientação).
+6. Câmera gira: cabeça acompanha primeiro, corpo gira depois (lag corpo/cabeça vanilla §2.2).
+7. Partículas: comer, quebrar bloco, correr/sprint (+ afins baratas).
+8. Quebrando bloco: animação da mão repete no vanilla; aqui toca uma vez só.
+
+## Feito
+(quarentena — preencher por item)
+
+## Diretrizes do operador (2026-12-13, noite — vale pra todas as versões)
+- Trabalhar autonomamente patch atras de patch ate ficar perfeito; depois 1.0.
+- Ir ALEM do pedido: adicionar tudo que o Minecraft tem, da melhor forma sem perder compatibilidade.
+- Anotar tudo que o operador disse (este ledger + backlog.md).
+- Subagentes permitidos com orientacao anti-loop clara; nada de loop de re-teste.
+- Pode usar o navegador/contas do operador (Gemini/Claude/Google/Brave/Edge/Helium) se precisar pesquisar.
+- Versionar e subir pro GitHub a cada patch; testar tudo; deixar sem bugs.
+- Visual 1:1 com o Minecraft sempre; pesquisar no jar/internet/imagens quando precisar de referencia.
+- Otimizacao: extrair o maximo de FPS que o Rust permitir (render/mesh/threads), sem perder funcionalidades.
+- Java<->voxel multiplayer: por ultimo, depois da base completa (LAN Rust<->Rust antes como fundacao).
+- Renderizacao pode ser refeita se for mais rapida/melhor, sem perder features.
+- Base completa primeiro: blocos, biomas, mobs+features, criativo completo, opcoes de mundo (plano etc.), chat, LAN local.

@@ -140,6 +140,22 @@ pub const RECIPE_BOOK_TEXTURE_KEYS: [&'static str; 2] = [
     "gui/sprites/recipe_book/button.png",
 ];
 
+/// Recipe-book panel sprites (verified in minecraft-assets-26.4.zip):
+/// category tab backgrounds, slot state frames, the craftable-only
+/// overlay button and the pagination arrows. Each is independent; the
+/// menu paints the procedural fallback when a sprite is absent.
+pub const RECIPE_SPRITE_KEYS: [&'static str; 9] = [
+    "gui/sprites/recipe_book/tab.png",
+    "gui/sprites/recipe_book/tab_selected.png",
+    "gui/sprites/recipe_book/page_forward.png",
+    "gui/sprites/recipe_book/page_backward.png",
+    "gui/sprites/recipe_book/slot_craftable.png",
+    "gui/sprites/recipe_book/slot_uncraftable.png",
+    "gui/sprites/recipe_book/slot_highlight_front.png",
+    "gui/sprites/recipe_book/crafting_overlay.png",
+    "gui/sprites/recipe_book/crafting_overlay_highlighted.png",
+];
+
 /// Player skin keys consumed by the menu's inventory doll
 /// (`skin_from_pack` in menu.rs). Single source of truth for the
 /// list, in priority order (wide steve first, slim last): the loader
@@ -197,6 +213,7 @@ fn needed_texture_keys() -> HashSet<&'static str> {
     keys.extend(HUD_TEXTURE_KEYS.iter().copied());
     keys.extend(CONTAINER_TEXTURE_KEYS.iter().copied());
     keys.extend(RECIPE_BOOK_TEXTURE_KEYS.iter().copied());
+    keys.extend(RECIPE_SPRITE_KEYS.iter().copied());
     keys.extend(SKIN_TEXTURE_KEYS.iter().copied());
     keys.extend(entity_texture_keys());
     keys

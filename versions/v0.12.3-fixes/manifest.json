@@ -1,0 +1,60 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.12.3-fixes",
+    "previous_version": "0.12.2-fixes",
+    "snapshot_date": "2026-12-13",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "23F337092FD014F204B7BA78344F32CDDAC74649CD395836BF5745706F9C82BE",
+        "bytes": 29529338,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "item em 3a pessoa religado (v0.12.3): a cadeia do jar entra em espaco-px (traducoes x16) porque o player_part_matrix escala 1/16 — antes o item ficava no ombro (invisivel). Teste third_person_held_item_sits_at_the_wrist guarda centro do item no pulso nos dois bracos; orientacao fina fica pra conferencia visual",
+        "projeccao da mao fixa em 70 graus (v0.12.3, jar GameRenderer.getFov(camera,pt,false)): segundo uniform buffer so pro passe da mao — mao/braco/item mantem o tamanho do Java em qualquer FOV de mundo (inclusive Quake Pro e no sprint)",
+        "lag cabeca/corpo em 3a pessoa (v0.12.3, LivingEntity.tickHeadTurn §2.2): corpo persegue o olhar a 0.3/tick com arrasto a ±50° de rel — a cabeca vira primeiro, o corpo gira depois. Teste tick_head_turn_*",
+        "swing continuo ao segurar LMB (v0.12.3): o swing reinicia a cada 6 ticks enquanto segura (quebrando bloco ou no ar), nao so no clique",
+        "particulas novas (v0.12.3): debris de bloco nas texturas das faces ao quebrar, migalhas ao comer (tile da maca), poeira de sprint nos pes; tile por particula no sistema existente",
+        "menus sem a caixa da janela (v0.12.3): titulo + botoes sprite flutuando sobre o jogo escurecido (pausa/opcoes/morte), igual ao vanilla",
+        "pausa vanilla (v0.12.3): ordem dos botoes = Voltar, Progressos|Estatisticas, Feedback|Bugs, Opcoes|LAN, Mods, Dificuldade (movida das Opcoes), Salvar e sair",
+        "opcoes em 2 colunas igual ao vanilla (v0.12.3): FOV(em meia-largura)|Online, Skin|Musica e sons, Video|Controles, Idioma|Chat, Pacotes|Acessibilidade, Telemetria|Creditos, Concluido centrado. Inverter mouse+sensibilidade foram pros Controles, tela cheia pros Graficos (posicao vanilla)",
+        "livro de receitas com sprites do pack (v0.12.3): tab/tab_selected, slot_craftable/slot_uncraftable, slot_highlight_front, crafting_overlay(_highlighted) e page_forward/backward do 26.4, com fallback procedural por item; lupa desenhada no campo de busca",
+        "base v0.12.2 (cubo West, knockback/hurt do jar, livro v1): versions/v0.12.2-fixes/manifest.json"
+    ],
+    "tests": {
+        "lib": 312,
+        "bin": 136,
+        "total": 448
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; resourcepacks/ aqui ao lado ou no cwd (ou no cwd/perfil lancado pelo launcher); mundos em saves/ sob VOXEL_WORLDS_DIR ou cwd; packs e ordem em options.json; skin via pack (entity/player/*) ou skin.png (+ skin-model.txt wide/slim opcional); atualizacoes via GitHub Releases pelo updater do launcher."
+    },
+    "scope_notes": [
+        "Fecha a rodada de correcoes do operador sobre a v0.12.2 (menus com sprites do pack nas posicoes vanilla, mao/item em 3a pessoa, lag de cabeca, particulas, swing continuo).",
+        "A 1.0 foi adiada de novo pelo operador; a jornada continua em patches versionados (conteudo/criativo/chat/LAN/hostis/otimizacao), com plano de worldgen identico ao Java 1.21.11 em .superpowers/sdd/2026-12-13-v1.0-worldgen-plan/.",
+        "Clean-room: assets do pack sao runtime do usuario; binarios so nas Releases do repo privado.",
+        "Conferencia visual final (item em F5, menus, particulas) fica com o operador."
+    ],
+    "known_limitations": [
+        "botoes Online/Skin/Musica/Chat/Telemetria desabilitados (sem audio/chat/multiplayer ainda)",
+        "glifos das abas do livro seguem procedurais (o vanilla usa itens: bussola/espada/tijolo/balde+maçã/redstone)",
+        "slots de armadura/offhand vazios sem as silhuetas vanilla",
+        "drops de mob vazios; hostis ainda nao existem",
+        "blur do fundo no menu de pausa nao reproduzido (escurecimento apenas)",
+        "mobs e itens jogados sao runtime (nao persistem)",
+        "distancia de renderizacao 16 e pesada (opt-in; default 5)"
+    ],
+    "roadmap": [
+        "0.13.x: criativo completo (todos os blocos/itens), bloco batch novos, mundo plano, chat",
+        "0.14.x: LAN local Rust<->Rust (fundacao do protocolo), hostis + combate, drops",
+        "1.0: worldgen identico por seed ao Java 1.21.11 (altura -64..319, cavernas), Java<->Rust por ultimo"
+    ]
+}

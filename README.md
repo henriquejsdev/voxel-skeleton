@@ -34,15 +34,15 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.12.2-fixes` (ver
-`versions/v0.12.2-fixes/manifest.json`) — correções básicas sobre a
-`v0.12.1-visual-parity`: face West do cubo de itens corrigida (triângulo
-que cortava o interior do modelo), knockback e cor de hurt com as
-constantes do jar 1.21.11, item em 3ª pessoa com a cadeia do
-`ItemInHandLayer`, mão um pouco mais baixa e livro de receitas refeito
-no layout vanilla (abas, busca, grade 5×4, paginação). A 1.0 (worldgen
-idêntico a seeds do Java, cavernas, mobs hostis, otimização medida)
-começa em seguida, por decisão do operador.
+Versão atual do snapshot: `v0.12.3-fixes` (ver
+`versions/v0.12.3-fixes/manifest.json`) — menus refeitos com os sprites
+do pack nas posições vanilla (pausa e opções sem caixa, opções em 2
+colunas, livro com tab/slot/setas do 26.4), item em 3ª pessoa religado
+no pulso, projeção da mão fixa em 70° (jar), lag cabeça/corpo (§2.2),
+swing contínuo ao quebrar e partículas (quebrar, comer, sprintar).
+A jornada continua em patches versionados rumo à 1.0 (worldgen idêntico
+ao Java 1.21.11 por seed; plano em
+`.superpowers/sdd/2026-12-13-v1.0-worldgen-plan/`).
 
 **Clean-room:** todo o código e todos os assets visuais deste repositório
 foram escritos do zero para este projeto. Nenhum código ou asset da Mojang
