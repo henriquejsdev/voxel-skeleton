@@ -64,7 +64,18 @@ use winit::window::{CursorGrabMode, Fullscreen, Window, WindowAttributes, Window
 const REACH: f32 = 6.0;
 /// Base mouse sensitivity (options slider factor 1.0); the live value is
 /// `MOUSE_SENSITIVITY * App::options.sensitivity`, loaded from options.json.
+/// Legacy constant kept only for the options-file migration below; live
+/// mouse motion uses [`mouse_sens_rad`] (vanilla formula, jar-audited).
 const MOUSE_SENSITIVITY: f32 = 0.0025;
+
+/// Vanilla mouse sensitivity (jar audit: `gfk` turnPlayer × `cgk` Entity.turn):
+/// sens = clamp(multiplier × 0.5, 0, 1); degrees per pixel =
+/// (sens·0.6+0.2)³ · 8 · 0.15. Multiplier 1.0 → 0.002618 rad/px.
+fn mouse_sens_rad(multiplier: f32) -> f32 {
+    let sens = (multiplier * 0.5).clamp(0.0, 1.0);
+    let deg = (sens * 0.6 + 0.2).powi(3) * 8.0 * 0.15;
+    deg * std::f32::consts::PI / 180.0
+}
 const EPHEMERAL_SEED: u64 = 1337;
 const MESH_BATCH_PER_FRAME: usize = 8;
 const PITCH_LIMIT: f32 = 1.553; // ~89 degrees
@@ -588,11 +599,61 @@ fn hud_tiles(inventory: &Inventory) -> [Option<u16>; 9] {
 /// `tool_speed_for` of the held item (1 for non-tools / empty hand).
 /// `None` for blocks with no hand break time (Air/Water/Bedrock).
 fn effective_break_seconds(block: Block, held: Option<Item>) -> Option<f32> {
+    effective_break_seconds_env(block, held, false, true)
+}
+
+/// Jar-audited mining (v0.27): divisor 100 unless the block needs no
+/// specific tool or the held item is harvest-correct (tier gate lives
+/// in `Item::is_correct_tool_for`); submerged mining ×0.2 speed and
+/// airborne mining ÷5 (`ddm` getDestroySpeed).
+fn effective_break_seconds_env(
+    block: Block,
+    held: Option<Item>,
+    submerged: bool,
+    on_ground: bool,
+) -> Option<f32> {
     block.break_seconds_hand()?;
-    let needs_tool = matches!(block, Block::Stone | Block::Cobblestone);
+    // requiresCorrectForDrops set for our block palette (jar `dzs`).
+    let needs_tool = matches!(
+        block,
+        Block::Stone
+            | Block::Cobblestone
+            | Block::CoalOre
+            | Block::IronOre
+            | Block::CopperOre
+            | Block::GoldOre
+            | Block::RedstoneOre
+            | Block::LapisOre
+            | Block::DiamondOre
+            | Block::EmeraldOre
+            | Block::Sandstone
+            | Block::StoneBricks
+            | Block::Obsidian
+            | Block::Furnace
+            | Block::SnowyGrass
+            | Block::Terracotta
+            | Block::QuartzBlock
+            | Block::PurpurBlock
+            | Block::EndStone
+            | Block::Deepslate
+            | Block::Netherrack
+            | Block::CobbleStairsNorth
+            | Block::CobbleStairsSouth
+            | Block::CobbleStairsWest
+            | Block::CobbleStairsEast
+            | Block::CobbleSlab
+            | Block::CobbleSlabTop
+            | Block::CobblestoneWall
+    );
     let correct = held.is_some_and(|item| item.is_correct_tool_for(block));
     let divisor = if correct || !needs_tool { 30.0 } else { 100.0 };
-    let speed = held.map_or(1, |item| item.tool_speed_for(block)).max(1) as f32;
+    let mut speed = held.map_or(1, |item| item.tool_speed_for(block)).max(1) as f32;
+    if submerged {
+        speed *= 0.2;
+    }
+    if !on_ground {
+        speed /= 5.0;
+    }
     let ticks = (block.hardness() * divisor / speed).ceil();
     Some(ticks / 20.0)
 }
@@ -612,15 +673,14 @@ fn next_rng(state: &mut u64) -> u64 {
 }
 
 /// XP granted for breaking an ore: only with the correct pickaxe (the
-/// same oracle as `break_drops`, empty without it). Table is the
-/// documented v0.12 simplification of vanilla: coal/iron/copper 1,
-/// gold/redstone/lapis 2, diamond/emerald 4.
+/// same oracle as `break_drops`, empty without it). Jar audit (v0.27):
+/// iron/copper/gold ores drop NO xp on break (smelt-only in vanilla);
+/// coal/redstone/lapis/diamond/emerald keep the documented fixed
+/// table (exact UniformInt ranges still UNVERIFIED — lambdas not yet
+/// extracted, so no invented ranges).
 fn ore_break_xp(block: Block, held: Option<Item>) -> u32 {
     let xp = match block {
         Block::CoalOre => 1,
-        Block::IronOre => 1,
-        Block::CopperOre => 1,
-        Block::GoldOre => 2,
         Block::RedstoneOre => 2,
         Block::LapisOre => 2,
         Block::DiamondOre => 4,
@@ -1161,6 +1221,10 @@ struct Mob {
     tick_accumulator: f32,
     /// Hostile melee cooldown in seconds (0 = ready to hit).
     attack_cooldown: f32,
+    /// Vanilla invulnerability window (seconds; 1.0 = 20 ticks) with
+    /// excess-only damage while >0.5 remains — mirrors Survival.
+    invuln_time: f32,
+    last_hurt: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1324,11 +1388,11 @@ fn mob_rand_f32(state: &mut u64) -> f32 {
     (mob_rand(state) >> 40) as f32 / (1u64 << 24) as f32
 }
 
-/// XP for killing a mob: chicken 1, pig/cow/sheep 1..=3 from the roll
-/// (vanilla passive-mob range; the roll is the caller's `mob_rand` step).
+/// XP for killing a mob: chicken 1+nextInt(3) (jar: Animal reward),
+/// pig/cow/sheep 1..=3 from the roll; hostiles 5.
 fn mob_xp(kind: EntityKind, roll: u64) -> u32 {
     match kind {
-        EntityKind::Chicken => 1,
+        EntityKind::Chicken => 1 + (roll % 3) as u32,
         EntityKind::Zombie
         | EntityKind::Skeleton
         | EntityKind::Creeper
@@ -1581,6 +1645,9 @@ struct Arrow {
     from_player: bool,
     stuck: bool,
     age: f32,
+    /// Vanilla base damage: hit damage = ceil(|vel| × this) (player
+    /// arrows 2.0; skeleton arrows from the mob formula at fire time).
+    base_damage: f32,
 }
 
 /// What one mob tick produced for the caller to apply: player hits
@@ -1589,6 +1656,42 @@ struct Arrow {
 struct MobEvents {
     hits: Vec<([f32; 3], f32)>,
     explosions: Vec<([f32; 3], EntityKind)>,
+}
+
+/// Vanilla attack speed (attacks/second) per held item (jar audit:
+/// base 4.0; swords −2.4 → 1.6; pickaxes 1.2; axes wood/stone 0.8,
+/// iron 0.9). Damage values live in `Item::attack_damage`.
+fn attack_speed(item: Option<Item>) -> f32 {
+    match item {
+        Some(
+            Item::WoodenSword
+            | Item::StoneSword
+            | Item::IronSword,
+        ) => 1.6,
+        Some(Item::WoodenPickaxe | Item::StonePickaxe | Item::IronPickaxe) => 1.2,
+        Some(Item::WoodenAxe | Item::StoneAxe) => 0.8,
+        Some(Item::IronAxe) => 0.9,
+        _ => 4.0,
+    }
+}
+
+/// Vanilla hurt window for mobs (jar audit, mirrors Survival): a hit
+/// inside the window only deals the excess over the last hit; outside
+/// it always lands and restarts the 1.0s window. Returns damage dealt.
+fn mob_hurt(m: &mut Mob, amount: f32) -> f32 {
+    if m.invuln_time > 0.5 {
+        if amount <= m.last_hurt {
+            return 0.0;
+        }
+        let excess = amount - m.last_hurt;
+        m.last_hurt = amount;
+        m.invuln_time = 1.0;
+        excess
+    } else {
+        m.last_hurt = amount;
+        m.invuln_time = 1.0;
+        amount
+    }
 }
 
 /// Arrow physics (3 substeps per frame call): gravity 0.05/tick^2,
@@ -1640,7 +1743,10 @@ fn step_arrows(
                         && a.pos[2] > m.pos[2] - hw
                         && a.pos[2] < m.pos[2] + hw
                     {
-                        m.health -= 6.0;
+                        // Jar audit: damage = ceil(speedAtHit × baseDamage).
+                        let spd = (a.vel[0] * a.vel[0] + a.vel[1] * a.vel[1] + a.vel[2] * a.vel[2]).sqrt();
+                        let dmg = (spd * a.base_damage).ceil().max(0.0);
+                        m.health -= mob_hurt(m, dmg);
                         m.hurt_timer = MOB_HURT_TIME;
                         if m.kind.is_hostile() {
                             m.state = MobState::Chase;
@@ -1667,7 +1773,8 @@ fn step_arrows(
                     && a.pos[2] > player_pos[2] - hw
                     && a.pos[2] < player_pos[2] + hw
                 {
-                    player_hits.push((a.pos, 4.0));
+                    let spd = (a.vel[0] * a.vel[0] + a.vel[1] * a.vel[1] + a.vel[2] * a.vel[2]).sqrt();
+                    player_hits.push((a.pos, (spd * a.base_damage).ceil().max(0.0)));
                     a.stuck = true;
                 }
             }
@@ -1709,6 +1816,9 @@ fn update_mobs(
         if m.hurt_timer > 0.0 {
             m.hurt_timer -= dt;
         }
+        if m.invuln_time > 0.0 {
+            m.invuln_time = (m.invuln_time - dt).max(0.0);
+        }
         let dx = player_pos[0] - m.pos[0];
         let dz = player_pos[2] - m.pos[2];
         let dist = (dx * dx + dz * dz).sqrt();
@@ -1739,12 +1849,18 @@ fn update_mobs(
                         let to = [player_pos[0], player_pos[1] + 1.0, player_pos[2]];
                         let d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
                         let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-3);
+                        // Jar audit: skeleton base damage =
+                        // power·2 + rand·ordinal·0.11 + 0.57425 (Normal
+                        // ordinal 2; shot power ~1.0 at combat range —
+                        // distance→power goal still UNVERIFIED).
+                        let roll = (next_rng(rng) >> 40) as f32 / (1u64 << 24) as f32;
                         arrows.push(Arrow {
                             pos: from,
                             vel: [d[0] / len * 1.6, d[1] / len * 1.6, d[2] / len * 1.6],
                             from_player: false,
                             stuck: false,
                             age: 0.0,
+                            base_damage: 2.0 + roll * 2.0 * 0.11 + 0.57425,
                         });
                         m.attack_cooldown = 2.0;
                     }
@@ -1930,6 +2046,8 @@ fn try_spawn_mob(
         on_ground: false,
         tick_accumulator: 0.0,
         attack_cooldown: 0.0,
+            invuln_time: 0.0,
+            last_hurt: 0.0,
     })
 }
 
@@ -1981,6 +2099,8 @@ fn try_spawn_hostile(
         on_ground: false,
         tick_accumulator: 0.0,
         attack_cooldown: 0.0,
+            invuln_time: 0.0,
+            last_hurt: 0.0,
     })
 }
 
@@ -3272,6 +3392,8 @@ fn load_world_from_inner(
                     exhaustion: meta.player.exhaustion,
                     regen_timer: 0.0,
                     starve_timer: 0.0,
+                    invulnerable_time: 0.0,
+                    last_hurt: 0.0,
                 };
                 surv.set_difficulty(difficulty_from_canonical(&difficulty));
                 (
@@ -3491,6 +3613,9 @@ struct App {
     time_accumulator: f32,
     fov_base: f32,
     fov_current: f32,
+    /// Vanilla FOV modifier (jar audit: sprint ×1.15 target, fly ×1.1,
+    /// per-tick halving approach, clamped 0.1..=1.5).
+    fov_modifier: f32,
     captured: bool,
     last_frame: Instant,
     suspended: bool,
@@ -3605,6 +3730,8 @@ struct App {
     button_expiries: Vec<((i32, i32, i32), Instant, Block)>,
     /// Pressure plate currently held down by the player (v0.26).
     pressed_plate: Option<(i32, i32, i32)>,
+    /// Last melee swing instant for the attack-strength ticker (v0.27).
+    last_attack_at: Option<Instant>,
     /// Live arrows (player + skeleton shots); runtime-only.
     arrows: Vec<Arrow>,
     bow_charging: bool,
@@ -3685,6 +3812,7 @@ impl App {
             time_accumulator: 0.0,
             fov_base: options.fov as f32,
             fov_current: options.fov as f32,
+            fov_modifier: 1.0,
             captured: false,
             last_frame: Instant::now(),
             suspended: false,
@@ -3749,6 +3877,7 @@ impl App {
             net_connect_deadline: None,
             button_expiries: Vec::new(),
             pressed_plate: None,
+            last_attack_at: None,
             arrows: Vec::new(),
             bow_charging: false,
             bow_charge: 0.0,
@@ -4069,6 +4198,34 @@ impl App {
                 + (p[2] - centre[2]).powi(2))
             .sqrt()
         };
+        // Jar-audit explosion (creeper radius 3): impact =
+        // (1 − dist/2R)·exposure; damage = ((impact²+impact)/2)·7·2R+1
+        // (point-blank exposure 1 → 43). Exposure approximated by a
+        // centre-to-target segment sample (blocked → 0.25).
+        let radius = 3.0f32;
+        let exposure_of = |target: [f32; 3]| -> f32 {
+            let steps = 12;
+            for s in 1..steps {
+                let t = s as f32 / steps as f32;
+                let p = [
+                    centre[0] + (target[0] - centre[0]) * t,
+                    centre[1] + (target[1] - centre[1]) * t,
+                    centre[2] + (target[2] - centre[2]) * t,
+                ];
+                if self
+                    .world
+                    .get_block(p[0].floor() as i32, p[1].floor() as i32, p[2].floor() as i32)
+                    .is_opaque()
+                {
+                    return 0.25;
+                }
+            }
+            1.0
+        };
+        let blast = |d: f32, exposure: f32| -> f32 {
+            let impact = (1.0 - d / (2.0 * radius)).max(0.0) * exposure;
+            ((impact * impact + impact) * 0.5) * 7.0 * (2.0 * radius) + 1.0
+        };
         if !self.is_creative() {
             let pc = [
                 self.player.pos[0],
@@ -4076,17 +4233,14 @@ impl App {
                 self.player.pos[2],
             ];
             let d = dist_to(pc);
-            if d < 6.0 {
-                let dmg = (1.0 - d / 6.0) * 25.0;
-                self.survival.damage(dmg);
-                let dir = [
-                    (pc[0] - centre[0]) / d.max(1e-3),
-                    0.0,
-                    (pc[2] - centre[2]) / d.max(1e-3),
-                ];
-                self.player.vel[0] += dir[0] * 0.5;
-                self.player.vel[2] += dir[2] * 0.5;
-                self.player.vel[1] = (self.player.vel[1] + 0.4).min(0.5);
+            if d < 2.0 * radius {
+                let exposure = exposure_of(pc);
+                self.survival.damage(blast(d, exposure));
+                let kb = (1.0 - d / (2.0 * radius)).max(0.0) * exposure;
+                let dn = d.max(1e-3);
+                self.player.vel[0] += (pc[0] - centre[0]) / dn * kb;
+                self.player.vel[1] += (pc[1] - centre[1]) / dn * kb;
+                self.player.vel[2] += (pc[2] - centre[2]) / dn * kb;
             }
         }
         let mut dead: Vec<usize> = Vec::new();
@@ -4094,10 +4248,20 @@ impl App {
             if m.death_timer > 0.0 {
                 continue;
             }
-            let d = dist_to([m.pos[0], m.pos[1] + 0.9, m.pos[2]]);
-            if d < 6.0 {
-                m.health -= (1.0 - d / 6.0) * 25.0;
+            let mc = [m.pos[0], m.pos[1] + 0.9, m.pos[2]];
+            let d = dist_to(mc);
+            if d < 2.0 * radius {
+                let exposure = exposure_of(mc);
+                let applied = mob_hurt(m, blast(d, exposure));
+                m.health -= applied;
                 m.hurt_timer = MOB_HURT_TIME;
+                if applied > 0.0 {
+                    let kb = (1.0 - d / (2.0 * radius)).max(0.0) * exposure;
+                    let dn = d.max(1e-3);
+                    m.vel[0] += (mc[0] - centre[0]) / dn * kb;
+                    m.vel[1] += (mc[1] - centre[1]) / dn * kb;
+                    m.vel[2] += (mc[2] - centre[2]) / dn * kb;
+                }
                 if m.health <= 0.0 {
                     m.death_timer = MOB_DEATH_TIME;
                     dead.push(i);
@@ -4130,7 +4294,14 @@ impl App {
 
     /// Releases a charged bow shot (survival consumes one arrow).
     fn fire_player_arrow(&mut self) {
-        let charge = self.bow_charge.clamp(0.1, 1.0);
+        // Jar audit bow power: f = chargeTicks/20 (our bow_charge is
+        // already that fraction at 1.0/s), power = min((f²+2f)/3, 1);
+        // a shot under 0.1 power fizzles WITHOUT consuming the arrow.
+        let f = self.bow_charge.clamp(0.0, 1.0);
+        let power = ((f * f + 2.0 * f) / 3.0).min(1.0);
+        if power < 0.1 {
+            return;
+        }
         if !self.is_creative() {
             let mut consumed = false;
             for slot in self.inventory.slots.iter_mut() {
@@ -4151,7 +4322,7 @@ impl App {
         }
         let eye = self.player.eye_pos();
         let dir = self.player.look_dir();
-        let speed = 1.0 + charge * 2.0;
+        let speed = power * 3.0;
         self.arrows.push(Arrow {
             pos: [
                 eye[0] + dir[0] * 0.5,
@@ -4162,6 +4333,7 @@ impl App {
             from_player: true,
             stuck: false,
             age: 0.0,
+            base_damage: 2.0,
         });
         if !self.is_creative() {
             self.inventory.damage_selected_tool();
@@ -4385,13 +4557,29 @@ impl App {
         let dx = self.mobs[i].pos[0] - self.player.pos[0];
         let dz = self.mobs[i].pos[2] - self.player.pos[2];
         let len = (dx * dx + dz * dz).sqrt().max(1e-3);
-        let damage = self
-            .inventory
-            .selected_stack()
-            .map(|s| s.item.attack_damage())
-            .unwrap_or(1.0);
+        let held = self.inventory.selected_stack().map(|s| s.item);
+        let base_damage = held.map(|it| it.attack_damage()).unwrap_or(1.0);
+        // Jar audit attack-strength ticker: scale ramps 0→1 over
+        // 20/attackSpeed ticks; damage ×(0.2+0.8·scale²), crit ×1.5
+        // when fully charged and falling.
+        let delay_ticks = 20.0 / attack_speed(held);
+        let ticker_ticks = self
+            .last_attack_at
+            .map(|t| t.elapsed().as_secs_f32() * 20.0)
+            .unwrap_or(f32::INFINITY);
+        let scale = ((ticker_ticks + 0.5) / delay_ticks).clamp(0.0, 1.0);
+        self.last_attack_at = Some(Instant::now());
+        let falling = !self.player.on_ground && self.player.vel[1] < 0.0;
+        let crit = scale > 0.9 && falling;
+        let mut damage = base_damage * (0.2 + 0.8 * scale * scale);
+        if crit {
+            damage *= 1.5;
+        }
+        let sprint_hit = scale > 0.9 && self.player.sprinting;
+        let strength = 0.4 + if sprint_hit { 0.5 } else { 0.0 };
         let mob = &mut self.mobs[i];
-        mob.health -= damage;
+        let applied = mob_hurt(mob, damage);
+        mob.health -= applied;
         mob.hurt_timer = MOB_HURT_TIME;
         if mob.kind.is_hostile() {
             mob.state = MobState::Chase;
@@ -4402,23 +4590,40 @@ impl App {
         mob.target_yaw = (mob.pos[0] - self.player.pos[0])
             .atan2(mob.pos[2] - self.player.pos[2])
             .to_degrees();
-        // Vanilla knockback (jar constants above): horizontal impulse is
-        // strength × 0.5 along the attack direction; vertical adds the
-        // strength, capped at 0.4 while grounded. Velocity: blocks/tick.
-        mob.vel[0] += dx / len * MOB_KNOCKBACK * 0.5;
-        mob.vel[2] += dz / len * MOB_KNOCKBACK * 0.5;
-        mob.vel[1] += MOB_KNOCKBACK;
-        if mob.on_ground && mob.vel[1] > MOB_KNOCKBACK_UP {
-            mob.vel[1] = MOB_KNOCKBACK_UP;
+        // Vanilla knockback (`chl` knockback): horizontal halves then
+        // pushes along the attack direction by strength; vertical
+        // halves, plus min(0.4, vy/2+strength) when grounded.
+        if applied > 0.0 {
+            mob.vel[0] = mob.vel[0] * 0.5 + dx / len * strength;
+            mob.vel[2] = mob.vel[2] * 0.5 + dz / len * strength;
+            mob.vel[1] = if mob.on_ground {
+                (mob.vel[1] * 0.5 + strength).min(0.4)
+            } else {
+                mob.vel[1] * 0.5
+            };
         }
+        let landed_hit = applied > 0.0;
         // Hitting wears the held tool (vanilla), never in creative.
         if !creative {
             self.inventory.damage_selected_tool();
         }
-        if mob.health <= 0.0 {
-            mob.death_timer = MOB_DEATH_TIME;
-            let pos = [mob.pos[0], mob.pos[1] + 0.4, mob.pos[2]];
-            let kind = mob.kind;
+        drop(mob);
+        if landed_hit && sprint_hit {
+            // Sprint-hit pushes the attacker back (×0.6 horizontal).
+            self.player.vel[0] *= 0.6;
+            self.player.vel[2] *= 0.6;
+        }
+        if landed_hit && !creative {
+            self.survival.add_exhaustion(0.1);
+        }
+        if self.mobs[i].health <= 0.0 {
+            self.mobs[i].death_timer = MOB_DEATH_TIME;
+            let pos = [
+                self.mobs[i].pos[0],
+                self.mobs[i].pos[1] + 0.4,
+                self.mobs[i].pos[2],
+            ];
+            let kind = self.mobs[i].kind;
             self.mob_death_rewards(kind, pos);
         }
     }
@@ -4604,6 +4809,7 @@ impl App {
         self.loading_center = Some(player_chunk(self.spawn_pos));
         self.time_accumulator = 0.0;
         self.fov_current = self.fov_base;
+        self.fov_modifier = 1.0;
         self.bob_phase = 0.0;
         // Walk-anim state is world-local too: a fresh world starts at rest.
         self.player_anim_pos = 0.0;
@@ -4655,6 +4861,7 @@ impl App {
         self.last_successful_save = None;
         self.time_accumulator = 0.0;
         self.fov_current = self.fov_base;
+        self.fov_modifier = 1.0;
         self.bob_phase = 0.0;
         // Walk-anim state is world-local too: a fresh world starts at rest.
         self.player_anim_pos = 0.0;
@@ -4713,6 +4920,7 @@ impl App {
         self.options = options.clone();
         self.fov_base = options.fov as f32;
         self.fov_current = self.fov_base;
+        self.fov_modifier = 1.0;
         if let Some(renderer) = &mut self.renderer {
             renderer.set_draw_radius(options.render_distance);
         }
@@ -6230,7 +6438,14 @@ impl App {
         let seconds = if self.is_creative() {
             block.break_seconds_hand()
         } else {
-            effective_break_seconds(block, held)
+            // Jar audit: eyes submerged ×0.2 speed, airborne ÷5.
+            let eye = self.player.eye_pos();
+            let submerged = self.world.get_block(
+                eye[0].floor() as i32,
+                eye[1].floor() as i32,
+                eye[2].floor() as i32,
+            ) == Block::Water;
+            effective_break_seconds_env(block, held, submerged, self.player.on_ground)
         };
         let Some(seconds) = seconds else {
             self.reset_breaking();
@@ -6746,7 +6961,6 @@ impl App {
                 || self.w_double_tap_sprint)
                 && self.input.forward
                 && !self.input.back
-                && !self.player.flying
                 && !self.input.sneak
                 && (self.is_creative() || self.survival.can_sprint());
 
@@ -6907,15 +7121,32 @@ impl App {
                 } else {
                     0.0
                 };
-                let exhaustion = events.sprinted_distance * 0.1
-                    + events.swam_distance * 0.01
-                    + jump_exhaustion;
+                // Jar audit: sprint distance is priced only on the
+                // ground (`checkMovementStatistics` on-ground branch);
+                // swimming has its own 0.01 rate. Sprint-jump already
+                // charged 0.2 above.
+                let sprint_exhaustion = if self.player.on_ground && events.swam_distance <= 0.0 {
+                    events.sprinted_distance * 0.1
+                } else {
+                    0.0
+                };
+                let exhaustion =
+                    sprint_exhaustion + events.swam_distance * 0.01 + jump_exhaustion;
                 if exhaustion > 0.0 {
                     self.survival.add_exhaustion(exhaustion);
                 }
                 if events.landed_fall_distance > 0.0 {
+                    // fall.json: 0.0 exhaustion, does not scale.
+                    self.survival.damage_typed(
+                        fall_damage_for(events.landed_fall_distance),
+                        0.0,
+                        false,
+                    );
+                }
+                if events.drowning_damage > 0.0 {
+                    // drown.json: 0.0 exhaustion, does not scale.
                     self.survival
-                        .damage(fall_damage_for(events.landed_fall_distance));
+                        .damage_typed(events.drowning_damage, 0.0, false);
                 }
                 self.survival.tick(dt);
                 if self.survival.is_dead() {
@@ -7023,15 +7254,21 @@ impl App {
                 self.swing_timer = HAND_SWING_TIME;
             }
 
-            // Dynamic FOV: lerp toward base + 10 (capped at 110) while
-            // sprinting, back to base else.
-            let fov_target = if self.player.sprinting && self.options.fov_effects {
-                (self.fov_base + 10.0).min(110.0)
+            // Dynamic FOV (jar audit): modifier target =
+            // (flying ? 1.1 : 1) × ((sprinting ? 1.3 : 1) + 1)/2, easing
+            // halfway per tick (frame-rate-free factor 1−0.5^(dt·20)),
+            // clamped 0.1..=1.5; render FOV = base × modifier.
+            let target_mod = if self.options.fov_effects {
+                let speed_ratio = if self.player.sprinting { 1.3 } else { 1.0 };
+                let fly = if self.player.flying { 1.1 } else { 1.0 };
+                fly * (speed_ratio + 1.0) * 0.5
             } else {
-                self.fov_base
+                1.0
             };
-            let fov_lerp = (dt * 10.0).clamp(0.0, 1.0);
-            self.fov_current += (fov_target - self.fov_current) * fov_lerp;
+            let factor = 1.0 - 0.5f32.powf(dt * 20.0);
+            self.fov_modifier += (target_mod - self.fov_modifier) * factor;
+            self.fov_modifier = self.fov_modifier.clamp(0.1, 1.5);
+            self.fov_current = self.fov_base * self.fov_modifier;
         } else if on_title {
             // Slow panorama drift over the title backdrop (no player/
             // time update; the player's facing is never mutated here).
@@ -7606,7 +7843,7 @@ impl App {
             xp_progress,
             fov: self.options.fov,
             render_distance: self.options.render_distance,
-            sensitivity: MOUSE_SENSITIVITY * self.options.sensitivity,
+            sensitivity: self.options.sensitivity,
             options: self.options.clone(),
             loading: loading_state,
             creative: self.is_creative(),
@@ -8031,8 +8268,8 @@ impl ApplicationHandler for App {
             if self.captured && self.screen().is_none() {
                 let sign_x = if self.options.invert_x { -1.0 } else { 1.0 };
                 let sign_y = if self.options.invert_y { -1.0 } else { 1.0 };
-                let sens_x = sign_x * MOUSE_SENSITIVITY * self.options.sensitivity;
-                let sens_y = sign_y * MOUSE_SENSITIVITY * self.options.sensitivity;
+                let sens_x = sign_x * mouse_sens_rad(self.options.sensitivity);
+                let sens_y = sign_y * mouse_sens_rad(self.options.sensitivity);
                 self.player.yaw -= dx as f32 * sens_x;
                 self.player.pitch =
                     (self.player.pitch - dy as f32 * sens_y).clamp(-PITCH_LIMIT, PITCH_LIMIT);
@@ -8582,20 +8819,24 @@ mod tests {
 
     #[test]
     fn ore_break_xp_table_requires_the_right_pickaxe() {
-        let pick = Some(Item::WoodenPickaxe);
+        // v0.27 jar audit: iron/copper/gold give 0 on break (smelt-only);
+        // wooden pick is below harvest tier for iron+ ores (no drops, no xp).
+        let pick = Some(Item::IronPickaxe);
         for (block, xp) in [
             (Block::CoalOre, 1),
-            (Block::IronOre, 1),
-            (Block::CopperOre, 1),
-            (Block::GoldOre, 2),
+            (Block::IronOre, 0),
+            (Block::CopperOre, 0),
+            (Block::GoldOre, 0),
             (Block::RedstoneOre, 2),
             (Block::LapisOre, 2),
             (Block::DiamondOre, 4),
             (Block::EmeraldOre, 4),
         ] {
-            assert_eq!(ore_break_xp(block, pick), xp, "{block:?} with pickaxe");
+            assert_eq!(ore_break_xp(block, pick), xp, "{block:?} with iron pickaxe");
             assert_eq!(ore_break_xp(block, None), 0, "{block:?} bare hand");
         }
+        assert_eq!(ore_break_xp(Block::DiamondOre, Some(Item::WoodenPickaxe)), 0);
+        assert_eq!(ore_break_xp(Block::IronOre, Some(Item::WoodenPickaxe)), 0);
         // Non-ores never grant XP, whatever the tool.
         assert_eq!(ore_break_xp(Block::Stone, pick), 0);
         assert_eq!(ore_break_xp(Block::Dirt, None), 0);
@@ -8658,6 +8899,7 @@ mod tests {
             from_player: true,
             stuck: false,
             age: 0.0,
+            base_damage: 2.0,
         }];
         let mut hits = Vec::new();
         let mut deaths = Vec::new();
@@ -8670,14 +8912,17 @@ mod tests {
         assert!(arrows[0].stuck, "arrow must stick in the pig");
         assert_eq!(mobs[0].health, 4.0, "6 damage from a player arrow");
         assert!(deaths.is_empty());
-        // Second arrow finishes it.
+        // Second arrow finishes it (invulnerability window lapses
+        // between real shots; the fixture calls step_arrows directly).
         mobs[0].health = 5.0;
+        mobs[0].invuln_time = 0.0;
         arrows[0] = Arrow {
             pos: [8.5, 11.5, 8.5],
             vel: [3.0, 0.0, 0.0],
             from_player: true,
             stuck: false,
             age: 0.0,
+            base_damage: 2.0,
         };
         deaths = step_arrows(&w, &mut arrows, &mut mobs, [0.0, 0.0, 0.0], &mut hits);
         assert_eq!(deaths, vec![0], "lethal arrow records the death index");
@@ -10218,6 +10463,8 @@ mod tests {
             on_ground: false,
             tick_accumulator: 0.0,
             attack_cooldown: 0.0,
+            invuln_time: 0.0,
+            last_hurt: 0.0,
         }
     }
 

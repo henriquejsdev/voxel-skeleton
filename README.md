@@ -34,8 +34,13 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.26.0-dust-plates-gui` (ver
-`versions/v0.26.0-dust-plates-gui/manifest.json`) — **poeira de
+Versão atual do snapshot: `v0.27.0-gameplay` (ver
+`versions/v0.27.0-gameplay/manifest.json`) — **jogabilidade 1:1 do
+jar**: física (gravidade/drag/pulo/acelerações vanilla, gelo e soul
+sand com atrito real, natação/afogamento), combate com ticker de
+força/crítico/knockback/invulnerabilidade, arco e explosões nas
+fórmulas do jar, mineração com tiers de colheita e penalidades de
+água/ar, fome/XP nas fórmulas exatas; antes: **poeira de
 redstone** (nível 0–15 propagado das fontes, liga portas à distância)
 e **placas de pressão** de pedra/madeira (ids 102-106), mais o
 **criativo refeito 1:1 do jar 1.21.11**: painel real 195×136 com as

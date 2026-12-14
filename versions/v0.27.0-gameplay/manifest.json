@@ -1,0 +1,43 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.27.0-gameplay",
+    "previous_version": "0.26.0-dust-plates-gui",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "7F8F9E0F51411411F40F6C1C83C8233E754CE00EF38E4A098DF70FA63B187392",
+        "bytes": 29965193,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "jogabilidade 1:1 do jar (v0.27.0-gameplay, subagente + integracao): auditoria via jar desofuscado 1.21.11 (Mojang client.txt + javap). Fisica: gravidade .08, drag .98, pulo .42, boost de sprint-jump .2, aceleracao/ar por formula vanilla (walk .098/sprint .1274 -> 4.317/5.612 m/s), sneak x0.3 sem teto (1.2951 m/s), gelo 0.98 escorregadio funciona (Ice corrigido como solido), alma sand x0.4, delay de pulo 10 ticks, voo 10.8889 m/s (sprint x2), natacao com gravidade/16 apos drag, afogamento (300 ar, dano a cada 20 ticks sem ar, refill +4). FOV sprint multiplicador vanilla (alvo 1.15, voando 1.1, metade por tick). Sensibilidade do mouse pela formula (sens*0.6+0.2)^3*8*0.15.",
+        "combate/mineracao do jar: ticker de forca de ataque (dano x(0.2+0.8*scale^2), critico x1.5 caindo, knockback vanilla por metades + extra de sprint e recuo do atacante, exaustao 0.1 por acerto, janela de invulnerabilidade 20 ticks com dano so do excesso — jogador e mobs). Arco: power=min((f^2+2f)/3,1), tiro <0.1 nao consome flecha, velocidade power*3; dano de flecha ceil(velocidade*base) (jogador base 2.0; esqueleto base da formula power*2+rand*ord*0.11+0.57425). Explosao: formula ((impact^2+impact)/2)*7*2R+1 com exposicao amostrada (creeper a queima-roupa = 43, nao 25) + knockback 3D. Mineracao: submerso x0.2, no ar /5, conjunto requiresCorrectForDrops e tiers de colheita (picareta de madeira nao dropa ferro/cobre/ouro+; pedra nao dropa ouro/redstone/lapis/diamante/esmeralda). XP: ferro/cobre/ouro 0 ao quebrar (so fundicao), frango 1+rand%3. Fome: pool de exaustao cap 40, drena com >4.0, regen rapido/lento/peaceful e starvation nas formulas do jar (damage tipado por tipo: fall/drown 0 exaustao e sem escala de dificuldade)."
+    ],
+    "tests": {
+        "lib": 341,
+        "bin": 160,
+        "total": 501
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; movimento/combate/mineracao agora nas constantes do jar — compara com o Java lado a lado."
+    },
+    "scope_notes": [
+        "UNVERIFIED pelo subagente (sem inventar numero): rampa vertical do voo criativo, conversao atributo->velocidade dos mobs, faixas de XP de minerio (lambdas do jar nao extraidos), charge do arco do esqueleto por distancia, step-up 0.6 (no-op com cubos cheios). Lava/armadura ausentes: formulas registradas nos relatorios para quando existirem.",
+        "Clean-room mantido: constantes lidas do comportamento do jar, codigo nosso."
+    ],
+    "known_limitations": [
+        "sem armadura/encantamentos/pocoes ainda (prioridade 3-4 do levantamento); sem lava; mobs sem velocidade por atributo",
+        "worldgen P2/P3 (densidade/clima Java) e P5 seguem no plano"
+    ],
+    "roadmap": [
+        "proximo: repetidores/pistoes ou baus+cama; P2 densidade; armadura+encantamentos"
+    ]
+}

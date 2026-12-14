@@ -794,6 +794,7 @@ impl Block {
             || matches!(
                 self,
                 Block::Glass
+                    | Block::Ice
                     | Block::Leaves
                     | Block::OakFence
                     | Block::BirchFence

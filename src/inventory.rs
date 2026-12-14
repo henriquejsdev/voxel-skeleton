@@ -426,6 +426,26 @@ impl Item {
 
     pub fn is_correct_tool_for(&self, block: Block) -> bool {
         match (self, block) {
+            // Jar-audit harvest tiers (v0.27): wooden pick drops nothing
+            // from iron-tier ores, stone pick nothing from iron-tier+.
+            (
+                Item::WoodenPickaxe,
+                Block::IronOre
+                | Block::CopperOre
+                | Block::GoldOre
+                | Block::RedstoneOre
+                | Block::LapisOre
+                | Block::DiamondOre
+                | Block::EmeraldOre,
+            ) => false,
+            (
+                Item::StonePickaxe,
+                Block::GoldOre
+                | Block::RedstoneOre
+                | Block::LapisOre
+                | Block::DiamondOre
+                | Block::EmeraldOre,
+            ) => false,
             (
                 Item::WoodenPickaxe | Item::StonePickaxe | Item::IronPickaxe,
                 Block::Stone
@@ -1233,12 +1253,42 @@ mod tests {
         assert!(Item::WoodenPickaxe.is_correct_tool_for(Block::Stone));
         assert!(Item::StonePickaxe.is_correct_tool_for(Block::Cobblestone));
 
-        // Pickaxes also correct (wood 2 / stone 4) on Sandstone, Deepslate, all ores.
+        // Pickaxe speeds (wood 2 / stone 4) on Sandstone, Deepslate, all
+        // ores; harvest correctness is tier-gated (v0.27 jar audit):
+        // wooden pick is wrong-tool for iron-tier+, stone pick for
+        // iron-tier above its own (gold/redstone/lapis/diamond/emerald).
         for block in PICKAXE_BLOCKS {
             assert_eq!(Item::WoodenPickaxe.tool_speed_for(block), 2, "{block:?}");
             assert_eq!(Item::StonePickaxe.tool_speed_for(block), 4, "{block:?}");
-            assert!(Item::WoodenPickaxe.is_correct_tool_for(block), "{block:?}");
-            assert!(Item::StonePickaxe.is_correct_tool_for(block), "{block:?}");
+            let wood_ok = !matches!(
+                block,
+                Block::IronOre
+                    | Block::CopperOre
+                    | Block::GoldOre
+                    | Block::RedstoneOre
+                    | Block::LapisOre
+                    | Block::DiamondOre
+                    | Block::EmeraldOre
+            );
+            assert_eq!(
+                Item::WoodenPickaxe.is_correct_tool_for(block),
+                wood_ok,
+                "{block:?} wooden tier"
+            );
+            let stone_ok = !matches!(
+                block,
+                Block::GoldOre
+                    | Block::RedstoneOre
+                    | Block::LapisOre
+                    | Block::DiamondOre
+                    | Block::EmeraldOre
+            );
+            assert_eq!(
+                Item::StonePickaxe.is_correct_tool_for(block),
+                stone_ok,
+                "{block:?} stone tier"
+            );
+            assert!(Item::IronPickaxe.is_correct_tool_for(block), "{block:?}");
         }
         // Axe on ore: speed 1 and incorrect. Hand/non-tool on ore: incorrect.
         for block in ORE_BLOCKS {
@@ -1443,8 +1493,32 @@ mod tests {
             for held in [None, wa, sa, stick] {
                 assert!(break_drops(ore, held).is_empty(), "{ore:?} held {held:?}");
             }
-            assert_eq!(break_drops(ore, wp), expected, "{ore:?} wooden pickaxe");
-            assert_eq!(break_drops(ore, sp), expected, "{ore:?} stone pickaxe");
+            // v0.27 harvest tiers: wooden pick only coal-tier and
+            // below; stone pick below iron-tier+1; iron pick always.
+            let wood_ok = ore == Block::CoalOre;
+            let stone_ok = !matches!(
+                ore,
+                Block::GoldOre
+                    | Block::RedstoneOre
+                    | Block::LapisOre
+                    | Block::DiamondOre
+                    | Block::EmeraldOre
+            );
+            assert_eq!(
+                break_drops(ore, wp),
+                if wood_ok { expected.clone() } else { Vec::new() },
+                "{ore:?} wooden pickaxe"
+            );
+            assert_eq!(
+                break_drops(ore, sp),
+                if stone_ok { expected.clone() } else { Vec::new() },
+                "{ore:?} stone pickaxe"
+            );
+            assert_eq!(
+                break_drops(ore, Some(Item::IronPickaxe)),
+                expected,
+                "{ore:?} iron pickaxe"
+            );
         }
 
         // Unbreakable / non-blocks drop nothing.

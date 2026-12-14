@@ -16,38 +16,139 @@ const MAX_FRAME_DT: f32 = TICK * MAX_TICKS_PER_UPDATE as f32; // 0.25 s
 const TICK_EPSILON: f32 = 1e-6;
 
 // --- Vanilla player physics (blocks, ticks) -------------------------------
-// Gravity 0.08 blocks/tick^2 applied after the move, then vertical drag 0.98.
+// Every value below was read from the 1.21.11 jar (javap -c -p -l on the
+// obfuscated classes, names resolved with Mojang's client.txt mapping for
+// 1.21.11 whose SHA-1 matches the version JSON). Evidence per constant is
+// cited inline as `obfuscated-class deobfuscated-name (source line)`.
+//
+// Gravity 0.08 blocks/tick^2 (`cis` Attributes.GRAVITY register, default
+// 0.08d, line 28; `chl` LivingEntity.getDefaultGravity line 2422 reads
+// that attribute), applied after the move, then vertical drag 0.98
+// (`chl` LivingEntity.travelInAir line 2468: `ldc 0.98f`).
 const GRAVITY_PER_TICK: f32 = 0.08;
 const VERTICAL_DRAG: f32 = 0.98;
-// Jump impulse 0.42 -> apex ~1.2522 blocks with the gravity/drag above.
+// Jump impulse 0.42: `cis` JUMP_STRENGTH default 0.41999998688697815d
+// (line 29), read by `chl` LivingEntity.getJumpPower(float) line 2376.
+// Apex ~1.2522 blocks with the gravity/drag above.
 const JUMP_VELOCITY: f32 = 0.42;
-// Sprint jump adds 0.2 blocks/tick along the facing direction (vanilla kick).
+// Sprint jump adds 0.2 blocks/tick along the facing direction
+// (`chl` LivingEntity.jumpFromGround line 2385: `ldc2_w 0.2d` twice).
 const SPRINT_JUMP_BOOST: f32 = 0.2;
-// Ground friction = block slipperiness 0.6 * 0.91; air friction is 0.91.
-const GROUND_FRICTION: f32 = 0.6 * 0.91; // 0.546
+// Block slipperiness default 0.6 (`eog$d` BlockBehaviour$Properties.<init>
+// line 475: `ldc 0.6f` into field j/friction); ice overrides it with 0.98
+// (`dzs` Blocks.<clinit>: ICE field eq, `eog$d.a(0.98f)` friction()).
+const DEFAULT_SLIPPERINESS: f32 = 0.6;
+const ICE_SLIPPERINESS: f32 = 0.98;
+// Ground friction = slipperiness * 0.91; air friction is 0.91
+// (`chl` LivingEntity.travelInAir line 2468: `fload_3 * 0.91f`).
+const GROUND_FRICTION: f32 = DEFAULT_SLIPPERINESS * 0.91; // 0.546
 const AIR_FRICTION: f32 = 0.91;
-// Steady-state displacement per tick: 4.317 m/s walk, 5.612 m/s sprint at
-// 20 tps (the documented vanilla speeds).
+// Client input scale 0.98 (`hnh` LocalPlayer.modifyInput line 702:
+// `ldc 0.98f`); folded into every acceleration below, exactly as the
+// client folds it into the input vector before travelRelative.
+const INPUT_SCALE: f32 = 0.98;
+// Player movement-speed attribute: base 0.1 (`ddm` Player.createAttributes
+// line 235: MOVEMENT_SPEED 0.10000000149011612d), sprint modifier +0.3
+// MULTIPLY_TOTAL (`chl` LivingEntity.<clinit>: SPEED_MODIFIER_SPRINTING
+// 0.30000001192092896d, operation ciq$a.c = ADD_MULTIPLIED_TOTAL) => 0.13.
+const WALK_ATTR_SPEED: f32 = 0.1;
+const SPRINT_ATTR_SPEED: f32 = 0.13;
+// Ground acceleration argument of vanilla travelRelative:
+// `chl` LivingEntity.getFrictionInfluencedSpeed line 2743:
+// `getSpeed() * 0.21600002f / friction^3` where friction is the *block
+// slipperiness* (travelInAir passes slot 3, the raw slipperiness, not the
+// *0.91 factor). On default ground (0.6^3 = 0.216) this is attr * input
+// scale: walk 0.098, sprint 0.1274, landing steady-state displacement
+// a/(1-friction) on 4.317 / 5.612 m/s at 20 tps.
+const WALK_ACCEL: f32 = WALK_ATTR_SPEED * 0.21600002 / (DEFAULT_SLIPPERINESS * DEFAULT_SLIPPERINESS * DEFAULT_SLIPPERINESS) * INPUT_SCALE;
+const SPRINT_ACCEL: f32 = SPRINT_ATTR_SPEED * 0.21600002 / (DEFAULT_SLIPPERINESS * DEFAULT_SLIPPERINESS * DEFAULT_SLIPPERINESS) * INPUT_SCALE;
+// Steady-state displacement per tick on default ground (see above).
 const WALK_SPEED_PER_TICK: f32 = 0.21585;
 const SPRINT_SPEED_PER_TICK: f32 = 0.2806;
-// Acceleration chosen so a / (1 - friction) lands exactly on those speeds.
-const WALK_ACCEL: f32 = WALK_SPEED_PER_TICK * (1.0 - GROUND_FRICTION); // ~0.098
-const SPRINT_ACCEL: f32 = SPRINT_SPEED_PER_TICK * (1.0 - GROUND_FRICTION); // ~0.1274
-// Vanilla air control is much weaker than ground acceleration.
-const AIR_ACCEL: f32 = 0.02;
-// Water: drag 0.8 on every axis, gravity 0.02, swim-up 0.04, swim accel 0.02.
+// Air control: `ddm` Player.getFlyingSpeed line 2136 returns 0.02f when
+// not sprinting and 0.025999999f when sprinting (the "flying speed" used
+// as air acceleration by getFrictionInfluencedSpeed when airborne).
+const AIR_ACCEL: f32 = 0.02 * INPUT_SCALE; // 0.0196
+const SPRINT_AIR_ACCEL: f32 = 0.026 * INPUT_SCALE; // 0.02548
+// Sneaking scales the input vector by the SNEAKING_SPEED attribute
+// (`cis` default 0.3d, line 40; `hnh` LocalPlayer.modifyInput line 711).
+// There is no velocity cap in vanilla: it only scales acceleration.
+const SNEAKING_SPEED_ATTR: f32 = 0.3;
+// Water (`chl` LivingEntity.travelInWater line 2507):
+// - horizontal drag 0.8, or 0.9 while sprinting (`ldc 0.9f` branch);
+// - vertical drag always 0.8 (`multiply(x, 0.800000011920929d, z)`);
+// - horizontal acceleration argument 0.02f (times INPUT_SCALE);
+// - after the move, vertical velocity loses gravity/16 = 0.08/16 = 0.005
+//   (`chl` getFluidFallingAdjustedMovement line 2711: `dload / 16.0d`),
+//   so water gravity is 0.005/tick applied *after* drag, not 0.02 before.
+// Swim-up thrust 0.04/tick while jumping in liquid (`chl`
+// LivingEntity.jumpInLiquid line 2409: `0.03999999910593033d`);
+// sneaking in water sinks by the same 0.04 (`chl` goDownInWater line
+// 2405: `-0.03999999910593033d`, called from LocalPlayer.aiStep).
 const WATER_DRAG: f32 = 0.8;
-const WATER_GRAVITY: f32 = 0.02;
+const WATER_DRAG_SPRINT: f32 = 0.9;
+const WATER_GRAVITY: f32 = 0.005;
 const WATER_UP_ACCEL: f32 = 0.04;
-const WATER_ACCEL: f32 = 0.02;
+const WATER_DOWN_ACCEL: f32 = 0.04;
+const WATER_ACCEL: f32 = 0.02 * INPUT_SCALE;
+// Block speed factor applied to horizontal velocity at the end of
+// Entity.move (`cgk` Entity.move line ~785: `delta.multiply(sf, 1, sf)`;
+// `cgk` getBlockSpeedFactor line 1151 reads the block below). Soul sand
+// registers speedFactor 0.4 (`dzs` Blocks.<clinit> SOUL_SAND field ez:
+// `eog$d.b(0.4f)`, b = Properties.speedFactor; no jumpFactor call, so its
+// jump factor stays the default 1.0). Everything else is 1.0 (Properties
+// <init> line 476: speedFactor 1.0f).
+const SOUL_SAND_SPEED_FACTOR: f32 = 0.4;
+// Creative flight: Abilities.flyingSpeed default 0.05 (`ddi`
+// Abilities.<init> line 19: `ldc 0.05f`); Player.getFlyingSpeed doubles
+// it while sprinting (`ddm` line 2137: `getFlyingSpeed() * 2`). Steady
+// horizontal displacement with air friction 0.91 and input scale 0.98:
+// 0.05 * 0.98 / (1 - 0.91) = 0.5444 blocks/tick = 10.8889 m/s (x2 sprint).
+const FLY_SPEED: f32 = 0.05 * INPUT_SCALE / (1.0 - AIR_FRICTION) * TICKS_PER_SECOND;
+// Air supply (`cgk` Entity.getMaxAirSupply line 3029: `sipush 300`;
+// `chl` LivingEntity.increaseAirSupply line 618: `+4` up to max;
+// drowning damage triggers at air <= -20, `chl`
+// shouldTakeDrowningDamage line 515: `bipush -20`).
+const MAX_AIR_SUPPLY: i32 = 300;
+const AIR_REFILL_PER_TICK: i32 = 4;
+const DROWN_DAMAGE_AIR: i32 = -20;
+// Jump delay after jumpFromGround (`chl` noJumpDelay set to 10 in
+// aiStep's jump branch, decremented at aiStep start, reset when the
+// jump input is released).
+const JUMP_DELAY_TICKS: u32 = 10;
 
 const EYE_HEIGHT: f32 = 1.62;
 const SNEAK_HEIGHT: f32 = 1.5;
 const SNEAK_EYE_HEIGHT: f32 = 1.27;
-/// Pinned sneak speed cap (vanilla crouch is ~1.31 m/s); sneaking never sprints.
-const SNEAK_SPEED: f32 = 1.31;
-const SNEAK_ACCEL: f32 = (SNEAK_SPEED / TICKS_PER_SECOND) * (1.0 - GROUND_FRICTION);
-const FLY_SPEED: f32 = 10.0;
+
+/// Vanilla ground acceleration for the given movement-speed attribute
+/// value on a block with `slipperiness` (see WALK_ACCEL derivation).
+fn ground_accel(attr_speed: f32, slipperiness: f32) -> f32 {
+    attr_speed * 0.21600002 / (slipperiness * slipperiness * slipperiness) * INPUT_SCALE
+}
+
+fn slipperiness_of(block: Block) -> f32 {
+    match block {
+        Block::Ice => ICE_SLIPPERINESS,
+        _ => DEFAULT_SLIPPERINESS,
+    }
+}
+
+fn speed_factor_of(block: Block) -> f32 {
+    match block {
+        Block::SoulSand => SOUL_SAND_SPEED_FACTOR,
+        _ => 1.0,
+    }
+}
+
+/// Block below the feet cell (vanilla getBlockPosBelowThatAffectsMyMovement).
+fn support_block(world: &World, pos: [f32; 3]) -> Block {
+    world.get_block(
+        pos[0].floor() as i32,
+        pos[1].floor() as i32 - 1,
+        pos[2].floor() as i32,
+    )
+}
 
 #[derive(Default)]
 pub struct InputState {
@@ -70,6 +171,11 @@ pub struct PlayerEvents {
     pub jumped: bool,
     pub sprint_jumped: bool,
     pub landed_fall_distance: f32,
+    /// Drowning damage points triggered this frame (1.0 per vanilla
+    /// drown hit: air supply exhausted to -20 ticks, then reset to 0).
+    /// The caller applies it through survival (damage type `drown`,
+    /// exhaustion 0.0 per data/minecraft/damage_type/drown.json).
+    pub drowning_damage: f32,
 }
 
 pub struct Player {
@@ -91,6 +197,13 @@ pub struct Player {
     peak_y: f32,
     /// Leftover fraction of a physics tick carried between `update` calls.
     tick_accumulator: f32,
+    /// Ticks until the next ground jump is allowed (vanilla
+    /// `noJumpDelay`: set to 10 by a jump, decremented each tick,
+    /// reset to 0 when the jump input is released).
+    no_jump_delay: u32,
+    /// Remaining air supply in ticks (vanilla Entity air supply:
+    /// 300 max, refills +4/tick out of water, drown hit at <= -20).
+    pub air_supply: i32,
 }
 
 impl Player {
@@ -106,6 +219,8 @@ impl Player {
             sneaking: false,
             peak_y: spawn[1],
             tick_accumulator: 0.0,
+            no_jump_delay: 0,
+            air_supply: MAX_AIR_SUPPLY,
         }
     }
 
@@ -208,6 +323,29 @@ impl Player {
         let in_water =
             world.get_block(feet_cell[0], feet_cell[1], feet_cell[2]) == Block::Water;
 
+        // Vanilla jump delay (`chl` aiStep): decremented at tick start,
+        // reset when jump is released, set to 10 by jumpFromGround.
+        if self.no_jump_delay > 0 {
+            self.no_jump_delay -= 1;
+        }
+        if !input.jump {
+            self.no_jump_delay = 0;
+        }
+
+        // Air supply (`chl` LivingEntity.baseTick air handling): -1 per
+        // tick with the eye in water, +4 per tick otherwise (capped);
+        // at <= -20 the player takes 1 drown damage and air resets to 0.
+        let eye_cell = cell_of(self.eye_pos());
+        if world.get_block(eye_cell[0], eye_cell[1], eye_cell[2]) == Block::Water {
+            self.air_supply -= 1;
+            if self.air_supply <= DROWN_DAMAGE_AIR {
+                self.air_supply = 0;
+                events.drowning_damage += 1.0;
+            }
+        } else {
+            self.air_supply = (self.air_supply + AIR_REFILL_PER_TICK).min(MAX_AIR_SUPPLY);
+        }
+
         // Per-tick velocity (blocks/tick); converted back to blocks/second
         // before every move so `vel` keeps its public per-second contract.
         let mut v = [
@@ -217,25 +355,39 @@ impl Player {
         ];
 
         if self.flying {
-            // Creative flight: instant velocity, no gravity or drag;
-            // Shift (`input.down`) descends.
+            // Creative flight: instant velocity at the vanilla steady
+            // state (see FLY_SPEED), no gravity or drag; Shift
+            // (`input.down`) descends. Sprinting-fly doubles the
+            // horizontal speed (`ddm` getFlyingSpeed: flyingSpeed * 2
+            // while sprinting); the caller must pass sprint through
+            // even while flying for this to engage.
             let vertical_amount = input.jump as i32 as f32 - input.down as i32 as f32;
+            let horizontal_speed = if input.sprint {
+                FLY_SPEED * 2.0
+            } else {
+                FLY_SPEED
+            };
             v = [
-                wish_x * (FLY_SPEED / TICKS_PER_SECOND),
+                wish_x * (horizontal_speed / TICKS_PER_SECOND),
                 vertical_amount * (FLY_SPEED / TICKS_PER_SECOND),
-                wish_z * (FLY_SPEED / TICKS_PER_SECOND),
+                wish_z * (horizontal_speed / TICKS_PER_SECOND),
             ];
         } else if in_water {
-            // Water: gentle gravity, upward swim on jump, heavy all-axis drag.
+            // Water (vanilla order): jump-in-liquid thrust +0.04 and
+            // sneak sink -0.04 are added before the move; gravity/16
+            // (0.005) is subtracted after the move (see post-move drag).
             if input.jump {
                 v[1] += WATER_UP_ACCEL;
             }
-            v[1] -= WATER_GRAVITY;
+            if self.sneaking {
+                v[1] -= WATER_DOWN_ACCEL;
+            }
             v[0] += wish_x * WATER_ACCEL;
             v[2] += wish_z * WATER_ACCEL;
         } else {
-            if input.jump && was_on_ground {
+            if input.jump && was_on_ground && self.no_jump_delay == 0 {
                 v[1] = JUMP_VELOCITY;
+                self.no_jump_delay = JUMP_DELAY_TICKS;
                 events.jumped = true;
                 if effective_sprint {
                     events.sprint_jumped = true;
@@ -243,17 +395,31 @@ impl Player {
                     v[2] += cos_yaw * SPRINT_JUMP_BOOST;
                 }
             }
-            let accel = if was_on_ground {
-                if self.sneaking {
-                    SNEAK_ACCEL
+            // Ground acceleration follows the supporting block's
+            // slipperiness (ice is far more slippery); air acceleration
+            // is stronger while sprinting. Sneaking scales the input by
+            // 0.3 in both cases (no velocity cap).
+            let support_slip = slipperiness_of(support_block(world, self.pos));
+            let mut accel = if was_on_ground {
+                if support_slip == DEFAULT_SLIPPERINESS {
+                    if effective_sprint {
+                        SPRINT_ACCEL
+                    } else {
+                        WALK_ACCEL
+                    }
                 } else if effective_sprint {
-                    SPRINT_ACCEL
+                    ground_accel(SPRINT_ATTR_SPEED, support_slip)
                 } else {
-                    WALK_ACCEL
+                    ground_accel(WALK_ATTR_SPEED, support_slip)
                 }
+            } else if effective_sprint {
+                SPRINT_AIR_ACCEL
             } else {
                 AIR_ACCEL
             };
+            if self.sneaking {
+                accel *= SNEAKING_SPEED_ATTR;
+            }
             v[0] += wish_x * accel;
             v[2] += wish_z * accel;
         }
@@ -283,29 +449,35 @@ impl Player {
             self.vel[2] / TICKS_PER_SECOND,
         ];
         if !self.flying {
+            // Block speed factor (soul sand 0.4, everything else 1.0)
+            // scales horizontal velocity after the move, in fluid too.
+            let speed_factor = speed_factor_of(support_block(world, self.pos));
             if in_water {
-                v[0] *= WATER_DRAG;
-                v[1] *= WATER_DRAG;
-                v[2] *= WATER_DRAG;
+                // Vanilla travelInWater post-move: horizontal drag 0.8
+                // (0.9 sprinting), vertical drag 0.8, then vertical
+                // velocity loses gravity/16 = 0.005.
+                let horizontal_drag = if effective_sprint {
+                    WATER_DRAG_SPRINT
+                } else {
+                    WATER_DRAG
+                };
+                v[0] *= horizontal_drag * speed_factor;
+                v[1] = v[1] * WATER_DRAG - WATER_GRAVITY;
+                v[2] *= horizontal_drag * speed_factor;
             } else {
                 v[1] = (v[1] - GRAVITY_PER_TICK) * VERTICAL_DRAG;
                 let friction = if self.on_ground {
-                    GROUND_FRICTION
+                    let slip = slipperiness_of(support_block(world, self.pos));
+                    if slip == DEFAULT_SLIPPERINESS {
+                        GROUND_FRICTION
+                    } else {
+                        slip * AIR_FRICTION
+                    }
                 } else {
                     AIR_FRICTION
                 };
-                v[0] *= friction;
-                v[2] *= friction;
-            }
-        }
-        if self.sneaking {
-            // Hard 1.31 m/s cap (also in the air, matching the pinned feel).
-            let cap = SNEAK_SPEED / TICKS_PER_SECOND;
-            let horizontal = v[0].hypot(v[2]);
-            if horizontal > cap {
-                let scale = cap / horizontal;
-                v[0] *= scale;
-                v[2] *= scale;
+                v[0] *= friction * speed_factor;
+                v[2] *= friction * speed_factor;
             }
         }
         self.vel = [
@@ -656,20 +828,21 @@ mod tests {
             ..Default::default()
         };
         step(&mut p, &w, &jump, 30);
-        assert!(approx(p.vel[1], 10.0), "vel.y = {}", p.vel[1]);
-        assert!(approx(p.pos[1], 25.0), "pos.y = {}", p.pos[1]);
+        // Vanilla steady fly speed 0.05*0.98/(1-0.91)*20 = 10.889 m/s.
+        assert!(approx(p.vel[1], FLY_SPEED), "vel.y = {}", p.vel[1]);
+        assert!(approx(p.pos[1], 20.0 + FLY_SPEED * 0.5), "pos.y = {}", p.pos[1]);
 
         // Released: no gravity in flight, so it hovers.
         step(&mut p, &w, &InputState::default(), 30);
         assert!(approx(p.vel[1], 0.0), "vel.y = {}", p.vel[1]);
-        assert!(approx(p.pos[1], 25.0), "pos.y = {}", p.pos[1]);
+        assert!(approx(p.pos[1], 20.0 + FLY_SPEED * 0.5), "pos.y = {}", p.pos[1]);
 
         let down = InputState {
             down: true,
             ..Default::default()
         };
         step(&mut p, &w, &down, 30);
-        assert!(approx(p.vel[1], -10.0), "vel.y = {}", p.vel[1]);
+        assert!(approx(p.vel[1], -FLY_SPEED), "vel.y = {}", p.vel[1]);
         assert!(approx(p.pos[1], 20.0), "pos.y = {}", p.pos[1]);
     }
 
@@ -854,16 +1027,32 @@ mod tests {
             jump: true,
             ..Default::default()
         };
-        // Upward swim reaches its terminal: (up - gravity) * drag / (1 - drag).
-        step_ticks(&mut p, &w, &jump, 60);
-        let up_terminal = (WATER_UP_ACCEL - WATER_GRAVITY) * WATER_DRAG / (1.0 - WATER_DRAG);
-        assert!(approx(p.vel[1], up_terminal * TICKS_PER_SECOND), "vel.y = {}", p.vel[1]);
-        assert!(p.pos[1] > 13.5, "pos.y = {}", p.pos[1]);
+        // Vanilla swim-up: +0.04 thrust before the move, then vertical
+        // drag 0.8 and gravity/16 (0.005) after it. Stored-velocity
+        // fixed point: v = (v + 0.04) * 0.8 - 0.005 => v = 0.135/tick.
+        step_ticks(&mut p, &w, &jump, 30);
+        let up_terminal =
+            (WATER_UP_ACCEL * WATER_DRAG - WATER_GRAVITY) / (1.0 - WATER_DRAG);
+        assert!(
+            (p.vel[1] - up_terminal * TICKS_PER_SECOND).abs() < 0.01,
+            "vel.y = {} terminal = {}",
+            p.vel[1],
+            up_terminal * TICKS_PER_SECOND
+        );
+        assert!(p.pos[1] > 13.5 && p.pos[1] < 20.0, "pos.y = {}", p.pos[1]);
         let risen = p.pos[1];
 
-        // Released in water: gravity 0.02 and drag 0.8 sink the player slowly.
-        step_ticks(&mut p, &w, &InputState::default(), 10);
-        assert!(p.vel[1] < -1.0, "vel.y = {}", p.vel[1]);
+        // Released in water: drag 0.8 minus gravity/16 sinks at the
+        // vanilla terminal: stored v = 0.8v - 0.005 => v = -0.025/tick
+        // = -0.5 m/s.
+        step_ticks(&mut p, &w, &InputState::default(), 60);
+        let sink_terminal = -WATER_GRAVITY / (1.0 - WATER_DRAG);
+        assert!(
+            (p.vel[1] - sink_terminal * TICKS_PER_SECOND).abs() < 0.05,
+            "vel.y = {} sink = {}",
+            p.vel[1],
+            sink_terminal * TICKS_PER_SECOND
+        );
         assert!(p.pos[1] < risen, "pos.y = {} risen = {risen}", p.pos[1]);
     }
 
@@ -936,7 +1125,8 @@ mod tests {
         let _ = p.update(&w, &both, DT);
         assert!(!p.sprinting);
 
-        // Flying also cannot engage sprinting (fly speed stays 10).
+        // Flying also cannot engage (ground) sprinting, but sprint-fly
+        // doubles the horizontal fly speed (vanilla getFlyingSpeed x2).
         let mut flyer = Player::new([8.5, 30.0, 8.5]);
         flyer.flying = true;
         let fly_input = InputState {
@@ -946,7 +1136,7 @@ mod tests {
         };
         tick_once(&mut flyer, &w, &fly_input);
         assert!(!flyer.sprinting);
-        assert!(approx(flyer.vel[2], 10.0), "vel.z = {}", flyer.vel[2]);
+        assert!(approx(flyer.vel[2], FLY_SPEED * 2.0), "vel.z = {}", flyer.vel[2]);
     }
 
     #[test]
@@ -1014,9 +1204,11 @@ mod tests {
     #[test]
     fn falling_into_water_reports_no_landed_fall_distance() {
         let w = pool_world();
-        let mut p = Player::new([8.5, 19.0, 8.5]);
+        // Vanilla sink terminal is only 0.5 m/s, so start closer to
+        // the floor (4 blocks) and give the loop more simulated time.
+        let mut p = Player::new([8.5, 15.0, 8.5]);
         let mut max_landed = 0.0f32;
-        for _ in 0..600 {
+        for _ in 0..2000 {
             let events = p.update(&w, &InputState::default(), DT);
             max_landed = max_landed.max(events.landed_fall_distance);
             if p.on_ground && approx(p.pos[1], 11.0) {
@@ -1156,13 +1348,14 @@ mod tests {
     }
 
     #[test]
-    fn sneaking_lowers_height_eye_and_moves_at_1_31_without_sprinting() {
+    fn sneaking_lowers_height_eye_and_moves_at_1_295_without_sprinting() {
         let w = floor_world();
         let mut p = Player::new([8.5, 11.0, 0.5]);
         settle(&mut p, &w);
         assert!(approx(p.current_height(), 1.8));
         assert!(approx(p.eye_pos()[1], p.pos[1] + 1.62));
-        // Sprint held too: sneaking must win (1.31 m/s cap, never sprinting).
+        // Sprint held too: sneaking must win (input scaled by the 0.3
+        // sneaking-speed attribute: walk 4.317 * 0.3 = 1.295 m/s).
         let input = InputState {
             forward: true,
             sneak: true,
@@ -1172,7 +1365,7 @@ mod tests {
         let speed = steady_horizontal_speed(&mut p, &w, &input);
         assert!(p.sneaking);
         assert!(!p.sprinting);
-        assert!((speed - 1.31).abs() <= 0.02, "sneak speed = {speed}");
+        assert!((speed - 1.2951).abs() <= 0.02, "sneak speed = {speed}");
         assert!(approx(p.current_height(), 1.5), "height = {}", p.current_height());
         assert!(approx(Player::height(), 1.8));
         assert!(approx(p.eye_pos()[1], p.pos[1] + 1.27), "eye = {:?}", p.eye_pos());
@@ -1240,9 +1433,110 @@ mod tests {
         assert!(!p.sneaking);
         assert!(approx(p.current_height(), 1.8));
         assert!(approx(p.eye_pos()[1], p.pos[1] + 1.62), "eye = {:?}", p.eye_pos());
-        // Fly speed + Shift descend, untouched by sneak/sprint.
-        assert!(approx(p.vel[1], -10.0), "vel.y = {}", p.vel[1]);
-        assert!(approx(p.vel[2], 10.0), "vel.z = {}", p.vel[2]);
+        // Fly speed + Shift descend; sneak does not lower the player,
+        // sprint doubles horizontal fly speed (vertical stays base).
+        assert!(approx(p.vel[1], -FLY_SPEED), "vel.y = {}", p.vel[1]);
+        assert!(approx(p.vel[2], FLY_SPEED * 2.0), "vel.z = {}", p.vel[2]);
         assert!(!p.sprinting);
+    }
+
+    fn floor_world_with(block: Block) -> World {
+        let mut w = empty_world();
+        for x in 0..16 {
+            for z in 0..16 {
+                assert!(w.set_block(x, 10, z, block));
+            }
+        }
+        w
+    }
+
+    #[test]
+    fn ice_slipperiness_and_ground_accel_match_vanilla() {
+        // Ice slipperiness 0.98 (`dzs` ICE friction 0.98): ground accel
+        // = 0.1*0.216/0.98^3*0.98, friction 0.98*0.91 = 0.8918, steady
+        // walk = accel/(1-friction) = 0.2078 blocks/tick = 4.157 m/s.
+        // NOTE: Block::Ice is currently missing from Block::is_solid in
+        // block.rs, so a full ice-floor integration test would fall
+        // through the ice; this asserts the physics-side mapping and
+        // formula until that collision bug is fixed by its owner.
+        assert_eq!(slipperiness_of(Block::Ice), ICE_SLIPPERINESS);
+        assert_eq!(slipperiness_of(Block::Stone), DEFAULT_SLIPPERINESS);
+        assert_eq!(speed_factor_of(Block::SoulSand), SOUL_SAND_SPEED_FACTOR);
+        assert_eq!(speed_factor_of(Block::Ice), 1.0);
+        let accel = ground_accel(WALK_ATTR_SPEED, ICE_SLIPPERINESS);
+        let steady = accel / (1.0 - ICE_SLIPPERINESS * AIR_FRICTION) * TICKS_PER_SECOND;
+        assert!((steady - 4.157).abs() <= 0.01, "ice steady walk = {steady}");
+    }
+
+    #[test]
+    fn soul_sand_floor_applies_speed_factor_0_4() {
+        // Soul sand slipperiness stays 0.6, speed factor 0.4 applied
+        // after the move: steady walk = 0.098/(1 - 0.4*0.546)
+        // = 0.1254 blocks/tick = 2.508 m/s.
+        let w = floor_world_with(Block::SoulSand);
+        let mut p = Player::new([8.5, 11.0, 0.5]);
+        settle(&mut p, &w);
+        let input = InputState {
+            forward: true,
+            ..Default::default()
+        };
+        let speed = steady_horizontal_speed(&mut p, &w, &input);
+        assert!((speed - 2.508).abs() <= 0.05, "soul sand walk speed = {speed}");
+    }
+
+    #[test]
+    fn sprint_air_accel_is_stronger_than_walk_air_accel() {
+        // Airborne acceleration: walk 0.02*0.98, sprint 0.026*0.98
+        // (Player.getFlyingSpeed). One tick from rest in empty air:
+        // displacement equals the acceleration added before the move.
+        let w = empty_world();
+        let mut walk = Player::new([8.5, 30.0, 8.5]);
+        let walk_input = InputState {
+            forward: true,
+            ..Default::default()
+        };
+        let _ = tick_once(&mut walk, &w, &walk_input);
+        assert!(
+            approx(walk.pos[2] - 8.5, AIR_ACCEL),
+            "walk air delta = {}",
+            walk.pos[2] - 8.5
+        );
+
+        let mut sprint = Player::new([8.5, 30.0, 8.5]);
+        let sprint_input = InputState {
+            forward: true,
+            sprint: true,
+            ..Default::default()
+        };
+        let _ = tick_once(&mut sprint, &w, &sprint_input);
+        assert!(
+            approx(sprint.pos[2] - 8.5, SPRINT_AIR_ACCEL),
+            "sprint air delta = {}",
+            sprint.pos[2] - 8.5
+        );
+    }
+
+    #[test]
+    fn drowning_damage_after_air_runs_out_and_refills_out_of_water() {
+        let w = pool_world();
+        let mut p = Player::new([8.5, 12.5, 8.5]);
+        // Eye under water: air 300 -> -20 over 320 ticks, then one
+        // damage point and air resets to 0 (vanilla cycle).
+        let mut total = 0.0f32;
+        for _ in 0..319 {
+            total += tick_once(&mut p, &w, &InputState::default()).drowning_damage;
+        }
+        assert_eq!(total, 0.0);
+        assert_eq!(p.air_supply, -19);
+        total += tick_once(&mut p, &w, &InputState::default()).drowning_damage;
+        assert_eq!(total, 1.0);
+        assert_eq!(p.air_supply, 0);
+
+        // Out of water air refills +4/tick up to 300.
+        let dry = empty_world();
+        let mut q = Player::new([8.5, 30.0, 8.5]);
+        q.air_supply = 0;
+        let _ = tick_once(&mut q, &dry, &InputState::default());
+        assert_eq!(q.air_supply, AIR_REFILL_PER_TICK);
     }
 }
