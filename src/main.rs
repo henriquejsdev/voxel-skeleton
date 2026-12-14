@@ -2611,38 +2611,6 @@ fn spawn_reader(stream: std::net::TcpStream, tx: std::sync::mpsc::Sender<NetEven
 }
 
 /// Client address normalization: bare host gets the LAN port appended.
-/// Boot splash logo (`voxel_mojang_branco.png` in the exe dir / cwd /
-/// workspace root next to the exe), if present. None = text-only splash.
-fn load_boot_logo(ctx: &egui::Context) -> Option<egui::TextureHandle> {
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            candidates.push(dir.to_path_buf());
-            if let Some(parent) = dir.parent() {
-                candidates.push(parent.to_path_buf());
-            }
-        }
-    }
-    candidates.push(PathBuf::from("."));
-    for name in ["voxel_mojang_branco.png", "voxel.png", "logo.png", "image.png"] {
-        for dir in &candidates {
-            let path = dir.join(name);
-            if let Ok(img) = image::open(&path) {
-                let rgba = img.to_rgba8();
-                let (w, h) = (rgba.width() as usize, rgba.height() as usize);
-                let pixels = rgba.into_raw();
-                let image = egui::ColorImage::from_rgba_unmultiplied([w, h], &pixels);
-                return Some(ctx.load_texture(
-                    "boot-logo",
-                    image,
-                    egui::TextureOptions::LINEAR,
-                ));
-            }
-        }
-    }
-    None
-}
-
 fn normalize_lan_addr(s: &str) -> String {
     let s = s.trim();
     if s.contains(':')
@@ -3992,8 +3960,6 @@ struct App {
     boot_stage: u8,
     boot_env_present: bool,
     boot_dir: Option<PathBuf>,
-    boot_logo: Option<egui::TextureHandle>,
-    boot_egui: Option<egui_wgpu::Renderer>,
     boot_atlas: Option<(voxel_skeleton::texture::AtlasImage, HashMap<String, DynamicImage>)>,
     /// Live arrows (player + skeleton shots); runtime-only.
     arrows: Vec<Arrow>,
@@ -4142,8 +4108,6 @@ impl App {
             boot_stage: 0,
             boot_env_present: env_present,
             boot_dir,
-            boot_logo: None,
-            boot_egui: None,
             boot_atlas: None,
             arrows: Vec::new(),
             bow_charging: false,
@@ -7167,29 +7131,30 @@ impl App {
                     &self.options.pack_order,
                 );
                 self.block_models = build_block_models(&packs);
-                let window = self.window.clone().expect("window present");
-                let mut menu = GameMenu::new(
-                    &self.egui_ctx,
-                    &atlas,
-                    &device,
-                    config.format,
-                    window,
-                    gui_buttons,
-                    hud_sprites,
-                    container_sprites,
-                );
-                menu.set_block_models(self.block_models.clone());
-                menu.set_skin(skin);
-                menu.set_skin_slim(self.player_skin_slim);
-                if self.start_at_title {
-                    menu.set_screen(Some(Screen::Title));
-                } else {
-                    // VOXEL_WORLD boot: enter through the progressive
-                    // loading screen (meshing continues there).
-                    menu.set_screen(Some(Screen::Loading));
+                // Swap assets into the EXISTING menu (created at
+                // resumed for the splash): recreating GameMenu here
+                // would strand its egui font/atlas textures in the old
+                // renderer (egui-wgpu panics on unallocated updates).
+                if let Some(menu) = &mut self.menu {
+                    menu.set_boot_assets(
+                        &self.egui_ctx,
+                        &atlas,
+                        gui_buttons,
+                        hud_sprites,
+                        container_sprites,
+                    );
+                    menu.set_block_models(self.block_models.clone());
+                    menu.set_skin(skin);
+                    menu.set_skin_slim(self.player_skin_slim);
+                    if self.start_at_title {
+                        menu.set_screen(Some(Screen::Title));
+                    } else {
+                        // VOXEL_WORLD boot: enter through the progressive
+                        // loading screen (meshing continues there).
+                        menu.set_screen(Some(Screen::Loading));
+                    }
                 }
                 self.renderer = Some(renderer);
-                self.menu = Some(menu);
                 self.boot_stage = 3;
             }
             3 => {
@@ -7205,156 +7170,6 @@ impl App {
                 self.boot_stage = 4;
             }
             _ => {}
-        }
-    }
-
-    /// Rust-orange boot splash (Mojang-loading layout): solid rust
-    /// background, centered white VOXEL wordmark, thin white progress
-    /// bar at the measured fraction. Drawn between boot stages.
-    fn draw_boot_screen(&mut self) {
-        let Some(frame) = self
-            .surface
-            .as_ref()
-            .expect("surface present")
-            .get_current_texture()
-            .ok()
-        else {
-            return;
-        };
-        let view = frame
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
-        let device = self.device.clone().expect("device present");
-        let queue = self.queue.clone().expect("queue present");
-        let size = {
-            let config = self.config.as_ref().expect("config present");
-            [config.width, config.height]
-        };
-        let scale = self
-            .window
-            .as_ref()
-            .map(|w| w.scale_factor() as f32)
-            .unwrap_or(1.0);
-        let ctx = self.egui_ctx.clone();
-        ctx.set_pixels_per_point(scale.max(1.0));
-        let mut raw = egui::RawInput::default();
-        raw.screen_rect = Some(egui::Rect::from_min_size(
-            egui::Pos2::ZERO,
-            egui::Vec2::new(
-                size[0] as f32 / scale.max(1.0),
-                size[1] as f32 / scale.max(1.0),
-            ),
-        ));
-        ctx.begin_pass(raw);
-        let progress = [0.04f32, 0.3, 0.6, 0.9][(self.boot_stage.min(3)) as usize];
-        let logo = self.boot_logo.clone();
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE)
-            .show(&ctx, |ui| {
-                let rect = ui.max_rect();
-                let painter = ui.painter();
-                // Muted rust orange ("ferrugem"), not the Mojang red.
-                painter.rect_filled(rect, egui::CornerRadius::ZERO, egui::Color32::from_rgb(184, 90, 48));
-                let center = rect.center();
-                if let Some(logo) = &logo {
-                    let yratio = 0.30;
-                    let w = (rect.width() * 0.44).min(640.0);
-                    let img_size = logo.size_vec2();
-                    let h = if img_size.x > 0.0 {
-                        w * img_size.y / img_size.x
-                    } else {
-                        w * yratio
-                    };
-                    let min = egui::Pos2::new(center.x - w * 0.5, rect.height() * 0.40 - h * 0.5);
-                    ui.painter().image(
-                        logo.id(),
-                        egui::Rect::from_min_size(min, egui::Vec2::new(w, h)),
-                        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
-                        egui::Color32::WHITE,
-                    );
-                }
-                // Mojang-style bar: white 2px outline, white fill.
-                let bar_w = (rect.width() * 0.40).min(520.0);
-                let bar_h = 7.0;
-                let bar_min = egui::Pos2::new(
-                    center.x - bar_w * 0.5,
-                    rect.height() * 0.40 + (if let Some(l) = &logo {
-                        let s = l.size_vec2();
-                        if s.x > 0.0 { bar_w * s.y / s.x } else { bar_w * 0.3 }
-                    } else {
-                        40.0
-                    }) * 0.5
-                        + 28.0,
-                );
-                let bar_rect = egui::Rect::from_min_size(bar_min, egui::Vec2::new(bar_w, bar_h));
-                painter.rect_stroke(
-                    bar_rect,
-                    egui::CornerRadius::ZERO,
-                    egui::Stroke::new(2.0, egui::Color32::WHITE),
-                    egui::StrokeKind::Inside,
-                );
-                let fill_w = (bar_w - 4.0) * progress.clamp(0.0, 1.0);
-                if fill_w > 0.0 {
-                    painter.rect_filled(
-                        egui::Rect::from_min_size(
-                            bar_min + egui::Vec2::new(2.0, 2.0),
-                            egui::Vec2::new(fill_w, bar_h - 4.0),
-                        ),
-                        egui::CornerRadius::ZERO,
-                        egui::Color32::WHITE,
-                    );
-                }
-            });
-        let full_output = ctx.end_pass();
-        let paint_jobs = ctx.tessellate(full_output.shapes, full_output.pixels_per_point);
-        if let Some(renderer) = &mut self.boot_egui {
-            for (id, image_delta) in &full_output.textures_delta.set {
-                renderer.update_texture(&device, &queue, *id, image_delta);
-            }
-            for id in &full_output.textures_delta.free {
-                renderer.free_texture(id);
-            }
-            let descriptor = egui_wgpu::ScreenDescriptor {
-                size_in_pixels: size,
-                pixels_per_point: full_output.pixels_per_point,
-            };
-            let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("boot-screen"),
-            });
-            let _callbacks = renderer.update_buffers(
-                &device,
-                &queue,
-                &mut encoder,
-                &paint_jobs,
-                &descriptor,
-            );
-            {
-                let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("boot-screen-pass"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &view,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(egui_wgpu::wgpu::Color {
-                                r: 184.0 / 255.0,
-                                g: 90.0 / 255.0,
-                                b: 48.0 / 255.0,
-                                a: 1.0,
-                            }),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                });
-                renderer.render(&mut pass.forget_lifetime(), &paint_jobs, &descriptor);
-            }
-            queue.submit(std::iter::once(encoder.finish()));
-        }
-        drop(frame);
-        if let Some(window) = &self.window {
-            window.request_redraw();
         }
     }
 
@@ -7812,13 +7627,11 @@ impl App {
         if self.suspended || self.surface.is_none() {
             return;
         }
-        // v0.31 staged boot: rust-orange splash between heavy stages
-        // (world load, atlas, renderer+menu, first meshes) instead of
-        // a frozen empty window.
+        // v0.31 staged boot: one heavy stage per frame; the menu's
+        // Screen::Boot splash paints between them (progress rides
+        // MenuUiState.loading). Normal rendering resumes at stage 4.
         if self.boot_stage < 4 {
             self.boot_step();
-            self.draw_boot_screen();
-            return;
         }
         if self.renderer.is_none() {
             return;
@@ -9080,7 +8893,12 @@ impl App {
             render_distance: self.options.render_distance,
             sensitivity: self.options.sensitivity,
             options: self.options.clone(),
-            loading: loading_state,
+            loading: if self.boot_stage < 4 {
+                // Boot splash progress (stage fractions -> percent).
+                Some(([5u8, 30, 60, 92][self.boot_stage.min(3) as usize], String::new()))
+            } else {
+                loading_state
+            },
             creative: self.is_creative(),
             // Toast derives ONLY from the last successful save (<2s);
             // the menu additionally gates on `autosave_indicator`.
@@ -9255,16 +9073,31 @@ impl ApplicationHandler for App {
         config.present_mode = desired_present_mode(self.options.vsync, &self.present_modes);
         surface.configure(&device, &config);
 
-        // v0.31 staged boot: the heavy work (world load, atlas compose,
-        // renderer/menu creation) runs one stage per frame behind the
-        // rust-orange loading screen instead of freezing a bare window.
-        let boot_egui = egui_wgpu::Renderer::new(&device, config.format, None, 1, false);
+        // v0.31 staged boot: placeholder renderer + menu exist NOW so
+        // the rust-orange splash can paint through the proven menu
+        // pipeline; stages swap in the real atlas/assets in place.
+        let placeholder_atlas = voxel_skeleton::texture::generate_atlas(0);
+        let mut renderer =
+            Renderer::new(&surface, &device, &queue, config.format, &placeholder_atlas);
+        renderer.resize(config.width, config.height);
+        renderer.set_draw_radius(self.options.render_distance);
+        let mut menu = GameMenu::new(
+            &self.egui_ctx,
+            &placeholder_atlas,
+            &device,
+            config.format,
+            window.clone(),
+            None,
+            hud_sprites_from_pack(&self.egui_ctx, &HashMap::new()),
+            menu::ContainerSprites::default(),
+        );
+        menu.set_screen(Some(Screen::Boot));
         self.surface = Some(surface);
         self.device = Some(device);
         self.queue = Some(queue);
         self.config = Some(config);
-        self.boot_egui = Some(boot_egui);
-        self.boot_logo = load_boot_logo(&self.egui_ctx);
+        self.renderer = Some(renderer);
+        self.menu = Some(menu);
         if self.options.fullscreen {
             window.set_fullscreen(Some(Fullscreen::Borderless(None)));
         }

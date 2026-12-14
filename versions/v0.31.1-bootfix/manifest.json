@@ -1,0 +1,41 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.31.1-bootfix",
+    "previous_version": "0.31.0-boot-lan-perf",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "AD0241F81BF5549C2181DD19C2261690E944C435A7EE978C1C0764688ADD52A2",
+        "bytes": 30133699,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "hotfix do boot (v0.31.1): o panic 'Tried to update a texture that has not been allocated yet' (egui-wgpu) vinha do renderer egui improvisado da tela de carregamento disputando texturas com o renderer do menu no mesmo Context. A tela laranja agora pinta pelo pipeline do GameMenu (Screen::Boot nova; menu+renderer placeholder criados no resumed, assets reais trocados no estagio 2 via set_boot_assets sem recriar menu/renderer).",
+        "hotfix dos bracos (v0.31.1): player_attack_offsets nao zerava no progresso 1.0 (repouso do relogio da mao) — braços ficavam deslocados +-5px permanentes pra fora do corpo. Guardado os dois extremos + teste de regressão."
+    ],
+    "tests": {
+        "lib": 351,
+        "bin": 164,
+        "total": 515
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe nesta pasta; boot deve abrir na tela laranja e chegar ao titulo sem panic."
+    },
+    "scope_notes": [
+        "Clean-room mantido."
+    ],
+    "known_limitations": [
+        "folhas vazadas do pack em modo fancy inalteradas (arte do pack)"
+    ],
+    "roadmap": [
+        "comparadores ou baus+cama; P2 densidade"
+    ]
+}

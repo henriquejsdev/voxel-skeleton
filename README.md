@@ -34,8 +34,10 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.31.0-boot-lan-perf` (ver
-`versions/v0.31.0-boot-lan-perf/manifest.json`) — **boot com tela de
+Versão atual do snapshot: `v0.31.1-bootfix` (ver
+`versions/v0.31.1-bootfix/manifest.json`) — hotfix: tela de boot pelo
+pipeline do menu (panic de textura corrigido) e braços do swing
+zerados no repouso; antes: **boot com tela de
 carregamento** laranja-ferrugem + logo VOXEL + barra estilo Mojang
 (boot em estágios, sem janela congelada; panorama de seed fixa 1337),
 **LAN completa**: descoberta automática UDP na rede, jogador remoto

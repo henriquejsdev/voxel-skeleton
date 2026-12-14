@@ -103,6 +103,38 @@ pub struct GuiButtons {
 /// `gui/sprites/widget/button.png`, `.../button_highlighted.png` and
 /// `.../button_disabled.png`. Returns `Some` only when **all three**
 /// exist; each is uploaded nearest-filtered under its own name.
+/// Loads the boot-splash wordmark (`voxel_mojang_branco.png`, else
+/// `voxel.png`/`logo.png`/`image.png`) from beside the exe or the cwd,
+/// if the operator placed one there. None = text-only splash.
+fn load_boot_logo_file(ctx: &Context) -> Option<egui::TextureHandle> {
+    let mut dirs: Vec<std::path::PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            dirs.push(dir.to_path_buf());
+            if let Some(parent) = dir.parent() {
+                dirs.push(parent.to_path_buf());
+            }
+        }
+    }
+    dirs.push(std::path::PathBuf::from("."));
+    for name in ["voxel_mojang_branco.png", "voxel.png", "logo.png", "image.png"] {
+        for dir in &dirs {
+            let path = dir.join(name);
+            if let Ok(img) = image::open(&path) {
+                let rgba = img.to_rgba8();
+                let (w, h) = (rgba.width() as usize, rgba.height() as usize);
+                let image = egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba.into_raw());
+                return Some(ctx.load_texture(
+                    "boot-logo",
+                    image,
+                    egui::TextureOptions::LINEAR,
+                ));
+            }
+        }
+    }
+    None
+}
+
 pub fn gui_buttons_from_pack(
     ctx: &egui::Context,
     textures: &std::collections::HashMap<String, image::DynamicImage>,
@@ -1181,6 +1213,9 @@ impl GameOptions {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
+    /// Staged-boot splash (rust-orange, VOXEL wordmark, thin bar):
+    /// shown until all boot stages finish, then replaced.
+    Boot,
     Title,
     SelectWorld,
     CreateWorld,
@@ -1653,6 +1688,9 @@ pub struct GameMenu {
     winit_state: egui_winit::State,
     renderer: egui_wgpu::Renderer,
     atlas_texture: egui::TextureHandle,
+    /// Boot-splash wordmark (`voxel_mojang_branco.png`), loaded in
+    /// `new()`; None when no logo file sits beside the exe.
+    boot_logo: Option<egui::TextureHandle>,
     gui_buttons: Option<GuiButtons>,
     hud_sprites: HudSprites,
     container_sprites: ContainerSprites,
@@ -1762,10 +1800,12 @@ impl GameMenu {
             &atlas.rgba,
         );
         let atlas_texture = ctx.load_texture("atlas", image, egui::TextureOptions::NEAREST);
+        let boot_logo = load_boot_logo_file(ctx);
         Self {
             winit_state,
             renderer,
             atlas_texture,
+            boot_logo,
             gui_buttons,
             hud_sprites,
             container_sprites,
@@ -1847,6 +1887,28 @@ impl GameMenu {
 
     /// Replaces the player skin texture used by the inventory doll
     /// (boot and pack reload; `None` restores the painted doll).
+    /// Boot stage 2 swap-in (v0.31): replace the placeholder atlas +
+    /// sprite sets (created at `resumed` so the splash can paint)
+    /// with the real pack-derived assets, keeping this menu's egui
+    /// renderer and its font-texture allocation alive.
+    pub fn set_boot_assets(
+        &mut self,
+        ctx: &Context,
+        atlas: &AtlasImage,
+        gui_buttons: Option<GuiButtons>,
+        hud_sprites: HudSprites,
+        container_sprites: ContainerSprites,
+    ) {
+        let image = egui::ColorImage::from_rgba_unmultiplied(
+            [atlas.width as usize, atlas.height as usize],
+            &atlas.rgba,
+        );
+        self.atlas_texture = ctx.load_texture("atlas", image, egui::TextureOptions::NEAREST);
+        self.gui_buttons = gui_buttons;
+        self.hud_sprites = hud_sprites;
+        self.container_sprites = container_sprites;
+    }
+
     pub fn set_skin(&mut self, skin: Option<egui::TextureHandle>) {
         self.skin = skin;
     }
@@ -2843,6 +2905,7 @@ impl GameMenu {
         // (dirt background, no centered window): Loading, Title without
         // options, Select World and Create World.
         match screen {
+            Screen::Boot => return self.show_boot_screen(ctx, state),
             Screen::Loading => return self.show_loading_screen(ctx, state),
             Screen::Title if !self.show_options => return self.show_title_screen(ctx, state),
             Screen::SelectWorld => return self.show_select_world_screen(ctx, state),
@@ -2906,7 +2969,7 @@ impl GameMenu {
                         // SelectWorld/CreateWorld are full-screen layouts
                         // handled before this centered window.
                         Screen::SelectWorld | Screen::CreateWorld => MenuAction::None,
-                        Screen::Loading => MenuAction::None,
+                        Screen::Loading | Screen::Boot => MenuAction::None,
                         Screen::Multiplayer => MenuAction::None,
                         Screen::Paused => self.show_paused_ui(ui, state),
                         Screen::Inventory => self.show_inventory_ui(ui, ctx, state),
@@ -2994,6 +3057,79 @@ impl GameMenu {
         } else {
             painter.rect_filled(rect, egui::CornerRadius::ZERO, Color32::from_black_alpha(120));
         }
+    }
+
+    /// Boot splash (v0.31): solid rust-orange field, centered white
+    /// VOXEL wordmark (`voxel_mojang_branco.png` beside the exe, when
+    /// present), thin white progress bar — the Java loading-overlay
+    /// composition (`state.loading.0` = percent 0..=100 from boot stages).
+    fn show_boot_screen(&mut self, ctx: &Context, state: &MenuUiState) -> MenuAction {
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ctx, |ui| {
+                let scr = ctx.screen_rect();
+                let painter = ui.painter();
+                painter.rect_filled(
+                    scr,
+                    egui::CornerRadius::ZERO,
+                    Color32::from_rgb(184, 90, 48),
+                );
+                let center = scr.center();
+                let logo_area_h = scr.height() * 0.30;
+                let logo_y = scr.top() + scr.height() * 0.40;
+                if let Some(logo) = &self.boot_logo {
+                    let img = logo.size_vec2();
+                    let w = (scr.width() * 0.44).min(640.0);
+                    let h = if img.x > 0.0 { w * img.y / img.x } else { logo_area_h };
+                    let min = Pos2::new(center.x - w * 0.5, logo_y - h * 0.5);
+                    painter.image(
+                        logo.id(),
+                        Rect::from_min_size(min, Vec2::new(w, h)),
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+                } else {
+                    let font = egui::FontId::proportional(scr.height() * 0.055);
+                    painter.text(
+                        Pos2::new(center.x, logo_y),
+                        Align2::CENTER_CENTER,
+                        "VOXEL SKELETON",
+                        font,
+                        Color32::WHITE,
+                    );
+                }
+                let progress = state
+                    .loading
+                    .as_ref()
+                    .map(|(p, _)| *p as f32 / 100.0)
+                    .unwrap_or(0.05)
+                    .clamp(0.0, 1.0);
+                let bar_w = (scr.width() * 0.40).min(520.0);
+                let bar_h = 7.0;
+                let bar_min = Pos2::new(
+                    center.x - bar_w * 0.5,
+                    logo_y + logo_area_h * 0.5 + 24.0,
+                );
+                let bar_rect = Rect::from_min_size(bar_min, Vec2::new(bar_w, bar_h));
+                painter.rect_stroke(
+                    bar_rect,
+                    egui::CornerRadius::ZERO,
+                    Stroke::new(2.0, Color32::WHITE),
+                    egui::StrokeKind::Inside,
+                );
+                let fill_w = (bar_w - 4.0) * progress;
+                if fill_w > 0.0 {
+                    painter.rect_filled(
+                        Rect::from_min_size(
+                            bar_min + Vec2::new(2.0, 2.0),
+                            Vec2::new(fill_w, bar_h - 4.0),
+                        ),
+                        egui::CornerRadius::ZERO,
+                        Color32::WHITE,
+                    );
+                }
+            });
+        MenuAction::None
     }
 
     fn show_loading_screen(&mut self, ctx: &Context, state: &MenuUiState) -> MenuAction {
