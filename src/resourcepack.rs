@@ -677,6 +677,196 @@ pub fn load_pack_models(packs: &[PathBuf]) -> (HashMap<String, String>, HashMap<
     (models, blockstates)
 }
 
+/// Bitmap-font data collected from the active packs for the runtime
+/// Minecraft font (`crate::font_ttf`): the bitmap providers declared
+/// in `font/include/default.json`, the space advances from
+/// `font/include/space.json`, and the referenced sheet images keyed
+/// by their path after `textures/` (`font/ascii.png` etc). Later
+/// packs in the slice win per file, like every other pack loader.
+pub struct PackFontData {
+    pub providers: Vec<crate::font_ttf::BitmapFontProvider>,
+    pub space_advances: Vec<(char, f32)>,
+    pub images: HashMap<String, DynamicImage>,
+}
+
+/// Parses the bitmap providers out of a `font/include/default.json`
+/// document (other provider types are ignored here).
+fn parse_bitmap_font_providers(json_text: &str) -> Vec<crate::font_ttf::BitmapFontProvider> {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(json_text) else {
+        return Vec::new();
+    };
+    let Some(providers) = value.get("providers").and_then(|p| p.as_array()) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for provider in providers {
+        if provider.get("type").and_then(|t| t.as_str()) != Some("bitmap") {
+            continue;
+        }
+        let Some(file) = provider.get("file").and_then(|f| f.as_str()) else {
+            continue;
+        };
+        let file_key = file.strip_prefix("minecraft:").unwrap_or(file).to_string();
+        let height = provider
+            .get("height")
+            .and_then(|h| h.as_f64())
+            .unwrap_or(8.0) as f32;
+        let ascent = provider
+            .get("ascent")
+            .and_then(|a| a.as_f64())
+            .unwrap_or((height - 1.0) as f64) as f32;
+        let rows: Vec<String> = provider
+            .get("chars")
+            .and_then(|c| c.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|r| r.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !rows.is_empty() {
+            out.push(crate::font_ttf::BitmapFontProvider {
+                file_key,
+                height,
+                ascent,
+                rows,
+            });
+        }
+    }
+    out
+}
+
+/// Parses space advances (`" ": 4` etc) from a font JSON document.
+fn parse_font_space_advances(json_text: &str) -> Vec<(char, f32)> {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(json_text) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    if let Some(providers) = value.get("providers").and_then(|p| p.as_array()) {
+        for provider in providers {
+            if provider.get("type").and_then(|t| t.as_str()) != Some("space") {
+                continue;
+            }
+            if let Some(advances) = provider.get("advances").and_then(|a| a.as_object()) {
+                for (key, advance) in advances {
+                    if let (Some(ch), Some(v)) = (key.chars().next(), advance.as_f64()) {
+                        out.push((ch, v as f32));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Collects font JSONs/sheets from one pack source (folder or zip);
+/// later sources overwrite earlier ones per file.
+fn collect_font_entries(
+    source: &Path,
+    default_json: &mut Option<String>,
+    space_json: &mut Option<String>,
+    images: &mut HashMap<String, DynamicImage>,
+) {
+    fn handle(
+        normalized: &str,
+        bytes: &[u8],
+        default_json: &mut Option<String>,
+        space_json: &mut Option<String>,
+        images: &mut HashMap<String, DynamicImage>,
+    ) {
+        let lower = normalized.to_lowercase();
+        if lower.ends_with("font/include/default.json") {
+            if let Ok(text) = std::str::from_utf8(bytes) {
+                *default_json = Some(text.to_string());
+            }
+        } else if lower.ends_with("font/include/space.json") {
+            if let Ok(text) = std::str::from_utf8(bytes) {
+                *space_json = Some(text.to_string());
+            }
+        } else if lower.ends_with(".png") {
+            if let Some(idx) = lower.find("textures/font/") {
+                let key = &lower[idx + "textures/".len()..];
+                if let Ok(img) = image::load_from_memory(bytes) {
+                    images.insert(key.to_string(), img);
+                }
+            }
+        }
+    }
+    if source.is_dir() {
+        let mut files: Vec<PathBuf> = Vec::new();
+        walk_all_files(source, &mut files);
+        files.sort_by_key(|p| relative_slash_path(source, p));
+        for path in files {
+            let rel = relative_slash_path(source, &path);
+            let lower = rel.to_lowercase();
+            let is_font_file = lower.ends_with("font/include/default.json")
+                || lower.ends_with("font/include/space.json")
+                || (lower.contains("textures/font/") && lower.ends_with(".png"));
+            if !is_font_file {
+                continue;
+            }
+            if let Ok(bytes) = std::fs::read(&path) {
+                handle(&rel, &bytes, default_json, space_json, images);
+            }
+        }
+    } else if source.is_file() {
+        let Ok(bytes) = std::fs::read(source) else {
+            return;
+        };
+        let mut archive = match zip::ZipArchive::new(Cursor::new(bytes)) {
+            Ok(a) => a,
+            Err(_) => return,
+        };
+        for i in 0..archive.len() {
+            let mut file = match archive.by_index(i) {
+                Ok(f) => f,
+                Err(_) => continue,
+            };
+            if file.is_dir() {
+                continue;
+            }
+            let normalized = file.name().replace('\\', "/");
+            let lower = normalized.to_lowercase();
+            let is_font_file = lower.ends_with("font/include/default.json")
+                || lower.ends_with("font/include/space.json")
+                || (lower.contains("textures/font/") && lower.ends_with(".png"));
+            if !is_font_file {
+                continue;
+            }
+            let mut buf: Vec<u8> = Vec::new();
+            if file.read_to_end(&mut buf).is_err() {
+                continue;
+            }
+            handle(&normalized, &buf, default_json, space_json, images);
+        }
+    }
+}
+
+/// Loads the bitmap font (providers + space advances + sheets) from
+/// the given packs, in order (later wins). `None` when no pack ships
+/// a usable bitmap provider.
+pub fn load_pack_font(packs: &[PathBuf]) -> Option<PackFontData> {
+    let mut default_json: Option<String> = None;
+    let mut space_json: Option<String> = None;
+    let mut images: HashMap<String, DynamicImage> = HashMap::new();
+    for source in packs {
+        collect_font_entries(source, &mut default_json, &mut space_json, &mut images);
+    }
+    let providers = parse_bitmap_font_providers(default_json.as_deref()?);
+    if providers.is_empty() {
+        return None;
+    }
+    let space_advances = space_json
+        .as_deref()
+        .map(parse_font_space_advances)
+        .unwrap_or_default();
+    Some(PackFontData {
+        providers,
+        space_advances,
+        images,
+    })
+}
+
 /// Key from the path segments after a matched segment prefix: lowercased,
 /// `/`-joined, with the trailing `.json` stripped from the file name.
 fn normalized_json_key(parts: &[&str]) -> Option<String> {

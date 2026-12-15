@@ -20,6 +20,9 @@ egui-wgpu = "0.31"
 egui-winit = "0.31"
 log = "0.4"
 
+[dev-dependencies]
+ab_glyph = "0.2"
+
 [patch.crates-io]
 # Vendored wgpu-core with one change: indirect-validation pipeline
 # failure is non-fatal at device creation (see third_party/wgpu-core

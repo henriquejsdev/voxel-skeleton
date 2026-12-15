@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the title footer and the F3
 /// debug overlay (kept in sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 0.35.9";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 0.35.10";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -1945,13 +1945,14 @@ pub struct GameMenu {
     mp_selected: Option<usize>,
 }
 
-/// Runtime font (v0.35.3): prefer a TTF/OTF shipped by an active
-/// folder pack, else Consolas from Windows Fonts — monospaced like
-/// Minecraft's uniform font, unlike egui's proportional default.
-/// No font bytes are embedded in the binary; any failure keeps the
-/// egui built-in fonts.
+/// Runtime font: prefer the jar's own bitmap font, synthesized into a
+/// TTF at boot from the active pack's sheets (`font_ttf` + the pack
+/// font JSONs) so the GUI renders in real Minecraft glyphs. Falls
+/// back to a TTF/OTF shipped by a folder pack, else Consolas from
+/// Windows Fonts. Never panics: any failure keeps the egui built-ins.
 fn setup_runtime_font(ctx: &Context) {
-    let Some(bytes) = find_runtime_font_bytes() else {
+    let bytes = minecraft_bitmap_font_bytes().or_else(find_runtime_font_bytes);
+    let Some(bytes) = bytes else {
         return;
     };
     let mut fonts = egui::FontDefinitions::default();
@@ -1965,6 +1966,23 @@ fn setup_runtime_font(ctx: &Context) {
         }
     }
     ctx.set_fonts(fonts);
+}
+
+/// Synthesizes the Minecraft bitmap font from the discovered packs'
+/// `font/include/default.json` providers + sheets. `None` when no
+/// pack ships a usable bitmap font.
+fn minecraft_bitmap_font_bytes() -> Option<Vec<u8>> {
+    let packs = voxel_skeleton::resourcepack::discover_resourcepacks();
+    let font = voxel_skeleton::resourcepack::load_pack_font(&packs)?;
+    let glyphs = voxel_skeleton::font_ttf::build_glyphs(
+        &font.providers,
+        &font.space_advances,
+        &font.images,
+    );
+    if glyphs.is_empty() {
+        return None;
+    }
+    voxel_skeleton::font_ttf::synthesize(&glyphs)
 }
 
 fn find_runtime_font_bytes() -> Option<Vec<u8>> {
@@ -2140,6 +2158,8 @@ impl GameMenu {
         self.gui_buttons = gui_buttons;
         self.hud_sprites = hud_sprites;
         self.container_sprites = container_sprites;
+        // Refresh the runtime font with the (possibly changed) pack set.
+        setup_runtime_font(ctx);
     }
 
     pub fn set_skin(&mut self, skin: Option<egui::TextureHandle>) {
@@ -3316,7 +3336,6 @@ impl GameMenu {
                     Color32::from_rgb(198, 88, 38),
                 );
                 let center = scr.center();
-                let logo_area_h = scr.height() * 0.30;
                 let logo_y = scr.top() + scr.height() * 0.40;
                 if let Some(logo) = &self.boot_logo {
                     painter.image(
@@ -3341,34 +3360,35 @@ impl GameMenu {
                     .map(|(p, _)| *p as f32 / 100.0)
                     .unwrap_or(0.05)
                     .clamp(0.0, 1.0);
-                // Mojang bar (jar loading overlay): ~36% of screen width,
-                // hairline white outline, thin white fill with the
-                // unfilled tail showing the background — no rounding.
-                let bar_w = (scr.width() * 0.36).min(520.0);
-                let bar_h = 10.0;
+                // Vanilla Mojang loading bar (operator reference): a
+                // thin white outline track low on the splash, white
+                // fill from the left, no percent text. Width ~52% of
+                // the screen, height ~1.6% (clamped), centered at 80%
+                // of the screen height.
+                let bar_w = (scr.width() * 0.52).min(720.0);
+                let bar_h = (scr.height() * 0.016).clamp(5.0, 9.0);
                 let bar_min = Pos2::new(
                     center.x - bar_w * 0.5,
-                    logo_y + logo_area_h * 0.5 + (scr.height() * 0.045).max(24.0),
+                    scr.top() + scr.height() * 0.80 - bar_h * 0.5,
                 );
                 let bar_rect = Rect::from_min_size(bar_min, Vec2::new(bar_w, bar_h));
                 painter.rect_stroke(
                     bar_rect,
                     egui::CornerRadius::ZERO,
-                    Stroke::new(1.0, Color32::WHITE),
+                    Stroke::new(1.5, Color32::WHITE),
                     egui::StrokeKind::Inside,
                 );
-                let fill_w = (bar_w - 2.0) * progress;
+                let fill_w = (bar_w - 3.0) * progress;
                 if fill_w > 0.0 {
                     painter.rect_filled(
                         Rect::from_min_size(
-                            bar_min + Vec2::new(1.0, 2.0),
-                            Vec2::new(fill_w, bar_h - 4.0),
+                            bar_min + Vec2::new(1.5, 1.5),
+                            Vec2::new(fill_w, bar_h - 3.0),
                         ),
                         egui::CornerRadius::ZERO,
                         Color32::WHITE,
                     );
                 }
-                // (fill height = bar_h-4 = 6px at the thicker gauge)
             });
         MenuAction::None
     }
@@ -3450,9 +3470,69 @@ impl GameMenu {
                     font,
                     Color32::WHITE,
                 );
-                // No bar and no percent on the receiving-level screen
-                // (the meshing progress in `state.loading` stays
-                // internal state only).
+                // Thick progress bar + percent/stage under the status
+                // line (operator call: the bare text line read as an
+                // empty screen). Progress comes from the streaming
+                // state (`state.loading`); absent = indeterminate look
+                // with an empty track.
+                let (pct, stage) = state
+                    .loading
+                    .as_ref()
+                    .map(|(p, s)| (*p, s.as_str()))
+                    .unwrap_or((0, ""));
+                let progress = pct as f32 / 100.0;
+                let bar_w = (scr.width() * 0.52).min(720.0);
+                let bar_h = (scr.height() * 0.04).clamp(18.0, 30.0);
+                let bar_min = Pos2::new(
+                    scr.center().x - bar_w * 0.5,
+                    pos.y + (scr.height() * 0.09).max(44.0),
+                );
+                let bar_rect = Rect::from_min_size(bar_min, Vec2::new(bar_w, bar_h));
+                // Dark backing so the white track reads on the dirt.
+                painter.rect_filled(
+                    bar_rect.expand(3.0),
+                    egui::CornerRadius::ZERO,
+                    Color32::from_black_alpha(120),
+                );
+                painter.rect_stroke(
+                    bar_rect,
+                    egui::CornerRadius::ZERO,
+                    Stroke::new(2.0, Color32::WHITE),
+                    egui::StrokeKind::Inside,
+                );
+                let fill_w = (bar_w - 4.0) * progress;
+                if fill_w > 0.0 {
+                    painter.rect_filled(
+                        Rect::from_min_size(
+                            bar_min + Vec2::new(2.0, 2.0),
+                            Vec2::new(fill_w, bar_h - 4.0),
+                        ),
+                        egui::CornerRadius::ZERO,
+                        Color32::WHITE,
+                    );
+                }
+                let label = if stage.is_empty() {
+                    format!("{}%", pct)
+                } else {
+                    format!("{} {}%", stage, pct)
+                };
+                let small_font =
+                    egui::FontId::proportional((scr.height() * 0.028).clamp(13.0, 20.0));
+                let label_pos = Pos2::new(scr.center().x, bar_rect.bottom() + 20.0);
+                painter.text(
+                    label_pos + Vec2::new(2.0, 2.0),
+                    Align2::CENTER_CENTER,
+                    &label,
+                    small_font.clone(),
+                    Color32::BLACK,
+                );
+                painter.text(
+                    label_pos,
+                    Align2::CENTER_CENTER,
+                    &label,
+                    small_font,
+                    Color32::WHITE,
+                );
             });
         MenuAction::None
     }
@@ -4634,7 +4714,7 @@ impl GameMenu {
                             );
                             let seed_text = self.new_seed_text.trim();
                             let seed_valid = seed_text.is_empty()
-                                || seed_text.parse::<u64>().is_ok();
+                                || parse_world_seed(seed_text).is_some();
                             if !seed_valid {
                                 ui.colored_label(
                                     Color32::LIGHT_RED,
@@ -4688,11 +4768,7 @@ impl GameMenu {
 
                 let name_valid = !slug_base(self.new_world_name.trim()).is_empty();
                 let seed_text = self.new_seed_text.trim();
-                let seed: Option<u64> = if seed_text.is_empty() {
-                    None
-                } else {
-                    seed_text.parse::<u64>().ok()
-                };
+                let seed: Option<u64> = parse_world_seed(seed_text);
                 let seed_valid = seed_text.is_empty() || seed.is_some();
                 let can_create = name_valid && seed_valid;
                 if self
@@ -8655,6 +8731,27 @@ fn folder_name(dir: &Path) -> String {
         .unwrap_or_else(|| dir.to_string_lossy().into_owned())
 }
 
+/// Create-world seed parsing, vanilla semantics: a signed decimal
+/// parses as-is; anything else is hashed with Java's
+/// `String.hashCode` over UTF-16 code units (`h = 31*h + unit`,
+/// sign-extended to long). Empty text = random (`None`). This makes
+/// every non-empty seed text valid, like the jar (audit: string and
+/// negative seeds were rejected).
+fn parse_world_seed(text: &str) -> Option<u64> {
+    let text = text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    if let Ok(v) = text.parse::<i64>() {
+        return Some(v as u64);
+    }
+    let mut h: i32 = 0;
+    for unit in text.encode_utf16() {
+        h = h.wrapping_mul(31).wrapping_add(unit as i32);
+    }
+    Some(h as i64 as u64)
+}
+
 /// Folder slug for a display name (lowercase, non `[a-z0-9_-]` runs become
 /// `-`, edges trimmed). Empty when the name has no slug characters at all.
 fn slug_base(name: &str) -> String {
@@ -8984,6 +9081,17 @@ fn draw_hunger(painter: &egui::Painter, center: Pos2, size: f32, level: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn world_seed_parses_numbers_and_hashes_strings_like_java() {
+        assert_eq!(parse_world_seed(""), None);
+        assert_eq!(parse_world_seed("  "), None);
+        assert_eq!(parse_world_seed("1337"), Some(1337));
+        assert_eq!(parse_world_seed("-42"), Some((-42i64) as u64));
+        // Java "hello".hashCode() == 99162322 (31*h + c over UTF-16).
+        assert_eq!(parse_world_seed("hello"), Some(99162322));
+        assert_eq!(parse_world_seed(" 42 "), Some(42));
+    }
 
     #[test]
     fn boot_logo_rect_is_stable_between_splash_and_fade() {

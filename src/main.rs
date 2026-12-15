@@ -2969,10 +2969,23 @@ fn parse_tp_args(args: &[&str], pos: [f32; 3]) -> Option<[f32; 3]> {
         if *a == "~" {
             continue;
         }
-        if let Some(rest) = a.strip_prefix('~') {
-            out[i] += rest.parse::<f32>().ok()?;
+        // Rust parses "inf"/"NaN" happily; vanilla rejects non-finite
+        // coordinates (a NaN seed would poison the saved meta to null).
+        let v: f32 = if let Some(rest) = a.strip_prefix('~') {
+            rest.parse::<f32>().ok()?
         } else {
-            out[i] = a.parse::<f32>().ok()?;
+            a.parse::<f32>().ok()?
+        };
+        if !v.is_finite() {
+            return None;
+        }
+        if a.starts_with('~') {
+            out[i] += v;
+        } else {
+            out[i] = v;
+        }
+        if !out[i].is_finite() {
+            return None;
         }
     }
     Some(out)
@@ -13648,6 +13661,11 @@ mod tests {
         );
         assert_eq!(parse_tp_args(&["1", "2"], [0.0; 3]), None);
         assert_eq!(parse_tp_args(&["1", "x", "3"], [0.0; 3]), None);
+        // Non-finite coordinates are rejected (would null the meta).
+        assert_eq!(parse_tp_args(&["inf", "64", "0"], [0.0; 3]), None);
+        assert_eq!(parse_tp_args(&["NaN", "64", "0"], [0.0; 3]), None);
+        assert_eq!(parse_tp_args(&["~inf", "64", "0"], [0.0; 3]), None);
+        assert_eq!(parse_tp_args(&["1e40", "64", "0"], [0.0; 3]), None);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 pub mod block;
 pub mod crafting;
 pub mod entity;
+pub mod font_ttf;
 pub mod inventory;
 pub mod mesher;
 pub mod model;

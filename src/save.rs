@@ -212,6 +212,21 @@ fn chunk_path(dir: &Path, cx: i32, cz: i32) -> PathBuf {
     dir.join(CHUNKS_DIR).join(format!("{cx}_{cz}.bin"))
 }
 
+/// Atomic file write: bytes land in a sibling temp file, get synced,
+/// then renamed over the target — a crash/power loss mid-save can no
+/// longer leave a truncated chunk/meta behind (audit: non-atomic
+/// saves corrupt worlds silently).
+fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    let tmp = path.with_extension("bin.tmp");
+    {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+    }
+    fs::rename(&tmp, path)
+}
+
 pub fn save_dirty_chunks(world: &mut World, dir: &Path) -> io::Result<usize> {
     let dirty = world.dirty_chunks();
     if dirty.is_empty() {
@@ -224,7 +239,7 @@ pub fn save_dirty_chunks(world: &mut World, dir: &Path) -> io::Result<usize> {
             world.mark_clean(cx, cz);
             continue;
         };
-        fs::write(chunk_path(dir, cx, cz), &bytes)?;
+        write_atomic(&chunk_path(dir, cx, cz), &bytes)?;
         world.mark_clean(cx, cz);
         written += 1;
     }
@@ -234,7 +249,7 @@ pub fn save_dirty_chunks(world: &mut World, dir: &Path) -> io::Result<usize> {
 pub fn save_meta(dir: &Path, meta: &WorldMeta) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     let text = serde_json::to_string_pretty(meta).map_err(io::Error::other)?;
-    fs::write(meta_path(dir), text)
+    write_atomic(&meta_path(dir), text.as_bytes())
 }
 
 pub fn load_meta(dir: &Path) -> Option<WorldMeta> {

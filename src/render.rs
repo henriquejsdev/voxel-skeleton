@@ -300,7 +300,11 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     // as before. The 1.5 exponent widens the separation between
     // successive sky-light steps so the cave/under-roof gradient reads.
     let brightness = 0.04 + 0.96 * pow(lvl, 1.5);
-    var color = textureSample(atlas_tex, atlas_sampler, input.uv) * input.shade * brightness;
+    // Shade/brightness scale RGB only: multiplying the texel alpha too
+    // made water/glass fade with the light level (audit: alpha through
+    // shade*brightness) — vanilla keeps the texture alpha intact.
+    let tex = textureSample(atlas_tex, atlas_sampler, input.uv);
+    var color = vec4<f32>(tex.rgb * input.shade * brightness, tex.a);
     // Linear distance fog, applied last.
     let dist = distance(input.world_pos, uniforms.cam_pos.xyz);
     let f = smoothstep(uniforms.fog_range.x, uniforms.fog_range.y, dist);
@@ -330,7 +334,7 @@ fn fs_main_cutout(input: VertexOutput) -> @location(0) vec4<f32> {
     }
     let lvl = max(input.light.x * uniforms.params.x, max(input.light.y, 0.0));
     let brightness = 0.04 + 0.96 * pow(lvl, 1.5);
-    var color = tex * input.shade * brightness;
+    var color = vec4<f32>(tex.rgb * input.shade * brightness, tex.a);
     if (input.light.y < 0.0) {
         let k = clamp(-input.light.y, 0.0, 1.0);
         let red = vec3<f32>(1.0, 0.0, 0.0) * input.shade * brightness;

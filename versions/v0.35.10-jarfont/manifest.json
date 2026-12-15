@@ -1,0 +1,56 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.35.10-jarfont",
+    "previous_version": "0.35.9-warp-models",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "0179A8C745B20345FF01120C2AD577ECB00370E4F732C7217C03B2714689BA7D",
+        "bytes": 30668408,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Fonte do jar na GUI (v0.35.10): os sheets bitmap do pack (font/ascii.png, accented.png, nonlatin_european.png) + os providers de font/include/default.json e advances de include/space.json sao convertidos em runtime num TTF glyf sintetizado (src/font_ttf.rs: tracing de contornos por pixel, metricas vanilla — largura aparada +1px, espaco=4px, baseline por ascent do provider) e registrados como fonte principal do egui. Nada de fonte Mojang embutida: os glifos vem do pack ativo, sintetizados a cada boot/troca de pack. Fallback mantem a cadeia anterior (TTF de pasta -> Consolas -> embutida). Testes provam o parse pelo ab_glyph (mesmo rasterizador do egui) e o round-trip dos outlines.",
+        "Barra de carregamento no estilo vanilla: o splash de boot agora usa a barra fina com outline branco em ~80% da altura (proporcao da referencia do operador; sem percentual), e a tela de loading (fundo de terra) ganhou barra grossa com percentual + texto da etapa embaixo da linha de status (a tela estava vazia demais).",
+        "Fixes menores conhecidos: /tp rejeita coordenadas nao-finitas (inf/NaN nao envenenam mais o meta salvo); seed de mundo segue a semantica vanilla (inteiro com sinal, ou hashCode Java sobre UTF-16 para texto — semente string/negativa nao e mais rejeitada na criacao); saves de chunk/meta atomicos (temp + sync + rename em save.rs — queda de energia no meio do save nao trunca mais arquivo); alfa da textura preservado no shader (fs_main/fs_main_cutout nao multiplicam mais o alfa por shade*brightness — agua/vidro nao desvanecem com a luz)."
+    ],
+    "mechanics_note": "Camada cutout + modelos reais + mao com depth proprio (v0.35.9), bugbatch2 (v0.35.8), bau duplo+trapped (v0.35.7) empilhados sem regressao.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 375,
+        "bin": 175,
+        "total": 550
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites completas verdes (lib 375 + bin 175). Capturas WARP: titulo inteiro na fonte bitmap do jar (botoes Um jogador/Multijogador/Mods, splash, rodape), splash de boot com barra fina vanilla em 95%, botoes e textos legiveis em fonte pixel."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room mantido: fonte sintetizada em runtime a partir das texturas/JSONs do pack do usuario; nenhum glifo Mojang embutido no binario."
+    ],
+    "known_limitations": [
+        "GL nativo (Intel HD2500) com texturas cisalhadas — adiado por decisao do operador; build roda no fallback WARP. Fonte sintetizada escala com filtro linear do atlas do egui (leve suavizacao fora de multiplos inteiros de escala).",
+        "FRENTE/F5: modelo texturizado invisivel so no modo frontal (herdado, investigacao suspensa).",
+        "Tamanho/pose fina da mao em primeira pessoa: cadeia jar conferida (punho/bbox batem com o esperado), avaliacao visual fina pendente com o operador.",
+        "base do jogo ainda incompleta; 1.0 (worldgen identica por seed + multiplayer Java<->Rust) comeca na proxima run, apos esta limpeza."
+    ],
+    "roadmap": [
+        "1.0: worldgen identica por seed (Java) + multiplayer Java<->Rust (a pancada, proxima run)",
+        "causa do cisalhamento de textura no GL + religar GPU (meta >=60 FPS em floresta densa)",
+        "fechar os sprites HUD/widgets restantes (coracoes por efeito, armadura/offhand, sliders/checkboxes das Opcoes)",
+        "daylight sensor; observer; itens no chao persistidos; explosao com blast resistance",
+        "fila LAN/mobs/menus restante conforme docs/status-2026-12-14.md"
+    ]
+}
