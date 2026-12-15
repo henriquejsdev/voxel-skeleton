@@ -1,0 +1,51 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.5-caves",
+    "previous_version": "1.0.0-beta.4b-caveblocks",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "79703DDC301EA2B2FD072B952BAEC0E19ED50846019FF75FB76498EE45373D63",
+        "bytes": 30966727,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Cavernas do grafo de densidade (beta.5): as arvores caves/* do jar (entrances, noodle, pillars, spaghetti_2d, spaghetti_roughness_function, thickness modulator) entram no density_data gerado e o carve interino sai — a geracao esculpe onde o range_choice de cavernas do final_density fica <= 0 (cheese caverns, tuneis spaghetti 2D/3D, frios noodle, pilares que voltam a encher). WeirdScaledSampler CFR-exato (euk$aa + eux$a: type_1/type_2, s * |noise(x/s,y/s,z/s)|), 18 campos de ruido de caverna novos com parametros do mc-jar, nos builtin y/zero do eux.",
+        "Interpolacao de celula 4x8 como no NoiseChunk: nos interpolated sao trilineares sobre as celulas do jar (cantos memoizados), em vez de amostragem direta por bloco.",
+        "Correcao do bug farlands (reportado no jogo): tres desvios do bytecode corrigidos — (1) aninhamento do lerp no ImprovedNoise (bgj.a: par interno e o eixo X com peso X; o codigo anterior trocava u/v e quebrava a continuidade nas bordas de celula), (2) squeeze = t/2 - t^3/24 com clamp (nao x/sqrt(1+x^2)), (3) ShiftB amostra (z,x,0) (nao (z,0,x)), (4) smear do ImprovedNoise usa drem (t % a), nao divisao (leitura do descompilador estava errada; verificado no bytecode). Vetores do ImprovedNoise regenerados apos o fix de pairing."
+    ],
+    "mechanics_note": "Empilha beta.4b (blocos de caverna), beta.4 (selector), beta.3 (densidade), beta.2 (compat), fundacoes e alphas sem regressao (suites verdes; teste de receitas de coluna passou a exigir subsolo sem caverna).",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 399,
+        "bin": 184,
+        "total": 583
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites verdes em release (lib 399 + bin 184, Mutex no cache de interpolacao incluso): teste novo surface_heights_are_smooth_not_farlands (seed 777 saltava 80->232 por coluna antes do fix), density_caves_carve_pockets_below_surface, suites de cactus/cave-blocks/receitas reancoradas nos campos corrigidos."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room: arvores de caverna transcritas dos dados do jar; semantica de WeirdScaledSampler/squeeze/shift/smear extraida do bytecode do jar cliente 1.21.11."
+    ],
+    "known_limitations": [
+        "Aquiferos (barrier/fluid_level/lava dos slots do router) e estruturas jigsaw ficam para a beta.5b; blend zones seguem identidade (sem blend de borda de chunk); preliminary_surface_level do jar nao usado no eixo depth do selector.",
+        "Blend de celula em final_density interpola a arvore inteira sob o interpolated (como o jar); cantos memoizados por query. GL cisalhando (adiado), F5 frontal suspenso."
+    ],
+    "roadmap": [
+        "beta.5b: aquiferos + estruturas (mineshafts primeiro, depois villages/jigsaw)",
+        "depois multiplayer Java<->Rust (LAN -> protocolo -> servidor)"
+    ]
+}

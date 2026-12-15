@@ -24,7 +24,19 @@ named = {
     "base_3d_noise": load("density_function/overworld/base_3d_noise.json"),
     "shift_x": load("density_function/shift_x.json"),
     "shift_z": load("density_function/shift_z.json"),
+    # beta.5 cave densities (density_function/overworld/caves/*).
+    "entrances": load("density_function/overworld/caves/entrances.json"),
+    "noodle": load("density_function/overworld/caves/noodle.json"),
+    "pillars": load("density_function/overworld/caves/pillars.json"),
+    "spaghetti_2d": load("density_function/overworld/caves/spaghetti_2d.json"),
+    "spaghetti_2d_thickness_modulator": load("density_function/overworld/caves/spaghetti_2d_thickness_modulator.json"),
+    "spaghetti_roughness_function": load("density_function/overworld/caves/spaghetti_roughness_function.json"),
 }
+# Builtin densities registered in code (eux): "y" is a clamped
+# identity gradient [-384, 382] (esh.e*2=-384, esh.d*2=382 with
+# matching values); "zero" is constant 0.
+named["y"] = {"type": "minecraft:y_clamped_gradient", "from_y": -384, "from_value": -384.0, "to_y": 382, "to_value": 382.0}
+named["zero"] = 0.0
 named = {k: v for k, v in named.items() if v is not None}
 final_density = router["final_density"]
 
@@ -51,8 +63,6 @@ def emit(node):
         # reference to another named density
         raw = node.rsplit("/", 1)[-1]
         name = raw[len("minecraft:"):] if raw.startswith("minecraft:") else raw
-        if "/caves/" in node or name in ("noodle", "entrances", "pillars", "spaghetti_2d", "spaghetti_roughness_function"):
-            return "DensityNode::Const(100.0)"
         return f'DensityNode::Ref("{name}")'
     if isinstance(node, list):
         raise ValueError(f"unexpected list node: {node}")
@@ -154,7 +164,14 @@ def emit(node):
         fname = str(arg("argument", "input", "noise")).split(":")[-1]
         return f'DensityNode::ShiftB("{fname}")'
     if t == "minecraft:weird_scaled_sampler":
-        return "DensityNode::Const(100.0)"
+        # CFR-exact (euk$aa): s = rarity_mapper(input); s * |field(x/s, y/s, z/s)|
+        # at holder scales 1.0; type_1 -> eux$a.b (max 2.0), type_2 -> eux$a.a (max 3.0).
+        fname = str(arg("noise")).split(":")[-1]
+        mapper = 1 if str(arg("rarity_value_mapper")) == "type_1" else 2
+        return (
+            f'DensityNode::WeirdScaled {{ input: &{e("input")}, field: "{fname}", '
+            f"mapper_type: {mapper} }}"
+        )
     raise ValueError(f"unsupported node type {t!r} in {json.dumps(node)[:200]}")
 
 out = []
@@ -165,6 +182,31 @@ out.append("")
 out.append("use crate::density::{DensityNode, SplinePoint};")
 out.append("")
 out.append("pub static FINAL_DENSITY: DensityNode = " + emit(final_density) + ";")
+out.append("")
+
+# The cave range_choice inside final_density (input sloped_cheese;
+# when_in guards entrances near the surface, when_out is the full
+# cheese/spaghetti/pillars combination). Emitted standalone so the
+# chunk generator carves exactly where the jar's final density
+# goes non-positive underground.
+def find_cave_range(node):
+    if isinstance(node, dict):
+        if node.get("type") == "minecraft:range_choice" and "caves/entrances" in json.dumps(node):
+            return node
+        for v in node.values():
+            r = find_cave_range(v)
+            if r is not None:
+                return r
+    elif isinstance(node, list):
+        for v in node:
+            r = find_cave_range(v)
+            if r is not None:
+                return r
+    return None
+
+cave_range = find_cave_range(final_density)
+assert cave_range is not None, "cave range_choice not found in final_density"
+out.append("pub static CAVE_RANGE: DensityNode = " + emit(cave_range) + ";")
 out.append("")
 for name, tree in named.items():
     out.append(f"pub static NODE_{name.upper()}: DensityNode = " + emit(tree) + ";")

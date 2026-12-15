@@ -85,12 +85,13 @@ impl ClimateSampler {
     }
 
     /// `shifted_noise` sampling: field at `(x*0.25 + shiftA, 0,
-    /// z*0.25 + shiftB)` where the shifts sample the offset noise at
-    /// raw block coords (ShiftB with swapped axes).
+    /// z*0.25 + shiftB)` where the shifts sample the offset noise
+    /// at raw block coords (ShiftA (x,0,z); ShiftB (z,x,0) — CFR
+    /// `euk$t`/`euk$u`, beta.5 fix).
     fn shifted(noise: &NormalNoise, offset: &NormalNoise, x: i32, z: i32) -> f64 {
         let (fx, fz) = (x as f64, z as f64);
         let shift_x = offset.get(fx, 0.0, fz);
-        let shift_z = offset.get(fz, 0.0, fx);
+        let shift_z = offset.get(fz, fx, 0.0);
         noise.get(fx * 0.25 + shift_x, 0.0, fz * 0.25 + shift_z)
     }
 

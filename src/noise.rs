@@ -166,7 +166,21 @@ impl ImprovedNoise {
         self.p[(idx & 255) as usize] as i32
     }
 
-    fn sample_and_lerp(&self, x: i32, y: i32, z: i32, xf: f64, yf: f64, zf: f64) -> f64 {
+    /// `yf` is the gradient-space Y (after the smear shift);
+    /// `yf_smooth` is the original fractional Y the jar uses for
+    /// the Y smoothstep weight (`fkc.a(..., yf-yshift, ..., yf)`).
+    /// Smoothing with the shifted value instead lets the quintic
+    /// explode outside [0,1] — the beta.5 Farlands root cause.
+    fn sample_and_lerp(
+        &self,
+        x: i32,
+        y: i32,
+        z: i32,
+        xf: f64,
+        yf: f64,
+        zf: f64,
+        yf_smooth: f64,
+    ) -> f64 {
         let px = self.perm(x);
         let px1 = self.perm(x.wrapping_add(1));
         let pxy = self.perm(px.wrapping_add(y));
@@ -202,12 +216,15 @@ impl ImprovedNoise {
             zf - 1.0,
         );
         let u = mth_smoothstep(xf);
-        let v = mth_smoothstep(yf);
+        let v = mth_smoothstep(yf_smooth);
         let w = mth_smoothstep(zf);
+        // `bgj.a(u, v, w, corners...)` (CFR-verified): Z outer,
+        // then Y, inner X edges weighted by u. (The previous
+        // nesting swapped u/v — discontinuous at cell borders.)
         mth_lerp(
             w,
-            mth_lerp(u, mth_lerp(v, c000, c100), mth_lerp(v, c010, c110)),
-            mth_lerp(u, mth_lerp(v, c001, c101), mth_lerp(v, c011, c111)),
+            mth_lerp(v, mth_lerp(u, c000, c100), mth_lerp(u, c010, c110)),
+            mth_lerp(v, mth_lerp(u, c001, c101), mth_lerp(u, c011, c111)),
         )
     }
 
@@ -224,11 +241,15 @@ impl ImprovedNoise {
         let y_shift = if a == 0.0 {
             0.0
         } else {
-            // NaN b takes the t = yf branch (dcmpg semantics).
+            // Bytecode-verified (`fkc.a(DDDDD)D`): t is `b` when
+            // `0 <= b < yf`, else `yf`; shift = floor((t % a) + eps) * a
+            // (drem, NOT division — CFR mis-decompiled this; with
+            // t < 1 the shift is ~always 0, which is why jar
+            // blended noise has no smear-slab steps).
             let t = if b < 0.0 || !(b < yf) { yf } else { b };
-            (mth_floor(t / a + SHIFT_UP_EPSILON) as f64) * a
+            (mth_floor(t % a + SHIFT_UP_EPSILON) as f64) * a
         };
-        self.sample_and_lerp(ix, iy, iz, xf, yf - y_shift, zf)
+        self.sample_and_lerp(ix, iy, iz, xf, yf - y_shift, zf, yf)
     }
 
     pub fn noise(&self, x: f64, y: f64, z: f64) -> f64 {
@@ -526,14 +547,18 @@ mod improved_noise_vectors {
         );
     }
 
+    // Float vectors updated in beta.5 after the `bgj.a` pairing
+    // fix (inner X edges weighted by u — CFR-verified in
+    // `bgj.a`/`fkc`); the previous constants came from the
+    // swapped-pairing implementation.
     #[test]
     fn seed0_vectors() {
         check_seed(
             0,
             &[140, 157, 53, 179, 117, 253, 229, 104, 247, 35, 20, 221, 25, 51, 211, 18],
-            0.15371988413822413,
-            0.6022192177501106,
-            -0.02746842284834338,
+            0.059502355826617004,
+            0.32812560110799266,
+            -0.09566354243549174,
         );
     }
 
@@ -542,9 +567,9 @@ mod improved_noise_vectors {
         check_seed(
             42,
             &[70, 234, 61, 86, 42, 181, 32, 253, 252, 26, 22, 191, 175, 210, 90, 141],
-            -0.11236588514933928,
-            -0.0941210843085899,
-            0.6426578616321262,
+            -0.7000605815376042,
+            0.0812783963942611,
+            0.07034195718122457,
         );
     }
 

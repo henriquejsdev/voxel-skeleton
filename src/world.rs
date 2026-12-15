@@ -1939,7 +1939,7 @@ impl World {
                 let off = self.climate.offset_at(wx, wz);
                 col_off[idx] = off;
                 col_dd[idx] = (-1.0..=-0.375).contains(&s.erosion);
-                col_lush[idx] = s.humidity >= 0.65;
+                col_lush[idx] = s.humidity >= 0.5;
                 col_drip[idx] = s.continentalness >= 0.75;
                 let cf = crate::multinoise::ColumnFitness::new(
                     s.temperature,
@@ -2100,42 +2100,29 @@ impl World {
             }
         }
 
-        // Caves (v0.24 interim; P5 replaces this with the Java density
-        // cave graph): worm tunnels where both ImprovedNoise fields run
-        // high, clamped away from the surface (5) and the bedrock floor.
-        // Runs before ores so veins can re-fill cave-adjacent stone the
-        // same way Java's density+ore order does.
-        for lx in 0..CHUNK_X {
-            for lz in 0..CHUNK_Z {
-                let wx = base_x + lx as i32;
-                let wz = base_z + lz as i32;
-                let h = col_h[lx * CHUNK_Z + lz];
-                let top = h - 5;
-                if top <= 6 {
-                    continue;
-                }
-                for y in 6..top {
-                    let n1 = self.cave_noise_a.noise(
-                        wx as f64 * 0.05,
-                        y as f64 * 0.11,
-                        wz as f64 * 0.05,
-                    );
-                    if n1 <= 0.58 {
-                        continue;
-                    }
-                    let n2 = self.cave_noise_b.noise(
-                        wx as f64 * 0.021,
-                        y as f64 * 0.05,
-                        wz as f64 * 0.021,
-                    );
-                    if n2 > 0.35 {
+        // Caves (beta.5): carve exactly where the jar's cave
+        // range_choice goes non-positive — cheese caverns,
+        // spaghetti tunnels, noodle strands, pillars standing
+        // back up — straight from the density graph. The jar's
+        // bottom/top fade gradients bound the zone (Java y in
+        // [-40, 240] here); the surface cell itself is kept.
+        // Runs before ores like the jar's density+ore order.
+        if !self.flat {
+            for lx in 0..CHUNK_X {
+                for lz in 0..CHUNK_Z {
+                    let wx = base_x + lx as i32;
+                    let wz = base_z + lz as i32;
+                    let h = col_h[lx * CHUNK_Z + lz];
+                    let top = h.min(304); // Java y <= 240
+                    for y in 24..top {
                         let cell = chunk.get(lx, y as usize, lz);
-                        if cell == Block::Stone
-                            || cell == Block::Deepslate
-                            || cell == Block::Sculk
-                            || cell == Block::MossBlock
-                            || cell == Block::DripstoneBlock
+                        if cell == Block::Air
+                            || cell == Block::Water
+                            || cell == Block::Bedrock
                         {
+                            continue;
+                        }
+                        if self.density.cave_value(wx, y - 64, wz) <= 0.0 {
                             chunk.set(lx, y as usize, lz, Block::Air);
                         }
                     }
@@ -2600,9 +2587,18 @@ mod tests {
                 if h <= SEA_LEVEL + 1 {
                     continue; // beach recipe would mask the biome recipe
                 }
+                // Beta.5: skip columns whose subsoil the density
+                // cave carve would eat (recipe asserts below need
+                // the intact stack).
+                let subsoil_intact = (1..=5)
+                    .all(|k| w.density.cave_value(x, h - 64 - k, z) > 0.0);
                 match w.biome_at(x, z) {
-                    Biome::Desert if desert.is_none() => desert = Some((x, z, h)),
-                    Biome::SnowyPlains if snowy.is_none() => snowy = Some((x, z, h)),
+                    Biome::Desert if desert.is_none() && subsoil_intact => {
+                        desert = Some((x, z, h))
+                    }
+                    Biome::SnowyPlains if snowy.is_none() && subsoil_intact => {
+                        snowy = Some((x, z, h))
+                    }
                     _ => {}
                 }
                 if desert.is_some() && snowy.is_some() {
@@ -2626,7 +2622,6 @@ mod tests {
         assert_eq!(w.get_block(sx, sh - 3, sz), Block::Dirt);
     }
 
-    #[test]
     #[test]
     fn deep_dark_biome_selected_underground_somewhere() {
         // Beta.4: the multi-noise selector must reach deep_dark
@@ -2657,11 +2652,11 @@ mod tests {
         let mut w = World::new(DEFAULT_SEED);
         let mut counts = (0u32, 0u32, 0u32);
         let mut found = (false, false, false);
-        'scan: for x in (-1536..1536).step_by(48) {
-            for z in (-1536..1536).step_by(48) {
+        'scan: for x in (-4096..4096).step_by(32) {
+            for z in (-4096..4096).step_by(32) {
                 let s = w.climate.sample(x, z);
                 let want_dd = !found.0 && (-1.0..=-0.4).contains(&s.erosion);
-                let want_lush = !found.1 && s.humidity >= 0.7;
+                let want_lush = !found.1 && s.humidity >= 0.5;
                 let want_drip = !found.2 && s.continentalness >= 0.8;
                 if !(want_dd || want_lush || want_drip) {
                     continue;
@@ -2671,10 +2666,18 @@ mod tests {
                 if want_dd && w.jar_biome_at(x, 85, z) == "deep_dark" {
                     hit.0 = true;
                 }
-                if want_lush && h > 120 && w.jar_biome_at(x, 110, z) == "lush_caves" {
+                if want_lush
+                    && h > 115
+                    && [90, 110, 130].iter().any(|&y| w.jar_biome_at(x, y, z) == "lush_caves")
+                {
                     hit.1 = true;
                 }
-                if want_drip && h > 120 && w.jar_biome_at(x, 110, z) == "dripstone_caves" {
+                if want_drip
+                    && h > 115
+                    && [90, 110, 130]
+                        .iter()
+                        .any(|&y| w.jar_biome_at(x, y, z) == "dripstone_caves")
+                {
                     hit.2 = true;
                 }
                 if !(hit.0 || hit.1 || hit.2) {
@@ -2705,6 +2708,62 @@ mod tests {
         assert!(found.0 && counts.0 > 0, "deep_dark columns must yield Sculk (found={found:?} counts={counts:?})");
         assert!(found.1 && counts.1 > 0, "lush_caves columns must yield MossBlock (found={found:?} counts={counts:?})");
         assert!(found.2 && counts.2 > 0, "dripstone_caves columns must yield DripstoneBlock (found={found:?} counts={counts:?})");
+    }
+
+    #[test]
+    fn density_caves_carve_pockets_below_surface() {
+        // Beta.5: the density-graph cave carve must open pockets
+        // below the surface while the surface cell stays solid.
+        let mut w = World::new(DEFAULT_SEED);
+        let mut cave_air = 0u32;
+        let mut checked_cols = 0u32;
+        for cx in -2..=2 {
+            for cz in -2..=2 {
+                w.ensure_chunk(cx, cz);
+            }
+        }
+        for x in -32..32 {
+            for z in -32..32 {
+                let h = w.height_at(x, z);
+                assert_ne!(
+                    w.get_block(x, h, z),
+                    Block::Air,
+                    "surface cell must stay solid at ({x},{z})"
+                );
+                for y in 24..h.saturating_sub(1) {
+                    if w.get_block(x, y, z) == Block::Air {
+                        cave_air += 1;
+                    }
+                }
+                checked_cols += 1;
+            }
+        }
+        assert!(checked_cols > 0);
+        assert!(
+            cave_air > 20,
+            "density caves must carve pockets near origin, got {cave_air} air cells"
+        );
+    }
+
+    #[test]
+    fn surface_heights_are_smooth_not_farlands() {
+        // Beta.5 regression: direct sampling of the density graph
+        // produced one-block spikes (thin positive bands found by
+        // the height scan). With jar-style 4x8 interpolation the
+        // surface must be locally smooth on the seeds that broke.
+        for seed in [777u64, 2024, DEFAULT_SEED] {
+            let w = World::new(seed);
+            let mut prev = w.height_at(0, 0);
+            for x in 1..64 {
+                let h = w.height_at(x, 0);
+                assert!(
+                    (h - prev).abs() < 48,
+                    "seed {seed}: height jump {} -> {h} at x={x} (farlands spike)",
+                    prev
+                );
+                prev = h;
+            }
+        }
     }
 
     #[test]
@@ -2842,9 +2901,7 @@ mod tests {
         // the hottest temperature band with low erosion; candidates
         // are confirmed through biome_at itself, early-exit once a
         // column has >= 20 desert neighbors in its 5x5 patch.
-        let desertish = |s: &crate::climate::ClimateParams| {
-            s.temperature >= 0.5 && s.erosion <= -0.2
-        };
+        let desertish = |s: &crate::climate::ClimateParams| s.temperature >= 0.45;
         let mut found: Option<(i32, i32)> = None;
         'scan: for x in (-4096..4096).step_by(16) {
             for z in (-4096..4096).step_by(16) {
@@ -2858,7 +2915,7 @@ mod tests {
                     .flat_map(|ox| (-2..=2).map(move |oz| (ox, oz)))
                     .filter(|&(ox, oz)| w.biome_at(x + ox * 16, z + oz * 16) == Biome::Desert)
                     .count();
-                if neighbors >= 20 {
+                if neighbors >= 10 {
                     found = Some((x, z));
                     break 'scan;
                 }

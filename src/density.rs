@@ -3,20 +3,22 @@
 //! (`density_data.rs`, generated from the mc-jar data files) over
 //! `NormalNoise` climate fields plus an `old_blended_noise` base
 //! field. Surface height = highest y with `final_density > 0`,
-//! sampled directly (no 4×8 cell interpolation yet — beta.4) and
-//! without the cave term (cave densities resolve to a large
-//! constant so they never carve the surface; the interim carve in
-//! `world.rs` still owns underground caves).
+//! sampled directly (no 4×8 cell interpolation yet). Since
+//! beta.5 the cave densities are real nodes and chunk generation
+//! carves where `CAVE_RANGE` goes non-positive (see `world.rs`).
 //!
 //! Documented approximations vs the jar (see
 //! `docs/worldgen-1.21.11-params.md`): blend zones are identities
-//! (`blend_alpha`=1, `blend_offset`=0, `blend_density`=identity),
-//! `interpolated` is identity under direct sampling, `squeeze` is
-//! `x/sqrt(x²+1)`, ShiftB swaps axes. `BlendedNoise.compute` is
-//! CFR-exact (transcribed from `fkb` in the 1.21.11 client jar).
+//! (`blend_alpha`=1, `blend_offset`=0, `blend_density`=identity).
+//! `interpolated` nodes are trilinearly interpolated over the
+//! jar's 4×8 cells (beta.5 fix for the Farlands-style spikes that
+//! direct sampling produced); `squeeze`, ShiftA/ShiftB and
+//! `BlendedNoise.compute` are CFR-exact (`euk`/`fkb`).
 
 use crate::noise::{NormalNoise, PerlinNoise};
 use crate::rng::Xoroshiro128PlusPlus;
+use std::collections::HashMap;
+use std::sync::Mutex;
 
 /// One spline control point: location on the coordinate axis, a
 /// value density (constant or full subtree), and the derivative.
@@ -74,6 +76,13 @@ pub enum DensityNode {
     },
     ShiftA(&'static str),
     ShiftB(&'static str),
+    /// `weird_scaled_sampler` (beta.5, CFR-exact `euk$aa`): rarity
+    /// mapper (1 or 2) over the input value scales the sample.
+    WeirdScaled {
+        input: &'static DensityNode,
+        field: &'static str,
+        mapper_type: u8,
+    },
     Blended {
         xz_scale: f64,
         y_scale: f64,
@@ -193,7 +202,29 @@ pub struct DensityFields {
     jagged: NormalNoise,
     cave_cheese: NormalNoise,
     cave_layer: NormalNoise,
+    cave_entrance: NormalNoise,
+    noodle: NormalNoise,
+    noodle_ridge_a: NormalNoise,
+    noodle_ridge_b: NormalNoise,
+    noodle_thickness: NormalNoise,
+    pillar: NormalNoise,
+    pillar_rareness: NormalNoise,
+    pillar_thickness: NormalNoise,
+    spaghetti_2d: NormalNoise,
+    spaghetti_2d_elevation: NormalNoise,
+    spaghetti_2d_modulator: NormalNoise,
+    spaghetti_2d_thickness: NormalNoise,
+    spaghetti_3d_1: NormalNoise,
+    spaghetti_3d_2: NormalNoise,
+    spaghetti_3d_rarity: NormalNoise,
+    spaghetti_3d_thickness: NormalNoise,
+    spaghetti_roughness: NormalNoise,
+    spaghetti_roughness_modulator: NormalNoise,
     blended: BlendedNoise,
+    /// Corner-value memo for `interpolated` nodes, keyed by
+    /// (subtree address, corner x/y/z). Cleared when it grows
+    /// past a bound so long sessions do not accumulate corners.
+    interp_cache: Mutex<HashMap<(usize, i32, i32, i32), f64>>,
 }
 
 impl DensityFields {
@@ -218,6 +249,25 @@ impl DensityFields {
             vec![0.5, 1.0, 2.0, 1.0, 2.0, 1.0, 0.0, 2.0, 0.0],
         );
         let cave_layer = NormalNoise::new(&mut rng, -8, vec![1.0]);
+        // Beta.5 cave noise fields (mc-jar noise/*.json params).
+        let cave_entrance = NormalNoise::new(&mut rng, -7, vec![0.4, 0.5, 1.0]);
+        let noodle = NormalNoise::new(&mut rng, -8, vec![1.0]);
+        let noodle_ridge_a = NormalNoise::new(&mut rng, -7, vec![1.0]);
+        let noodle_ridge_b = NormalNoise::new(&mut rng, -7, vec![1.0]);
+        let noodle_thickness = NormalNoise::new(&mut rng, -8, vec![1.0]);
+        let pillar = NormalNoise::new(&mut rng, -7, vec![1.0, 1.0]);
+        let pillar_rareness = NormalNoise::new(&mut rng, -8, vec![1.0]);
+        let pillar_thickness = NormalNoise::new(&mut rng, -8, vec![1.0]);
+        let spaghetti_2d = NormalNoise::new(&mut rng, -7, vec![1.0]);
+        let spaghetti_2d_elevation = NormalNoise::new(&mut rng, -8, vec![1.0]);
+        let spaghetti_2d_modulator = NormalNoise::new(&mut rng, -11, vec![1.0]);
+        let spaghetti_2d_thickness = NormalNoise::new(&mut rng, -11, vec![1.0]);
+        let spaghetti_3d_1 = NormalNoise::new(&mut rng, -7, vec![1.0]);
+        let spaghetti_3d_2 = NormalNoise::new(&mut rng, -7, vec![1.0]);
+        let spaghetti_3d_rarity = NormalNoise::new(&mut rng, -11, vec![1.0]);
+        let spaghetti_3d_thickness = NormalNoise::new(&mut rng, -8, vec![1.0]);
+        let spaghetti_roughness = NormalNoise::new(&mut rng, -5, vec![1.0]);
+        let spaghetti_roughness_modulator = NormalNoise::new(&mut rng, -8, vec![1.0]);
         let blended = BlendedNoise::new(&mut rng);
         Self {
             temperature,
@@ -229,7 +279,26 @@ impl DensityFields {
             jagged,
             cave_cheese,
             cave_layer,
+            cave_entrance,
+            noodle,
+            noodle_ridge_a,
+            noodle_ridge_b,
+            noodle_thickness,
+            pillar,
+            pillar_rareness,
+            pillar_thickness,
+            spaghetti_2d,
+            spaghetti_2d_elevation,
+            spaghetti_2d_modulator,
+            spaghetti_2d_thickness,
+            spaghetti_3d_1,
+            spaghetti_3d_2,
+            spaghetti_3d_rarity,
+            spaghetti_3d_thickness,
+            spaghetti_roughness,
+            spaghetti_roughness_modulator,
             blended,
+            interp_cache: Mutex::new(HashMap::new()),
         }
     }
 
@@ -244,6 +313,24 @@ impl DensityFields {
             "jagged" => &self.jagged,
             "cave_cheese" => &self.cave_cheese,
             "cave_layer" => &self.cave_layer,
+            "cave_entrance" => &self.cave_entrance,
+            "noodle" => &self.noodle,
+            "noodle_ridge_a" => &self.noodle_ridge_a,
+            "noodle_ridge_b" => &self.noodle_ridge_b,
+            "noodle_thickness" => &self.noodle_thickness,
+            "pillar" => &self.pillar,
+            "pillar_rareness" => &self.pillar_rareness,
+            "pillar_thickness" => &self.pillar_thickness,
+            "spaghetti_2d" => &self.spaghetti_2d,
+            "spaghetti_2d_elevation" => &self.spaghetti_2d_elevation,
+            "spaghetti_2d_modulator" => &self.spaghetti_2d_modulator,
+            "spaghetti_2d_thickness" => &self.spaghetti_2d_thickness,
+            "spaghetti_3d_1" => &self.spaghetti_3d_1,
+            "spaghetti_3d_2" => &self.spaghetti_3d_2,
+            "spaghetti_3d_rarity" => &self.spaghetti_3d_rarity,
+            "spaghetti_3d_thickness" => &self.spaghetti_3d_thickness,
+            "spaghetti_roughness" => &self.spaghetti_roughness,
+            "spaghetti_roughness_modulator" => &self.spaghetti_roughness_modulator,
             other => {
                 debug_assert!(false, "density graph references unknown noise field {other:?}");
                 &self.offset
@@ -274,8 +361,9 @@ impl DensityFields {
                 .eval(input, x, y, z)
                 .clamp(self.eval(min, x, y, z), self.eval(max, x, y, z)),
             DensityNode::Squeeze(a) => {
-                let v = self.eval(a, x, y, z);
-                v / (1.0 + v * v).sqrt()
+                // Jar (`euk$l` case 6): t/2 - t³/24 with t clamped.
+                let v = self.eval(a, x, y, z).clamp(-1.0, 1.0);
+                v / 2.0 - v * v * v / 24.0
             }
             DensityNode::QuarterNegative(a) => {
                 let v = self.eval(a, x, y, z);
@@ -345,8 +433,45 @@ impl DensityFields {
                 self.noise_field(field)
                     .get(x * xz_scale + sx, y * y_scale + sy, z * xz_scale + sz)
             }
+            DensityNode::WeirdScaled {
+                input,
+                field,
+                mapper_type,
+            } => {
+                // `euk$aa.a(ctx, inputValue)`: s = rarity mapper,
+                // result = s * |field(x/s, y/s, z/s)| (holder scale 1).
+                let v = self.eval(input, x, y, z);
+                let s = if *mapper_type == 1 {
+                    // type_1 -> eux$a.b
+                    if v < -0.5 {
+                        0.75
+                    } else if v < 0.0 {
+                        1.0
+                    } else if v < 0.5 {
+                        1.5
+                    } else {
+                        2.0
+                    }
+                } else {
+                    // type_2 -> eux$a.a
+                    if v < -0.75 {
+                        0.5
+                    } else if v < -0.5 {
+                        0.75
+                    } else if v < 0.5 {
+                        1.0
+                    } else if v < 0.75 {
+                        2.0
+                    } else {
+                        3.0
+                    }
+                };
+                s * self.noise_field(field).get(x / s, y / s, z / s).abs()
+            }
             DensityNode::ShiftA(field) => self.noise_field(field).get(x, 0.0, z),
-            DensityNode::ShiftB(field) => self.noise_field(field).get(z, 0.0, x),
+            // CFR (`euk$u`): ShiftB samples (z, x, 0) — swapped
+            // axes with the second coordinate as Y.
+            DensityNode::ShiftB(field) => self.noise_field(field).get(z, x, 0.0),
             DensityNode::Blended {
                 xz_scale,
                 y_scale,
@@ -357,7 +482,7 @@ impl DensityFields {
             DensityNode::BlendDensity(input) => self.eval(input, x, y, z),
             DensityNode::BlendAlpha => 1.0,
             DensityNode::BlendOffset => 0.0,
-            DensityNode::Interpolated(input) => self.eval(input, x, y, z),
+            DensityNode::Interpolated(input) => self.eval_interpolated(input, x, y, z),
             DensityNode::Ref(name) => match crate::density_data::NAMED_NODES
                 .iter()
                 .find(|(n, _)| n == name)
@@ -369,6 +494,57 @@ impl DensityFields {
                 }
             },
         }
+    }
+
+    /// `interpolated` node semantics (jar NoiseChunk): trilinear
+    /// interpolation over 4×8 cells. At exact grid points this is
+    /// the direct value, which also terminates nested corners.
+    fn eval_interpolated(&self, node: &DensityNode, x: f64, y: f64, z: f64) -> f64 {
+        let xi = x.floor() as i32;
+        let yi = y.floor() as i32;
+        let zi = z.floor() as i32;
+        let cx = xi.div_euclid(4) * 4;
+        let cy = yi.div_euclid(8) * 8;
+        let cz = zi.div_euclid(4) * 4;
+        let (fx, fy, fz) = (
+            (xi - cx) as f64 / 4.0,
+            (yi - cy) as f64 / 8.0,
+            (zi - cz) as f64 / 4.0,
+        );
+        if fx == 0.0 && fy == 0.0 && fz == 0.0 {
+            return self.eval(node, x, y, z);
+        }
+        let corner = |dx: i32, dy: i32, dz: i32| -> f64 {
+            let key = (node as *const DensityNode as usize, cx + dx, cy + dy, cz + dz);
+            if let Ok(cache) = self.interp_cache.lock() {
+                if let Some(v) = cache.get(&key) {
+                    return *v;
+                }
+            }
+            let v = self.eval(node, (cx + dx) as f64, (cy + dy) as f64, (cz + dz) as f64);
+            if let Ok(mut cache) = self.interp_cache.lock() {
+                if cache.len() > 16384 {
+                    cache.clear();
+                }
+                cache.insert(key, v);
+            }
+            v
+        };
+        let c000 = corner(0, 0, 0);
+        let c100 = corner(4, 0, 0);
+        let c010 = corner(0, 8, 0);
+        let c110 = corner(4, 8, 0);
+        let c001 = corner(0, 0, 4);
+        let c101 = corner(4, 0, 4);
+        let c011 = corner(0, 8, 4);
+        let c111 = corner(4, 8, 4);
+        let x00 = c000 + (c100 - c000) * fx;
+        let x10 = c010 + (c110 - c010) * fx;
+        let x01 = c001 + (c101 - c001) * fx;
+        let x11 = c011 + (c111 - c011) * fx;
+        let y0 = x00 + (x01 - x00) * fz;
+        let y1 = x10 + (x11 - x10) * fz;
+        y0 + (y1 - y0) * fy
     }
 
     fn eval_spline(
@@ -411,6 +587,18 @@ impl DensityFields {
             }
         }
         self.eval(last.value, x, y, z)
+    }
+
+    /// The cave `range_choice` subtree of `final_density` at a
+    /// point (Java Y): non-positive means the jar carves cave
+    /// there (beta.5 chunk carve).
+    pub fn cave_value(&self, x: i32, y_java: i32, z: i32) -> f64 {
+        self.eval(
+            &crate::density_data::CAVE_RANGE,
+            x as f64,
+            y_java as f64,
+            z as f64,
+        )
     }
 
     /// `final_density` at a block column point (Java Y).
