@@ -827,14 +827,15 @@ impl World {
     }
 
     pub fn temperature_at(&self, x: i32, z: i32) -> f32 {
-        // Jar climate temperature field (beta.1): Perlin octave stack
-        // from worldgen/noise/temperature.json, sampled at the density
-        // node's xz_scale of 0.25 (no shift terms yet — beta.2).
+        // Jar climate temperature field (1.21.11, beta.2): NormalNoise
+        // octave stack from worldgen/noise/temperature.json, sampled
+        // shifted at the density node's xz_scale of 0.25.
         // Linearly remapped into the legacy [-0.15, 1.9] band that
         // `biome_for` thresholds expect until the multi-noise selector
-        // lands in beta.2.
+        // lands in beta.3 (NormalNoise fields run narrower than the
+        // legacy Noise2 field did, hence the wider gain).
         let t = self.climate.sample(x, z).temperature as f32;
-        (t * 0.85 + 0.85).clamp(-0.15, 1.9)
+        (t * 1.6 + 0.85).clamp(-0.15, 1.9)
     }
 
     pub fn downfall_at(&self, x: i32, z: i32) -> f32 {

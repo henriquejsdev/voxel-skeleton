@@ -1,19 +1,21 @@
-//! Vanilla climate sampling from the 26.x jar parameters (beta.1
-//! foundation slice of the seed-identical worldgen — see
-//! `docs/worldgen-26x-params.md` for the extracted tables and the
-//! remaining TODO-extract items).
+//! Vanilla climate sampling from the **1.21.11** jar parameters
+//! (the jar in hand: the `mc-jar` extraction — see
+//! `docs/worldgen-1.21.11-params.md` for every extracted constant
+//! and the remaining TODO-extract items).
 //!
-//! Each field is a legacy-synth `PerlinNoise` built from the new
-//! 26.x noise JSON shape (`base_octave` + `amplitude_modifiers` ×
-//! `base_amplitude`, read from `worldgen/noise/*.json` in the assets
-//! dump), sampled like the jar's density noise nodes
-//! (`xz_scale = 0.25`, `y_scale = 0`, no shift terms yet — shift
-//! semantics are a documented TODO). All fields draw octaves
-//! sequentially from one `Xoroshiro128PlusPlus` seeded by the 128-bit
-//! conversion of the legacy world seed, so the whole climate is a
-//! pure function of the world seed.
+//! Each field is a `NormalNoise` (two legacy `PerlinNoise` fields
+//! averaged) built from the 1.21.11 noise JSONs
+//! (`{firstOctave, amplitudes}`), sampled like the jar's
+//! `shifted_noise` density nodes: `xz_scale = 0.25`, `y_scale = 0`,
+//! with `shift_a`/`shift_b` offsets from the shared `offset` noise
+//! (ShiftB swaps the sample axes — documented approximation of the
+//! exact shift semantics, TODO-extract `DensityFunctions$Shift*`).
+//! All fields draw octaves sequentially from one
+//! `Xoroshiro128PlusPlus` seeded by the 128-bit conversion of the
+//! legacy world seed (plan P0 order approximation), so the whole
+//! climate is a pure function of the world seed.
 
-use crate::noise::PerlinNoise;
+use crate::noise::NormalNoise;
 use crate::rng::{Seed128bit, Xoroshiro128PlusPlus};
 
 /// One climate sample: the five axes the multi-noise biome source
@@ -27,10 +29,10 @@ pub struct ClimateParams {
     pub weirdness: f64,
 }
 
-/// `ridges_folded` density from the jar data:
+/// `ridges_folded` density from the 1.21.11 data:
 /// `-3 * (| |ridge| - 2/3 | - 1/3)`.
 pub fn ridges_folded(ridge: f64) -> f64 {
-    -3.0 * ((ridge.abs() - 0.6666667).abs() - 0.33333334)
+    -3.0 * ((ridge.abs() - 0.6666666666666666).abs() - 0.3333333333333333)
 }
 
 /// `depth` density gradient part: 1.5 at y=-64 → -1.5 at y=320,
@@ -42,51 +44,36 @@ pub fn depth_at(y: i32, offset: f64) -> f64 {
 }
 
 pub struct ClimateSampler {
-    temperature: PerlinNoise,
-    humidity: PerlinNoise,
-    continentalness: PerlinNoise,
-    erosion: PerlinNoise,
-    ridge: PerlinNoise,
-    offset: PerlinNoise,
+    temperature: NormalNoise,
+    humidity: NormalNoise,
+    continentalness: NormalNoise,
+    erosion: NormalNoise,
+    ridge: NormalNoise,
+    offset: NormalNoise,
 }
 
 impl ClimateSampler {
     /// Builds every field from one Xoroshiro128++ stream seeded by
-    /// the 128-bit conversion of the legacy world seed, in jar
-    /// noise-registry order (temperature, humidity, continents,
-    /// erosion, ridge, offset — approximation of the registry walk).
+    /// the 128-bit conversion of the legacy world seed. Parameters
+    /// are the 1.21.11 `worldgen/noise/*.json` values (mc-jar):
+    /// temperature (-10, [1.5,0,1,0,0,0]); humidity rides the
+    /// `vegetation` noise (-8, [1,1,0,0,0,0]) as in the jar's
+    /// router; continentalness (-9, [1,1,2,2,2,1,1,1,1]);
+    /// erosion (-9, [1,1,0,1,1]); ridge (-7, [1,2,1,0,0,0]);
+    /// offset (-3, [1,1,1,0]).
     pub fn from_legacy_seed(seed: i64) -> Self {
         let seed128 = Seed128bit::from_legacy_seed(seed);
         let mut rng = Xoroshiro128PlusPlus::new(seed128);
-        // (base_octave, amplitude_modifiers, base_amplitude) from
-        // worldgen/noise/*.json in the 26.4 dump. Humidity rides the
-        // `vegetation` noise (26.x has no separate humidity noise).
-        let temperature = PerlinNoise::new_legacy(
-            &mut rng,
-            -10,
-            vec![1.5, 0.0, 1.0, 0.0, 0.0, 0.0],
-        );
-        let humidity = PerlinNoise::new_legacy(
-            &mut rng,
-            -8,
-            vec![1.0, 1.0, 0.0, 0.0, 0.0, 0.0],
-        );
-        let continentalness = PerlinNoise::new_legacy(
+        let temperature = NormalNoise::new(&mut rng, -10, vec![1.5, 0.0, 1.0, 0.0, 0.0, 0.0]);
+        let humidity = NormalNoise::new(&mut rng, -8, vec![1.0, 1.0, 0.0, 0.0, 0.0, 0.0]);
+        let continentalness = NormalNoise::new(
             &mut rng,
             -9,
             vec![1.0, 1.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0],
         );
-        let erosion = PerlinNoise::new_legacy(
-            &mut rng,
-            -9,
-            vec![1.0, 1.0, 0.0, 1.0, 1.0],
-        );
-        let ridge = PerlinNoise::new_legacy(
-            &mut rng,
-            -7,
-            vec![1.0, 2.0, 1.0, 0.0, 0.0, 0.0],
-        );
-        let offset = PerlinNoise::new_legacy(&mut rng, -3, vec![1.0, 1.0, 1.0, 0.0]);
+        let erosion = NormalNoise::new(&mut rng, -9, vec![1.0, 1.0, 0.0, 1.0, 1.0]);
+        let ridge = NormalNoise::new(&mut rng, -7, vec![1.0, 2.0, 1.0, 0.0, 0.0, 0.0]);
+        let offset = NormalNoise::new(&mut rng, -3, vec![1.0, 1.0, 1.0, 0.0]);
         Self {
             temperature,
             humidity,
@@ -97,23 +84,24 @@ impl ClimateSampler {
         }
     }
 
-    fn field(noise: &PerlinNoise, x: f64, z: f64, base_amplitude: f64) -> f64 {
-        noise.get(x * 0.25, 0.0, z * 0.25) * base_amplitude
+    /// `shifted_noise` sampling: field at `(x*0.25 + shiftA, 0,
+    /// z*0.25 + shiftB)` where the shifts sample the offset noise at
+    /// raw block coords (ShiftB with swapped axes).
+    fn shifted(noise: &NormalNoise, offset: &NormalNoise, x: i32, z: i32) -> f64 {
+        let (fx, fz) = (x as f64, z as f64);
+        let shift_x = offset.get(fx, 0.0, fz);
+        let shift_z = offset.get(fz, 0.0, fx);
+        noise.get(fx * 0.25 + shift_x, 0.0, fz * 0.25 + shift_z)
     }
 
     /// Samples all five climate axes at a world column (block coords).
     pub fn sample(&self, x: i32, z: i32) -> ClimateParams {
-        let ridge_raw = Self::field(&self.ridge, x as f64, z as f64, 0.9147152149950137);
+        let ridge_raw = Self::shifted(&self.ridge, &self.offset, x, z);
         ClimateParams {
-            temperature: Self::field(&self.temperature, x as f64, z as f64, 1.2453007926713473),
-            humidity: Self::field(&self.humidity, x as f64, z as f64, 0.9494731054427978),
-            continentalness: Self::field(
-                &self.continentalness,
-                x as f64,
-                z as f64,
-                0.8880832896205223,
-            ),
-            erosion: Self::field(&self.erosion, x as f64, z as f64, 1.063180125160734),
+            temperature: Self::shifted(&self.temperature, &self.offset, x, z),
+            humidity: Self::shifted(&self.humidity, &self.offset, x, z),
+            continentalness: Self::shifted(&self.continentalness, &self.offset, x, z),
+            erosion: Self::shifted(&self.erosion, &self.offset, x, z),
             weirdness: ridges_folded(ridge_raw),
         }
     }
@@ -121,7 +109,7 @@ impl ClimateSampler {
     /// The `offset` noise field at a column (plain sample; the jar's
     /// `blend_alpha`/`blend_offset` lerp is a documented TODO).
     pub fn offset_at(&self, x: i32, z: i32) -> f64 {
-        Self::field(&self.offset, x as f64, z as f64, 0.9381732587751005)
+        self.offset.get(x as f64, 0.0, z as f64)
     }
 
     /// Depth axis at height `y` (recentres on Java Y: our world Y is

@@ -343,6 +343,33 @@ impl PerlinNoise {
     }
 }
 
+/// `synth.NormalNoise` (1.21.11 jar): the average of two independent
+/// legacy `PerlinNoise` fields built with the same parameters from
+/// one RNG stream. The jar's `getValue` carries the normalization
+/// constant `1.0181268882175227` (seen in bytecode, plan P1); the
+/// plain average used here differs by that factor (~2%) — marked
+/// TODO-extract for the exact placement.
+pub struct NormalNoise {
+    first: PerlinNoise,
+    second: PerlinNoise,
+}
+
+impl NormalNoise {
+    pub fn new<R: NoiseRandom>(
+        rng: &mut R,
+        first_octave: i32,
+        amplitudes: Vec<f64>,
+    ) -> Self {
+        let first = PerlinNoise::new_legacy(rng, first_octave, amplitudes.clone());
+        let second = PerlinNoise::new_legacy(rng, first_octave, amplitudes);
+        Self { first, second }
+    }
+
+    pub fn get(&self, x: f64, y: f64, z: f64) -> f64 {
+        (self.first.get(x, y, z) + self.second.get(x, y, z)) / 2.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

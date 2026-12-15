@@ -1,0 +1,83 @@
+# Worldgen 1.21.11 — parâmetros extraídos do jar (base oficial do projeto)
+
+Fonte: extração do jar **1.21.11** em `C:\Users\atale\AppData\Local\Temp\mc-jar`
+(`assets/` + `data/`), confirmada por inspeção em 2026-12-15:
+`worldgen/noise/temperature.json` = `{"amplitudes":[1.5,0,1,0,0,0],
+"firstOctave":-10}` (formato pré-26.x). O dump `minecraft-assets-26.4.zip`
+(26.4, formato novo `amplitude_modifiers/base_amplitude`) **não** é a base
+— foi usado na beta.1 por engano de versão e substituído aqui. Todos os
+relatórios de pesquisa anteriores (modelos de entidade, ImprovedNoise,
+biomas) já eram da 1.21.11, então o projeto inteiro passa a apontar pra
+ela de forma consistente.
+
+## Dimensões físicas (noise_settings/overworld.json, mc-jar)
+
+- `min_y = -64`, `height = 384`, `size_horizontal = 1`, `size_vertical = 2`
+  → Y Java −64..319, célula de noise 4×8.
+- `sea_level = 63` (nosso `SEA_LEVEL=127` indexado ✓ índice 0 = Java −64).
+- `default_fluid = minecraft:water`.
+- Router slots: barrier, continents, depth, erosion, final_density,
+  fluid_level_floodedness, fluid_level_spread, lava,
+  preliminary_surface_level, ridges, temperature, vegetation,
+  vein_gap, vein_ridged, vein_toggle. (Sem humidity/weirdness:
+  humidity = ruído `vegetation`; weirdness = `ridges_folded`.)
+
+## Noises (worldgen/noise/*.json, formato 1.21.11)
+
+Formato: `{firstOctave, amplitudes[]}` alimentando `NormalNoise`
+(duas `PerlinNoise` legacy da mesma stream, média — fator de
+normalização `1.0181268882175227` visto em bytecode, posicionamento
+exato `TODO-extract`).
+
+| noise | firstOctave | amplitudes |
+|---|---|---|
+| temperature | −10 | [1.5, 0, 1, 0, 0, 0] |
+| vegetation (humidity) | −8 | [1, 1, 0, 0, 0, 0] |
+| continentalness | −9 | [1, 1, 2, 2, 2, 1, 1, 1, 1] |
+| erosion | −9 | [1, 1, 0, 1, 1] |
+| ridge | −7 | [1, 2, 1, 0, 0, 0] |
+| offset | −3 | [1, 1, 1, 0] |
+
+## Density nodes (worldgen/density_function/, mc-jar)
+
+- `temperature`/`continents`/`erosion`/`ridges`: `shifted_noise`
+  `{noise, shift_x, shift_y:0, shift_z, xz_scale:0.25, y_scale:0}`
+  (continents/erosion/ridges sob `flat_cache`).
+- `shift_x`: `flat_cache(cache_2d(shift_a(offset)))`;
+  `shift_z`: idem com `shift_b`. Semântica exata de shift_a/shift_b
+  (eixos trocados?) = `TODO-extract DensityFunctions$Shift*`.
+- `depth`: `add(y_clamped_gradient(-64→1.5 … 320→-1.5), offset)` onde
+  `offset` = `flat_cache(cache_2d(add(mul(blend_offset, 1-blend_alpha),
+  spline(continents)…)))` — blend completo é TODO da beta.3.
+- `ridges_folded`: `-3 * (| |ridges| − 0.6666666666666666 | − 0.3333333333333333)`.
+- `base_3d_noise`: `old_blended_noise {xz_scale 0.25, y_scale 0.125,
+  xz_factor 80, y_factor 160, smear 8}`.
+- `final_density`: árvore add/min/squeeze/upscale/blend_density/lerp
+  com `sloped_cheese` + cavernas (entrances/noodle/pillars/spaghetti)
+  + `factor`/`jaggedness` (splines sobre continents) — o avaliador
+  completo é a beta.3, sobre as primitivas da beta.1/beta.2.
+
+## O que a beta.2 implementa (`src/rng.rs`, `src/climate.rs`, `noise.rs`)
+
+- `NormalNoise` (média de duas `PerlinNoise` legacy da mesma stream).
+- `ClimateSampler` reconstruído sobre os parâmetros 1.21.11 acima,
+  com amostragem `shifted_noise` (shift_a/shift_b do offset,
+  aproximação documentada) e `ridges_folded` exato.
+- `World::temperature_at/downfall_at` seguem sobre os limiares legados
+  (`biome_for`) até o selector multi-noise com fitness da beta.3;
+  o remapeamento linear da temperatura documenta essa ponte.
+
+## TODO-extract pendente (classes não estão no mc-jar — só assets+data)
+
+- `RandomSupport$Seed128bit.convertSeed` + `Xoroshiro128PlusPlus`:
+  confirmar conversão/rotação opcode a opcode (hoje: algoritmo
+  publicado ++ + dois `nextLong` legados).
+- `NormalNoise`: divisor exato (`1.0181268882175227`) e
+  `mergeAmplitudes` se existir na 1.21.11.
+- `DensityFunctions$ShiftA/ShiftB`: eixos e escala do shift.
+- `blend_alpha/blend_offset` + spline do `offset`.
+- `BlendedNoise.compute` completo (octaves −15/−15/−7, constantes
+  684.412/8.555…/4.277…, limiares 512/128 do plano P1).
+- `dimension/overworld.json` (biome_source multi-noise com ranges por
+  bioma): **ausente do mc-jar também** (só há `dimension_type/`) —
+  ranges atuais vêm do relatório v0.6 até coletarmos o arquivo.
