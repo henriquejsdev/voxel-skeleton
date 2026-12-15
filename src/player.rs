@@ -536,10 +536,11 @@ impl Player {
     /// now strictly overlaps and zero that axis' velocity. Returns true
     /// when the movement was clamped by a solid cell.
     ///
-    /// Step-up note: vanilla players automatically step up 0.6 blocks
-    /// (slabs/stairs), but this world has full 1-block cubes only, so a
-    /// 1-block step is not automatic here either - the no-step behavior is
-    /// intentional and matches the pinned tests.
+    /// Step-up (beta.5.3): grounded horizontal movement onto a
+    /// single feet-level block lifts onto its top when the
+    /// stepped-up AABB fits — vanilla auto-climbs 1-block steps,
+    /// and without it every rise needed a jump (exhaustion +
+    /// landing damage while simply walking terrain).
     fn move_axis(&mut self, world: &World, axis: usize, dt: f32) -> bool {
         // Sneak edge protection (horizontal axes, grounded, not flying):
         // `on_ground` still holds last tick's value here (it is reset just
@@ -572,6 +573,21 @@ impl Player {
         let colliders = solid_colliders(world, self.pos, self.current_height());
         if colliders.is_empty() {
             return false;
+        }
+        // Step-up: every blocking cell sits at feet level (one
+        // block rise) and the lifted AABB would be free — climb
+        // instead of clamping. `on_ground` here is last tick's
+        // state (reset only before the Y axis).
+        if axis != 1 && self.on_ground && !self.flying {
+            let feet_level = self.pos[1].floor() as i32;
+            if colliders.iter().all(|c| c[1] == feet_level) {
+                let step_top = feet_level as f32 + 1.0;
+                let lifted = [self.pos[0], step_top, self.pos[2]];
+                if solid_colliders(world, lifted, self.current_height()).is_empty() {
+                    self.pos[1] = step_top;
+                    return false;
+                }
+            }
         }
         if self.vel[axis] > 0.0 {
             let boundary = colliders

@@ -393,9 +393,16 @@ pub const SKIN_TEXTURE_KEYS: [&'static str; 6] = [
 /// `entity/chicken/chicken_temperate.png`, verified 64x32 in
 /// minecraft-assets-26.4.zip).
 fn entity_texture_keys() -> impl Iterator<Item = &'static str> {
-    crate::entity::EntityKind::ALL
+    // Beta.5.3: ALL kinds (hostiles included — they were never
+    // loaded before) plus the 26.x aliases for temperate animals.
+    crate::entity::EntityKind::ALL_KINDS
         .iter()
-        .flat_map(|kind| kind.pack_texture_keys().iter().copied())
+        .flat_map(|kind| {
+            kind.pack_texture_keys()
+                .iter()
+                .copied()
+                .chain(kind.pack_texture_aliases().iter().copied())
+        })
 }
 
 /// The consumed texture keys: every tile path in

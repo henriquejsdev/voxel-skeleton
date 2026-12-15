@@ -107,6 +107,48 @@ impl EntityKind {
         EntityKind::Chicken,
     ];
 
+    /// Every modelled mob kind (passives + hostiles, no player):
+    /// the texture upload/loader set (beta.5.3 — hostiles were
+    /// never uploaded before, so they rendered invisible).
+    pub const ALL_KINDS: [EntityKind; 23] = [
+        EntityKind::Pig,
+        EntityKind::Cow,
+        EntityKind::Sheep,
+        EntityKind::Chicken,
+        EntityKind::Zombie,
+        EntityKind::Skeleton,
+        EntityKind::Creeper,
+        EntityKind::Spider,
+        EntityKind::Husk,
+        EntityKind::Drowned,
+        EntityKind::Stray,
+        EntityKind::Bogged,
+        EntityKind::WitherSkeleton,
+        EntityKind::CaveSpider,
+        EntityKind::Enderman,
+        EntityKind::Witch,
+        EntityKind::Pillager,
+        EntityKind::Vindicator,
+        EntityKind::Evoker,
+        EntityKind::Slime,
+        EntityKind::MagmaCube,
+        EntityKind::Phantom,
+        EntityKind::Warden,
+    ];
+
+    /// 26.x pack aliases for the renamed temperate textures (the
+    /// 26.4 dump uses `pig_temperate.png` style names; 1.21.11 uses
+    /// `temperate_pig.png`). Tried after the jar key, never uploaded
+    /// as a second layer.
+    pub fn pack_texture_aliases(self) -> &'static [&'static str] {
+        match self {
+            EntityKind::Pig => &["entity/pig/pig_temperate.png"],
+            EntityKind::Cow => &["entity/cow/cow_temperate.png"],
+            EntityKind::Chicken => &["entity/chicken/chicken_temperate.png"],
+            _ => &[],
+        }
+    }
+
     /// Hostile species (night/underground spawns, chase AI). Kept out
     /// of [`Self::ALL`] so passive spawn pools never pick them.
     pub const HOSTILE: [EntityKind; 19] = [
@@ -156,34 +198,37 @@ impl EntityKind {
         )
     }
 
-    /// Jar `LayerDefinition.create(mesh, W, H)` texture size (research §2.1):
-    /// pig/cow 64x64, sheep/chicken 64x32.
+    /// Jar `LayerDefinition.create(mesh, W, H)` texture size, verified
+    /// against the 1.21.11 PNG headers: pig/cow/zombie family 64x64,
+    /// skeleton family + enderman + slime 64x32, phantom 64x64,
+    /// witch 64x128, warden 128x128 (beta.5.3 audit fix — wrong
+    /// sizes squashed every hostile's UVs into the wrong sheet band).
     pub fn texture_size(self) -> (u16, u16) {
         match self {
             EntityKind::Pig
             | EntityKind::Cow
             | EntityKind::PlayerWide
             | EntityKind::Zombie
-            | EntityKind::Skeleton
             | EntityKind::Husk
             | EntityKind::Drowned
-            | EntityKind::Stray
-            | EntityKind::Bogged
-            | EntityKind::WitherSkeleton
-            | EntityKind::Enderman
-            | EntityKind::Witch
             | EntityKind::Pillager
             | EntityKind::Vindicator
             | EntityKind::Evoker
-            | EntityKind::Slime
             | EntityKind::MagmaCube
-            | EntityKind::Warden => (64, 64),
+            | EntityKind::Phantom => (64, 64),
             EntityKind::Sheep
             | EntityKind::Chicken
             | EntityKind::Creeper
             | EntityKind::Spider
             | EntityKind::CaveSpider
-            | EntityKind::Phantom => (64, 32),
+            | EntityKind::Skeleton
+            | EntityKind::Stray
+            | EntityKind::Bogged
+            | EntityKind::WitherSkeleton
+            | EntityKind::Enderman
+            | EntityKind::Slime => (64, 32),
+            EntityKind::Witch => (64, 128),
+            EntityKind::Warden => (128, 128),
         }
     }
 
@@ -200,10 +245,10 @@ impl EntityKind {
     /// loaded base texture with the flat fallback tint.
     pub fn pack_texture_keys(self) -> &'static [&'static str] {
         match self {
-            EntityKind::Pig => &["entity/pig/pig_temperate.png"],
-            EntityKind::Cow => &["entity/cow/cow_temperate.png"],
+            EntityKind::Pig => &["entity/pig/temperate_pig.png"],
+            EntityKind::Cow => &["entity/cow/temperate_cow.png"],
             EntityKind::Sheep => &["entity/sheep/sheep.png", "entity/sheep/sheep_wool.png"],
-            EntityKind::Chicken => &["entity/chicken/chicken_temperate.png"],
+            EntityKind::Chicken => &["entity/chicken/temperate_chicken.png"],
             // Canonical vanilla-default descriptor (research §2.1). The
             // world upload in `main.rs` actually tries the full menu skin
             // priority (`SKIN_TEXTURE_KEYS`: wide/flat steve+alex, slim
@@ -221,13 +266,13 @@ impl EntityKind {
             EntityKind::WitherSkeleton => &["entity/skeleton/wither_skeleton.png"],
             EntityKind::CaveSpider => &["entity/spider/cave_spider.png"],
             EntityKind::Enderman => &["entity/enderman/enderman.png"],
-            EntityKind::Witch => &["entity/witch/witch.png"],
+            EntityKind::Witch => &["entity/witch.png"],
             EntityKind::Pillager => &["entity/illager/pillager.png"],
             EntityKind::Vindicator => &["entity/illager/vindicator.png"],
             EntityKind::Evoker => &["entity/illager/evoker.png"],
             EntityKind::Slime => &["entity/slime/slime.png"],
             EntityKind::MagmaCube => &["entity/slime/magmacube.png"],
-            EntityKind::Phantom => &["entity/phantom/phantom.png"],
+            EntityKind::Phantom => &["entity/phantom.png"],
             EntityKind::Warden => &["entity/warden/warden.png"],
         }
     }
@@ -2043,11 +2088,11 @@ mod tests {
         assert_eq!(EntityKind::Chicken.texture_size(), (64, 32));
         assert_eq!(
             EntityKind::Pig.pack_texture_keys(),
-            &["entity/pig/pig_temperate.png"]
+            &["entity/pig/temperate_pig.png"]
         );
         assert_eq!(
             EntityKind::Cow.pack_texture_keys(),
-            &["entity/cow/cow_temperate.png"]
+            &["entity/cow/temperate_cow.png"]
         );
         assert_eq!(
             EntityKind::Sheep.pack_texture_keys(),
@@ -2055,7 +2100,23 @@ mod tests {
         );
         assert_eq!(
             EntityKind::Chicken.pack_texture_keys(),
-            &["entity/chicken/chicken_temperate.png"]
+            &["entity/chicken/temperate_chicken.png"]
+        );
+        // Beta.5.3 jar sizes: skeleton family/enderman/slime sheets
+        // are 64x32, phantom 64x64, witch 64x128, warden 128x128.
+        assert_eq!(EntityKind::Skeleton.texture_size(), (64, 32));
+        assert_eq!(EntityKind::Enderman.texture_size(), (64, 32));
+        assert_eq!(EntityKind::Slime.texture_size(), (64, 32));
+        assert_eq!(EntityKind::Phantom.texture_size(), (64, 64));
+        assert_eq!(EntityKind::Witch.texture_size(), (64, 128));
+        assert_eq!(EntityKind::Warden.texture_size(), (128, 128));
+        assert_eq!(
+            EntityKind::Witch.pack_texture_keys(),
+            &["entity/witch.png"]
+        );
+        assert_eq!(
+            EntityKind::Phantom.pack_texture_keys(),
+            &["entity/phantom.png"]
         );
     }
 

@@ -141,6 +141,12 @@ impl Survival {
             self.invulnerable_time = 1.0;
             amount
         };
+        if std::env::var_os("VOXEL_DMG_LOG").is_some() {
+            eprintln!(
+                "DMG amount={amount} applied={applied} exhaustion={exhaustion} scales={scales_with_difficulty} food={} sat={:.1}",
+                self.food, self.saturation
+            );
+        }
         self.health = (self.health - applied).max(0.0);
         if applied > 0.0 && exhaustion > 0.0 {
             self.add_exhaustion(exhaustion);

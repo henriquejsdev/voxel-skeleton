@@ -1,0 +1,51 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.5.3-genfix",
+    "previous_version": "1.0.0-beta.5.2-bootperf",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "1FADD513C0D90B769B536FAD49FB3A24FFE1D241BC4874BC76472744447749C2",
+        "bytes": 30984748,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Fill por densidade estilo NoiseChunk (beta.5.3): celula solida se final_density > 0 — cavernas/overhangs/bandas finas saem do grafo direto (sem carve separado, sem mesas de heightmap). Subsuperficie segue por profundidade abaixo do topo escaneado.",
+        "Spawn em terra firme: busca raio 64 por grama/neve seca com footprint limpo, fallback pra qualquer coluna seca; player salvo afogado/entalado realoca pro spawn ao carregar (era o 'perdendo vida do nada' — afogamento no load). Step-up de 1 bloco no player (sem pular a cada degrau).",
+        "Mob textures P0 (auditoria de modelos): upload e loader cobrem as 23 especies (hostis eram invisiveis), chaves 1.21.11 (temperate_pig etc.) com aliases 26.x, tamanhos de textura do jar (skeleton/enderman/slime 64x32, phantom 64x64, witch 64x128, warden 128x128), fallback tint pra hostil sem pack. Summon/ovo usam o topo real do chunk carregado.",
+        "Scroll do criativo com acumulador: pagina so vira a cada 100 unidades de scroll suave."
+    ],
+    "mechanics_note": "Empilha beta.5.2 (boot), beta.5.1 (gpu), beta.5 (cavernas+farlands), launches e anteriores. Auditorias concluidas (camera, modelos, geracao) com filas pra beta.5.4 (bob/sneak/lerp de tick + eixo depth spline) e beta.6 (aquiferos, preliminary surface, surface system, features, veios de ore).",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 399,
+        "bin": 184,
+        "total": 583
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites verdes (lib 399 + bin 184 em release; testes de ore/mar reancorados na semantica de densidade) + smoke em mundo novo: spawn em terra com vida/fome cheias, sem mesas flutuantes; summon de porco visivel no harness."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room: correcoes guiadas pelas auditorias contra o jar 1.21.11."
+    ],
+    "known_limitations": [
+        "Terreno continua outra realizacao por seed (ordem de construcao dos campos difere do jar) — paridade de mecanismo sim, de mapa ainda nao. Aquiferos/preliminary surface/surface system/features/veios grandes/carvers ficam pra beta.6; bob de camera e eixo depth pra beta.5.4."
+    ],
+    "roadmap": [
+        "beta.5.4: camera do Java (bob completo, olho do agachar suavizado, interpolacao de tick, FOV de sprint/arco) + eixo depth via spline offset",
+        "beta.6: aquiferos, preliminary surface level, surface system, features (lagos/springs/geodes), veios de ore, carvers; estruturas; multiplayer"
+    ]
+}

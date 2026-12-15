@@ -168,6 +168,21 @@ fn next_entity_preview(current: Option<EntityKind>) -> Option<EntityKind> {
 /// the horizontal look direction (player yaw 0 = +Z), on the local ground —
 /// the surface height of that column via `World::height_at` (the same column
 /// height spawn uses), so feet rest at `height + 1`.
+/// Feet point on the actual loaded chunk top (summon/egg spawns):
+/// scans the generated chunk column instead of trusting the
+/// density height scan, so mobs never spawn inside cave mouths
+/// or below ungenerated surface. Falls back to height_at+1.
+fn ground_feet(world: &World, x: f32, z: f32) -> [f32; 3] {
+    match mob_ground_top(world, x, z, voxel_skeleton::world::CHUNK_Y as i32 - 1) {
+        Some(top) => [x, top, z],
+        None => [
+            x,
+            (world.height_at(x.floor() as i32, z.floor() as i32) + 1) as f32,
+            z,
+        ],
+    }
+}
+
 fn entity_preview_feet(world: &World, player: &Player) -> [f32; 3] {
     let (sin_yaw, cos_yaw) = player.yaw.sin_cos();
     let ahead_x = player.pos[0] + sin_yaw * 3.0;
@@ -510,11 +525,18 @@ fn upload_entity_textures(
     pack_textures: &HashMap<String, DynamicImage>,
 ) -> (HashMap<(EntityKind, bool), (u32, u32)>, bool) {
     let mut sizes = HashMap::new();
-    for kind in EntityKind::ALL {
+    // Beta.5.3: ALL modelled kinds — hostiles were never uploaded
+    // (invisible mobs); jar key first, 26.x alias as fallback.
+    for kind in EntityKind::ALL_KINDS {
         // Key 0 is the base skin; key 1 (sheep only) is the wool layer.
         for (index, key) in kind.pack_texture_keys().iter().enumerate() {
             let wool_layer = index == 1;
-            let size = match pack_textures.get(*key) {
+            let found = pack_textures.get(*key).or_else(|| {
+                kind.pack_texture_aliases()
+                    .iter()
+                    .find_map(|alias| pack_textures.get(*alias))
+            });
+            let size = match found {
                 Some(image) => {
                     if wool_layer {
                         renderer.set_entity_texture_layer(kind, true, image)
@@ -590,7 +612,12 @@ fn block_on<F: Future>(future: F) -> F::Output {
 /// trunk or canopy. Falls back to the original literal formula when no clean
 /// column is found.
 fn spawn_position(world: &World) -> [f32; 3] {
-    for radius in 0..=16_i32 {
+    let sea = voxel_skeleton::world::SEA_LEVEL;
+    // Phase 1 (beta.5.3): dry grass land with a clear 3x3 footprint,
+    // searching wider rings — the old radius-16 grass-only search
+    // fell back to open ocean on island seeds (spawn underwater,
+    // drown before the first input).
+    for radius in 0..=64_i32 {
         for dz in -radius..=radius {
             for dx in -radius..=radius {
                 if dx.abs().max(dz.abs()) != radius {
@@ -598,7 +625,12 @@ fn spawn_position(world: &World) -> [f32; 3] {
                 }
                 let (x, z) = (8 + dx, 8 + dz);
                 let h = world.height_at(x, z);
-                if world.get_block(x, h, z) != Block::Grass {
+                if h <= sea {
+                    continue;
+                }
+                if world.get_block(x, h, z) != Block::Grass
+                    && world.get_block(x, h, z) != Block::SnowyGrass
+                {
                     continue;
                 }
                 let clear = (-1..=1_i32).all(|ddx| {
@@ -609,6 +641,29 @@ fn spawn_position(world: &World) -> [f32; 3] {
                 });
                 if clear {
                     return [x as f32 + 0.5, (h + 1) as f32, z as f32 + 0.5];
+                }
+            }
+        }
+    }
+    // Phase 2: any dry column — spawn at the first 2-high non-solid
+    // gap above its surface instead of in the ocean.
+    for radius in 0..=64_i32 {
+        for dz in -radius..=radius {
+            for dx in -radius..=radius {
+                if dx.abs().max(dz.abs()) != radius {
+                    continue;
+                }
+                let (x, z) = (8 + dx, 8 + dz);
+                let h = world.height_at(x, z);
+                if h <= sea {
+                    continue;
+                }
+                for dy in 1..=6 {
+                    if !world.get_block(x, h + dy, z).is_solid()
+                        && !world.get_block(x, h + dy + 1, z).is_solid()
+                    {
+                        return [x as f32 + 0.5, (h + dy) as f32, z as f32 + 0.5];
+                    }
                 }
             }
         }
@@ -4646,7 +4701,28 @@ fn load_world_from_inner(
                     0,
                 )
             } else {
-                let mut p = Player::new(meta.player.pos);
+                // Beta.5.3: terrain under a saved position can
+                // differ now (regenerated worlds) — never restore
+                // the player inside solid rock or fully submerged
+                // (the "losing HP from absolutely nothing" report:
+                // drowning at load on a now-ocean spawn).
+                let saved_pos = meta.player.pos;
+                let (fx, fy, fz) = (
+                    saved_pos[0].floor() as i32,
+                    saved_pos[1].floor() as i32,
+                    saved_pos[2].floor() as i32,
+                );
+                let feet_b = world.get_block(fx, fy, fz);
+                let head_b = world.get_block(fx, fy + 1, fz);
+                let stuck = feet_b.is_solid()
+                    || (feet_b == Block::Water && head_b == Block::Water);
+                let start_pos = if stuck {
+                    eprintln!("saved player position submerged/inside terrain; relocating to spawn");
+                    spawn_position(&world)
+                } else {
+                    saved_pos
+                };
+                let mut p = Player::new(start_pos);
                 p.yaw = meta.player.yaw;
                 p.pitch = meta.player.pitch;
                 let mut surv = Survival {
@@ -5602,7 +5678,18 @@ impl App {
                 ];
                 [c[0] as f32 + 0.5, c[1] as f32, c[2] as f32 + 0.5]
             }
-            None => entity_preview_feet(&self.world, &self.player),
+            None => {
+                let (sin_yaw, cos_yaw) = self.player.yaw.sin_cos();
+                let (ax, az) = (
+                    self.player.pos[0] + sin_yaw * 3.0,
+                    self.player.pos[2] + cos_yaw * 3.0,
+                );
+                self.world.ensure_chunk(
+                    (ax.floor() as i32).div_euclid(16),
+                    (az.floor() as i32).div_euclid(16),
+                );
+                ground_feet(&self.world, ax, az)
+            }
         };
         let mut mob = make_mob(kind, pos, self.player.yaw.to_degrees());
         mob.id = self.next_mob_id;
@@ -7096,7 +7183,16 @@ impl App {
                 }
                 match args.first().and_then(|n| mob_kind_from_command(n)) {
                     Some(kind) => {
-                        let feet = entity_preview_feet(&self.world, &self.player);
+                        let (sin_yaw, cos_yaw) = self.player.yaw.sin_cos();
+                        let (ax, az) = (
+                            self.player.pos[0] + sin_yaw * 3.0,
+                            self.player.pos[2] + cos_yaw * 3.0,
+                        );
+                        self.world.ensure_chunk(
+                            (ax.floor() as i32).div_euclid(16),
+                            (az.floor() as i32).div_euclid(16),
+                        );
+                        let feet = ground_feet(&self.world, ax, az);
                         let mut mob = make_mob(kind, feet, self.player.yaw.to_degrees());
                         mob.id = self.next_mob_id;
                         self.next_mob_id += 1;

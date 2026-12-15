@@ -2028,18 +2028,29 @@ impl World {
                         _ => {}
                     }
                 }
-                // Fill only up to the waterline/surface: cells above are
-                // already Air in a fresh chunk (the 384-tall loop used to
-                // visit them all — pure waste at the new height).
-                let fill_top = h.max(SEA_LEVEL);
+                // Beta.5.3 density fill (NoiseChunk-style): a cell
+                // is solid iff final_density > 0 there — caves,
+                // overhangs and thin bands come out as the graph
+                // dictates instead of heightmap mesas. The column
+                // scan (h) still picks top/subsoil blocks; the
+                // +16 window above the scan top catches thin
+                // bands between scan samples. Non-solid cells at
+                // or below sea level are water (aquifers refine
+                // this in beta.5b).
+                let fill_top = h.max(SEA_LEVEL + 16).min(383);
                 for y in 0..=fill_top {
+                    let solid = y != 0 && self.density.final_density(wx, y - 64, wz) > 0.0;
                     let block = if y == 0 {
                         Block::Bedrock
-                    } else if y > h {
-                        Block::Water
+                    } else if !solid {
+                        if y <= SEA_LEVEL {
+                            Block::Water
+                        } else {
+                            Block::Air
+                        }
                     } else if y == h {
                         top_block
-                    } else if (h - y - 1) < subsoil.len() as i32 {
+                    } else if y < h && (h - y - 1) < subsoil.len() as i32 {
                         subsoil[(h - y - 1) as usize]
                     } else if y <= SEA_LEVEL - 55 {
                         // Java stone->deepslate boundary at Y 8 (index 72);
@@ -2126,35 +2137,10 @@ impl World {
             }
         }
 
-        // Caves (beta.5): carve exactly where the jar's cave
-        // range_choice goes non-positive — cheese caverns,
-        // spaghetti tunnels, noodle strands, pillars standing
-        // back up — straight from the density graph. The jar's
-        // bottom/top fade gradients bound the zone (Java y in
-        // [-40, 240] here); the surface cell itself is kept.
-        // Runs before ores like the jar's density+ore order.
-        if !self.flat {
-            for lx in 0..CHUNK_X {
-                for lz in 0..CHUNK_Z {
-                    let wx = base_x + lx as i32;
-                    let wz = base_z + lz as i32;
-                    let h = col_h[lx * CHUNK_Z + lz];
-                    let top = h.min(304); // Java y <= 240
-                    for y in 24..top {
-                        let cell = chunk.get(lx, y as usize, lz);
-                        if cell == Block::Air
-                            || cell == Block::Water
-                            || cell == Block::Bedrock
-                        {
-                            continue;
-                        }
-                        if self.density.cave_value(wx, y - 64, wz) <= 0.0 {
-                            chunk.set(lx, y as usize, lz, Block::Air);
-                        }
-                    }
-                }
-            }
-        }
+        // Caves (beta.5.3): no separate carve pass — the density
+        // fill above already leaves cave air exactly where
+        // final_density <= 0 (cheese caverns, spaghetti, noodle,
+        // pillars), like the jar's single density evaluation.
 
         // Ores after terrain, before trees: hosts Stone/Deepslate only, so
         // trees/cacti (placed afterwards) are never overwritten by ore.
@@ -2362,7 +2348,12 @@ mod tests {
         let mut found: Option<(i32, i32)> = None;
         'outer: for x in -64..64 {
             for z in -64..64 {
-                if w.height_at(x, z) < SEA_LEVEL {
+                // Beta.5.3 density fill: sea-level cell is water
+                // only where the density itself is non-solid there
+                // (a cave ceiling can legitimately sit at sea level).
+                if w.height_at(x, z) < SEA_LEVEL
+                    && w.density.final_density(x, SEA_LEVEL - 64, z) <= 0.0
+                {
                     found = Some((x, z));
                     break 'outer;
                 }
@@ -2835,17 +2826,28 @@ mod tests {
                 for lx in 0..16 {
                     for lz in 0..16 {
                         let (x, z) = (cx * 16 + lx, cz * 16 + lz);
-                        let surface = w1.height_at(x, z);
+                        // Beta.5.3: with density fill, solid bands can
+                        // float above the height_at scan top — "below
+                        // surface" means below the column's actual
+                        // top solid cell in the generated chunk.
+                        let col_top = (0..CHUNK_Y as i32)
+                            .rev()
+                            .find(|&y| w1.get_block(x, y, z).is_solid())
+                            .unwrap_or(0);
                         for y in 0..CHUNK_Y as i32 {
                             let b = w1.get_block(x, y, z);
                             if !is_ore_block(b) {
                                 continue;
                             }
                             *counts1.entry(b).or_default() += 1;
-                            assert_ne!(y, surface, "ore {b:?} at surface ({x}, {z})");
+                            // No ore above the column's top solid
+                            // cell. (An ore may cap exposed stone —
+                            // cliff faces and floating bands show
+                            // ores in vanilla too; grass tops are
+                            // never hosts by construction.)
                             assert!(
-                                y < surface,
-                                "ore {b:?} at/above surface ({x}, {z}) y={y} h={surface}"
+                                y <= col_top,
+                                "ore {b:?} above column top ({x}, {z}) y={y} top={col_top}"
                             );
                             // v0.24 bands: unions of the remapped ORE_ROWS.
                             let in_band = match b {

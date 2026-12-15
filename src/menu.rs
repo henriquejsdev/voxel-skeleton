@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the title footer and the F3
 /// debug overlay (kept in sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.5.2";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.5.3";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -1923,6 +1923,7 @@ pub struct GameMenu {
     creative_query: String,
     creative_tab: CreativeTab,
     creative_page: usize,
+    creative_scroll_acc: f32,
     /// Offhand stack drawn in the inventory's offhand slot; main owns the
     /// real one (it holds the cursor) and pushes it with `set_offhand`.
     offhand: Option<ItemStack>,
@@ -2098,6 +2099,7 @@ impl GameMenu {
             creative_query: String::new(),
             creative_tab: CreativeTab::All,
             creative_page: 0,
+            creative_scroll_acc: 0.0,
             offhand: None,
             hud_hidden: false,
             chat: Vec::new(),
@@ -5702,6 +5704,7 @@ impl GameMenu {
             creative_query: std::mem::take(&mut self.creative_query),
             creative_tab: self.creative_tab,
             creative_page: self.creative_page,
+            creative_scroll_acc: self.creative_scroll_acc,
             offhand: self.offhand,
         };
         let action = show_inventory_panel(ui, ctx, state, &resources, &mut ui_state);
@@ -5714,6 +5717,7 @@ impl GameMenu {
         self.creative_query = ui_state.creative_query;
         self.creative_tab = ui_state.creative_tab;
         self.creative_page = ui_state.creative_page;
+        self.creative_scroll_acc = ui_state.creative_scroll_acc;
         action
     }
 
@@ -5799,6 +5803,10 @@ struct InventoryUiState {
     creative_query: String,
     creative_tab: CreativeTab,
     creative_page: usize,
+    /// Wheel accumulator (beta.5.3): pages turn only after enough
+    /// accumulated scroll — the raw per-frame delta used to flip
+    /// several pages per notch.
+    creative_scroll_acc: f32,
     /// Offhand stack. main owns the real offhand (it holds the cursor) and
     /// pushes it here; see [`OFFHAND_SLOT_INDEX`].
     offhand: Option<ItemStack>,
@@ -6755,11 +6763,23 @@ fn show_creative_palette(
         }
         let grid = tex_rect(panel, scale, 8.0, 17.0, 162.0, 90.0);
         if pointer_over(ui, grid) {
-            let delta = ui.input(|i| i.smooth_scroll_delta.y);
-            if delta > 1.0 && ui_state.creative_page > 0 {
-                ui_state.creative_page -= 1;
-            } else if delta < -1.0 && ui_state.creative_page + 1 < pages {
-                ui_state.creative_page += 1;
+            // Accumulated wheel travel: one page per 100 units of
+            // smooth scroll (a single notch used to blow through
+            // several pages across the smoothing frames).
+            ui_state.creative_scroll_acc += ui.input(|i| i.smooth_scroll_delta.y);
+            ui_state.creative_scroll_acc =
+                ui_state.creative_scroll_acc.clamp(-150.0, 150.0);
+            while ui_state.creative_scroll_acc >= 100.0 {
+                if ui_state.creative_page > 0 {
+                    ui_state.creative_page -= 1;
+                }
+                ui_state.creative_scroll_acc -= 100.0;
+            }
+            while ui_state.creative_scroll_acc <= -100.0 {
+                if ui_state.creative_page + 1 < pages {
+                    ui_state.creative_page += 1;
+                }
+                ui_state.creative_scroll_acc += 100.0;
             }
         }
     }

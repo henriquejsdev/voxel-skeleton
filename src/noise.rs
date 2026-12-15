@@ -241,13 +241,11 @@ impl ImprovedNoise {
         let y_shift = if a == 0.0 {
             0.0
         } else {
-            // Bytecode-verified (`fkc.a(DDDDD)D`): t is `b` when
-            // `0 <= b < yf`, else `yf`; shift = floor((t % a) + eps) * a
-            // (drem, NOT division — CFR mis-decompiled this; with
-            // t < 1 the shift is ~always 0, which is why jar
-            // blended noise has no smear-slab steps).
+            // `fkc.a(DDDDD)D`: t is `b` when `0 <= b < yf`, else
+            // `yf`; shift = floor(t / a + eps) * a (ddiv — verified
+            // in bytecode; the CFR output here was correct).
             let t = if b < 0.0 || !(b < yf) { yf } else { b };
-            (mth_floor(t % a + SHIFT_UP_EPSILON) as f64) * a
+            (mth_floor(t / a + SHIFT_UP_EPSILON) as f64) * a
         };
         self.sample_and_lerp(ix, iy, iz, xf, yf - y_shift, zf, yf)
     }
