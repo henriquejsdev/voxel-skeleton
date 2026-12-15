@@ -236,6 +236,35 @@ pub enum Block {
     // beta.5.4 flint-and-steel fire (id 179): placed on solid
     // faces, emits light 15, no drop. Burnout/spread land later.
     Fire,
+    JungleLog,
+    JungleWood,
+    JunglePlanks,
+    JungleStairsNorth,
+    JungleStairsSouth,
+    JungleStairsWest,
+    JungleStairsEast,
+    JungleSlab,
+    JungleSlabTop,
+    JungleFence,
+    JungleDoorLower,
+    JungleDoorUpper,
+    JungleTrapdoor,
+    JungleTrapdoorTop,
+    Granite,
+    PolishedGranite,
+    Diorite,
+    PolishedDiorite,
+    Andesite,
+    PolishedAndesite,
+    Tuff,
+    Calcite,
+    RedSand,
+    RedSandstone,
+    SmoothStone,
+    CobbedDeepslate,
+    PolishedDeepslate,
+    DeepslateBricks,
+    DeepslateTiles,
 }
 
 /// 1:1 render layer of a block (Java `BlockRenderLayer`): drives which
@@ -252,7 +281,7 @@ pub enum RenderLayer {
 }
 
 impl Block {
-    pub fn from_id(id: u8) -> Block {
+    pub fn from_id(id: u16) -> Block {
         match id {
             0 => Block::Air,
             1 => Block::Grass,
@@ -434,11 +463,40 @@ impl Block {
             177 => Block::MossBlock,
             178 => Block::DripstoneBlock,
             179 => Block::Fire,
+            180 => Block::JungleLog,
+            181 => Block::JungleWood,
+            182 => Block::JunglePlanks,
+            183 => Block::JungleStairsNorth,
+            184 => Block::JungleStairsSouth,
+            185 => Block::JungleStairsWest,
+            186 => Block::JungleStairsEast,
+            187 => Block::JungleSlab,
+            188 => Block::JungleSlabTop,
+            189 => Block::JungleFence,
+            190 => Block::JungleDoorLower,
+            191 => Block::JungleDoorUpper,
+            192 => Block::JungleTrapdoor,
+            193 => Block::JungleTrapdoorTop,
+            194 => Block::Granite,
+            195 => Block::PolishedGranite,
+            196 => Block::Diorite,
+            197 => Block::PolishedDiorite,
+            198 => Block::Andesite,
+            199 => Block::PolishedAndesite,
+            200 => Block::Tuff,
+            201 => Block::Calcite,
+            202 => Block::RedSand,
+            203 => Block::RedSandstone,
+            204 => Block::SmoothStone,
+            205 => Block::CobbedDeepslate,
+            206 => Block::PolishedDeepslate,
+            207 => Block::DeepslateBricks,
+            208 => Block::DeepslateTiles,
             _ => Block::Air,
         }
     }
 
-    pub fn id(self) -> u8 {
+    pub fn id(self) -> u16 {
         match self {
             Block::Air => 0,
             Block::Grass => 1,
@@ -621,6 +679,35 @@ impl Block {
             Block::MossBlock => 177,
             Block::DripstoneBlock => 178,
             Block::Fire => 179,
+            Block::JungleLog => 180,
+            Block::JungleWood => 181,
+            Block::JunglePlanks => 182,
+            Block::JungleStairsNorth => 183,
+            Block::JungleStairsSouth => 184,
+            Block::JungleStairsWest => 185,
+            Block::JungleStairsEast => 186,
+            Block::JungleSlab => 187,
+            Block::JungleSlabTop => 188,
+            Block::JungleFence => 189,
+            Block::JungleDoorLower => 190,
+            Block::JungleDoorUpper => 191,
+            Block::JungleTrapdoor => 192,
+            Block::JungleTrapdoorTop => 193,
+            Block::Granite => 194,
+            Block::PolishedGranite => 195,
+            Block::Diorite => 196,
+            Block::PolishedDiorite => 197,
+            Block::Andesite => 198,
+            Block::PolishedAndesite => 199,
+            Block::Tuff => 200,
+            Block::Calcite => 201,
+            Block::RedSand => 202,
+            Block::RedSandstone => 203,
+            Block::SmoothStone => 204,
+            Block::CobbedDeepslate => 205,
+            Block::PolishedDeepslate => 206,
+            Block::DeepslateBricks => 207,
+            Block::DeepslateTiles => 208,
         }
     }
 
@@ -807,6 +894,35 @@ impl Block {
             Block::MossBlock => "moss_block",
             Block::DripstoneBlock => "dripstone_block",
             Block::Fire => "fire",
+            Block::JungleLog => "jungle_log",
+            Block::JungleWood => "jungle_wood",
+            Block::JunglePlanks => "jungle_planks",
+            Block::JungleStairsNorth => "jungle_stairs_north",
+            Block::JungleStairsSouth => "jungle_stairs_south",
+            Block::JungleStairsWest => "jungle_stairs_west",
+            Block::JungleStairsEast => "jungle_stairs_east",
+            Block::JungleSlab => "jungle_slab",
+            Block::JungleSlabTop => "jungle_slab_top",
+            Block::JungleFence => "jungle_fence",
+            Block::JungleDoorLower => "jungle_door_lower",
+            Block::JungleDoorUpper => "jungle_door_upper",
+            Block::JungleTrapdoor => "jungle_trapdoor",
+            Block::JungleTrapdoorTop => "jungle_trapdoor_top",
+            Block::Granite => "granite",
+            Block::PolishedGranite => "polished_granite",
+            Block::Diorite => "diorite",
+            Block::PolishedDiorite => "polished_diorite",
+            Block::Andesite => "andesite",
+            Block::PolishedAndesite => "polished_andesite",
+            Block::Tuff => "tuff",
+            Block::Calcite => "calcite",
+            Block::RedSand => "red_sand",
+            Block::RedSandstone => "red_sandstone",
+            Block::SmoothStone => "smooth_stone",
+            Block::CobbedDeepslate => "cobbed_deepslate",
+            Block::PolishedDeepslate => "polished_deepslate",
+            Block::DeepslateBricks => "deepslate_bricks",
+            Block::DeepslateTiles => "deepslate_tiles",
         }
     }
 
@@ -987,6 +1103,35 @@ impl Block {
             Block::MossBlock => "minecraft:moss_block",
             Block::DripstoneBlock => "minecraft:dripstone_block",
             Block::Fire => "minecraft:fire",
+            Block::JungleLog => "minecraft:jungle_log",
+            Block::JungleWood => "minecraft:jungle_wood",
+            Block::JunglePlanks => "minecraft:jungle_planks",
+            Block::JungleStairsNorth => "minecraft:jungle_stairs",
+            Block::JungleStairsSouth => "minecraft:jungle_stairs",
+            Block::JungleStairsWest => "minecraft:jungle_stairs",
+            Block::JungleStairsEast => "minecraft:jungle_stairs",
+            Block::JungleSlab => "minecraft:jungle_slab",
+            Block::JungleSlabTop => "minecraft:jungle_slab",
+            Block::JungleFence => "minecraft:jungle_fence",
+            Block::JungleDoorLower => "minecraft:jungle_door",
+            Block::JungleDoorUpper => "minecraft:jungle_door",
+            Block::JungleTrapdoor => "minecraft:jungle_trapdoor",
+            Block::JungleTrapdoorTop => "minecraft:jungle_trapdoor",
+            Block::Granite => "minecraft:granite",
+            Block::PolishedGranite => "minecraft:polished_granite",
+            Block::Diorite => "minecraft:diorite",
+            Block::PolishedDiorite => "minecraft:polished_diorite",
+            Block::Andesite => "minecraft:andesite",
+            Block::PolishedAndesite => "minecraft:polished_andesite",
+            Block::Tuff => "minecraft:tuff",
+            Block::Calcite => "minecraft:calcite",
+            Block::RedSand => "minecraft:red_sand",
+            Block::RedSandstone => "minecraft:red_sandstone",
+            Block::SmoothStone => "minecraft:smooth_stone",
+            Block::CobbedDeepslate => "minecraft:cobbled_deepslate",
+            Block::PolishedDeepslate => "minecraft:polished_deepslate",
+            Block::DeepslateBricks => "minecraft:deepslate_bricks",
+            Block::DeepslateTiles => "minecraft:deepslate_tiles",
         }
     }
 
@@ -1011,6 +1156,17 @@ impl Block {
             self,
             Block::Air
                 | Block::Fire
+                | Block::JungleSlab
+                | Block::JungleSlabTop
+                | Block::JungleStairsNorth
+                | Block::JungleStairsSouth
+                | Block::JungleStairsWest
+                | Block::JungleStairsEast
+                | Block::JungleFence
+                | Block::JungleDoorLower
+                | Block::JungleDoorUpper
+                | Block::JungleTrapdoor
+                | Block::JungleTrapdoorTop
                 | Block::Glass
                 | Block::Water
                 | Block::Ice
@@ -1823,6 +1979,17 @@ impl Block {
                     | Block::BirchFence
                     | Block::SpruceFence
                     | Block::CobblestoneWall
+                | Block::JungleSlab
+                | Block::JungleSlabTop
+                | Block::JungleStairsNorth
+                | Block::JungleStairsSouth
+                | Block::JungleStairsWest
+                | Block::JungleStairsEast
+                | Block::JungleFence
+                | Block::JungleDoorLower
+                | Block::JungleDoorUpper
+                | Block::JungleTrapdoor
+                | Block::JungleTrapdoorTop
                     | Block::OakDoorLower
                     | Block::OakDoorUpper
                     | Block::SpruceDoorLower
@@ -2030,6 +2197,35 @@ impl Block {
             Block::DripstoneBlock => 1.5,
             // Fire: instant break, no drop (jar).
             Block::Fire => 0.0,
+            Block::JungleLog
+            | Block::JungleWood
+            | Block::JunglePlanks
+            | Block::JungleStairsNorth
+            | Block::JungleStairsSouth
+            | Block::JungleStairsWest
+            | Block::JungleStairsEast
+            | Block::JungleSlab
+            | Block::JungleSlabTop
+            | Block::JungleFence
+            | Block::JungleDoorLower
+            | Block::JungleDoorUpper
+            | Block::JungleTrapdoor
+            | Block::JungleTrapdoorTop => 2.0,
+            Block::Granite
+            | Block::PolishedGranite
+            | Block::Diorite
+            | Block::PolishedDiorite
+            | Block::Andesite
+            | Block::PolishedAndesite
+            | Block::Tuff
+            | Block::SmoothStone => 1.5,
+            Block::Calcite => 0.75,
+            Block::RedSand => 0.5,
+            Block::RedSandstone => 0.8,
+            Block::CobbedDeepslate
+            | Block::PolishedDeepslate
+            | Block::DeepslateBricks
+            | Block::DeepslateTiles => 3.0,
             Block::BirchLog => 2.0,
             Block::BirchPlanks => 2.0,
             Block::SpruceLog => 2.0,
@@ -2443,6 +2639,41 @@ impl Block {
             Block::MossBlock => 183,
             Block::DripstoneBlock => 184,
             Block::Fire => 189,
+            Block::JungleLog => match face {
+                Face::Top | Face::Bottom => 193,
+                _ => 192,
+            },
+            Block::JungleWood => match face {
+                Face::Top | Face::Bottom => 193,
+                _ => 192,
+            },
+            Block::JunglePlanks => 194,
+            Block::JungleStairsNorth => 194,
+            Block::JungleStairsSouth => 194,
+            Block::JungleStairsWest => 194,
+            Block::JungleStairsEast => 194,
+            Block::JungleSlab => 194,
+            Block::JungleSlabTop => 194,
+            Block::JungleFence => 194,
+            Block::JungleDoorLower => 194,
+            Block::JungleDoorUpper => 194,
+            Block::JungleTrapdoor => 194,
+            Block::JungleTrapdoorTop => 194,
+            Block::Granite => 195,
+            Block::PolishedGranite => 198,
+            Block::Diorite => 196,
+            Block::PolishedDiorite => 199,
+            Block::Andesite => 197,
+            Block::PolishedAndesite => 200,
+            Block::Tuff => 201,
+            Block::Calcite => 202,
+            Block::RedSand => 203,
+            Block::RedSandstone => 204,
+            Block::SmoothStone => 209,
+            Block::CobbedDeepslate => 205,
+            Block::PolishedDeepslate => 206,
+            Block::DeepslateBricks => 207,
+            Block::DeepslateTiles => 208,
             // v0.35.3 barrel tiles (148 side, 149 top, 150 bottom).
             Block::Barrel => match face {
                 Face::Top => 149,
@@ -2510,7 +2741,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 92] = [
+pub const ALL_PLACEABLE: [Block; 121] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -2604,6 +2835,35 @@ pub const ALL_PLACEABLE: [Block; 92] = [
     Block::Sculk,
     Block::MossBlock,
     Block::DripstoneBlock,
+    Block::JungleLog,
+    Block::JungleWood,
+    Block::JunglePlanks,
+    Block::JungleStairsNorth,
+    Block::JungleStairsSouth,
+    Block::JungleStairsWest,
+    Block::JungleStairsEast,
+    Block::JungleSlab,
+    Block::JungleSlabTop,
+    Block::JungleFence,
+    Block::JungleDoorLower,
+    Block::JungleDoorUpper,
+    Block::JungleTrapdoor,
+    Block::JungleTrapdoorTop,
+    Block::Granite,
+    Block::PolishedGranite,
+    Block::Diorite,
+    Block::PolishedDiorite,
+    Block::Andesite,
+    Block::PolishedAndesite,
+    Block::Tuff,
+    Block::Calcite,
+    Block::RedSand,
+    Block::RedSandstone,
+    Block::SmoothStone,
+    Block::CobbedDeepslate,
+    Block::PolishedDeepslate,
+    Block::DeepslateBricks,
+    Block::DeepslateTiles,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -2622,7 +2882,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 180] = [
+    const ALL: [Block; 209] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -2803,15 +3063,44 @@ mod tests {
         Block::MossBlock,
         Block::DripstoneBlock,
         Block::Fire,
+        Block::JungleLog,
+        Block::JungleWood,
+        Block::JunglePlanks,
+        Block::JungleStairsNorth,
+        Block::JungleStairsSouth,
+        Block::JungleStairsWest,
+        Block::JungleStairsEast,
+        Block::JungleSlab,
+        Block::JungleSlabTop,
+        Block::JungleFence,
+        Block::JungleDoorLower,
+        Block::JungleDoorUpper,
+        Block::JungleTrapdoor,
+        Block::JungleTrapdoorTop,
+        Block::Granite,
+        Block::PolishedGranite,
+        Block::Diorite,
+        Block::PolishedDiorite,
+        Block::Andesite,
+        Block::PolishedAndesite,
+        Block::Tuff,
+        Block::Calcite,
+        Block::RedSand,
+        Block::RedSandstone,
+        Block::SmoothStone,
+        Block::CobbedDeepslate,
+        Block::PolishedDeepslate,
+        Block::DeepslateBricks,
+        Block::DeepslateTiles,
     ];
 
     #[test]
     fn block_ids_roundtrip() {
         for (i, &b) in ALL.iter().enumerate() {
-            assert_eq!(b.id(), i as u8, "id of {:?}", b);
+            assert_eq!(b.id(), i as u16, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(180), Block::Air);
+        assert_eq!(Block::from_id(209), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 
@@ -3048,7 +3337,7 @@ mod tests {
 
     #[test]
     fn block_v06_ids_names_and_flags() {
-        let cases: [(Block, u8, &str, &str); 12] = [
+        let cases: [(Block, u16, &str, &str); 12] = [
             (Block::Sandstone, 13, "sandstone", "minecraft:sandstone"),
             (Block::SnowyGrass, 14, "snowy_grass", "minecraft:snow_block"),
             (Block::Cactus, 15, "cactus", "minecraft:cactus"),

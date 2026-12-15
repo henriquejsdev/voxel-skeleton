@@ -326,16 +326,19 @@ impl Player {
 
     /// Walk-bob pose terms (jar `GameRenderer.bobView`):
     /// `(translate_x, translate_y, rot_x_deg, rot_y_deg)`.
+    /// Trig runs in f64: walk_dist grows unbounded and casting to
+    /// f32 first made the phase jitter badly after long walks
+    /// (the "nausea" report, beta.5.5).
     pub fn bob_pose(&self, pt: f32) -> (f32, f32, f32, f32) {
         let w = -(self.walk_dist
-            + (self.walk_dist - self.walk_dist_old) * pt as f64) as f32;
+            + (self.walk_dist - self.walk_dist_old) * pt as f64);
         let b = self.bob_old + (self.bob - self.bob_old) * pt;
-        let a = w * std::f32::consts::PI;
+        let a = w * std::f64::consts::PI;
         (
-            a.sin() * b * 0.5,
-            -a.cos().abs() * b,
-            a.sin() * b * 3.0,
-            (a - 0.2).cos().abs() * b * 5.0,
+            a.sin() as f32 * b * 0.5,
+            -(a.cos().abs() as f32) * b,
+            a.sin() as f32 * b * 3.0,
+            ((a - 0.2).cos().abs() as f32) * b * 5.0,
         )
     }
 

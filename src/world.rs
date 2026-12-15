@@ -165,13 +165,13 @@ pub fn local_biome(jar: &str) -> Biome {
 /// Borrowed per-chunk slices for the mesher snapshot (blocks + both
 /// light layers, same layout as `Chunk::data`).
 pub struct ChunkSlices<'a> {
-    pub data: &'a [u8],
+    pub data: &'a [u16],
     pub sky_light: &'a [u8],
     pub block_light: &'a [u8],
 }
 
 pub struct Chunk {
-    data: Vec<u8>,
+    data: Vec<u16>,
     /// Sky light 0..=15 per cell (same index layout as `data`). Derived
     /// state: never serialized (the save format stores block bytes only),
     /// recomputed from the blocks on every entry into the world
@@ -186,7 +186,7 @@ pub struct Chunk {
 impl Chunk {
     pub fn new() -> Self {
         Self {
-            data: vec![Block::Air.id(); CHUNK_VOLUME],
+            data: vec![0; CHUNK_VOLUME],
             sky_light: vec![0; CHUNK_VOLUME],
             block_light: vec![0; CHUNK_VOLUME],
         }
@@ -196,7 +196,7 @@ impl Chunk {
     /// zeroed; the caller recomputes sky light (it is derived, never
     /// stored). `data.len()` must be `CHUNK_VOLUME` (checked by
     /// `World::put_chunk_bytes`, the only caller).
-    fn from_data(data: Vec<u8>) -> Self {
+    fn from_data(data: Vec<u16>) -> Self {
         Self {
             data,
             sky_light: vec![0; CHUNK_VOLUME],
@@ -1701,8 +1701,15 @@ impl World {
         positions
     }
 
+    /// On-disk chunk image (save format v3): block ids as u16 LE.
     pub fn chunk_bytes(&self, cx: i32, cz: i32) -> Option<Vec<u8>> {
-        self.chunks.get(&(cx, cz)).map(|chunk| chunk.data.clone())
+        self.chunks.get(&(cx, cz)).map(|chunk| {
+            let mut out = Vec::with_capacity(chunk.data.len() * 2);
+            for id in &chunk.data {
+                out.extend_from_slice(&id.to_le_bytes());
+            }
+            out
+        })
     }
 
     /// Save/load entry point (block bytes only — the on-disk format is
@@ -1710,14 +1717,25 @@ impl World {
     /// chunk starts zeroed and is recomputed immediately, with its
     /// neighbourhood queued for a converged `apply_light_dirty` pass.
     pub fn put_chunk_bytes(&mut self, cx: i32, cz: i32, data: Vec<u8>) -> bool {
-        // v0.24: accept the pre-384 image (64 layers, same per-layer
-        // layout) and pad with air above — old saves keep their shape
-        // bedrock-anchored; anything else is rejected untouched.
-        let data = if data.len() == CHUNK_VOLUME {
-            data
+        // v3 (beta.5.5): u16 LE ids. Legacy v2 images (u8 ids,
+        // incl. the pre-384 64-layer shape) are converted on load
+        // so old worlds keep loading; anything else is rejected.
+        let decode_u8 = |bytes: &[u8]| -> Vec<u16> {
+            bytes.iter().map(|b| *b as u16).collect()
+        };
+        let decode_u16 = |bytes: &[u8]| -> Vec<u16> {
+            bytes
+                .chunks_exact(2)
+                .map(|p| u16::from_le_bytes([p[0], p[1]]))
+                .collect()
+        };
+        let data = if data.len() == CHUNK_VOLUME * 2 {
+            decode_u16(&data)
+        } else if data.len() == CHUNK_VOLUME {
+            decode_u8(&data)
         } else if data.len() == OLD_CHUNK_VOLUME {
-            let mut padded = vec![Block::Air.id(); CHUNK_VOLUME];
-            padded[..OLD_CHUNK_VOLUME].copy_from_slice(&data);
+            let mut padded = vec![0u16; CHUNK_VOLUME];
+            padded[..OLD_CHUNK_VOLUME].copy_from_slice(&decode_u8(&data));
             padded
         } else {
             return false;
@@ -1739,7 +1757,7 @@ impl World {
     /// Raw block-id slice of a loaded chunk (mesher fast path: own-chunk
     /// cells are read straight from the array instead of a hash lookup
     /// per cell — neighbours still go through `get_block`).
-    pub fn chunk_data(&self, cx: i32, cz: i32) -> Option<&[u8]> {
+    pub fn chunk_data(&self, cx: i32, cz: i32) -> Option<&[u16]> {
         self.chunks.get(&(cx, cz)).map(|c| c.data.as_slice())
     }
 
@@ -2509,8 +2527,8 @@ mod tests {
         assert!(w1.set_block(0, 0, 0, Block::Glass));
 
         let mut bytes = w1.chunk_bytes(0, 0).expect("loaded chunk has bytes");
-        assert_eq!(bytes.len(), CHUNK_VOLUME);
-        bytes[0] = Block::Stone.id();
+        assert_eq!(bytes.len(), CHUNK_VOLUME * 2);
+        bytes[0] = Block::Stone.id() as u8;
         // chunk_bytes is a copy: mutating it must not touch the world.
         assert_eq!(w1.get_block(0, 0, 0), Block::Glass);
         assert!(w1.chunk_bytes(9, 9).is_none());
@@ -3167,10 +3185,10 @@ mod tests {
         // Pre-v0.24 image: 64 layers; the same cell must land at the
         // same index, air above, and oversize/garbage stays rejected.
         let mut w = World::new(DEFAULT_SEED);
-        let mut old = vec![Block::Air.id(); OLD_CHUNK_VOLUME];
+        let mut old = vec![0u8; OLD_CHUNK_VOLUME];
         // (x=1,y=2,z=3) in the (y*16+z)*16+x layout.
-        old[(2 * 16 + 3) * 16 + 1] = Block::Stone.id();
-        old[(0 * 16 + 0) * 16 + 0] = Block::Bedrock.id();
+        old[(2 * 16 + 3) * 16 + 1] = Block::Stone.id() as u8;
+        old[(0 * 16 + 0) * 16 + 0] = Block::Bedrock.id() as u8;
         assert!(w.put_chunk_bytes(0, 0, old));
         assert_eq!(w.get_block(1, 2, 3), Block::Stone);
         assert_eq!(w.get_block(0, 0, 0), Block::Bedrock);
@@ -3298,7 +3316,7 @@ mod tests {
     /// itself with no extra relight call.
     fn air_world() -> World {
         let mut w = World::new(DEFAULT_SEED);
-        assert!(w.put_chunk_bytes(0, 0, vec![Block::Air.id(); CHUNK_VOLUME]));
+        assert!(w.put_chunk_bytes(0, 0, vec![0u8; CHUNK_VOLUME]));
         w
     }
 
@@ -3447,8 +3465,8 @@ mod tests {
         // the ceiling cell at x=16 — an open sky shaft in chunk (1,0).
         // The room interior is the single air layer y=29.
         let mut w = World::new(DEFAULT_SEED);
-        assert!(w.put_chunk_bytes(0, 0, vec![Block::Air.id(); CHUNK_VOLUME]));
-        assert!(w.put_chunk_bytes(1, 0, vec![Block::Air.id(); CHUNK_VOLUME]));
+        assert!(w.put_chunk_bytes(0, 0, vec![0u8; CHUNK_VOLUME]));
+        assert!(w.put_chunk_bytes(1, 0, vec![0u8; CHUNK_VOLUME]));
         for x in 0..=22 {
             for z in 2..=13 {
                 assert!(w.set_block(x, 28, z, Block::Stone));
@@ -3535,7 +3553,7 @@ mod tests {
         // terminal (15); everything below stores 0 because opaque cells
         // never spread light to their neighbours.
         let mut w = World::new(DEFAULT_SEED);
-        assert!(w.put_chunk_bytes(0, 0, vec![Block::Stone.id(); CHUNK_VOLUME]));
+        assert!(w.put_chunk_bytes(0, 0, vec![Block::Stone.id() as u8; CHUNK_VOLUME]));
         assert_eq!(w.light_at(8, CHUNK_Y as i32 - 1, 8), 15, "top terminal cell");
         assert_eq!(w.light_at(8, 32, 8), 0, "deep opaque cell receives nothing");
     }
@@ -3561,8 +3579,8 @@ mod tests {
         // `sky_light_crosses_chunk_border_and_opaque_wall_blocks_it`:
         // shaft at (16,29,8) in chunk (1,0) lights both chunks.
         let mut w = World::new(DEFAULT_SEED);
-        assert!(w.put_chunk_bytes(0, 0, vec![Block::Air.id(); CHUNK_VOLUME]));
-        assert!(w.put_chunk_bytes(1, 0, vec![Block::Air.id(); CHUNK_VOLUME]));
+        assert!(w.put_chunk_bytes(0, 0, vec![0u8; CHUNK_VOLUME]));
+        assert!(w.put_chunk_bytes(1, 0, vec![0u8; CHUNK_VOLUME]));
         for x in 0..=22 {
             for z in 2..=13 {
                 assert!(w.set_block(x, 28, z, Block::Stone));
@@ -3618,8 +3636,8 @@ mod tests {
         // budgeted call. The fixed points must agree everywhere.
         fn build() -> World {
             let mut w = World::new(DEFAULT_SEED);
-            assert!(w.put_chunk_bytes(0, 0, vec![Block::Air.id(); CHUNK_VOLUME]));
-            assert!(w.put_chunk_bytes(1, 0, vec![Block::Air.id(); CHUNK_VOLUME]));
+            assert!(w.put_chunk_bytes(0, 0, vec![0u8; CHUNK_VOLUME]));
+            assert!(w.put_chunk_bytes(1, 0, vec![0u8; CHUNK_VOLUME]));
             for x in 0..=22 {
                 for z in 2..=13 {
                     assert!(w.set_block(x, 28, z, Block::Stone));

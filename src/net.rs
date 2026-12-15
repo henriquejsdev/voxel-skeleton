@@ -101,8 +101,9 @@ pub enum NetMsg {
         #[serde(default)]
         crit: bool,
     },
-    /// One block edit (block id, `u8` registry id).
-    Block { x: i32, y: i32, z: i32, block: u8 },
+    /// One block edit (block id, beta.5.5 registry widened to u16;
+    /// JSON numbers stay wire-compatible for ids < 256).
+    Block { x: i32, y: i32, z: i32, block: u16 },
     /// Chat line: player messages are pre-formatted by the sender.
     Chat { from_player: bool, text: String },
     /// Dropped-item spawn (v3): shared id so pickup/despawn can sync.

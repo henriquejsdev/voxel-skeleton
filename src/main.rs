@@ -3308,7 +3308,7 @@ enum NetEvent {
     },
     PickupItem { id: u64 },
     Breaking { x: i32, y: i32, z: i32, stage: i32 },
-    Block { x: i32, y: i32, z: i32, block: u8 },
+    Block { x: i32, y: i32, z: i32, block: u16 },
     Chat { from_player: bool, text: String },
     Gone,
     ConnectFailed(String),
@@ -3751,7 +3751,7 @@ fn build_item_quads(
     models: &HashMap<Block, ResolvedModel>,
 ) -> HashMap<Block, Vec<voxel_skeleton::mesher::ItemQuad>> {
     let mut out = HashMap::new();
-    for id in 0..=255u8 {
+    for id in 0..=1023u16 {
         let block = Block::from_id(id);
         let quads = match models.get(&block) {
             Some(model) if !model.elements.is_empty() => {
@@ -4457,7 +4457,7 @@ fn filtered_resource_packs(disabled: &[String], order: &[String]) -> Vec<PathBuf
 fn build_block_models(packs: &[PathBuf]) -> HashMap<Block, ResolvedModel> {
     let (models, blockstates) = load_pack_models(packs);
     let mut resolved = HashMap::new();
-    for id in 0..=24u8 {
+    for id in 0..=1023u16 {
         let block = Block::from_id(id);
         let canonical = block.canonical_name();
         let key = canonical.strip_prefix("minecraft:").unwrap_or(canonical);
@@ -9467,7 +9467,7 @@ impl App {
         self.repeater_cells.clear();
         self.repeater_pending.clear();
         for (cx, cz) in self.world.loaded_chunk_positions() {
-            let Some(bytes) = self.world.chunk_bytes(cx, cz) else {
+            let Some(bytes) = self.world.chunk_data(cx, cz) else {
                 continue;
             };
             for (i, &id) in bytes.iter().enumerate() {

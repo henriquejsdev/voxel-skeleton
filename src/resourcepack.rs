@@ -1210,7 +1210,7 @@ mod tests {
         let pack = folder_pack_minecraft_and_outro_dirt(tmp.path());
         let map = load_pack_textures(&[pack]);
         let atlas = compose_atlas(1337, &map);
-        assert_eq!((atlas.width, atlas.height), (256, 192));
+        assert_eq!((atlas.width, atlas.height), (256, 512));
         for y in 0..16 {
             for x in 0..16 {
                 assert_eq!(atlas_pixel(&atlas, 2, x, y), MAGENTA, "dirt tile magenta");
@@ -1236,8 +1236,8 @@ mod tests {
         write_png(&pack.join("assets/minecraft/textures/block/stone.png"), 16, 64, BLUE);
         let map = load_pack_textures(&[pack]);
         let atlas = compose_atlas(1337, &map);
-        assert_eq!((atlas.width, atlas.height), (256, 192));
-        assert_eq!(atlas.rgba.len(), 256 * 192 * 4);
+        assert_eq!((atlas.width, atlas.height), (256, 512));
+        assert_eq!(atlas.rgba.len(), 256 * 512 * 4);
         for y in 0..16 {
             for x in 0..16 {
                 assert_eq!(atlas_pixel(&atlas, 2, x, y), RED, "32x32 dirt resized");
@@ -1461,11 +1461,11 @@ mod tests {
 
     #[test]
     fn folder_and_zip_pack_chicken_entity_texture_is_kept() {
-        // F4: the chicken draws from `entity/chicken/chicken_temperate.png`
-        // (26.4 pack name). If the loader filter ever drops it, the chicken
+        // F4: the chicken draws from `entity/chicken/temperate_chicken.png`
+        // (1.21.11 jar name). If the loader filter ever drops it, the chicken
         // silently renders as its flat fallback tint.
         let key = crate::entity::EntityKind::Chicken.pack_texture_keys()[0];
-        assert_eq!(key, "entity/chicken/chicken_temperate.png");
+        assert_eq!(key, "entity/chicken/temperate_chicken.png");
         let tmp = TempDir::new("entity-chicken");
         let folder_entry = format!("assets/minecraft/textures/{key}");
         let pack = tmp.path().join("pack");

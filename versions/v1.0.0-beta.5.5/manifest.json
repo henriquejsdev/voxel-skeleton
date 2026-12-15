@@ -1,0 +1,53 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.5.5",
+    "previous_version": "1.0.0-beta.5.4-camera",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "2D52D7C74601B85F540B78944937EAA9FB9736264114FE72F85ED990E2DC9BD6",
+        "bytes": 31058918,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Ferramentas completas (beta.5.5): pás e enxadas nos 5 tiers (madeira/pedra/ferro/ouro/diamante) + tier dourado inteiro (picareta/machado/espada), durabilidades do jar (59/131/250/32/1561), dano de ataque, velocidades por bloco (pá em terra/areia/casca de neve, enxada em folhas, picareta nas variantes de pedra), receitas e livro de receitas (63), aba Tools do criativo com 28 itens.",
+        "Lote de blocos (beta.5.5): família da selva completa (tronco, madeira, tábuas, escada 4 direções, laje, cerca, porta, alçapão — 14 blocos com modelos próprios) + variantes de pedra (granito/diorito/andesito e os três polidos, tufo, calcita, areia vermelha, arenito vermelho, pedra lisa, cobbled/polished deepslate, tijolos e azulejos de deepslate — 15 blocos), drops do jar (pickaxe-gated nas pedras, mão na madeira/areia), nomes PT/EN e receitas da família da selva onde o jar tem.",
+        "Atlas 512 tiles (256x512): tiles novos 192-209 (selva + pedras) e 210-222 (pás/enxadas/dourados) com painters procedurais e paths do jar para packs (item/golden_*.png, item/*_shovel.png, item/*_hoe.png, block/jungle_*.png, block/granite.png etc.). Tile do fogo corrigido para block/fire_0.png (caminho do jar 1.21.11; antes fire.png nunca casava com pack vanilla).",
+        "Ids de bloco u16 (beta.5.5): armazenamento e save v3 em u16 LE; imagens legadas u8 (incl. o shape antigo de 64 camadas) convertem na carga — mundos antigos abrem com os blocos novos simplesmente ausentes. LAN também u16 no campo block.",
+        "Noodle interpolado (beta.5.5): o argumento noodle do min externo do final_density agora é amostrado nos cantos da célula 4x8 e interpolado por bloco, como no NoiseChunk do jar — acaba com as faixas finas/flutuantes de 1 bloco nas cavernas noodle.",
+        "Bob refinado (beta.5.5): trig do walk bob em f64 (a fase crescia em f32 e tremia) — balanço suave sem sensação de náusea."
+    ],
+    "mechanics_note": "Empilha beta.5.4 (camera), beta.5.3 (geracao), beta.5.2 (boot), beta.5.1 (gpu), beta.5 (cavernas+farlands). Biomas: todos os 65 do jar continuam via ClimateSampler; blocos novos entram pela paleta criativa e pelos drops, geração deles fica para o surface system da beta.6.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 399,
+        "bin": 184,
+        "total": 583
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites verdes (lib 399 + bin 184 em release). Smoke em mundo novo (beta55-fresh.png): spawn em terra firme, terreno liso sem faixas flutuantes, mão com modelo real."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room: durabilidades/danos/velocidades e patterns de receita conferidos contra os dados do jar 1.21.11 (Temp/mc-jar); texturas procedurais próprias quando não há pack."
+    ],
+    "known_limitations": [
+        "GL nativo segue adiado (Intel HD2500 cisalha texturas; WARP/Dx12 CPU é o caminho aqui). Aquíferos/preliminary surface/surface system/features/veios/carvers/estruturas ficam pra beta.6; modelos bespoke de enderman/warden/witch/illagers/phantom, rotações de blockstate e drops com modelo real pra fatia de modelos seguinte."
+    ],
+    "roadmap": [
+        "beta.5.6: modelos oficiais bespoke de todos os mobs (enderman alto, warden 128px, witch 64x128, illagers, phantom segmentado) + rotações de blockstate/elemento + item dropado com modelo real",
+        "beta.6: aquiferos, preliminary surface level, surface system, features, veios de ore, carvers; estruturas; multiplayer Java<->Rust"
+    ]
+}

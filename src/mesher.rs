@@ -394,7 +394,7 @@ pub fn block_item_quads(block: Block, elements: &[ModelElement]) -> Vec<ItemQuad
 pub fn fallback_item_quads(block: Block) -> &'static [ItemQuad] {
     static CACHE: std::sync::OnceLock<Vec<Vec<ItemQuad>>> = std::sync::OnceLock::new();
     let cache = CACHE.get_or_init(|| {
-        (0..=255u8)
+        (0..=1023u16)
             .map(|id| block_item_quads(Block::from_id(id), &fallback_elements(Block::from_id(id))))
             .collect()
     });
@@ -599,7 +599,7 @@ pub fn build_chunk_mesh_with_models_ao(
     static FALLBACKS: std::sync::OnceLock<Vec<Vec<ModelElement>>> = std::sync::OnceLock::new();
     let fallbacks = FALLBACKS.get_or_init(|| {
         (0..256)
-            .map(|i| fallback_elements(Block::from_id(i as u8)))
+            .map(|i| fallback_elements(Block::from_id(i)))
             .collect::<Vec<_>>()
     });
     // Per-id all-faces-cull flags + per-face UV corners for the
@@ -625,7 +625,7 @@ pub fn build_chunk_mesh_with_models_ao(
         FALLBACK_UVS.get_or_init(|| {
             (0..256)
                 .map(|i| {
-                    let block = Block::from_id(i as u8);
+                    let block = Block::from_id(i);
                     fallbacks[i as usize]
                         .iter()
                         .map(|el| {

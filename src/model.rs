@@ -504,13 +504,13 @@ fn slab_element(block: Block, top: bool) -> ModelElement {
 fn stairs_elements(block: Block) -> Vec<ModelElement> {
     let tex = tile_path(block.tile(Face::North), "");
     let upper = match block {
-        Block::OakStairsNorth | Block::CobbleStairsNorth => {
+        Block::OakStairsNorth | Block::CobbleStairsNorth | Block::JungleStairsNorth => {
             box_element([0.0, 8.0, 0.0], [16.0, 16.0, 8.0], tex)
         }
-        Block::OakStairsSouth | Block::CobbleStairsSouth => {
+        Block::OakStairsSouth | Block::CobbleStairsSouth | Block::JungleStairsSouth => {
             box_element([0.0, 8.0, 8.0], [16.0, 16.0, 16.0], tex)
         }
-        Block::OakStairsWest | Block::CobbleStairsWest => {
+        Block::OakStairsWest | Block::CobbleStairsWest | Block::JungleStairsWest => {
             box_element([0.0, 8.0, 0.0], [8.0, 16.0, 16.0], tex)
         }
         _ => box_element([8.0, 8.0, 0.0], [16.0, 16.0, 16.0], tex),
@@ -736,17 +736,19 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
         | Block::SpruceDoorLower
         | Block::SpruceDoorUpper
         | Block::BirchDoorLower
-        | Block::BirchDoorUpper => vec![box_element(
+        | Block::BirchDoorUpper
+        | Block::JungleDoorLower
+        | Block::JungleDoorUpper => vec![box_element(
             [0.0, 0.0, 0.0],
             [3.0, 16.0, 16.0],
             tile_path(block.tile(Face::North), "block/oak_door_bottom"),
         )],
-        Block::OakTrapdoor | Block::SpruceTrapdoor | Block::BirchTrapdoor => vec![box_element(
+        Block::OakTrapdoor | Block::SpruceTrapdoor | Block::BirchTrapdoor | Block::JungleTrapdoor => vec![box_element(
             [0.0, 0.0, 0.0],
             [16.0, 3.0, 16.0],
             tile_path(block.tile(Face::North), "block/oak_planks"),
         )],
-        Block::OakTrapdoorTop | Block::SpruceTrapdoorTop | Block::BirchTrapdoorTop => {
+        Block::OakTrapdoorTop | Block::SpruceTrapdoorTop | Block::BirchTrapdoorTop | Block::JungleTrapdoorTop => {
             vec![box_element(
                 [0.0, 13.0, 0.0],
                 [16.0, 16.0, 16.0],
@@ -1007,8 +1009,8 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
             }
             els
         }
-        Block::OakSlab | Block::CobbleSlab => vec![slab_element(block, false)],
-        Block::OakSlabTop | Block::CobbleSlabTop => vec![slab_element(block, true)],
+        Block::OakSlab | Block::CobbleSlab | Block::JungleSlab => vec![slab_element(block, false)],
+        Block::OakSlabTop | Block::CobbleSlabTop | Block::JungleSlabTop => vec![slab_element(block, true)],
         Block::OakStairsNorth
         | Block::OakStairsSouth
         | Block::OakStairsWest
@@ -1016,8 +1018,12 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
         | Block::CobbleStairsNorth
         | Block::CobbleStairsSouth
         | Block::CobbleStairsWest
-        | Block::CobbleStairsEast => stairs_elements(block),
-        Block::OakFence | Block::BirchFence | Block::SpruceFence => fence_elements(block),
+        | Block::CobbleStairsEast
+        | Block::JungleStairsNorth
+        | Block::JungleStairsSouth
+        | Block::JungleStairsWest
+        | Block::JungleStairsEast => stairs_elements(block),
+        Block::OakFence | Block::BirchFence | Block::SpruceFence | Block::JungleFence => fence_elements(block),
         Block::CobblestoneWall => wall_elements(block),
         _ => {
             // Full cube_all blocks (dirt, stone, planks, sand, glass,

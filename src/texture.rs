@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use image::imageops::FilterType;
 use image::DynamicImage;
 
-pub const ATLAS_TILES: u32 = 192;
+pub const ATLAS_TILES: u32 = 512;
 pub const TILE_PX: u32 = 16;
 pub const ATLAS_W: u32 = 256;
-pub const ATLAS_H: u32 = 192;
+pub const ATLAS_H: u32 = 512;
 
 /// Plains biome tints applied to pack-sourced grayscale grass/leaves tiles
 /// at compose time (real packs ship those textures grayscale).
@@ -115,7 +115,7 @@ pub struct AuxTextures {
 /// icons and the crafting-table faces in row 1 of the atlas; then the
 /// v0.6 block tiles 22..=35 in row 1/2 of the 16x3 atlas; then the ore item
 /// icons 36..=43 on row 2; then the v0.8 face tiles 44..=47 on row 2).
-pub const TILE_PATHS: [Option<&'static str>; 192] = [
+pub const TILE_PATHS: [Option<&'static str>; 512] = [
     Some("block/grass_block_top.png"),
     Some("block/grass_block_side.png"),
     Some("block/dirt.png"),
@@ -322,7 +322,327 @@ pub const TILE_PATHS: [Option<&'static str>; 192] = [
     Some("item/diamond_axe.png"),
     Some("item/diamond_sword.png"),
     Some("item/flint_and_steel.png"),
-    Some("block/fire.png"),
+    Some("block/fire_0.png"),
+    None,
+    None,
+    Some("block/jungle_log.png"),
+    Some("block/jungle_log_top.png"),
+    Some("block/jungle_planks.png"),
+    Some("block/granite.png"),
+    Some("block/diorite.png"),
+    Some("block/andesite.png"),
+    Some("block/polished_granite.png"),
+    Some("block/polished_diorite.png"),
+    Some("block/polished_andesite.png"),
+    Some("block/tuff.png"),
+    Some("block/calcite.png"),
+    Some("block/red_sand.png"),
+    Some("block/red_sandstone.png"),
+    Some("block/cobbled_deepslate.png"),
+    Some("block/polished_deepslate.png"),
+    Some("block/deepslate_bricks.png"),
+    Some("block/deepslate_tiles.png"),
+    Some("block/smooth_stone.png"),
+    Some("item/golden_pickaxe.png"),
+    Some("item/golden_axe.png"),
+    Some("item/golden_sword.png"),
+    Some("item/wooden_shovel.png"),
+    Some("item/stone_shovel.png"),
+    Some("item/iron_shovel.png"),
+    Some("item/golden_shovel.png"),
+    Some("item/diamond_shovel.png"),
+    Some("item/wooden_hoe.png"),
+    Some("item/stone_hoe.png"),
+    Some("item/iron_hoe.png"),
+    Some("item/golden_hoe.png"),
+    Some("item/diamond_hoe.png"),
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
     None,
     None,
 ];
@@ -1850,6 +2170,203 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
                 [0, 0, 0, 0]
             }
         }
+        // beta.5.5 jungle wood + stone variants (tiles 192-209).
+        192 => {
+            // Jungle log side: reddish-brown vertical veins.
+            let col = jitter(hash_pixel(seed, tile + 100, x, 0), 9);
+            let mut d = jitter(n, 9) + col;
+            if x % 4 == 0 {
+                d -= 26;
+            }
+            rgb(105 + d, 80 + d, 52 + d, 255)
+        }
+        193 => {
+            // Jungle log top: pale rings.
+            let dx = x as f32 - 7.5;
+            let dy = y as f32 - 7.5;
+            let dist = (dx * dx + dy * dy).sqrt();
+            let d = jitter(n, 7);
+            if dist > 7.0 {
+                rgb(105 + d, 80 + d, 52 + d, 255)
+            } else if (dist * 1.4) as u32 % 2 == 0 {
+                rgb(205 + d, 175 + d, 125 + d, 255)
+            } else {
+                rgb(165 + d, 135 + d, 95 + d, 255)
+            }
+        }
+        194 => {
+            // Jungle planks: pale pink-brown boards.
+            let board = y / 4;
+            let bd = jitter(hash_pixel(seed, tile + 100, board, 0), 10);
+            let mut d = bd + jitter(n, 7);
+            if y % 4 == 3 {
+                d -= 38;
+            }
+            rgb(175 + d, 130 + d, 95 + d, 255)
+        }
+        195 => {
+            // Granite: pink-gray speckle.
+            let cell = hash_pixel(seed, tile + 100, x / 2, y / 2);
+            let d = jitter(cell, 16) + jitter(n, 6);
+            if cell % 4 == 0 {
+                rgb(160 + d, 120 + d, 115 + d, 255)
+            } else {
+                rgb(140 + d, 105 + d, 100 + d, 255)
+            }
+        }
+        196 => {
+            // Diorite: white with black speckles.
+            let cell = hash_pixel(seed, tile + 100, x / 2, y / 2);
+            let d = jitter(cell, 12) + jitter(n, 5);
+            if cell % 5 == 0 {
+                rgb(85 + d, 85 + d, 88 + d, 255)
+            } else {
+                rgb(195 + d, 195 + d, 192 + d, 255)
+            }
+        }
+        197 => {
+            // Andesite: mid gray speckle.
+            let cell = hash_pixel(seed, tile + 100, x / 2, y / 2);
+            let d = jitter(cell, 14) + jitter(n, 6);
+            rgb(125 + d, 125 + d, 125 + d, 255)
+        }
+        198 => {
+            let d = jitter(n, 7);
+            rgb(148 + d, 112 + d, 108 + d, 255)
+        }
+        199 => {
+            let d = jitter(n, 6);
+            rgb(205 + d, 205 + d, 202 + d, 255)
+        }
+        200 => {
+            let d = jitter(n, 7);
+            rgb(135 + d, 135 + d, 135 + d, 255)
+        }
+        201 => {
+            // Tuff: olive-gray blotches.
+            let cell = hash_pixel(seed, tile + 100, x / 3, y / 3);
+            let d = jitter(cell, 16) + jitter(n, 6);
+            if cell % 3 == 0 {
+                rgb(105 + d, 108 + d, 88 + d, 255)
+            } else {
+                rgb(122 + d, 122 + d, 102 + d, 255)
+            }
+        }
+        202 => {
+            // Calcite: near-white with faint veins.
+            let d = jitter(n, 5);
+            if (x + y * 3) % 11 == 0 {
+                rgb(215 + d, 218 + d, 210 + d, 255)
+            } else {
+                rgb(238 + d, 240 + d, 236 + d, 255)
+            }
+        }
+        203 => {
+            // Red sand: fine orange-red jitter.
+            let d = jitter(n, 10);
+            rgb(190 + d, 105 + d, 70 + d, 255)
+        }
+        204 => {
+            // Red sandstone: layered bands.
+            let mut d = jitter(n, 9);
+            if y % 4 == 3 {
+                d -= 28;
+            }
+            rgb(175 + d, 95 + d, 60 + d, 255)
+        }
+        205 => {
+            // Cobbled deepslate: dark 4px cells.
+            let cell = hash_pixel(seed, tile + 100, x / 4, y / 4);
+            let mut d = jitter(cell, 16) + jitter(n, 6);
+            if x % 4 == 3 || y % 4 == 3 {
+                d -= 22;
+            }
+            rgb(62 + d, 64 + d, 72 + d, 255)
+        }
+        206 => {
+            // Polished deepslate: dark smooth with streaks.
+            let mut d = jitter(n, 8);
+            if (x + y) % 5 == 0 {
+                d -= 12;
+            }
+            rgb(72 + d, 74 + d, 82 + d, 255)
+        }
+        207 => {
+            // Deepslate bricks: brick courses.
+            let row = y / 4;
+            let off = if row % 2 == 0 { 0 } else { 4 };
+            let mut base = 70 + jitter(hash_pixel(seed, tile + 100, (x + off) / 8, row), 12);
+            base += jitter(n, 6);
+            if y % 4 == 3 || (x + off) % 8 == 7 {
+                base -= 24;
+            }
+            rgb(base, base + 2, base + 10, 255)
+        }
+        208 => {
+            // Deepslate tiles: 4px grid plates.
+            let mut base = 78 + jitter(hash_pixel(seed, tile + 100, x / 4, y / 4), 10);
+            base += jitter(n, 5);
+            if x % 4 == 3 || y % 4 == 3 {
+                base -= 26;
+            }
+            rgb(base, base + 2, base + 10, 255)
+        }
+        209 => {
+            // Smooth stone: even light gray.
+            let d = jitter(n, 5);
+            rgb(150 + d, 150 + d, 150 + d, 255)
+        }
+        // beta.5.5 golden tools + shovels/hoes (210-222): same silhouettes
+        // as the diamond set, tier-tinted heads.
+        210 | 211 | 212 => {
+            let d = jitter(n, 8);
+            let head = rgb(245 + d, 205 + d, 70 + d, 255);
+            let grip = rgb(165 + d, 125 + d, 80 + d, 255);
+            let diag = (x as i32 - y as i32).abs() <= 1;
+            let (is_head, is_grip) = match tile {
+                210 => ((x + y) >= 13 && y <= 5 && x >= 2, diag && x >= 4 && y <= 13),
+                211 => (x >= 9 && y <= 7, diag && x >= 3 && y <= 13),
+                _ => (diag && x + y >= 8, x >= 12 && y >= 12),
+            };
+            if is_head {
+                head
+            } else if is_grip {
+                grip
+            } else {
+                rgb(0, 0, 0, 0)
+            }
+        }
+        213..=222 => {
+            let d = jitter(n, 8);
+            let head_col: [u8; 3] = match tile {
+                213 | 218 => [170, 140, 90],
+                214 | 219 => [155, 155, 155],
+                215 | 220 => [215, 215, 215],
+                216 | 221 => [245, 205, 70],
+                _ => [120, 230, 235],
+            };
+            let head = rgb(
+                head_col[0] as i32 + d,
+                head_col[1] as i32 + d,
+                head_col[2] as i32 + d,
+                255,
+            );
+            let grip = rgb(165 + d, 125 + d, 80 + d, 255);
+            let is_hoe = tile >= 218;
+            let blade = if is_hoe {
+                y <= 2 && x >= 2
+            } else {
+                y <= 5 && x <= 7 && x + y >= 2
+            };
+            let handle = (x as i32 - y as i32).abs() <= 1 && x >= 4 && y <= 13;
+            if blade {
+                head
+            } else if handle {
+                grip
+            } else {
+                rgb(0, 0, 0, 0)
+            }
+        }
         _ => [255, 0, 255, 255],
     }
 }
@@ -2459,14 +2976,14 @@ mod tests {
     fn generated_atlas_has_expected_dimensions() {
         let atlas = generate_atlas(1337);
         assert_eq!(atlas.width, 256);
-        assert_eq!(atlas.height, 192);
+        assert_eq!(atlas.height, 512);
         assert_eq!(atlas.width, ATLAS_W);
         assert_eq!(atlas.height, ATLAS_H);
-        assert_eq!(ATLAS_TILES, 192);
-        assert_eq!(ATLAS_H, 192);
+        assert_eq!(ATLAS_TILES, 512);
+        assert_eq!(ATLAS_H, 512);
         assert_eq!(ATLAS_W, 256);
         assert_eq!(TILE_PX, 16);
-        assert_eq!(atlas.rgba.len(), 256 * 192 * 4);
+        assert_eq!(atlas.rgba.len(), 256 * 512 * 4);
     }
 
     #[test]
@@ -2506,8 +3023,8 @@ mod tests {
         // Half-texel inset: tile 1 spans x in [16, 32) of a 256-wide atlas.
         assert!((u0 - 16.5 / 256.0).abs() < 1e-6, "u0={u0}");
         assert!((u1 - 31.5 / 256.0).abs() < 1e-6, "u1={u1}");
-        assert!((v0 - 0.5 / 192.0).abs() < 1e-6, "v0={v0}");
-        assert!((v1 - 15.5 / 192.0).abs() < 1e-6, "v1={v1}");
+        assert!((v0 - 0.5 / 512.0).abs() < 1e-6, "v0={v0}");
+        assert!((v1 - 15.5 / 512.0).abs() < 1e-6, "v1={v1}");
         let (last_u0, _, last_u1, _) = atlas_uv(47);
         assert!(last_u0 < 1.0 && last_u1 <= 1.0 && last_u1 > last_u0);
     }
@@ -2522,19 +3039,19 @@ mod tests {
             let t = tile as f32;
             assert!((u0 - (t * 16.0 + 0.5) / 256.0).abs() < 1e-6, "tile {tile} u0={u0}");
             assert!((u1 - ((t + 1.0) * 16.0 - 0.5) / 256.0).abs() < 1e-6, "tile {tile} u1={u1}");
-            assert!((v0 - 0.5 / 192.0).abs() < 1e-6, "tile {tile} v0={v0}");
-            assert!((v1 - 15.5 / 192.0).abs() < 1e-6, "tile {tile} v1={v1}");
-            assert!(v1 < 1.0 / 12.0, "tile {tile} must be in row 0");
+            assert!((v0 - 0.5 / 512.0).abs() < 1e-6, "tile {tile} v0={v0}");
+            assert!((v1 - 15.5 / 512.0).abs() < 1e-6, "tile {tile} v1={v1}");
+            assert!(v1 < 1.0 / 32.0, "tile {tile} must be in row 0");
         }
     }
 
     #[test]
     fn atlas_uv_row_major_second_row() {
         let (u0_16, v0_16, u1_16, v1_16) = atlas_uv(16);
-        assert!(v0_16 >= 1.0 / 12.0, "tile 16 must fall in row 1, v0={v0_16}");
-        assert!(v1_16 < 2.0 / 12.0, "tile 16 must stay in row 1, v1={v1_16}");
-        assert!((v0_16 - 16.5 / 192.0).abs() < 1e-6, "v0_16={v0_16}");
-        assert!((v1_16 - 31.5 / 192.0).abs() < 1e-6, "v1_16={v1_16}");
+        assert!(v0_16 >= 1.0 / 32.0, "tile 16 must fall in row 1, v0={v0_16}");
+        assert!(v1_16 < 2.0 / 32.0, "tile 16 must stay in row 1, v1={v1_16}");
+        assert!((v0_16 - 16.5 / 512.0).abs() < 1e-6, "v0_16={v0_16}");
+        assert!((v1_16 - 31.5 / 512.0).abs() < 1e-6, "v1_16={v1_16}");
         assert!((u0_16 - 0.5 / 256.0).abs() < 1e-6, "u0_16={u0_16}");
         assert!((u1_16 - 15.5 / 256.0).abs() < 1e-6, "u1_16={u1_16}");
         let (u0_17, v0_17, u1_17, v1_17) = atlas_uv(17);
@@ -2547,21 +3064,21 @@ mod tests {
     fn atlas_uv_third_row_and_tile0_texel_equivalence() {
         // Tile 32 is the first tile of row 2 in the 16x3 grid.
         let (u0, v0, u1, v1) = atlas_uv(32);
-        assert!(v0 >= 2.0 / 12.0, "tile 32 must fall in row 2, v0={v0}");
+        assert!(v0 >= 2.0 / 32.0, "tile 32 must fall in row 2, v0={v0}");
         assert!((u0 - 0.5 / 256.0).abs() < 1e-6, "u0={u0}");
         assert!((u1 - 15.5 / 256.0).abs() < 1e-6, "u1={u1}");
-        assert!((v0 - 32.5 / 192.0).abs() < 1e-6, "v0={v0}");
-        assert!((v1 - 47.5 / 192.0).abs() < 1e-6, "v1={v1}");
+        assert!((v0 - 32.5 / 512.0).abs() < 1e-6, "v0={v0}");
+        assert!((v1 - 47.5 / 512.0).abs() < 1e-6, "v1={v1}");
         // Tile 0 keeps the same texel-space spans as the old 256x32 atlas:
         // u in [0.5, 15.5] texels, v in [0.5, 15.5] texels (denominator now 48).
         let (u0, v0, u1, v1) = atlas_uv(0);
         assert!((u0 * 256.0 - 0.5).abs() < 1e-4, "tile0 u0 texel={}", u0 * 256.0);
         assert!((u1 * 256.0 - 15.5).abs() < 1e-4, "tile0 u1 texel={}", u1 * 256.0);
-        assert!((v0 * 192.0 - 0.5).abs() < 1e-4, "tile0 v0 texel={}", v0 * 192.0);
-        assert!((v1 * 192.0 - 15.5).abs() < 1e-4, "tile0 v1 texel={}", v1 * 192.0);
+        assert!((v0 * 512.0 - 0.5).abs() < 1e-4, "tile0 v0 texel={}", v0 * 512.0);
+        assert!((v1 * 512.0 - 15.5).abs() < 1e-4, "tile0 v1 texel={}", v1 * 512.0);
         // Out-of-range tiles clamp to the last tile (191).
-        assert_eq!(atlas_uv(192), atlas_uv(191));
-        assert_eq!(atlas_uv(u16::MAX), atlas_uv(191));
+        assert_eq!(atlas_uv(512), atlas_uv(511));
+        assert_eq!(atlas_uv(u16::MAX), atlas_uv(511));
     }
 
     #[test]
@@ -2941,7 +3458,327 @@ mod tests {
             Some("item/diamond_axe.png"),
             Some("item/diamond_sword.png"),
             Some("item/flint_and_steel.png"),
-            Some("block/fire.png"),
+            Some("block/fire_0.png"),
+            None,
+            None,
+            Some("block/jungle_log.png"),
+            Some("block/jungle_log_top.png"),
+            Some("block/jungle_planks.png"),
+            Some("block/granite.png"),
+            Some("block/diorite.png"),
+            Some("block/andesite.png"),
+            Some("block/polished_granite.png"),
+            Some("block/polished_diorite.png"),
+            Some("block/polished_andesite.png"),
+            Some("block/tuff.png"),
+            Some("block/calcite.png"),
+            Some("block/red_sand.png"),
+            Some("block/red_sandstone.png"),
+            Some("block/cobbled_deepslate.png"),
+            Some("block/polished_deepslate.png"),
+            Some("block/deepslate_bricks.png"),
+            Some("block/deepslate_tiles.png"),
+            Some("block/smooth_stone.png"),
+            Some("item/golden_pickaxe.png"),
+            Some("item/golden_axe.png"),
+            Some("item/golden_sword.png"),
+            Some("item/wooden_shovel.png"),
+            Some("item/stone_shovel.png"),
+            Some("item/iron_shovel.png"),
+            Some("item/golden_shovel.png"),
+            Some("item/diamond_shovel.png"),
+            Some("item/wooden_hoe.png"),
+            Some("item/stone_hoe.png"),
+            Some("item/iron_hoe.png"),
+            Some("item/golden_hoe.png"),
+            Some("item/diamond_hoe.png"),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
             None,
             None,
         ];
@@ -3004,8 +3841,8 @@ mod tests {
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let loaded = loaded.expect("override atlas should load");
         assert_eq!(loaded.width, 256);
-        assert_eq!(loaded.height, 192);
-        assert_eq!(loaded.rgba.len(), 256 * 192 * 4);
+        assert_eq!(loaded.height, 512);
+        assert_eq!(loaded.rgba.len(), 256 * 512 * 4);
         assert_eq!(loaded.rgba, atlas.rgba);
 
         // A smaller atlas.png is resized (nearest) to 256x48. An old
@@ -3019,7 +3856,7 @@ mod tests {
         let resized = load_atlas_override();
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let resized = resized.expect("small override should load and resize");
-        assert_eq!((resized.width, resized.height), (256, 192));
+        assert_eq!((resized.width, resized.height), (256, 512));
 
         // Nonexistent override dir => None, no panic (and no exe-side atlas in tests).
         std::env::set_var(
@@ -3047,7 +3884,7 @@ mod tests {
             solid_image(16, 64, [0, 0, 255, 255]),
         );
         let atlas = compose_atlas(1337, &map);
-        assert_eq!((atlas.width, atlas.height), (256, 192));
+        assert_eq!((atlas.width, atlas.height), (256, 512));
         for y in 0..16 {
             for x in 0..16 {
                 assert_eq!(tile_pixel(&atlas, 2, x, y), [255, 0, 0, 255], "dirt tile");
@@ -3392,7 +4229,7 @@ mod tests {
         let _lock = env_lock();
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let atlas = load_startup_atlas();
-        assert_eq!((atlas.width, atlas.height), (256, 192));
-        assert_eq!(atlas.rgba.len(), 256 * 192 * 4);
+        assert_eq!((atlas.width, atlas.height), (256, 512));
+        assert_eq!(atlas.rgba.len(), 256 * 512 * 4);
     }
 }

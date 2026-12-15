@@ -39,6 +39,15 @@ named["y"] = {"type": "minecraft:y_clamped_gradient", "from_y": -384, "from_valu
 named["zero"] = 0.0
 named = {k: v for k, v in named.items() if v is not None}
 final_density = router["final_density"]
+# beta.5.5: the jar's NoiseChunk samples the whole final_density on the
+# 4x8 corner grid; the noodle branch (argument2 of the outer min) has no
+# data-level `interpolated` wrapper, so per-block evaluation slices its
+# strands into 1-block floaters. Wrap it the way the chunk interpolant
+# effectively does (corner results lerped per block).
+assert final_density.get("type") == "minecraft:min", final_density.get("type")
+_noodle_arg = final_density["argument2"]
+assert isinstance(_noodle_arg, str) and "noodle" in _noodle_arg, _noodle_arg
+final_density["argument2"] = {"type": "minecraft:interpolated", "argument": _noodle_arg}
 
 def num(x):
     if isinstance(x, int):

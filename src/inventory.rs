@@ -55,6 +55,19 @@ pub enum Item {
     DiamondAxe,
     DiamondSword,
     FlintAndSteel,
+    WoodenShovel,
+    WoodenHoe,
+    StoneShovel,
+    StoneHoe,
+    IronShovel,
+    IronHoe,
+    GoldenShovel,
+    GoldenHoe,
+    DiamondShovel,
+    DiamondHoe,
+    GoldenPickaxe,
+    GoldenAxe,
+    GoldenSword,
     CookedPorkchop,
     CookedBeef,
     CookedChicken,
@@ -212,6 +225,19 @@ impl Item {
             Item::DiamondAxe => "minecraft:diamond_axe",
             Item::DiamondSword => "minecraft:diamond_sword",
             Item::FlintAndSteel => "minecraft:flint_and_steel",
+            Item::WoodenShovel => "minecraft:wooden_shovel",
+            Item::WoodenHoe => "minecraft:wooden_hoe",
+            Item::StoneShovel => "minecraft:stone_shovel",
+            Item::StoneHoe => "minecraft:stone_hoe",
+            Item::IronShovel => "minecraft:iron_shovel",
+            Item::IronHoe => "minecraft:iron_hoe",
+            Item::GoldenShovel => "minecraft:golden_shovel",
+            Item::GoldenHoe => "minecraft:golden_hoe",
+            Item::DiamondShovel => "minecraft:diamond_shovel",
+            Item::DiamondHoe => "minecraft:diamond_hoe",
+            Item::GoldenPickaxe => "minecraft:golden_pickaxe",
+            Item::GoldenAxe => "minecraft:golden_axe",
+            Item::GoldenSword => "minecraft:golden_sword",
             Item::IronAxe => "minecraft:iron_axe",
             Item::IronSword => "minecraft:iron_sword",
             Item::CookedPorkchop => "minecraft:cooked_porkchop",
@@ -351,6 +377,19 @@ impl Item {
             "minecraft:diamond_axe" => Some(Item::DiamondAxe),
             "minecraft:diamond_sword" => Some(Item::DiamondSword),
             "minecraft:flint_and_steel" => Some(Item::FlintAndSteel),
+            "minecraft:wooden_shovel" => Some(Item::WoodenShovel),
+            "minecraft:wooden_hoe" => Some(Item::WoodenHoe),
+            "minecraft:stone_shovel" => Some(Item::StoneShovel),
+            "minecraft:stone_hoe" => Some(Item::StoneHoe),
+            "minecraft:iron_shovel" => Some(Item::IronShovel),
+            "minecraft:iron_hoe" => Some(Item::IronHoe),
+            "minecraft:golden_shovel" => Some(Item::GoldenShovel),
+            "minecraft:golden_hoe" => Some(Item::GoldenHoe),
+            "minecraft:diamond_shovel" => Some(Item::DiamondShovel),
+            "minecraft:diamond_hoe" => Some(Item::DiamondHoe),
+            "minecraft:golden_pickaxe" => Some(Item::GoldenPickaxe),
+            "minecraft:golden_axe" => Some(Item::GoldenAxe),
+            "minecraft:golden_sword" => Some(Item::GoldenSword),
             "minecraft:iron_axe" => Some(Item::IronAxe),
             "minecraft:iron_sword" => Some(Item::IronSword),
             "minecraft:cooked_porkchop" => Some(Item::CookedPorkchop),
@@ -451,6 +490,19 @@ impl Item {
             Item::DiamondAxe => 186,
             Item::DiamondSword => 187,
             Item::FlintAndSteel => 188,
+            Item::GoldenPickaxe => 210,
+            Item::GoldenAxe => 211,
+            Item::GoldenSword => 212,
+            Item::WoodenShovel => 213,
+            Item::StoneShovel => 214,
+            Item::IronShovel => 215,
+            Item::GoldenShovel => 216,
+            Item::DiamondShovel => 217,
+            Item::WoodenHoe => 218,
+            Item::StoneHoe => 219,
+            Item::IronHoe => 220,
+            Item::GoldenHoe => 221,
+            Item::DiamondHoe => 222,
             Item::CookedPorkchop => 102,
             Item::CookedBeef => 103,
             Item::CookedChicken => 104,
@@ -480,6 +532,12 @@ impl Item {
             Item::IronPickaxe | Item::IronAxe | Item::IronSword => Some(250),
             Item::DiamondPickaxe | Item::DiamondAxe | Item::DiamondSword => Some(1561),
             Item::FlintAndSteel => Some(64),
+            Item::GoldenPickaxe | Item::GoldenAxe | Item::GoldenSword => Some(32),
+            Item::WoodenShovel | Item::WoodenHoe => Some(59),
+            Item::StoneShovel | Item::StoneHoe => Some(131),
+            Item::IronShovel | Item::IronHoe => Some(250),
+            Item::GoldenShovel | Item::GoldenHoe => Some(32),
+            Item::DiamondShovel | Item::DiamondHoe => Some(1561),
             Item::Bow => Some(384),
             _ => None,
         }
@@ -500,6 +558,19 @@ impl Item {
                 | Item::DiamondPickaxe
                 | Item::DiamondAxe
                 | Item::DiamondSword
+                | Item::WoodenShovel
+                | Item::WoodenHoe
+                | Item::StoneShovel
+                | Item::StoneHoe
+                | Item::IronShovel
+                | Item::IronHoe
+                | Item::GoldenShovel
+                | Item::GoldenHoe
+                | Item::DiamondShovel
+                | Item::DiamondHoe
+                | Item::GoldenPickaxe
+                | Item::GoldenAxe
+                | Item::GoldenSword
                 | Item::Bow
         )
     }
@@ -521,6 +592,19 @@ impl Item {
             Item::DiamondSword => 7.0,
             Item::DiamondPickaxe => 5.0,
             Item::DiamondAxe => 9.0,
+            Item::GoldenSword => 4.0,
+            Item::GoldenPickaxe => 2.0,
+            Item::GoldenAxe => 7.0,
+            Item::WoodenShovel => 2.0,
+            Item::StoneShovel => 4.0,
+            Item::IronShovel => 6.0,
+            Item::GoldenShovel => 8.0,
+            Item::DiamondShovel => 8.0,
+            Item::WoodenHoe => 1.0,
+            Item::StoneHoe => 1.0,
+            Item::IronHoe => 2.0,
+            Item::GoldenHoe => 1.0,
+            Item::DiamondHoe => 3.0,
             _ => 1.0,
         }
     }
@@ -558,6 +642,77 @@ impl Item {
             } else {
                 1
             };
+        }
+        // Beta.5.5 shovels/hoes + stone-variant pickaxe speeds.
+        {
+            let tier_speed = |item: &Item| -> u32 {
+                match item {
+                    Item::DiamondShovel | Item::DiamondHoe => 8,
+                    Item::IronShovel | Item::IronHoe => 6,
+                    Item::StoneShovel | Item::StoneHoe => 4,
+                    Item::GoldenShovel | Item::GoldenHoe => 12,
+                    _ => 2,
+                }
+            };
+            let is_shovel = matches!(
+                self,
+                Item::WoodenShovel
+                    | Item::StoneShovel
+                    | Item::IronShovel
+                    | Item::GoldenShovel
+                    | Item::DiamondShovel
+            );
+            let is_hoe = matches!(
+                self,
+                Item::WoodenHoe
+                    | Item::StoneHoe
+                    | Item::IronHoe
+                    | Item::GoldenHoe
+                    | Item::DiamondHoe
+            );
+            if is_shovel {
+                let shovel_block = matches!(
+                    block,
+                    Block::Dirt
+                        | Block::Grass
+                        | Block::Sand
+                        | Block::RedSand
+                        | Block::Gravel
+                        | Block::Clay
+                        | Block::SnowyGrass
+                );
+                return if shovel_block { tier_speed(self) } else { 1 };
+            }
+            if is_hoe {
+                let hoe_block = matches!(block, Block::Leaves);
+                return if hoe_block { tier_speed(self) } else { 1 };
+            }
+            // Stone-variant blocks take pickaxe speeds by tier.
+            let stone_variant = matches!(
+                block,
+                Block::Granite
+                    | Block::PolishedGranite
+                    | Block::Diorite
+                    | Block::PolishedDiorite
+                    | Block::Andesite
+                    | Block::PolishedAndesite
+                    | Block::Tuff
+                    | Block::Calcite
+                    | Block::RedSandstone
+                    | Block::SmoothStone
+                    | Block::CobbedDeepslate
+                    | Block::PolishedDeepslate
+                    | Block::DeepslateBricks
+                    | Block::DeepslateTiles
+            );
+            if stone_variant {
+                return match self {
+                    Item::WoodenPickaxe => 2,
+                    Item::StonePickaxe => 4,
+                    Item::IronPickaxe => 6,
+                    _ => 1,
+                };
+            }
         }
         match (self, block) {
             (
@@ -813,6 +968,114 @@ impl Item {
         if matches!(self, Item::DiamondAxe) {
             return Item::IronAxe.is_correct_tool_for(block);
         }
+        if matches!(
+            self,
+            Item::WoodenShovel
+                | Item::StoneShovel
+                | Item::IronShovel
+                | Item::GoldenShovel
+                | Item::DiamondShovel
+        ) {
+            return matches!(
+                block,
+                Block::Dirt
+                    | Block::Grass
+                    | Block::Sand
+                    | Block::RedSand
+                    | Block::Gravel
+                    | Block::Clay
+                    | Block::SnowyGrass
+            );
+        }
+        if matches!(
+            self,
+            Item::WoodenHoe
+                | Item::StoneHoe
+                | Item::IronHoe
+                | Item::GoldenHoe
+                | Item::DiamondHoe
+        ) {
+            return block == Block::Leaves;
+        }
+        if matches!(
+            block,
+            Block::Granite
+                | Block::PolishedGranite
+                | Block::Diorite
+                | Block::PolishedDiorite
+                | Block::Andesite
+                | Block::PolishedAndesite
+                | Block::Tuff
+                | Block::Calcite
+                | Block::RedSandstone
+                | Block::SmoothStone
+                | Block::CobbedDeepslate
+                | Block::PolishedDeepslate
+                | Block::DeepslateBricks
+                | Block::DeepslateTiles
+        ) {
+            return matches!(
+                self,
+                Item::WoodenPickaxe
+                    | Item::StonePickaxe
+                    | Item::IronPickaxe
+                    | Item::DiamondPickaxe
+            );
+        }
+        if matches!(
+            self,
+            Item::WoodenShovel
+                | Item::StoneShovel
+                | Item::IronShovel
+                | Item::GoldenShovel
+                | Item::DiamondShovel
+        ) {
+            return matches!(
+                block,
+                Block::Dirt
+                    | Block::Grass
+                    | Block::Sand
+                    | Block::RedSand
+                    | Block::Gravel
+                    | Block::Clay
+                    | Block::SnowyGrass
+            );
+        }
+        if matches!(
+            self,
+            Item::WoodenHoe
+                | Item::StoneHoe
+                | Item::IronHoe
+                | Item::GoldenHoe
+                | Item::DiamondHoe
+        ) {
+            return block == Block::Leaves;
+        }
+        if matches!(
+            block,
+            Block::Granite
+                | Block::PolishedGranite
+                | Block::Diorite
+                | Block::PolishedDiorite
+                | Block::Andesite
+                | Block::PolishedAndesite
+                | Block::Tuff
+                | Block::Calcite
+                | Block::RedSandstone
+                | Block::SmoothStone
+                | Block::CobbedDeepslate
+                | Block::PolishedDeepslate
+                | Block::DeepslateBricks
+                | Block::DeepslateTiles
+        ) {
+            return matches!(
+                self,
+                Item::WoodenPickaxe
+                    | Item::StonePickaxe
+                    | Item::IronPickaxe
+                    | Item::DiamondPickaxe
+            );
+        }
         match (self, block) {
             // Jar-audit harvest tiers (v0.27): wooden pick drops nothing
             // from iron-tier ores, stone pick nothing from iron-tier+.
@@ -856,7 +1119,6 @@ impl Item {
                 | Block::EmeraldOre
                 | Block::StoneBricks
                 | Block::EndStone
-                | Block::Obsidian
                 | Block::QuartzBlock
                 | Block::Furnace
                 | Block::CobbleStairsNorth
@@ -1033,6 +1295,20 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::CobbleSlab
         | Block::CobbleSlabTop
         | Block::CobblestoneWall
+        | Block::Granite
+        | Block::PolishedGranite
+        | Block::Diorite
+        | Block::PolishedDiorite
+        | Block::Andesite
+        | Block::PolishedAndesite
+        | Block::Tuff
+        | Block::Calcite
+        | Block::RedSandstone
+        | Block::SmoothStone
+        | Block::CobbedDeepslate
+        | Block::PolishedDeepslate
+        | Block::DeepslateBricks
+        | Block::DeepslateTiles
         | Block::DripstoneBlock => {
             if correct_tool {
                 vec![Item::Block(block)]
@@ -1042,6 +1318,22 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         }
         // beta.4b: sculk and moss drop themselves by hand (vanilla).
         Block::Sculk | Block::MossBlock => vec![Item::Block(block)],
+        // beta.5.5: jungle wood family + red sand drop by hand.
+        Block::JungleLog
+        | Block::JungleWood
+        | Block::JunglePlanks
+        | Block::JungleStairsNorth
+        | Block::JungleStairsSouth
+        | Block::JungleStairsWest
+        | Block::JungleStairsEast
+        | Block::JungleSlab
+        | Block::JungleSlabTop
+        | Block::JungleFence
+        | Block::JungleDoorLower
+        | Block::JungleDoorUpper
+        | Block::JungleTrapdoor
+        | Block::JungleTrapdoorTop
+        | Block::RedSand => vec![Item::Block(block)],
         Block::Pumpkin
         | Block::Melon
         | Block::Bookshelf
@@ -1184,7 +1476,6 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::Leaves
         | Block::Glass
         | Block::Bedrock
-        | Block::Air
         | Block::BedWhiteHeadNorth
         | Block::BedWhiteHeadSouth
         | Block::BedWhiteHeadWest
