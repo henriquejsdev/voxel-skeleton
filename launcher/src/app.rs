@@ -23,7 +23,17 @@ use voxel_launcher::skin::{
     decode_skin_rgba, fetch_minotar_skin, is_slim_skin_rgba, load_skin_model, minotar_url,
     remove_skin, save_skin_model, skin_png_path, skin_resourcepacks_dir, SkinModel,
 };
-use voxel_launcher::updater::{check_and_update, UpdateOutcome};
+use voxel_launcher::updater::{
+    check_and_update, download_snapshot, fetch_release_index, is_newer, newest_release,
+    UpdateOutcome,
+};
+
+/// Mensagens da thread de boot (splash): estágios de progresso e o
+/// resumo final (que também vira o status da janela principal).
+enum BootMsg {
+    Stage(String),
+    Done(String),
+}
 
 const ACCENT: Color32 = Color32::from_rgb(0x4c, 0xaf, 0x50);
 const ACCENT_DARK: Color32 = Color32::from_rgb(0x2e, 0x7d, 0x32);
@@ -193,6 +203,12 @@ pub struct LauncherApp {
     skin_download_dir: Option<PathBuf>,
     update_rx: Option<std::sync::mpsc::Receiver<Result<UpdateOutcome, String>>>,
     update_status: String,
+    boot_rx: Option<std::sync::mpsc::Receiver<BootMsg>>,
+    boot_done: bool,
+    boot_skipped: bool,
+    boot_main_shown: bool,
+    boot_splash_closed: bool,
+    boot_lines: Vec<String>,
 }
 
 impl LauncherApp {
@@ -220,11 +236,187 @@ impl LauncherApp {
             skin_download_dir: None,
             update_rx: None,
             update_status: String::new(),
+            boot_rx: None,
+            boot_done: false,
+            boot_skipped: false,
+            boot_main_shown: false,
+            boot_splash_closed: false,
+            boot_lines: Vec::new(),
         };
         // Startup: descobre versões nos candidatos padrão e seleciona a primeira.
         // (Se a raiz for descoberta, refresh_versions também lê launcher-settings.json.)
         app.refresh_versions();
+        app.start_boot_check();
         app
+    }
+
+    /// Token do GitHub: env tem prioridade; senão o campo local.
+    fn github_token(&self) -> String {
+        let env_tok = std::env::var("VOXEL_GITHUB_TOKEN").unwrap_or_default();
+        if !env_tok.trim().is_empty() {
+            env_tok
+        } else {
+            self.launcher_settings.github_token.clone()
+        }
+    }
+
+    /// Boot da splash: em thread, verifica atualizações no GitHub e
+    /// baixa o snapshot mais novo se faltar localmente. A thread só
+    /// manda estágios/resumo pelo canal — nunca toca na UI.
+    fn start_boot_check(&mut self) {
+        let Some(root) = self.root.clone() else {
+            self.boot_done = true;
+            return;
+        };
+        let versions_dir = root.join("versions");
+        let token = self.github_token();
+        let local_versions: Vec<String> = self
+            .versions
+            .iter()
+            .map(|e| display_version(e))
+            .collect();
+        let (tx, rx) = std::sync::mpsc::channel::<BootMsg>();
+        self.boot_rx = Some(rx);
+        self.boot_lines =
+            vec!["Procurando versões instaladas…".to_string()];
+        std::thread::spawn(move || {
+            let stage = |s: String, tx: &std::sync::mpsc::Sender<BootMsg>| {
+                let _ = tx.send(BootMsg::Stage(s));
+            };
+            stage("Verificando atualizações no GitHub…".to_string(), &tx);
+            let finish = |msg: String, tx: &std::sync::mpsc::Sender<BootMsg>| {
+                let _ = tx.send(BootMsg::Done(msg));
+            };
+            let list = match fetch_release_index(&token) {
+                Ok(l) => l,
+                Err(e) => {
+                    finish(
+                        format!("Não consegui verificar atualizações (segue offline): {e}"),
+                        &tx,
+                    );
+                    return;
+                }
+            };
+            let Some(rel) = newest_release(&list).cloned() else {
+                finish("Nenhuma release encontrada no GitHub.".to_string(), &tx);
+                return;
+            };
+            let mut newest_local: Option<String> = None;
+            for v in &local_versions {
+                if newest_local
+                    .as_deref()
+                    .map_or(true, |cur| is_newer(v, cur))
+                {
+                    newest_local = Some(v.clone());
+                }
+            }
+            let remote_is_newer = match &newest_local {
+                Some(local) => is_newer(&rel.tag_name, local),
+                None => true,
+            };
+            if !remote_is_newer {
+                finish(
+                    format!("Você já está na versão mais nova ({}).", rel.tag_name),
+                    &tx,
+                );
+                return;
+            }
+            stage(
+                format!("Nova versão {} encontrada — baixando…", rel.tag_name),
+                &tx,
+            );
+            match download_snapshot(&token, &versions_dir, &rel) {
+                Ok(_) => finish(
+                    format!("Versão {} baixada do GitHub.", rel.tag_name),
+                    &tx,
+                ),
+                Err(e) => finish(format!("Download da {} falhou: {e}", rel.tag_name), &tx),
+            }
+        });
+    }
+
+    fn poll_boot(&mut self) {
+        let Some(rx) = &self.boot_rx else { return };
+        match rx.try_recv() {
+            Ok(BootMsg::Stage(line)) => {
+                self.boot_lines.push(line);
+                if self.boot_lines.len() > 5 {
+                    self.boot_lines.remove(0);
+                }
+            }
+            Ok(BootMsg::Done(summary)) => {
+                self.boot_rx = None;
+                self.boot_done = true;
+                self.update_status = summary;
+                self.refresh_versions();
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.boot_rx = None;
+                self.boot_done = true;
+            }
+        }
+    }
+
+    /// Janelinha de carregamento (viewport separada) enquanto o boot
+    /// verifica/baixa atualizações. Some sozinha ao terminar.
+    fn show_boot_splash(&mut self, ctx: &egui::Context) {
+        if self.boot_splash_closed {
+            return;
+        }
+        let closing = self.boot_done || self.boot_skipped;
+        let lines = self.boot_lines.clone();
+        let lang = self.launcher_settings.lang;
+        let mut skip_clicked = false;
+        let viewport_id = egui::ViewportId::from_hash_of("voxel-boot-splash");
+        ctx.show_viewport_immediate(
+            viewport_id,
+            egui::ViewportBuilder::default()
+                .with_title("Voxel Launcher")
+                .with_inner_size([420.0, 210.0])
+                .with_resizable(false)
+                .with_decorations(false),
+            |ctx, _info| {
+                if closing {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    return;
+                }
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(14.0);
+                        ui.label(
+                            RichText::new("Voxel Launcher")
+                                .size(22.0)
+                                .strong()
+                                .color(ACCENT_LIGHT),
+                        );
+                        ui.add_space(8.0);
+                        ui.spinner();
+                        ui.add_space(6.0);
+                        let time = ctx.input(|i| i.time);
+                        let frac = (time % 1.0) as f32;
+                        ui.add(egui::ProgressBar::new(frac).desired_width(300.0));
+                        ui.add_space(8.0);
+                        for line in &lines {
+                            ui.label(RichText::new(line).color(MUTED).small());
+                        }
+                        ui.add_space(10.0);
+                        if ui
+                            .button(t(lang, "Pular", "Skip"))
+                            .clicked()
+                        {
+                            skip_clicked = true;
+                        }
+                    });
+                });
+            },
+        );
+        if skip_clicked {
+            self.boot_skipped = true;
+        }
+        if closing {
+            self.boot_splash_closed = true;
+        }
     }
 
     fn selected_entry(&self) -> Option<&VersionEntry> {
@@ -1307,6 +1499,10 @@ impl LauncherApp {
                 Lang::Pt => format!("Atualizado: {from} → {to} (exe anterior salvo como .bak)."),
                 Lang::En => format!("Updated: {from} → {to} (previous exe saved as .bak)."),
             },
+            Ok(UpdateOutcome::Downloaded { tag }) => match lang {
+                Lang::Pt => format!("Versão {tag} baixada do GitHub para versions/."),
+                Lang::En => format!("Version {tag} downloaded from GitHub into versions/."),
+            },
             Err(e) => match lang {
                 Lang::Pt => format!("Falha ao atualizar: {e}"),
                 Lang::En => format!("Update failed: {e}"),
@@ -1342,6 +1538,43 @@ impl LauncherApp {
         };
         std::thread::spawn(move || {
             let _ = tx.send(check_and_update(&token, &entry));
+        });
+    }
+
+    /// Baixa a release mais nova do GitHub como snapshot novo em
+    /// `versions/<tag>/` (sem tocar nas versões existentes).
+    fn start_download_newest(&mut self) {
+        if self.update_rx.is_some() {
+            return;
+        }
+        let lang = self.launcher_settings.lang;
+        let Some(root) = self.root.clone() else {
+            self.update_status = match lang {
+                Lang::Pt => "Sem pasta versions/ descoberta — nada para baixar.".into(),
+                Lang::En => "No versions/ folder found — nothing to download into.".into(),
+            };
+            return;
+        };
+        let token = self.github_token();
+        let versions_dir = root.join("versions");
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.update_rx = Some(rx);
+        self.update_status = match lang {
+            Lang::Pt => "Buscando a release mais recente no GitHub…".into(),
+            Lang::En => "Looking up the latest release on GitHub…".into(),
+        };
+        std::thread::spawn(move || {
+            let result = (|| -> Result<UpdateOutcome, String> {
+                let list = fetch_release_index(&token)?;
+                let rel = newest_release(&list)
+                    .ok_or_else(|| "nenhuma release encontrada no repo".to_string())?
+                    .clone();
+                download_snapshot(&token, &versions_dir, &rel)?;
+                Ok(UpdateOutcome::Downloaded {
+                    tag: rel.tag_name.clone(),
+                })
+            })();
+            let _ = tx.send(result);
         });
     }
 
@@ -1469,6 +1702,28 @@ impl LauncherApp {
         {
             self.start_update();
         }
+        if ui
+            .add_enabled(
+                !busy,
+                egui::Button::new(t(
+                    lang,
+                    "Baixar a versão mais recente",
+                    "Download the latest version",
+                )),
+            )
+            .clicked()
+        {
+            self.start_download_newest();
+        }
+        ui.label(
+            RichText::new(t(
+                lang,
+                "Baixar cria versions/<tag>/ com exe + manifesto mínimo (não mexe nas versões que você já tem).",
+                "Download creates versions/<tag>/ with exe + minimal manifest (your existing versions are untouched).",
+            ))
+            .color(MUTED)
+            .small(),
+        );
         if !self.update_status.is_empty() {
             ui.label(&self.update_status);
         }
@@ -1497,6 +1752,15 @@ impl LauncherApp {
 
 impl eframe::App for LauncherApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_boot();
+        if !self.boot_main_shown && (self.boot_done || self.boot_skipped) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            self.boot_main_shown = true;
+        }
+        if self.boot_rx.is_some() {
+            ctx.request_repaint();
+        }
+        self.show_boot_splash(ctx);
         self.show_header(ctx);
         self.poll_skin_download();
         self.poll_update();

@@ -6,7 +6,10 @@ fn main() {
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_inner_size([920.0, 620.0])
-            .with_min_inner_size([720.0, 480.0]),
+            .with_min_inner_size([720.0, 480.0])
+            // Começa oculta: a janelinha de carregamento (app.rs)
+            // aparece primeiro e revela esta ao terminar o boot.
+            .with_visible(false),
         ..Default::default()
     };
 
