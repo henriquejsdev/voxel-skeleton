@@ -1425,6 +1425,11 @@ struct Mob {
     /// Attack-swing countdown in seconds (0.3s = 6 ticks, jar DEFAULT
     /// WHACK duration); drives AnimState.swing for zombie/skeleton dips.
     swing_timer: f32,
+    /// Slime/magma-cube size (4/2/1; 1 for every other species).
+    /// Drives hitbox dims and the split on death.
+    size: u8,
+    /// Generic per-species effect accumulator (witch regeneration).
+    effect_timer: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1444,6 +1449,86 @@ const MOB_SPAWN_RING_MAX: f32 = 40.0;
 const MOB_DESPAWN_DIST: f32 = 64.0;
 /// Vanilla `maxHurtTime` = 10 ticks = 0.5 s (1.21.11 jar research).
 const MOB_HURT_TIME: f32 = 0.5;
+/// Player status effects (v1.0.0-alpha.3): poison (floor at 1 hp,
+/// 1 dmg per 0.5s), wither (1 dmg/s, lethal) and slowness
+/// (×0.85^level movement). Timers are seconds remaining; application
+/// refreshes to the longer duration (slowness keeps the higher level).
+#[derive(Clone, Copy, Debug, Default)]
+struct PlayerEffects {
+    poison: f32,
+    wither: f32,
+    slowness: f32,
+    slowness_level: u8,
+    poison_acc: f32,
+    wither_acc: f32,
+}
+
+impl PlayerEffects {
+    fn apply_poison(&mut self, secs: f32) {
+        self.poison = self.poison.max(secs);
+    }
+    fn apply_wither(&mut self, secs: f32) {
+        self.wither = self.wither.max(secs);
+    }
+    fn apply_slowness(&mut self, secs: f32, level: u8) {
+        if secs >= self.slowness {
+            self.slowness = secs;
+            self.slowness_level = level;
+        } else if level > self.slowness_level {
+            self.slowness_level = level;
+        }
+    }
+    /// Movement multiplier for the player physics tick.
+    fn speed_factor(&self) -> f32 {
+        if self.slowness > 0.0 {
+            0.85f32.powi(self.slowness_level as i32)
+        } else {
+            1.0
+        }
+    }
+    /// Advances timers and returns damage to deal this frame
+    /// (poison never drops the player below 1 hp, given `health`).
+    fn tick(&mut self, dt: f32, health: f32) -> f32 {
+        let mut dmg = 0.0f32;
+        let mut hp = health;
+        if self.poison > 0.0 {
+            self.poison -= dt;
+            self.poison_acc += dt;
+            while self.poison_acc >= 0.5 && self.poison > -0.5 {
+                self.poison_acc -= 0.5;
+                if hp > 1.0 {
+                    dmg += 1.0;
+                    hp -= 1.0;
+                }
+            }
+            if self.poison <= 0.0 {
+                self.poison = 0.0;
+                self.poison_acc = 0.0;
+            }
+        }
+        if self.wither > 0.0 {
+            self.wither -= dt;
+            self.wither_acc += dt;
+            while self.wither_acc >= 1.0 && self.wither > -1.0 {
+                self.wither_acc -= 1.0;
+                dmg += 1.0;
+                hp -= 1.0;
+            }
+            if self.wither <= 0.0 {
+                self.wither = 0.0;
+                self.wither_acc = 0.0;
+            }
+        }
+        if self.slowness > 0.0 {
+            self.slowness = (self.slowness - dt).max(0.0);
+            if self.slowness <= 0.0 {
+                self.slowness_level = 0;
+            }
+        }
+        dmg
+    }
+}
+
 /// Vanilla melee knockback strength (blocks/tick), decoded from the
 /// 1.21.11 jar: `hurtServer` passes `0.4f` (plus attacker
 /// attack-knockback, 0 here; resistance 0 for passive mobs), and
@@ -1561,6 +1646,27 @@ fn mob_half_width(kind: EntityKind) -> f32 {
         EntityKind::Phantom => 0.9,
         EntityKind::Enderman => 0.35,
         _ => 0.45,
+    }
+}
+
+/// Spawn size for slime-family mobs (vanilla surface spawns are size 4);
+/// 1 for everything else.
+fn mob_default_size(kind: EntityKind) -> u8 {
+    match kind {
+        EntityKind::Slime | EntityKind::MagmaCube => 4,
+        _ => 1,
+    }
+}
+
+/// Size-aware (height, half_width): slime/magma cube hitboxes scale
+/// with `size` (0.51 blocks per size step, vanilla proportions).
+fn mob_dims(kind: EntityKind, size: u8) -> (f32, f32) {
+    match kind {
+        EntityKind::Slime | EntityKind::MagmaCube => {
+            let s = size.max(1) as f32;
+            (0.51 * s, 0.255 * s)
+        }
+        _ => (mob_height(kind), mob_half_width(kind)),
     }
 }
 
@@ -1708,9 +1814,8 @@ fn mob_ground_top(world: &World, x: f32, z: f32, max_y: i32) -> Option<f32> {
 
 /// True when the mob's AABB (feet `pos`, species height/width) overlaps a
 /// solid cell at that position.
-fn mob_cell_blocked(world: &World, kind: EntityKind, pos: [f32; 3]) -> bool {
-    let h = mob_height(kind);
-    let hw = mob_half_width(kind);
+fn mob_cell_blocked(world: &World, kind: EntityKind, size: u8, pos: [f32; 3]) -> bool {
+    let (h, hw) = mob_dims(kind, size);
     let y0 = pos[1].floor() as i32;
     let y1 = (pos[1] + h - 0.001).floor() as i32;
     let xs = [pos[0] - hw + 0.001, pos[0] + hw - 0.001];
@@ -1733,8 +1838,8 @@ fn mob_cell_blocked(world: &World, kind: EntityKind, pos: [f32; 3]) -> bool {
 /// Solid cells strictly overlapped by a mob AABB (`pos` is the feet
 /// centre, species width/height) - the collision twin of
 /// [`mob_cell_blocked`], inset so a clamped face counts as touching.
-fn mob_solid_colliders(world: &World, kind: EntityKind, pos: [f32; 3]) -> Vec<[i32; 3]> {
-    let hw = mob_half_width(kind);
+fn mob_solid_colliders(world: &World, kind: EntityKind, size: u8, pos: [f32; 3]) -> Vec<[i32; 3]> {
+    let (h, hw) = mob_dims(kind, size);
     let min = [
         pos[0] - hw + MOB_COLLIDE_EPS,
         pos[1],
@@ -1742,7 +1847,7 @@ fn mob_solid_colliders(world: &World, kind: EntityKind, pos: [f32; 3]) -> Vec<[i
     ];
     let max = [
         pos[0] + hw - MOB_COLLIDE_EPS,
-        pos[1] + mob_height(kind) - MOB_COLLIDE_EPS,
+        pos[1] + h - MOB_COLLIDE_EPS,
         pos[2] + hw - MOB_COLLIDE_EPS,
     ];
     let lo = [
@@ -1784,12 +1889,11 @@ fn mob_move_axis(world: &World, mob: &mut Mob, axis: usize) -> bool {
     if mob.vel[axis] == 0.0 {
         return false;
     }
-    let colliders = mob_solid_colliders(world, mob.kind, mob.pos);
+    let colliders = mob_solid_colliders(world, mob.kind, mob.size, mob.pos);
     if colliders.is_empty() {
         return false;
     }
-    let hw = mob_half_width(mob.kind);
-    let h = mob_height(mob.kind);
+    let (h, hw) = mob_dims(mob.kind, mob.size);
     if mob.vel[axis] > 0.0 {
         let boundary = colliders
             .iter()
@@ -1856,7 +1960,12 @@ fn mob_tick(world: &World, mob: &mut Mob) {
     // Jump: grounded, moving, and a wall stopped this tick's move. 0.42 is
     // the vanilla impulse; gravity carries the arc over the one-block
     // ledge - no auto step-up, no teleport.
-    if mob.on_ground && has_input && (blocked_x || blocked_z) {
+    if mob.on_ground
+        && has_input
+        && (blocked_x
+            || blocked_z
+            || matches!(mob.kind, EntityKind::Slime | EntityKind::MagmaCube))
+    {
         mob.vel[1] = MOB_JUMP_VELOCITY;
     }
 
@@ -1919,13 +2028,18 @@ struct Arrow {
     /// Vanilla base damage: hit damage = ceil(|vel| × this) (player
     /// arrows 2.0; skeleton arrows from the mob formula at fire time).
     base_damage: f32,
+    /// Status effect applied on a player hit: 0 none, 1 slowness
+    /// (stray), 2 poison (bogged). LAN ArrowSpawn carries no effect
+    /// yet (clients decode hostile arrows as plain).
+    effect: u8,
 }
 
 /// What one mob tick produced for the caller to apply: player hits
-/// `(attacker_pos, damage)` and creeper explosions `(centre, kind)`.
+/// `(attacker_pos, damage, kind)` (kind drives status effects) and
+/// creeper explosions `(centre, kind)`.
 #[derive(Default)]
 struct MobEvents {
-    hits: Vec<([f32; 3], f32)>,
+    hits: Vec<([f32; 3], f32, EntityKind)>,
     explosions: Vec<([f32; 3], EntityKind)>,
     /// Hostile arrows loosed this tick (LAN ArrowSpawn broadcast).
     arrow_spawns: Vec<Arrow>,
@@ -2042,7 +2156,7 @@ fn step_arrows(
     arrows: &mut Vec<Arrow>,
     mobs: &mut Vec<Mob>,
     player_pos: [f32; 3],
-    player_hits: &mut Vec<([f32; 3], f32)>,
+    player_hits: &mut Vec<([f32; 3], f32, u8)>,
     mob_hits: &mut Vec<(u64, f32, [f32; 2])>,
 ) -> Vec<usize> {
     let mut deaths = Vec::new();
@@ -2075,11 +2189,12 @@ fn step_arrows(
                     if m.death_timer > 0.0 {
                         continue;
                     }
-                    let hw = mob_half_width(m.kind) + 0.1;
+                    let (mh, mhw) = mob_dims(m.kind, m.size);
+                    let hw = mhw + 0.1;
                     if a.pos[0] > m.pos[0] - hw
                         && a.pos[0] < m.pos[0] + hw
                         && a.pos[1] > m.pos[1]
-                        && a.pos[1] < m.pos[1] + mob_height(m.kind)
+                        && a.pos[1] < m.pos[1] + mh
                         && a.pos[2] > m.pos[2] - hw
                         && a.pos[2] < m.pos[2] + hw
                     {
@@ -2119,7 +2234,11 @@ fn step_arrows(
                     && a.pos[2] < player_pos[2] + hw
                 {
                     let spd = (a.vel[0] * a.vel[0] + a.vel[1] * a.vel[1] + a.vel[2] * a.vel[2]).sqrt();
-                    player_hits.push((a.pos, (spd * a.base_damage).ceil().max(0.0)));
+                    player_hits.push((
+                        a.pos,
+                        (spd * a.base_damage).ceil().max(0.0),
+                        a.effect,
+                    ));
                     a.stuck = true;
                 }
             }
@@ -2148,7 +2267,7 @@ fn update_mobs(
     arrows: &mut Vec<Arrow>,
     night: bool,
 ) -> MobEvents {
-    let mut hits: Vec<([f32; 3], f32)> = Vec::new();
+    let mut hits: Vec<([f32; 3], f32, EntityKind)> = Vec::new();
     let mut explosions: Vec<([f32; 3], EntityKind)> = Vec::new();
     let mut arrow_spawns: Vec<Arrow> = Vec::new();
     let dt = dt.clamp(0.0, MAX_DT);
@@ -2245,6 +2364,11 @@ fn update_mobs(
                             stuck: false,
                             age: 0.0,
                             base_damage,
+                            effect: match m.kind {
+                                EntityKind::Stray => 1,
+                                EntityKind::Bogged => 2,
+                                _ => 0,
+                            },
                         };
                         arrow_spawns.push(arrow);
                         arrows.push(arrow);
@@ -2307,6 +2431,7 @@ fn update_mobs(
                             EntityKind::Warden => 12.0,
                             _ => 2.0,
                         },
+                        m.kind,
                     ));
                     m.attack_cooldown = 1.0;
                     m.swing_timer = 0.3;
@@ -2343,6 +2468,16 @@ fn update_mobs(
                 if m.health <= 0.0 && m.death_timer <= 0.0 {
                     m.death_timer = MOB_DEATH_TIME;
                 }
+            }
+        }
+
+        // Witch regeneration (v1.0.0-alpha.3): witches heal 1 hp per
+        // 2s while hurt (jar: potion of healing/regen self-buffs).
+        if m.kind == EntityKind::Witch && m.health > 0.0 && m.health < mob_max_health(m.kind) {
+            m.effect_timer += dt;
+            if m.effect_timer >= 2.0 {
+                m.effect_timer = 0.0;
+                m.health = (m.health + 1.0).min(mob_max_health(m.kind));
             }
         }
 
@@ -2478,7 +2613,7 @@ fn update_mobs(
                 ];
                 let dd_len = (dd[0] * dd[0] + dd[1] * dd[1] + dd[2] * dd[2]).sqrt();
                 if dd_len < 1.8 && m.attack_cooldown <= 0.0 {
-                    hits.push((m.pos, dmg));
+                    hits.push((m.pos, dmg, m.kind));
                     m.attack_cooldown = 1.0;
                     m.swing_timer = 0.3;
                 }
@@ -2580,6 +2715,8 @@ fn try_spawn_mob(
             invuln_time: 0.0,
             last_hurt: 0.0,
             swing_timer: 0.0,
+        size: mob_default_size(kind),
+        effect_timer: 0.0,
     })
 }
 
@@ -2647,6 +2784,8 @@ fn make_mob(kind: EntityKind, pos: [f32; 3], yaw: f32) -> Mob {
         invuln_time: 0.0,
         last_hurt: 0.0,
         swing_timer: 0.0,
+        size: mob_default_size(kind),
+        effect_timer: 0.0,
     }
 }
 
@@ -2710,6 +2849,8 @@ fn try_spawn_hostile(
             invuln_time: 0.0,
             last_hurt: 0.0,
             swing_timer: 0.0,
+        size: mob_default_size(kind),
+        effect_timer: 0.0,
     })
 }
 
@@ -2762,7 +2903,9 @@ fn mob_spawn_cell_ok(world: &World, kind: EntityKind, x: f32, top: f32, z: f32) 
     if world.get_block(bx, by, bz) != Block::Air {
         return false;
     }
-    if mob_height(kind) > 1.0 && world.get_block(bx, by + 1, bz).is_solid() {
+    if mob_dims(kind, mob_default_size(kind)).0 > 1.0
+        && world.get_block(bx, by + 1, bz).is_solid()
+    {
         return false;
     }
     true
@@ -4851,6 +4994,8 @@ struct App {
     mobs: Vec<Mob>,
     /// Seconds until the next spawn attempt.
     mob_spawn_timer: f32,
+    /// Active player status effects (poison/wither/slowness).
+    player_effects: PlayerEffects,
     /// xorshift64* state for wander/spawn rolls (seeded from the clock).
     mob_rng: u64,
     /// Short-lived particles (hearts, poofs). Runtime-only, cleared on
@@ -5049,6 +5194,7 @@ impl App {
             mobs: Vec::new(),
             particles: Vec::new(),
             mob_spawn_timer: 1.0,
+            player_effects: PlayerEffects::default(),
             mob_rng: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map(|d| d.as_nanos() as u64)
@@ -5467,7 +5613,7 @@ impl App {
         }
     }
 
-    fn mob_death_rewards(&mut self, kind: EntityKind, pos: [f32; 3]) {
+    fn mob_death_rewards(&mut self, kind: EntityKind, size: u8, pos: [f32; 3]) {
         let roll = mob_rand(&mut self.mob_rng);
         if !self.is_creative() {
             self.xp = self.xp.saturating_add(mob_xp(kind, roll));
@@ -5479,6 +5625,31 @@ impl App {
                 pos,
                 self.mob_rng.wrapping_add(k),
             );
+        }
+        // Slime split (vanilla): a size>1 slime bursts into four of
+        // the next size down and drops nothing itself; size-1 slimes
+        // drop their balls below.
+        if matches!(kind, EntityKind::Slime | EntityKind::MagmaCube) && size > 1 {
+            for (ox, oz) in [(0.3f32, 0.3f32), (-0.3, 0.3), (0.3, -0.3), (-0.3, -0.3)] {
+                let mut child = make_mob(
+                    kind,
+                    [pos[0] + ox, pos[1], pos[2] + oz],
+                    mob_rand_f32(&mut self.mob_rng) * 360.0,
+                );
+                child.size = size / 2;
+                child.id = self.next_mob_id;
+                self.next_mob_id += 1;
+                if self.lan_hosting && self.net_writer.is_some() {
+                    self.net_send(net::NetMsg::MobSpawn {
+                        id: child.id,
+                        kind: format!("{:?}", child.kind),
+                        pos: child.pos,
+                        yaw: child.yaw,
+                    });
+                }
+                self.mobs.push(child);
+            }
+            return;
         }
         if !self.is_creative() {
             for (item, count) in mob_drops(kind, roll) {
@@ -5630,11 +5801,11 @@ impl App {
             }
         }
         for i in dead {
-            let (kind, pos) = {
+            let (kind, size, pos) = {
                 let m = &self.mobs[i];
-                (m.kind, [m.pos[0], m.pos[1] + 0.4, m.pos[2]])
+                (m.kind, m.size, [m.pos[0], m.pos[1] + 0.4, m.pos[2]])
             };
-            self.mob_death_rewards(kind, pos);
+            self.mob_death_rewards(kind, size, pos);
         }
         self.world.apply_light_dirty();
         let coords: Vec<(i32, i32)> = chunks.into_iter().collect();
@@ -5712,6 +5883,7 @@ impl App {
             stuck: false,
             age: 0.0,
             base_damage: 2.0,
+            effect: 0,
         });
         if !self.is_creative() {
             self.inventory.damage_selected_tool();
@@ -5809,7 +5981,7 @@ impl App {
                 }
             }
             self.mobs.retain(|m| m.health > 0.0 || m.death_timer > 0.0);
-            let mut arrow_player_hits: Vec<([f32; 3], f32)> = Vec::new();
+            let mut arrow_player_hits: Vec<([f32; 3], f32, u8)> = Vec::new();
             let mut mob_hits: Vec<(u64, f32, [f32; 2])> = Vec::new();
             let _ = step_arrows(
                 &self.world,
@@ -5820,8 +5992,13 @@ impl App {
                 &mut mob_hits,
             );
             if !self.is_creative() {
-                for (from, dmg) in arrow_player_hits {
+                for (from, dmg, effect) in arrow_player_hits {
                     self.survival.damage(dmg);
+                    match effect {
+                        1 => self.player_effects.apply_slowness(8.0, 2),
+                        2 => self.player_effects.apply_poison(11.0),
+                        _ => {}
+                    }
                     let dx = self.player.pos[0] - from[0];
                     let dz = self.player.pos[2] - from[2];
                     let len = (dx * dx + dz * dz).sqrt().max(1e-3);
@@ -5856,8 +6033,14 @@ impl App {
             night,
         );
         if !self.is_creative() {
-            for (from, dmg) in &events.hits {
+            for (from, dmg, kind) in &events.hits {
                 self.survival.damage(*dmg);
+                // Contact status effects (v1.0.0-alpha.3).
+                match kind {
+                    EntityKind::CaveSpider => self.player_effects.apply_poison(8.0),
+                    EntityKind::WitherSkeleton => self.player_effects.apply_wither(10.0),
+                    _ => {}
+                }
                 let dx = self.player.pos[0] - from[0];
                 let dz = self.player.pos[2] - from[2];
                 let len = (dx * dx + dz * dz).sqrt().max(1e-3);
@@ -5868,9 +6051,9 @@ impl App {
         }
         for (pos, kind) in events.explosions {
             self.explode(pos);
-            self.mob_death_rewards(kind, [pos[0], pos[1] + 0.4, pos[2]]);
+            self.mob_death_rewards(kind, 1, [pos[0], pos[1] + 0.4, pos[2]]);
         }
-        let mut arrow_player_hits: Vec<([f32; 3], f32)> = Vec::new();
+        let mut arrow_player_hits: Vec<([f32; 3], f32, u8)> = Vec::new();
         let mut arrow_mob_hits: Vec<(u64, f32, [f32; 2])> = Vec::new();
         let arrow_deaths = step_arrows(
             &self.world,
@@ -5891,8 +6074,13 @@ impl App {
             }
         }
         if !self.is_creative() {
-            for (from, dmg) in arrow_player_hits {
+            for (from, dmg, effect) in arrow_player_hits {
                 self.survival.damage(dmg);
+                match effect {
+                    1 => self.player_effects.apply_slowness(8.0, 2),
+                    2 => self.player_effects.apply_poison(11.0),
+                    _ => {}
+                }
                 let dx = self.player.pos[0] - from[0];
                 let dz = self.player.pos[2] - from[2];
                 let len = (dx * dx + dz * dz).sqrt().max(1e-3);
@@ -5902,8 +6090,8 @@ impl App {
         }
         for i in arrow_deaths {
             if let Some(m) = self.mobs.get(i) {
-                let (kind, pos) = (m.kind, [m.pos[0], m.pos[1] + 0.4, m.pos[2]]);
-                self.mob_death_rewards(kind, pos);
+                let (kind, size, pos) = (m.kind, m.size, [m.pos[0], m.pos[1] + 0.4, m.pos[2]]);
+                self.mob_death_rewards(kind, size, pos);
             }
         }
         self.mob_spawn_timer -= dt;
@@ -6011,9 +6199,9 @@ impl App {
             if m.death_timer > 0.0 {
                 continue;
             }
-            let hw = mob_half_width(m.kind);
+            let (mh, hw) = mob_dims(m.kind, m.size);
             let min = [m.pos[0] - hw, m.pos[1], m.pos[2] - hw];
-            let max = [m.pos[0] + hw, m.pos[1] + mob_height(m.kind), m.pos[2] + hw];
+            let max = [m.pos[0] + hw, m.pos[1] + mh, m.pos[2] + hw];
             if let Some(t) = ray_aabb(eye, dir, min, max) {
                 if t <= block_dist && best.map_or(true, |(_, bt)| t < bt) {
                     best = Some((i, t));
@@ -6201,8 +6389,8 @@ impl App {
                 self.mobs[i].pos[1] + 0.4,
                 self.mobs[i].pos[2],
             ];
-            let kind = self.mobs[i].kind;
-            self.mob_death_rewards(kind, pos);
+            let (kind, size) = (self.mobs[i].kind, self.mobs[i].size);
+            self.mob_death_rewards(kind, size, pos);
         }
     }
 
@@ -6229,7 +6417,7 @@ impl App {
         self.mobs[i].state_timer = 10.0;
         let pos = [
             self.mobs[i].pos[0],
-            self.mobs[i].pos[1] + mob_height(kind) * 0.8,
+            self.mobs[i].pos[1] + mob_dims(kind, self.mobs[i].size).0 * 0.8,
             self.mobs[i].pos[2],
         ];
         let seed = self.mob_rng;
@@ -7300,6 +7488,8 @@ impl App {
                                 invuln_time: 0.0,
                                 last_hurt: 0.0,
                                 swing_timer: 0.0,
+                                size: mob_default_size(k),
+                                effect_timer: 0.0,
                             });
                         }
                     }
@@ -7342,7 +7532,7 @@ impl App {
                             spawn_crit_burst(&mut self.particles, at, &mut self.rng_state);
                         }
                     }
-                    let mut died: Option<(EntityKind, [f32; 3])> = None;
+                    let mut died: Option<(EntityKind, u8, [f32; 3])> = None;
                     if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
                         if m.death_timer <= 0.0 {
                             let applied = mob_hurt(m, damage);
@@ -7367,12 +7557,16 @@ impl App {
                             }
                             if m.health <= 0.0 && m.death_timer <= 0.0 {
                                 m.death_timer = MOB_DEATH_TIME;
-                                died = Some((m.kind, [m.pos[0], m.pos[1] + 0.4, m.pos[2]]));
+                                died = Some((
+                                    m.kind,
+                                    m.size,
+                                    [m.pos[0], m.pos[1] + 0.4, m.pos[2]],
+                                ));
                             }
                         }
                     }
-                    if let Some((kind, pos)) = died {
-                        self.mob_death_rewards(kind, pos);
+                    if let Some((kind, size, pos)) = died {
+                        self.mob_death_rewards(kind, size, pos);
                         self.net_send(net::NetMsg::MobDespawn { id });
                     }
                 }
@@ -7388,6 +7582,7 @@ impl App {
                         stuck: false,
                         age: 0.0,
                         base_damage,
+                        effect: 0,
                     });
                 }
                 NetEvent::Hit { damage, dir, crit } => {
@@ -10093,6 +10288,7 @@ impl App {
 
         let keys_el = stream_t0.elapsed();
         if playing {
+            self.player.speed_factor = self.player_effects.speed_factor();
             let pos_before = self.player.pos;
             let events = self.player.update(&self.world, &self.input, dt);
 
@@ -10211,6 +10407,20 @@ impl App {
                         [feet[0], feet[1] + 0.1, feet[2]],
                         self.rng_state.wrapping_add(0x1A9D),
                     );
+                }
+                // Status-effect damage (poison floors at 1 hp inside
+                // the tick; wither can kill) before the survival tick
+                // and the death check below.
+                let effect_dmg = if self.is_creative() {
+                    // Creative players take no effect damage (timers
+                    // still advance below via a zero-health tick? no:
+                    // skip entirely to keep creative clean).
+                    self.player_effects.tick(dt, f32::INFINITY)
+                } else {
+                    self.player_effects.tick(dt, self.survival.health)
+                };
+                if effect_dmg > 0.0 && !self.is_creative() {
+                    self.survival.damage(effect_dmg);
                 }
                 self.survival.tick(dt);
                 // v0.33 hurt flash trigger: any health drop lights it.
@@ -10658,7 +10868,7 @@ impl App {
         if self.screen().is_none() {
             if let Some(kind) = self.entity_preview {
                 let pos = entity_preview_feet(&self.world, &self.player);
-                let cell = entity_light_cell(pos, mob_height(kind));
+                let cell = entity_light_cell(pos, mob_dims(kind, mob_default_size(kind)).0);
                 let light = [
                     self.world.light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
                     self.world.block_light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
@@ -10687,7 +10897,7 @@ impl App {
                 entity_preview.push((kind, base, wool));
             }
             for m in &self.mobs {
-                let cell = entity_light_cell(m.pos, mob_height(m.kind));
+                let cell = entity_light_cell(m.pos, mob_dims(m.kind, m.size).0);
                 // Hurt mobs carry the red-flash marker (negative hurt
                 // fraction) in the block-light channel.
                 let light = if m.hurt_timer > 0.0 {
@@ -10757,6 +10967,14 @@ impl App {
                 } else {
                     None
                 };
+                // Slime-family visual size (hitbox comes from
+                // mob_dims; the jar model is authored at size 4).
+                if matches!(m.kind, EntityKind::Slime | EntityKind::MagmaCube) {
+                    let s = m.size as f32 / 4.0;
+                    if (s - 1.0).abs() > 1e-4 {
+                        scale_vertices_about_axes(&mut base, m.pos, [s, s, s]);
+                    }
+                }
                 if m.death_timer > 0.0 {
                     // Jar `LivingEntityRenderer.setupRotations`: tip by
                     // sqrt(clamp((deathTime-1)/20*1.6)) * 90°, deathTime
@@ -12613,6 +12831,7 @@ mod tests {
             stuck: false,
             age: 0.0,
             base_damage: 2.0,
+            effect: 0,
         }];
         let mut hits = Vec::new();
         let mut deaths = Vec::new();
@@ -12636,6 +12855,7 @@ mod tests {
             stuck: false,
             age: 0.0,
             base_damage: 2.0,
+            effect: 0,
         };
         deaths = step_arrows(&w, &mut arrows, &mut mobs, [0.0, 0.0, 0.0], &mut hits, &mut Vec::new());
         assert_eq!(deaths, vec![0], "lethal arrow records the death index");
@@ -14323,6 +14543,8 @@ mod tests {
             invuln_time: 0.0,
             last_hurt: 0.0,
             swing_timer: 0.0,
+            size: mob_default_size(kind),
+            effect_timer: 0.0,
         }
     }
 
@@ -14538,6 +14760,68 @@ mod tests {
     }
 
     #[test]
+    fn player_effects_poison_floors_wither_kills_slowness_slows() {
+        let mut fx = PlayerEffects::default();
+        fx.apply_poison(5.0);
+        // 3 seconds at 1.0 hp: poison must never drop below 1.
+        let mut hp = 3.0f32;
+        for _ in 0..60 {
+            let d = fx.tick(0.05, hp);
+            hp -= d;
+        }
+        assert_eq!(hp, 1.0, "poison floors at 1 hp");
+        assert_eq!(fx.speed_factor(), 1.0);
+        fx.apply_slowness(8.0, 2);
+        assert!((fx.speed_factor() - 0.7225).abs() < 1e-4, "slowness II = x0.85^2");
+        fx.apply_wither(3.0);
+        let mut hp = 2.0f32;
+        for _ in 0..60 {
+            let d = fx.tick(0.05, hp);
+            hp -= d;
+            if hp <= 0.0 {
+                break;
+            }
+        }
+        assert!(hp <= 0.0, "wither must be lethal, hp={hp}");
+    }
+
+    #[test]
+    fn slime_dims_scale_with_size_and_split_sizes() {
+        assert_eq!(mob_dims(EntityKind::Slime, 4), (2.04, 1.02));
+        assert_eq!(mob_dims(EntityKind::Slime, 2), (1.02, 0.51));
+        assert_eq!(mob_dims(EntityKind::MagmaCube, 1), (0.51, 0.255));
+        assert_eq!(mob_dims(EntityKind::Zombie, 1), (1.95, 0.45));
+        assert_eq!(mob_default_size(EntityKind::Slime), 4);
+        assert_eq!(mob_default_size(EntityKind::Zombie), 1);
+    }
+
+    #[test]
+    fn witch_regenerates_when_hurt() {
+        let w = item_floor_world();
+        let mut mobs = vec![mob_of(EntityKind::Witch, [8.5, 11.0, 8.5])];
+        mobs[0].health = 10.0;
+        let mut rng = 11u64;
+        let mut arrows = Vec::new();
+        for _ in 0..60 {
+            update_mobs(
+                &w,
+                &mut mobs,
+                [40.5, 11.0, 8.5],
+                false,
+                0.05,
+                &mut rng,
+                &mut arrows,
+                true,
+            );
+        }
+        assert!(
+            mobs[0].health > 10.0,
+            "witch must regenerate over 3s, hp={}",
+            mobs[0].health
+        );
+    }
+
+    #[test]
     fn mob_falls_and_lands_on_the_floor() {
         let w = item_floor_world(); // floor top at y=11
         let mut m = mob_of(EntityKind::Pig, [8.5, 20.0, 8.5]);
@@ -14651,7 +14935,7 @@ mod tests {
             step_mob(&w, &mut m, 1.0 / 60.0);
             max_y = max_y.max(m.pos[1]);
             assert!(
-                !mob_cell_blocked(&w, m.kind, m.pos),
+                !mob_cell_blocked(&w, m.kind, m.size, m.pos),
                 "tick {tick}: mob inside a solid block at {:?}",
                 m.pos
             );

@@ -1,0 +1,53 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-alpha.3-effects",
+    "previous_version": "1.0.0-alpha.2-spawneggs",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "4C16984ADA55B0EB7164BDF49A6D6C3624DE837B8227327A954AC9168AD66544",
+        "bytes": 30715827,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Sistema de efeitos do jogador (v1.0.0-alpha.3): PlayerEffects com veneno (1 dano/0.5s, piso em 1 HP), wither (1 dano/s, letal) e lentidao (multiplicador de movimento x0.85^nivel via Player.speed_factor na fisica). Fontes: mordida da cave spider (veneno 8s), espadada do wither skeleton (wither 10s), flechas do stray (lentidao II 8s) e do bogged (veneno 11s) — Arrow carrega o efeito ate o impacto. Bruxa se regenera 1 HP/2s enquanto ferida.",
+        "Slimes com tamanho e split: campo size por mob (4/2/1), hitbox escala 0.51*size, hop continuo ao se mover, visual escalado na renderizacao (escala sobre os pes), e morte de size>1 divide em 4 filhos do proximo tamanho sem drops (XP da morte mantido); size 1 dropa as slime balls normais. Magma cube divide igual (drops completos vem com o Nether).",
+        "Ovos de invocacao (v1.0.0-alpha.2, empilhado): Item::SpawnEgg(kind) para as 23 especies modeladas, tiles 159-181 no atlas expandido para 192 (256x192), clique direito invoca na face mirada consumindo 1 ovo fora do criativo, aba Spawn Eggs no criativo."
+    ],
+    "mechanics_note": "Roster hostil completo (v1.0.0-alpha.1), ovos (alpha.2), fonte do jar (v0.35.10) empilhados sem regressao.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 376,
+        "bin": 184,
+        "total": 560
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites completas verdes (lib 376 + bin 184). Testes novos pinam: veneno com piso em 1 HP, wither letal, fator de lentidao II, dimensoes de slime por tamanho, regeneracao da bruxa em update_mobs real. Capturas anteriores da alpha.1/alpha.2 (phantom/slime em runtime, paleta criativa) seguem validas."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: aba Spawn Eggs no criativo; /summon <mob> invoca qualquer especie."
+    },
+    "scope_notes": [
+        "Clean-room mantido: efeitos sao comportamento derivado do jar; nenhum asset embutido."
+    ],
+    "known_limitations": [
+        "Efeitos ainda sem sprites/overlays de HUD (coracao venenoso etc. chegam com as variantes de coracao do HUD); flechas hostis via LAN nao carregam efeito ainda (protocolo).",
+        "Fidelidade fina pendente: squash do slime no hop, escala visual de wither skeleton/warden, cabecas illager/bruxa exatas, sonic boom do warden, pocoes da bruxa de verdade, feitiros/vex do evocador.",
+        "Geracao de mundo nao-identica ainda e o proximo bloco grande (docs/roadmap-1.0.md). GL cisalhando (adiado), F5 frontal suspenso."
+    ],
+    "roadmap": [
+        "beta.1: worldgen identica por seed ao jar 26.x (Y Java, noise/densidade do jar, biomas incl. deep dark/lush caves/picos gigantes, estruturas) com contagem de divergencias por chunk",
+        "hostis dimension-bound com Nether/End (ghast, blaze, piglins, guardioes, shulker, vex, ravager, dragao)",
+        "rc multiplayer: LAN endurecida -> protocolo Java -> servidor dedicado"
+    ]
+}

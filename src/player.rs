@@ -193,6 +193,11 @@ pub struct Player {
     /// Sneaking (Shift) while not flying; driven by `InputState::sneak`
     /// on every `update`, never persisted in saves.
     pub sneaking: bool,
+    /// Movement-speed multiplier (status effects, e.g. Slowness);
+    /// 1.0 = unmodified. Set by the App every frame from its effect
+    /// state; scales ground the air acceleration like the vanilla
+    /// MOVEMENT_SPEED attribute modifier would.
+    pub speed_factor: f32,
     /// Highest feet Y reached in the current airborne stretch (fall peak).
     peak_y: f32,
     /// Leftover fraction of a physics tick carried between `update` calls.
@@ -217,6 +222,7 @@ impl Player {
             flying: false,
             sprinting: false,
             sneaking: false,
+            speed_factor: 1.0,
             peak_y: spawn[1],
             tick_accumulator: 0.0,
             no_jump_delay: 0,
@@ -420,6 +426,7 @@ impl Player {
             if self.sneaking {
                 accel *= SNEAKING_SPEED_ATTR;
             }
+            accel *= self.speed_factor;
             v[0] += wish_x * accel;
             v[2] += wish_z * accel;
         }
