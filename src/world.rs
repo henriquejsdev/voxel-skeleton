@@ -873,9 +873,16 @@ impl World {
 
     /// Jar biome name at a position (beta.4): multi-noise selection
     /// over the climate axes + depth density at `y` (index Y).
+    /// Beta.5.4: axes sampled at quart-rounded coords and depth
+    /// uses the offset *density spline* (jar `depth` node), not
+    /// the raw offset noise — the audit showed ±0.5-1.0 depth
+    /// error from the noise shortcut.
     pub fn jar_biome_at(&self, x: i32, y: i32, z: i32) -> &'static str {
-        let s = self.climate.sample(x, z);
-        let depth = self.climate.depth_at(x, y - 64, z);
+        let s = self.climate.sample(x & !3, z & !3);
+        let off = self
+            .density
+            .eval(&crate::density_data::NODE_OFFSET, x as f64, 0.0, z as f64);
+        let depth = crate::climate::depth_at(y - 64, off);
         let cf = crate::multinoise::ColumnFitness::new(
             s.temperature,
             s.humidity,
@@ -1935,8 +1942,10 @@ impl World {
                     col_cf.push(crate::multinoise::ColumnFitness::new(0.0, 0.0, 0.0, 0.0, 0.0));
                     continue;
                 }
-                let s = self.climate.sample(wx, wz);
-                let off = self.climate.offset_at(wx, wz);
+                let s = self.climate.sample(wx & !3, wz & !3);
+                let off = self
+                    .density
+                    .eval(&crate::density_data::NODE_OFFSET, wx as f64, 0.0, wz as f64);
                 col_off[idx] = off;
                 col_dd[idx] = (-1.0..=-0.375).contains(&s.erosion);
                 col_lush[idx] = s.humidity >= 0.5;

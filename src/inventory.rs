@@ -50,6 +50,11 @@ pub enum Item {
     IronPickaxe,
     IronAxe,
     IronSword,
+    // beta.5.4 diamond tier + flint and steel (tiles 185-188).
+    DiamondPickaxe,
+    DiamondAxe,
+    DiamondSword,
+    FlintAndSteel,
     CookedPorkchop,
     CookedBeef,
     CookedChicken,
@@ -203,6 +208,10 @@ impl Item {
             Item::GoldIngot => "minecraft:gold_ingot",
             Item::Charcoal => "minecraft:charcoal",
             Item::IronPickaxe => "minecraft:iron_pickaxe",
+            Item::DiamondPickaxe => "minecraft:diamond_pickaxe",
+            Item::DiamondAxe => "minecraft:diamond_axe",
+            Item::DiamondSword => "minecraft:diamond_sword",
+            Item::FlintAndSteel => "minecraft:flint_and_steel",
             Item::IronAxe => "minecraft:iron_axe",
             Item::IronSword => "minecraft:iron_sword",
             Item::CookedPorkchop => "minecraft:cooked_porkchop",
@@ -338,6 +347,10 @@ impl Item {
             "minecraft:gold_ingot" => Some(Item::GoldIngot),
             "minecraft:charcoal" => Some(Item::Charcoal),
             "minecraft:iron_pickaxe" => Some(Item::IronPickaxe),
+            "minecraft:diamond_pickaxe" => Some(Item::DiamondPickaxe),
+            "minecraft:diamond_axe" => Some(Item::DiamondAxe),
+            "minecraft:diamond_sword" => Some(Item::DiamondSword),
+            "minecraft:flint_and_steel" => Some(Item::FlintAndSteel),
             "minecraft:iron_axe" => Some(Item::IronAxe),
             "minecraft:iron_sword" => Some(Item::IronSword),
             "minecraft:cooked_porkchop" => Some(Item::CookedPorkchop),
@@ -434,6 +447,10 @@ impl Item {
             Item::IronPickaxe => 99,
             Item::IronAxe => 100,
             Item::IronSword => 101,
+            Item::DiamondPickaxe => 185,
+            Item::DiamondAxe => 186,
+            Item::DiamondSword => 187,
+            Item::FlintAndSteel => 188,
             Item::CookedPorkchop => 102,
             Item::CookedBeef => 103,
             Item::CookedChicken => 104,
@@ -461,6 +478,8 @@ impl Item {
             Item::WoodenPickaxe | Item::WoodenAxe | Item::WoodenSword => Some(59),
             Item::StonePickaxe | Item::StoneAxe | Item::StoneSword => Some(131),
             Item::IronPickaxe | Item::IronAxe | Item::IronSword => Some(250),
+            Item::DiamondPickaxe | Item::DiamondAxe | Item::DiamondSword => Some(1561),
+            Item::FlintAndSteel => Some(64),
             Item::Bow => Some(384),
             _ => None,
         }
@@ -478,6 +497,9 @@ impl Item {
                 | Item::IronPickaxe
                 | Item::IronAxe
                 | Item::IronSword
+                | Item::DiamondPickaxe
+                | Item::DiamondAxe
+                | Item::DiamondSword
                 | Item::Bow
         )
     }
@@ -495,6 +517,10 @@ impl Item {
             Item::IronSword => 6.0,
             Item::IronPickaxe => 4.0,
             Item::IronAxe => 9.0,
+            // Jar attack damage: diamond sword 7, pickaxe 5, axe 9.
+            Item::DiamondSword => 7.0,
+            Item::DiamondPickaxe => 5.0,
+            Item::DiamondAxe => 9.0,
             _ => 1.0,
         }
     }
@@ -517,6 +543,22 @@ impl Item {
     }
 
     pub fn tool_speed_for(&self, block: Block) -> u32 {
+        // Diamond tier (beta.5.4): mirrors iron coverage at speed
+        // 8 (jar diamond mining speed), incl. obsidian.
+        if matches!(self, Item::DiamondPickaxe) {
+            return if block == Block::Obsidian || Item::IronPickaxe.tool_speed_for(block) > 1 {
+                8
+            } else {
+                1
+            };
+        }
+        if matches!(self, Item::DiamondAxe) {
+            return if Item::IronAxe.tool_speed_for(block) > 1 {
+                8
+            } else {
+                1
+            };
+        }
         match (self, block) {
             (
                 Item::WoodenPickaxe,
@@ -762,6 +804,15 @@ impl Item {
     }
 
     pub fn is_correct_tool_for(&self, block: Block) -> bool {
+        // Diamond tier delegates to iron coverage, plus obsidian
+        // (needs diamond pickaxe in vanilla, beta.5.4).
+        if matches!(self, Item::DiamondPickaxe) {
+            return block == Block::Obsidian
+                || Item::IronPickaxe.is_correct_tool_for(block);
+        }
+        if matches!(self, Item::DiamondAxe) {
+            return Item::IronAxe.is_correct_tool_for(block);
+        }
         match (self, block) {
             // Jar-audit harvest tiers (v0.27): wooden pick drops nothing
             // from iron-tier ores, stone pick nothing from iron-tier+.
@@ -878,6 +929,8 @@ impl Item {
 pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
     let correct_tool = held.is_some_and(|item| item.is_correct_tool_for(block));
     match block {
+        // Fire drops nothing (beta.5.4).
+        Block::Fire | Block::Air => Vec::new(),
         Block::Grass | Block::Dirt => vec![Item::Block(Block::Dirt)],
         Block::Sand => vec![Item::Block(Block::Sand)],
         Block::Stone | Block::Cobblestone => {

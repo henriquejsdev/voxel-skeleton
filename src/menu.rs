@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the title footer and the F3
 /// debug overlay (kept in sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.5.3";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.5.4";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -6209,6 +6209,10 @@ fn creative_palette(tab: CreativeTab, query: &str, lang: Lang) -> Vec<ItemStack>
             Item::IronPickaxe,
             Item::IronAxe,
             Item::IronSword,
+            Item::DiamondPickaxe,
+            Item::DiamondAxe,
+            Item::DiamondSword,
+            Item::FlintAndSteel,
         ] {
             push(item, &mut out);
         }
@@ -7388,7 +7392,7 @@ struct RecipeBookEntry {
 }
 
 /// The game's 7 recipes in display form (see [`RecipeBookEntry`]).
-const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 46] = [
+const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 50] = [
     RecipeBookEntry { pattern: &["L"], result: Item::Block(Block::Planks), result_count: 4, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["P", "P"], result: Item::Stick, result_count: 4, tab: RecipeTab::Tools },
     RecipeBookEntry { pattern: &["PP", "PP"], result: Item::Block(Block::CraftingTable), result_count: 1, tab: RecipeTab::Blocks },
@@ -7401,6 +7405,10 @@ const RECIPE_BOOK_ENTRIES: [RecipeBookEntry; 46] = [
     RecipeBookEntry { pattern: &["III", "_S_", "_S_"], result: Item::IronPickaxe, result_count: 1, tab: RecipeTab::Tools },
     RecipeBookEntry { pattern: &["II", "IS", "_S"], result: Item::IronAxe, result_count: 1, tab: RecipeTab::Tools },
     RecipeBookEntry { pattern: &["I", "I", "S"], result: Item::IronSword, result_count: 1, tab: RecipeTab::Tools },
+    RecipeBookEntry { pattern: &["DDD", "_S_", "_S_"], result: Item::DiamondPickaxe, result_count: 1, tab: RecipeTab::Tools },
+    RecipeBookEntry { pattern: &["DD", "DS", "_S"], result: Item::DiamondAxe, result_count: 1, tab: RecipeTab::Tools },
+    RecipeBookEntry { pattern: &["D", "D", "S"], result: Item::DiamondSword, result_count: 1, tab: RecipeTab::Tools },
+    RecipeBookEntry { pattern: &["_I", "IN"], result: Item::FlintAndSteel, result_count: 1, tab: RecipeTab::Tools },
     RecipeBookEntry { pattern: &["P__", "PP_", "PPP"], result: Item::Block(Block::OakStairsSouth), result_count: 4, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["C__", "CC_", "CCC"], result: Item::Block(Block::CobbleStairsSouth), result_count: 4, tab: RecipeTab::Blocks },
     RecipeBookEntry { pattern: &["PPP"], result: Item::Block(Block::OakSlab), result_count: 6, tab: RecipeTab::Blocks },
@@ -7446,6 +7454,7 @@ fn recipe_legend_item(ch: char) -> Option<Item> {
         'S' => Some(Item::Stick),
         'L' => Some(Item::Block(Block::Log)),
         'I' => Some(Item::IronIngot),
+        'D' => Some(Item::Diamond),
         'B' => Some(Item::Block(Block::BirchPlanks)),
         'F' => Some(Item::Block(Block::SprucePlanks)),
         'T' => Some(Item::StringItem),
@@ -8604,6 +8613,10 @@ fn item_name(lang: Lang, item: Item) -> &'static str {
         Item::IronPickaxe => t(lang, "Picareta de ferro", "Iron Pickaxe"),
         Item::IronAxe => t(lang, "Machado de ferro", "Iron Axe"),
         Item::IronSword => t(lang, "Espada de ferro", "Iron Sword"),
+        Item::DiamondPickaxe => t(lang, "Picareta de diamante", "Diamond Pickaxe"),
+        Item::DiamondAxe => t(lang, "Machado de diamante", "Diamond Axe"),
+        Item::DiamondSword => t(lang, "Espada de diamante", "Diamond Sword"),
+        Item::FlintAndSteel => t(lang, "Isqueiro", "Flint and Steel"),
         Item::CookedPorkchop => t(lang, "Carne de porco cozida", "Cooked Porkchop"),
         Item::CookedBeef => t(lang, "Bife cozido", "Cooked Beef"),
         Item::CookedChicken => t(lang, "Frango cozido", "Cooked Chicken"),
@@ -8718,6 +8731,7 @@ fn block_name(lang: Lang, block: Block) -> &'static str {
         Block::Sculk => t(lang, "Sculk", "Sculk"),
         Block::MossBlock => t(lang, "Bloco de musgo", "Moss Block"),
         Block::DripstoneBlock => t(lang, "Bloco de dripstone", "Dripstone Block"),
+        Block::Fire => t(lang, "Fogo", "Fire"),
         Block::CoalOre => t(lang, "Minério de carvão", "Coal Ore"),
         Block::IronOre => t(lang, "Minério de ferro", "Iron Ore"),
         Block::CopperOre => t(lang, "Minério de cobre", "Copper Ore"),
@@ -10296,7 +10310,7 @@ mod tests {
     fn recipe_book_entries_mirror_crafting() {
         // The panel lists the game's 7 recipes and every mirrored pattern
         // really matches through the real crafting matcher.
-        assert_eq!(RECIPE_BOOK_ENTRIES.len(), 46, "the game has 46 recipes");
+        assert_eq!(RECIPE_BOOK_ENTRIES.len(), 50, "the game has 50 recipes");
         for entry in &RECIPE_BOOK_ENTRIES {
             let grid = recipe_grid(entry.pattern);
             assert_eq!(
@@ -10313,15 +10327,15 @@ mod tests {
         let all = creative_palette(CreativeTab::All, "", Lang::Pt);
         assert_eq!(
             all.len(),
-            127,
-            "92 blocks + 11 tools/stick/bow + apple + 23 spawn eggs"
+            131,
+            "92 blocks + 15 tools/stick/bow + apple + 23 spawn eggs"
         );
         assert_eq!(all[0].item, Item::Block(Block::Grass));
         assert_eq!(all[0].count, 64);
         let blocks = creative_palette(CreativeTab::Blocks, "", Lang::Pt);
         assert_eq!(blocks.len(), 92);
         let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
-        assert_eq!(tools.len(), 11);
+        assert_eq!(tools.len(), 15);
         assert_eq!(tools[0].item, Item::Stick);
         assert_eq!(tools[1].item, Item::WoodenPickaxe);
         assert_eq!(tools[1].count, 1, "tools are single stacks");
@@ -10382,17 +10396,18 @@ mod tests {
         // All tab, no query: every entry in book order.
         assert_eq!(
             recipe_book_visible(RecipeTab::All, "", false, Lang::Pt, &inventory, &grid),
-            vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]
+            vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]
         );
-        // Blocks tab: tábuas (0) + mesa de trabalho (2) + v0.22.. blocks.
+        // Blocks tab: tábuas (0) + mesa de trabalho (2) + v0.22.. blocks
+        // (índices >= 16 deslocados pelas 4 receitas beta.5.4 em 12-15).
         assert_eq!(
             recipe_book_visible(RecipeTab::Blocks, "", false, Lang::Pt, &inventory, &grid),
-            vec![0, 2, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 45]
+            vec![0, 2, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 49]
         );
-        // Tools tab: graveto + picaretas + machados.
+        // Tools tab: graveto + picaretas + machados + diamante/isqueiro.
         assert_eq!(
             recipe_book_visible(RecipeTab::Tools, "", false, Lang::En, &inventory, &grid),
-            vec![1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 43, 44]
+            vec![1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 47, 48]
         );
         // Tabs without recipes in this game show nothing.
         assert!(recipe_book_visible(

@@ -233,6 +233,9 @@ pub enum Block {
     Sculk,
     MossBlock,
     DripstoneBlock,
+    // beta.5.4 flint-and-steel fire (id 179): placed on solid
+    // faces, emits light 15, no drop. Burnout/spread land later.
+    Fire,
 }
 
 /// 1:1 render layer of a block (Java `BlockRenderLayer`): drives which
@@ -430,6 +433,7 @@ impl Block {
             176 => Block::Sculk,
             177 => Block::MossBlock,
             178 => Block::DripstoneBlock,
+            179 => Block::Fire,
             _ => Block::Air,
         }
     }
@@ -616,6 +620,7 @@ impl Block {
             Block::Sculk => 176,
             Block::MossBlock => 177,
             Block::DripstoneBlock => 178,
+            Block::Fire => 179,
         }
     }
 
@@ -801,6 +806,7 @@ impl Block {
             Block::Sculk => "sculk",
             Block::MossBlock => "moss_block",
             Block::DripstoneBlock => "dripstone_block",
+            Block::Fire => "fire",
         }
     }
 
@@ -980,6 +986,7 @@ impl Block {
             Block::Sculk => "minecraft:sculk",
             Block::MossBlock => "minecraft:moss_block",
             Block::DripstoneBlock => "minecraft:dripstone_block",
+            Block::Fire => "minecraft:fire",
         }
     }
 
@@ -1003,6 +1010,7 @@ impl Block {
         !matches!(
             self,
             Block::Air
+                | Block::Fire
                 | Block::Glass
                 | Block::Water
                 | Block::Ice
@@ -2020,6 +2028,8 @@ impl Block {
             Block::Sculk => 1.5,
             Block::MossBlock => 0.4,
             Block::DripstoneBlock => 1.5,
+            // Fire: instant break, no drop (jar).
+            Block::Fire => 0.0,
             Block::BirchLog => 2.0,
             Block::BirchPlanks => 2.0,
             Block::SpruceLog => 2.0,
@@ -2432,6 +2442,7 @@ impl Block {
             Block::Sculk => 182,
             Block::MossBlock => 183,
             Block::DripstoneBlock => 184,
+            Block::Fire => 189,
             // v0.35.3 barrel tiles (148 side, 149 top, 150 bottom).
             Block::Barrel => match face {
                 Face::Top => 149,
@@ -2488,6 +2499,7 @@ impl Block {
         match self {
             Block::Glowstone => 15,
             Block::RedstoneLampOn => 15,
+            Block::Fire => 15,
             // Vanilla: one lit candle emits light level 3.
             Block::CandleLit | Block::WhiteCandleLit | Block::OrangeCandleLit => 3,
             Block::RedstoneTorch => 7,
@@ -2610,7 +2622,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 179] = [
+    const ALL: [Block; 180] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -2790,6 +2802,7 @@ mod tests {
         Block::Sculk,
         Block::MossBlock,
         Block::DripstoneBlock,
+        Block::Fire,
     ];
 
     #[test]
@@ -2798,7 +2811,7 @@ mod tests {
             assert_eq!(b.id(), i as u8, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(179), Block::Air);
+        assert_eq!(Block::from_id(180), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 

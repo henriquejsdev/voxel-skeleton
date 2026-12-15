@@ -1,0 +1,48 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.5.4-camera",
+    "previous_version": "1.0.0-beta.5.3-genfix",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "065CA120A340437AD2F1C39F30BFA5C99CCC7F125301F4443389A35C80492FDD",
+        "bytes": 30978473,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Camera do Java (beta.5.4, auditoria de.camera): walk bob completo (walkDist 0.6x, bob lerp 0.4/tick cap 0.1, translate sin/cos + rotX 3deg + rotY 5deg, todas as perspectivas, mao herda a pose), olho do agachar suavizado (metade da distancia por tick, 1.62<->1.27), render interpolado por tick (pos/yaw/pitch/olho lerps, sem escada de 20Hz), pitch clamp 90 graus, FOV de sprint/arco (-15% no draw) e fator de fluido 0.85714287."
+    ],
+    "mechanics_note": "Empilha beta.5.3 (geracao), beta.5.2 (boot), beta.5.1 (gpu), beta.5 (cavernas+farlands). Eixo depth agora usa a spline offset do jar com amostragem quart.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 399,
+        "bin": 184,
+        "total": 583
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites verdes (lib 399 + bin 184 em release; testes de player/camera/receitas/textura focados). Smoke em mundo novo: spawn em terra, vida cheia."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room: constantes de camera extraidas do bytecode 1.21.11 (GameRenderer/Camera/ItemInHandRenderer via CFR)."
+    ],
+    "known_limitations": [
+        "Eixo depth usa a spline offset (blend zones ainda identidade); aquiferos/preliminary surface/surface system/features/veios grandes/carvers ficam pra beta.6; modelos bespoke de enderman/warden/witch/illagers/phantom e rotacoes de blockstate pra fatia de modelos seguinte."
+    ],
+    "roadmap": [
+        "beta.5.5: modelos bespoke (enderman/warden/witch/illagers/phantom) + rotacoes de blockstate/elemento + drops com modelo real",
+        "beta.6: aquiferos, preliminary surface level, surface system, features, veios de ore, carvers; estruturas; multiplayer"
+    ]
+}

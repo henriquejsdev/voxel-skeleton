@@ -200,6 +200,22 @@ pub struct Player {
     pub speed_factor: f32,
     /// Highest feet Y reached in the current airborne stretch (fall peak).
     peak_y: f32,
+    /// Previous-tick snapshots for render interpolation (beta.5.4,
+    /// jar `xo/yo/zo` + partial-tick camera): latched at tick start.
+    prev_pos: [f32; 3],
+    prev_yaw: f32,
+    prev_pitch: f32,
+    /// Smoothed eye height (jar `Camera.tick`: halve the gap to the
+    /// pose target per tick — sneak dip takes ~5 ticks, no snap).
+    eye_height: f32,
+    eye_height_old: f32,
+    /// Walk-bob state (jar `walkDist`/`bob`): walk_dist advances
+    /// 0.6× horizontal distance moved; bob lerps 0.4/tick toward
+    /// grounded horizontal speed (cap 0.1).
+    walk_dist: f64,
+    walk_dist_old: f64,
+    bob: f32,
+    bob_old: f32,
     /// Leftover fraction of a physics tick carried between `update` calls.
     tick_accumulator: f32,
     /// Ticks until the next ground jump is allowed (vanilla
@@ -224,6 +240,15 @@ impl Player {
             sneaking: false,
             speed_factor: 1.0,
             peak_y: spawn[1],
+            prev_pos: spawn,
+            prev_yaw: 0.0,
+            prev_pitch: 0.0,
+            eye_height: EYE_HEIGHT,
+            eye_height_old: EYE_HEIGHT,
+            walk_dist: 0.0,
+            walk_dist_old: 0.0,
+            bob: 0.0,
+            bob_old: 0.0,
             tick_accumulator: 0.0,
             no_jump_delay: 0,
             air_supply: MAX_AIR_SUPPLY,
@@ -273,6 +298,45 @@ impl Player {
     /// simulation itself never reads it back.
     pub fn tick_fraction(&self) -> f32 {
         (self.tick_accumulator / TICK).clamp(0.0, 1.0)
+    }
+
+    /// Render-interpolated feet position (jar partial-tick lerp).
+    pub fn render_pos(&self, pt: f32) -> [f32; 3] {
+        [
+            self.prev_pos[0] + (self.pos[0] - self.prev_pos[0]) * pt,
+            self.prev_pos[1] + (self.pos[1] - self.prev_pos[1]) * pt,
+            self.prev_pos[2] + (self.pos[2] - self.prev_pos[2]) * pt,
+        ]
+    }
+
+    /// Render-interpolated eye height (smoothed sneak dip).
+    pub fn render_eye_height(&self, pt: f32) -> f32 {
+        self.eye_height_old + (self.eye_height - self.eye_height_old) * pt
+    }
+
+    pub fn render_yaw(&self, pt: f32) -> f32 {
+        let mut d = self.yaw - self.prev_yaw;
+        d -= (d / (2.0 * std::f32::consts::PI)).round() * 2.0 * std::f32::consts::PI;
+        self.prev_yaw + d * pt
+    }
+
+    pub fn render_pitch(&self, pt: f32) -> f32 {
+        self.prev_pitch + (self.pitch - self.prev_pitch) * pt
+    }
+
+    /// Walk-bob pose terms (jar `GameRenderer.bobView`):
+    /// `(translate_x, translate_y, rot_x_deg, rot_y_deg)`.
+    pub fn bob_pose(&self, pt: f32) -> (f32, f32, f32, f32) {
+        let w = -(self.walk_dist
+            + (self.walk_dist - self.walk_dist_old) * pt as f64) as f32;
+        let b = self.bob_old + (self.bob - self.bob_old) * pt;
+        let a = w * std::f32::consts::PI;
+        (
+            a.sin() * b * 0.5,
+            -a.cos().abs() * b,
+            a.sin() * b * 3.0,
+            (a - 0.2).cos().abs() * b * 5.0,
+        )
     }
 
     /// Advance the player by `dt` seconds of wall time.
@@ -325,6 +389,19 @@ impl Player {
             && !self.sneaking;
 
         let was_on_ground = self.on_ground;
+        // Render-interpolation latches + smoothed eye height
+        // (halve the gap to the pose target per tick).
+        self.prev_pos = self.pos;
+        self.prev_yaw = self.yaw;
+        self.prev_pitch = self.pitch;
+        self.walk_dist_old = self.walk_dist;
+        self.eye_height_old = self.eye_height;
+        let eye_target = if self.sneaking {
+            SNEAK_EYE_HEIGHT
+        } else {
+            EYE_HEIGHT
+        };
+        self.eye_height += (eye_target - self.eye_height) * 0.5;
         let feet_cell = cell_of(self.pos);
         let in_water =
             world.get_block(feet_cell[0], feet_cell[1], feet_cell[2]) == Block::Water;
@@ -514,6 +591,19 @@ impl Player {
         if in_water {
             events.swam_distance += (dx * dx + dy * dy + dz * dz).sqrt();
         }
+
+        // Walk bob (jar `updateBob`): distance advances 0.6x the
+        // horizontal displacement; amplitude lerps 0.4/tick toward
+        // grounded horizontal speed (cap 0.1), decaying in air.
+        let horiz = (dx * dx + dz * dz).sqrt();
+        self.walk_dist += horiz as f64 * 0.6;
+        self.bob_old = self.bob;
+        let bob_target = if self.on_ground && !self.flying && !in_water {
+            horiz.min(0.1)
+        } else {
+            0.0
+        };
+        self.bob += (bob_target - self.bob) * 0.4;
 
         // Landing (airborne last tick, grounded now): report the fall from
         // the peak unless flight/water intervened, then re-anchor.

@@ -650,6 +650,37 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
             tile_path(block.tile(Face::West), "block/deepslate"),
             tile_path(block.tile(Face::East), "block/deepslate"),
         ])],
+        Block::Fire => {
+            // beta.5.4: two crossing flame planes (vanilla fire is a
+            // 2-plane cross with animated texture; frame 0 here).
+            let tex = tile_path(block.tile(Face::North), "block/fire");
+            vec![
+                ModelElement {
+                    from: [7.5, 0.0, 0.0],
+                    to: [8.5, 16.0, 16.0],
+                    faces: [
+                        None,
+                        None,
+                        None,
+                        None,
+                        Some(bare_face(ModelDir::West, tex)),
+                        Some(bare_face(ModelDir::East, tex)),
+                    ],
+                },
+                ModelElement {
+                    from: [0.0, 0.0, 7.5],
+                    to: [16.0, 16.0, 8.5],
+                    faces: [
+                        None,
+                        None,
+                        Some(bare_face(ModelDir::North, tex)),
+                        Some(bare_face(ModelDir::South, tex)),
+                        None,
+                        None,
+                    ],
+                },
+            ]
+        }
         Block::Cactus => {
             // Vanilla el0 shape: full 0-16 box carrying ONLY the Down/Up
             // caps, plus the two side slabs (research §3.8 bounds) whose

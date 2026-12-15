@@ -482,6 +482,33 @@ fn face_rects_px(b: &EntityBox) -> [[f32; 4]; 6] {
 
 /// The literal temperate model tables for `kind` (research §3/§4/§6/§7).
 /// Cold/warm variants (§8) are intentionally not included in this slice.
+/// Player geometry stripped for the 64×32 skeleton-family sheets
+/// (beta.5.4 audit): overlay parts (hat/jacket/sleeves/pants at
+/// odd indices) dropped; left arm/leg sample their right-side
+/// regions mirrored, as the jar skeleton models do.
+fn skeleton_family_model() -> EntityModel {
+    let mut model = player_model(false);
+    let parts: Vec<EntityPart> = model
+        .parts
+        .drain(..)
+        .enumerate()
+        .filter(|(i, _)| i % 2 == 0)
+        .map(|(_, p)| p)
+        .collect();
+    let mut parts = parts;
+    if let Some(b) = parts.get_mut(3).and_then(|p| p.boxes.first_mut()) {
+        // left arm <- right arm region [40,16,56,32], mirrored.
+        b.uv = [40, 16, 56, 32];
+        b.mirror = true;
+    }
+    if let Some(b) = parts.get_mut(5).and_then(|p| p.boxes.first_mut()) {
+        // left leg <- right leg region [0,16,16,32], mirrored.
+        b.uv = [0, 16, 16, 32];
+        b.mirror = true;
+    }
+    EntityModel { parts }
+}
+
 pub fn model_for(kind: EntityKind) -> EntityModel {
     match kind {
         EntityKind::Pig => pig_model(),
@@ -493,15 +520,16 @@ pub fn model_for(kind: EntityKind) -> EntityModel {
         // own 64x64 textures (same UV layout family). Exact per-species
         // proportions (wither skeleton / warden scale, illager heads,
         // witch hat) are a later fidelity patch — see roadmap-1.0.
-        EntityKind::Zombie
-        | EntityKind::Skeleton
-        | EntityKind::Husk
-        | EntityKind::Drowned
+        EntityKind::Zombie | EntityKind::Husk | EntityKind::Drowned => player_model(false),
+        // 64x32 sheets: player geometry minus overlay parts, left
+        // limbs sampling the right-side regions mirrored (the
+        // skeleton sheets have no second-row/overlay space).
+        EntityKind::Skeleton
         | EntityKind::Stray
         | EntityKind::Bogged
         | EntityKind::WitherSkeleton
-        | EntityKind::Enderman
-        | EntityKind::Witch
+        | EntityKind::Enderman => skeleton_family_model(),
+        EntityKind::Witch
         | EntityKind::Pillager
         | EntityKind::Vindicator
         | EntityKind::Evoker
@@ -649,7 +677,32 @@ fn arm_bob_delta(age: f32, amp: f32) -> (f32, f32) {
 /// here), STAB/spear swing type, left-arm attacks (right arm only).
 pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
     let model = model_for(kind);
-    let mut pose = vec![[0.0f32; 3]; model.parts.len()];
+    // Humanoid staging is 12-wide (jar order incl. overlays); the
+    // skeleton-family models strip overlays to 6 parts and compact
+    // at the end of their match arm below.
+    let humanoid = matches!(
+        kind,
+        EntityKind::PlayerWide
+            | EntityKind::Zombie
+            | EntityKind::Skeleton
+            | EntityKind::Husk
+            | EntityKind::Drowned
+            | EntityKind::Stray
+            | EntityKind::Bogged
+            | EntityKind::WitherSkeleton
+            | EntityKind::Enderman
+            | EntityKind::Witch
+            | EntityKind::Pillager
+            | EntityKind::Vindicator
+            | EntityKind::Evoker
+            | EntityKind::Warden
+    );
+    let staging = if humanoid && model.parts.len() == 6 {
+        12
+    } else {
+        model.parts.len()
+    };
+    let mut pose = vec![[0.0f32; 3]; staging];
     let ph = state.walk_pos * 0.6662;
     let s = clamp(state.walk_speed, 0.0, 1.0);
     // Head look is shared by every species (parts 0/1/2 depending on the
@@ -826,6 +879,11 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
             // Overlay children follow their parents (same pivots).
             for (child, parent) in [(1, 0), (3, 2), (5, 4), (7, 6), (9, 8), (11, 10)] {
                 pose[child] = pose[parent];
+            }
+            // Stripped skeleton-family models (6 parts): compact
+            // the 12-wide staging pose to the base parts only.
+            if model.parts.len() == 6 {
+                return vec![pose[0], pose[2], pose[4], pose[6], pose[8], pose[10]];
             }
         }
         EntityKind::Creeper => {
@@ -2661,12 +2719,14 @@ mod tests {
                 ..AnimState::default()
             },
         );
-        assert!(approx(skel[4][0], -std::f32::consts::FRAC_PI_2));
-        assert!(approx(skel[6][0], -std::f32::consts::FRAC_PI_2));
-        assert!(approx(skel[4][1], -0.1) && approx(skel[6][1], 0.1));
+        // Skeleton models strip overlays: compacted indices
+        // (right arm = 2, left arm = 3; beta.5.4).
+        assert!(approx(skel[2][0], -std::f32::consts::FRAC_PI_2));
+        assert!(approx(skel[3][0], -std::f32::consts::FRAC_PI_2));
+        assert!(approx(skel[2][1], -0.1) && approx(skel[3][1], 0.1));
         // Not aggressive: no override, walk pose stands.
         let idle = pose_at(EntityKind::Skeleton, &anim(0.0, 1.0));
-        assert!(approx(idle[4][0], -1.0), "idle right arm {}", idle[4][0]);
+        assert!(approx(idle[2][0], -1.0), "idle right arm {}", idle[2][0]);
     }
 
     #[test]

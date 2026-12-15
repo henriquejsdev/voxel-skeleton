@@ -88,7 +88,7 @@ const PANORAMA_SEED: u64 = EPHEMERAL_SEED;
 /// (now - fadeOutStart) / 1000.0`), revealing the title panorama.
 const BOOT_FADE_OUT_MS: u64 = 1000;
 const MESH_BATCH_PER_FRAME: usize = 8;
-const PITCH_LIMIT: f32 = 1.553; // ~89 degrees
+const PITCH_LIMIT: f32 = std::f32::consts::FRAC_PI_2; // jar ±90° (beta.5.4)
 const NEAR: f32 = 0.1;
 const FAR: f32 = 1000.0;
 const MAX_DT: f32 = 0.05;
@@ -364,10 +364,14 @@ fn perspective_camera(
     world: &World,
     player: &Player,
     perspective: Perspective,
+    pt: f32,
 ) -> ([f32; 3], [f32; 3]) {
-    let eye = player.eye_pos();
-    let yaw = player.yaw;
-    let pitch = player.pitch;
+    // Render-interpolated pose (beta.5.4): prev→cur lerp by tick
+    // fraction + smoothed eye height, like the jar camera.
+    let mut eye = player.render_pos(pt);
+    eye[1] += player.render_eye_height(pt);
+    let yaw = player.render_yaw(pt);
+    let pitch = player.render_pitch(pt);
     match perspective {
         Perspective::FirstPerson => (eye, look_dir_yaw_pitch(yaw, pitch)),
         Perspective::ThirdPersonBack => {
@@ -396,7 +400,8 @@ fn perspective_camera(
             ];
             // Aim at the player's chest so the model frames centre
             // at any pitch (view direction = target - pos, normalized).
-            let target = [player.pos[0], player.pos[1] + 1.2, player.pos[2]];
+            let rp = player.render_pos(pt);
+            let target = [rp[0], rp[1] + 1.2, rp[2]];
             let view = normalize([
                 target[0] - pos[0],
                 target[1] - pos[1],
@@ -3012,7 +3017,7 @@ const HAND_SWING_TIME: f32 = 6.0 / 20.0;
 /// on top of them made held items read as tiny flat PNGs) keep the
 /// item's top edge in frame at the default FOV. The ARM uses its own
 /// jar-literal anchor (0.64, -0.6, -0.72) inside [`hand_arm_matrix`].
-const HAND_ANCHOR: [f32; 3] = [0.56, -0.46, -0.72];
+const HAND_ANCHOR: [f32; 3] = [0.56, -0.52, -0.72]; // jar anchor y (beta.5.4)
 
 /// Row-major 4x4 (same convention as [`mat_mul`] / the view-projection):
 /// points are columns, `m * p`.
@@ -4856,10 +4861,52 @@ fn mat_mul(a: [[f32; 4]; 4], b: [[f32; 4]; 4]) -> [[f32; 4]; 4] {
 /// near 0.1, far 1000, wgpu clip
 /// depth in [0, 1]. Returned row-major ([row][col]); `render.rs` transposes
 /// for the column-major WGSL uniform.
-fn view_proj(player: &Player, aspect: f32, fov_y_deg: f32, bob_y_offset: f32) -> [[f32; 4]; 4] {
-    let mut eye = player.eye_pos();
-    eye[1] += bob_y_offset;
-    look_at_view_proj(eye, player.look_dir(), aspect, fov_y_deg)
+fn view_proj(player: &Player, aspect: f32, fov_y_deg: f32, pt: f32) -> [[f32; 4]; 4] {
+    let mut eye = player.render_pos(pt);
+    eye[1] += player.render_eye_height(pt);
+    look_at_view_proj(
+        eye,
+        look_dir_yaw_pitch(player.render_yaw(pt), player.render_pitch(pt)),
+        aspect,
+        fov_y_deg,
+    )
+}
+
+/// Jar walk-bob pose (`GameRenderer.bobView`): view-space
+/// translate + rotX + rotY from the player's bob state, applied
+/// to BOTH the world and hand view-projections when the
+/// viewBobbing option is on (all perspectives, beta.5.4).
+fn bob_view_matrix(player: &Player, pt: f32, enabled: bool) -> [[f32; 4]; 4] {
+    if !enabled {
+        return [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+    }
+    let (tx, ty, rx_deg, ry_deg) = player.bob_pose(pt);
+    let (sx, cx) = rx_deg.to_radians().sin_cos();
+    let (sy, cy) = ry_deg.to_radians().sin_cos();
+    let rot_x = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, cx, -sx, 0.0],
+        [0.0, sx, cx, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    let rot_y = [
+        [cy, 0.0, sy, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [-sy, 0.0, cy, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    let trans = [
+        [1.0, 0.0, 0.0, tx],
+        [0.0, 1.0, 0.0, ty],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    mat_mul(trans, mat_mul(rot_x, rot_y))
 }
 
 /// Right-handed look-at view-projection from an explicit `eye` and
@@ -5046,7 +5093,8 @@ struct App {
     /// title screen is up and never touches `player.yaw`.
     panorama_yaw: f32,
     loading_center: Option<(i32, i32)>,
-    bob_phase: f32,
+    // (bob_phase removed beta.5.4: walk bob lives in Player state,
+    // jar-style walkDist/bob with render interpolation.)
     present_modes: Vec<wgpu::PresentMode>,
     /// F3 overlay bookkeeping: frames counted since `fps_window_start`
     /// (0.5 s windows over the existing `last_frame` clock, rolled into
@@ -5264,7 +5312,7 @@ impl App {
             quit_requested: false,
             panorama_yaw: 0.0,
             loading_center,
-            bob_phase: 0.0,
+            // bob_phase removed (beta.5.4)
             present_modes: Vec::new(),
             fps_window_start: Instant::now(),
             fps_window_frames: 0,
@@ -5705,6 +5753,34 @@ impl App {
         self.mobs.push(mob);
         if !self.is_creative() {
             self.inventory.decrement_selected();
+        }
+    }
+
+    /// Flint and steel (beta.5.4): click a face to ignite it —
+    /// fire on the adjacent air cell, or detonate aimed TNT.
+    /// Wear is charged like vanilla (1 per use, 64 uses total).
+    fn use_flint_and_steel(&mut self) {
+        let Some(hit) = self.aim_hit() else {
+            return;
+        };
+        let target = self.world.get_block(hit.block[0], hit.block[1], hit.block[2]);
+        if target == Block::Tnt {
+            self.inventory.damage_selected_tool();
+            self.explode([
+                hit.block[0] as f32 + 0.5,
+                hit.block[1] as f32 + 0.5,
+                hit.block[2] as f32 + 0.5,
+            ]);
+            return;
+        }
+        let c = [
+            hit.block[0] + hit.normal[0],
+            hit.block[1] + hit.normal[1],
+            hit.block[2] + hit.normal[2],
+        ];
+        if self.world.get_block(c[0], c[1], c[2]) == Block::Air {
+            self.world.set_block(c[0], c[1], c[2], Block::Fire);
+            self.inventory.damage_selected_tool();
         }
     }
 
@@ -6576,10 +6652,7 @@ impl App {
         // eye the translation gap makes the hand bob against the screen,
         // the opposite of vanilla (anchored to the camera, fixed on
         // screen). Same eye in both matrices -> the bob cancels.
-        let mut cam_eye = eye;
-        if self.options.view_bobbing && self.perspective == Perspective::FirstPerson {
-            cam_eye[1] += self.bob_phase.sin() * 0.045;
-        }
+        let cam_eye = eye;
         let c2w = camera_to_world(cam_eye, right, up, back);
         // Main hand: right arm + sleeve (parts 4/5). Offhand: left arm +
         // sleeve (parts 6/7), drawn only while it holds an item (vanilla
@@ -6714,7 +6787,7 @@ impl App {
         self.time_accumulator = 0.0;
         self.fov_current = self.fov_base;
         self.fov_modifier = 1.0;
-        self.bob_phase = 0.0;
+        // bob_phase removed (beta.5.4)
         // Walk-anim state is world-local too: a fresh world starts at rest.
         self.player_anim_pos = 0.0;
         self.player_anim_speed = 0.0;
@@ -6767,7 +6840,7 @@ impl App {
         self.time_accumulator = 0.0;
         self.fov_current = self.fov_base;
         self.fov_modifier = 1.0;
-        self.bob_phase = 0.0;
+        // bob_phase removed (beta.5.4)
         // Walk-anim state is world-local too: a fresh world starts at rest.
         self.player_anim_pos = 0.0;
         self.player_anim_speed = 0.0;
@@ -10396,18 +10469,11 @@ impl App {
             let pos_before = self.player.pos;
             let events = self.player.update(&self.world, &self.input, dt);
 
-            // View bobbing: grounded horizontal displacement advances the
-            // phase (the eye offset itself is applied in view_proj below).
-            // First person only: bob is off in both third-person modes.
+            // Walk bob state lives in Player (jar walkDist/bob,
+            // beta.5.4); this frame's horizontal displacement only
+            // feeds the third-person walk animation below.
             let horizontal =
                 (self.player.pos[0] - pos_before[0]).hypot(self.player.pos[2] - pos_before[2]);
-            if self.options.view_bobbing
-                && self.perspective == Perspective::FirstPerson
-                && self.player.on_ground
-                && horizontal > 0.0
-            {
-                self.bob_phase += horizontal * 1.8;
-            }
 
             // Walk animation for the third-person player model: the same
             // blend the mobs use, driven by this frame's actual horizontal
@@ -10793,7 +10859,23 @@ impl App {
             let target_mod = if self.options.fov_effects {
                 let speed_ratio = if self.player.sprinting { 1.3 } else { 1.0 };
                 let fly = if self.player.flying { 1.1 } else { 1.0 };
-                fly * (speed_ratio + 1.0) * 0.5
+                let mut m = fly * (speed_ratio + 1.0) * 0.5;
+                // Jar: bow draw narrows (<= -15% at full draw) and
+                // fluid in camera scales by 0.85714287 (beta.5.4).
+                if self.bow_charging {
+                    let bf = self.bow_charge.min(1.0);
+                    m *= 1.0 - 0.15 * bf * bf;
+                }
+                let eye = self.player.eye_pos();
+                if self.world.get_block(
+                    eye[0].floor() as i32,
+                    eye[1].floor() as i32,
+                    eye[2].floor() as i32,
+                ) == Block::Water
+                {
+                    m *= 0.85714287;
+                }
+                m
             } else {
                 1.0
             };
@@ -10864,12 +10946,15 @@ impl App {
             let config = self.config.as_ref().expect("surface configured");
             config.width as f32 / config.height.max(1) as f32
         };
-        // Bob offset applies in first person only (third-person cameras
-        // use perspective_camera, which never adds it).
-        let bob_y = if self.options.view_bobbing && self.perspective == Perspective::FirstPerson {
-            self.bob_phase.sin() * 0.045
-        } else {
-            0.0
+        // Jar walk bob (beta.5.4): pose matrix from Player state,
+        // applied to world + hand in every perspective when the
+        // viewBobbing option is on (vanilla has no FP-only gate).
+        let tick_pt = self.player.tick_fraction();
+        let bob_m = bob_view_matrix(&self.player, tick_pt, self.options.view_bobbing);
+        let render_eye = {
+            let mut e = self.player.render_pos(tick_pt);
+            e[1] += self.player.render_eye_height(tick_pt);
+            e
         };
         // Title uses the panorama camera orbiting spawn; every other
         // screen (and play) keeps the player's eye camera untouched.
@@ -10898,18 +10983,37 @@ impl App {
             // Excluded on the title/select/create/loading backdrops (same
             // list that hides the player model below): those keep the
             // first-person framing instead of shifting to the offset eye.
-            let (eye, forward) = perspective_camera(&self.world, &self.player, self.perspective);
-            (look_at_view_proj(eye, forward, aspect, self.fov_current), eye)
+            let (eye, forward) =
+                perspective_camera(&self.world, &self.player, self.perspective, tick_pt);
+            (
+                mat_mul(look_at_view_proj(eye, forward, aspect, self.fov_current), bob_m),
+                eye,
+            )
         } else {
-            let mut eye = self.player.eye_pos();
-            eye[1] += bob_y;
-            (view_proj(&self.player, aspect, self.fov_current, bob_y), eye)
+            (
+                mat_mul(
+                    view_proj(&self.player, aspect, self.fov_current, tick_pt),
+                    bob_m,
+                ),
+                render_eye,
+            )
         };
         // Hand pass at the jar's fixed 70° (`getFov(camera, pt, false)`):
         // same eye/look as the frame camera, fixed vertical FOV, so the
         // hand and held item keep their size at any world FOV setting.
         let play_el = stream_t0.elapsed();
-        let hand_vp = look_at_view_proj(camera_pos, self.player.look_dir(), aspect, 70.0);
+        let hand_vp = mat_mul(
+            look_at_view_proj(
+                camera_pos,
+                look_dir_yaw_pitch(
+                    self.player.render_yaw(tick_pt),
+                    self.player.render_pitch(tick_pt),
+                ),
+                aspect,
+                70.0,
+            ),
+            bob_m,
+        );
         if let Some(renderer) = &mut self.renderer {
             renderer.set_hand_view_proj(hand_vp);
         }
@@ -12125,6 +12229,12 @@ impl ApplicationHandler for App {
                                 // and container opening (vanilla use).
                                 self.use_spawn_egg(kind);
                                 self.swing_timer = HAND_SWING_TIME;
+                            } else if matches!(
+                                self.inventory.selected_stack().map(|s| s.item),
+                                Some(Item::FlintAndSteel)
+                            ) {
+                                self.use_flint_and_steel();
+                                self.swing_timer = HAND_SWING_TIME;
                             } else if !self.feed_mob() {
                                 // Chest first (v0.35): sneaking places a
                                 // block instead of opening, like vanilla
@@ -12493,18 +12603,18 @@ mod tests {
         let world = World::new(DEFAULT_SEED);
         // yaw 0 = +Z, pitch 0: eye is (8.5, 11.62, 8.5).
         let player = Player::new([8.5, 10.0, 8.5]);
-        let (eye, fwd) = perspective_camera(&world, &player, Perspective::FirstPerson);
+        let (eye, fwd) = perspective_camera(&world, &player, Perspective::FirstPerson, 0.0);
         assert_eq!(eye, player.eye_pos());
         assert_eq!(fwd, [0.0, 0.0, 1.0]);
 
         // Back: camera behind the eye (-forward), view keeps looking +Z.
-        let (eye, fwd) = perspective_camera(&world, &player, Perspective::ThirdPersonBack);
+        let (eye, fwd) = perspective_camera(&world, &player, Perspective::ThirdPersonBack, 0.0);
         assert!((eye[2] - (8.5 - 4.0)).abs() < 1e-4, "back eye {eye:?}");
         assert_eq!(fwd, [0.0, 0.0, 1.0]);
 
         // Front (selfie): camera ahead of the eye at EYE HEIGHT
         // (horizontal offset, v0.35.1), aimed back at the chest.
-        let (eye, fwd) = perspective_camera(&world, &player, Perspective::ThirdPersonFront);
+        let (eye, fwd) = perspective_camera(&world, &player, Perspective::ThirdPersonFront, 0.0);
         assert!((eye[2] - (8.5 + 4.0)).abs() < 1e-4, "front eye {eye:?}");
         assert!((eye[1] - 11.62).abs() < 1e-4, "front camera stays at head height: {eye:?}");
         // Aim = normalize(chest - cam) = normalize([0, -0.42, -4]).
@@ -12536,7 +12646,7 @@ mod tests {
                 player.yaw = yaw;
                 player.pitch = pitch;
                 for mode in [Perspective::ThirdPersonBack, Perspective::ThirdPersonFront] {
-                    let (eye, fwd) = perspective_camera(&world, &player, mode);
+                    let (eye, fwd) = perspective_camera(&world, &player, mode, 0.0);
                     if mode == Perspective::ThirdPersonFront {
                         // Front camera stays at head height at any pitch
                         // (horizontal offset; never dives to the ground).

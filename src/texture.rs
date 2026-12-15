@@ -317,11 +317,12 @@ pub const TILE_PATHS: [Option<&'static str>; 192] = [
     Some("block/sculk.png"),
     Some("block/moss_block.png"),
     Some("block/dripstone_block.png"),
-    None,
-    None,
-    None,
-    None,
-    None,
+    // beta.5.4 diamond tools + flint & steel + fire (tiles 185-189).
+    Some("item/diamond_pickaxe.png"),
+    Some("item/diamond_axe.png"),
+    Some("item/diamond_sword.png"),
+    Some("item/flint_and_steel.png"),
+    Some("block/fire.png"),
     None,
     None,
 ];
@@ -923,6 +924,72 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
                 rgb(142 + d, 118 + d, 92 + d, 255)
             } else {
                 rgb(168 + d, 142 + d, 112 + d, 255)
+            }
+        }
+        // beta.5.4 diamond tools / flint & steel / fire (185-189):
+        // stylized silhouettes — cyan diamond heads, brown handles;
+        // fire is a yellow-orange flame tongue on transparency.
+        185 => {
+            // Diamond pickaxe: diagonal handle + curved cyan head.
+            let d = jitter(n, 8);
+            if (x + y) >= 13 && y <= 5 && x >= 2 {
+                rgb(120 + d, 230 + d, 235 + d, 255)
+            } else if (x as i32 - y as i32).abs() <= 1 && x >= 4 && y <= 13 {
+                rgb(165 + d, 125 + d, 80 + d, 255)
+            } else {
+                rgb(0, 0, 0, 0)
+            }
+        }
+        186 => {
+            // Diamond axe: brown handle + cyan blade block.
+            let d = jitter(n, 8);
+            if x >= 9 && y <= 7 {
+                rgb(120 + d, 230 + d, 235 + d, 255)
+            } else if (x as i32 - y as i32).abs() <= 1 && x >= 3 && y <= 13 {
+                rgb(165 + d, 125 + d, 80 + d, 255)
+            } else {
+                rgb(0, 0, 0, 0)
+            }
+        }
+        187 => {
+            // Diamond sword: diagonal cyan blade, brown grip.
+            let d = jitter(n, 8);
+            if (x as i32 - y as i32).abs() <= 1 && x + y >= 8 {
+                rgb(120 + d, 230 + d, 235 + d, 255)
+            } else if x >= 12 && y >= 12 {
+                rgb(165 + d, 125 + d, 80 + d, 255)
+            } else {
+                rgb(0, 0, 0, 0)
+            }
+        }
+        188 => {
+            // Flint and steel: gray striker bar + dark flint + spark.
+            let d = jitter(n, 8);
+            if x >= 3 && x <= 12 && y >= 7 && y <= 9 {
+                rgb(150 + d, 150 + d, 150 + d, 255)
+            } else if x >= 5 && x <= 9 && y >= 10 && y <= 13 {
+                rgb(55 + d, 55 + d, 60 + d, 255)
+            } else if x >= 11 && y <= 5 {
+                rgb(255, 190 + d, 60, 255)
+            } else {
+                rgb(0, 0, 0, 0)
+            }
+        }
+        189 => {
+            // Fire: orange/yellow flame cone, transparent edges.
+            let d = jitter(n, 18);
+            let cx = (x as i32 - 8).abs();
+            let tip = 15 - y as i32;
+            if cx <= tip / 2 + 1 && y >= 2 {
+                if y >= 11 {
+                    rgb(255, 215 + d, 90 + d, 255)
+                } else if y >= 6 {
+                    rgb(255, 160 + d, 40 + d, 255)
+                } else {
+                    rgb(235, 105 + d, 25 + d, 255)
+                }
+            } else {
+                rgb(0, 0, 0, 0)
             }
         }
         45 => {
@@ -2870,11 +2937,11 @@ mod tests {
             Some("block/sculk.png"),
             Some("block/moss_block.png"),
             Some("block/dripstone_block.png"),
-            None,
-            None,
-            None,
-            None,
-            None,
+            Some("item/diamond_pickaxe.png"),
+            Some("item/diamond_axe.png"),
+            Some("item/diamond_sword.png"),
+            Some("item/flint_and_steel.png"),
+            Some("block/fire.png"),
             None,
             None,
         ];
