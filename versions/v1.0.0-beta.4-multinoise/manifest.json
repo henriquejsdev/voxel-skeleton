@@ -1,0 +1,51 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.4-multinoise",
+    "previous_version": "1.0.0-beta.3-density",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "506EBF3523EB7DED29AD7143D9CBA976CBFE44897AE1B3EFBBE3AE18FDA330FE",
+        "bytes": 30868545,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Selector multi-noise do overworld (beta.4): port direto do preset builder do jar (classe dye, CFR do jar cliente 1.21.11) em src/multinoise.rs — grade temperatura p[5] x umidade q[5] x erosao r[7] x bandas de continentalness (13), tabelas de bioma C/D/E/F/G/H com fallbacks, rios na banda de costa e entradas subterraneas (dripstone_caves continente [0.8,1] depth [0.2,0.9]; lush_caves umidade [0.7,1] depth [0.2,0.9]; deep_dark erosao r[0..1] depth ponto 1.1). Selecao por fitness dxx exata: distancia aos ranges codificados (long)(v*10000) ao quadrado somada nos 6 eixos, menor vence, primeiro em empate.",
+        "World::biome_at agora resolve o bioma do jar pela selecao multi-noise na altura da coluna (mapa documentado jar->perfil local em local_biome: familias oceanicas/deserto/neve/taiga/jungle/floresta; peaks/shores/rios dobrados nos perfis vizinhos ate o passe de surface rules). A regra legada biome_for sai do caminho de geracao (segue so como helper de teste).",
+        "Deep dark na geracao: com gate barato de erosao por coluna, celulas de pedra onde a selecao em profundidade da deep_dark viram Deepslate (base de fitness por coluna reusada em toda a celula). Lush/dripstone selecionam corretamente mas os blocos proprios (musgo, dripstone, sculk) entram na beta.4b."
+    ],
+    "mechanics_note": "Empilha beta.3 (densidade), beta.2 (compat 1.21.11), beta.1 (fundacoes), alphas de efeitos/ovos/hostis sem regressao (suites verdes).",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 397,
+        "bin": 184,
+        "total": 581
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites completas verdes (lib 397 + bin 184): 9 testes novos do selector (mushroom fields, bandas oceanicas por temperatura, deep_dark/lush/dripstone por profundidade, equivalencia ColumnFitness x selecao direta) + presenca de deep_dark subterraneo no mundo default; testes de cactus/deserto/taiga reancorados no selector do jar."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room: ranges do preset extraidos por descompilacao CFR do jar cliente 1.21.11 (builder dye + fitness dxx); nenhum codigo Mojang copiado, nenhum asset embutido."
+    ],
+    "known_limitations": [
+        "Blocos proprios de caverna (sculk, musgo, dripstone, azaleia) e surface rules por bioma jar (gravel de rio, pedra de pico, neve por altitude) ficam para a beta.4b; cavernas seguem no carve interino ate o grafo de densidade de cavernas.",
+        "ShiftA/ShiftB e blend zones aproximados; sem interpolacao de celula 4x8. GL cisalhando (adiado), F5 frontal suspenso."
+    ],
+    "roadmap": [
+        "beta.4b: blocos de caverna (sculk/musgo/dripstone), surface rules por bioma jar, cavernas do grafo de densidade",
+        "beta.5: estruturas jigsaw; depois multiplayer Java<->Rust (LAN -> protocolo -> servidor)"
+    ]
+}

@@ -136,6 +136,32 @@ pub fn biome_for(temperature: f32, downfall: f32, surface_y: i32) -> Biome {
     }
 }
 
+/// Maps a jar biome name (multi-noise selection, beta.4) onto the
+/// local generation profile. Surface recipes/trees key on the
+/// local profile; the jar name stays available via
+/// `jar_biome_at` for underground rules (deep dark in chunk gen).
+/// Peaks/shores/rivers fold into neighboring profiles until the
+/// per-biome surface-rule pass (beta.4b+).
+pub fn local_biome(jar: &str) -> Biome {
+    match jar {
+        "ocean" | "deep_ocean" | "cold_ocean" | "deep_cold_ocean" | "frozen_ocean"
+        | "deep_frozen_ocean" | "lukewarm_ocean" | "deep_lukewarm_ocean" | "warm_ocean" => {
+            Biome::Ocean
+        }
+        "desert" | "badlands" | "eroded_badlands" | "wooded_badlands" => Biome::Desert,
+        "snowy_plains" | "ice_spikes" | "snowy_taiga" | "snowy_slopes" | "frozen_peaks"
+        | "grove" | "snowy_beach" => Biome::SnowyPlains,
+        "taiga" | "old_growth_pine_taiga" | "old_growth_spruce_taiga" => Biome::Taiga,
+        "jungle" | "bamboo_jungle" | "sparse_jungle" => Biome::Jungle,
+        "forest" | "birch_forest" | "dark_forest" | "flower_forest" | "pale_garden"
+        | "cherry_grove" | "savanna" | "savanna_plateau" | "swamp" | "mangrove_swamp"
+        | "lush_caves" | "dripstone_caves" => Biome::Forest,
+        // plains family, meadow, windswept, peaks, shores, rivers,
+        // mushroom fields, deep dark (surface sample fallback)
+        _ => Biome::Plains,
+    }
+}
+
 /// Borrowed per-chunk slices for the mesher snapshot (blocks + both
 /// light layers, same layout as `Chunk::data`).
 pub struct ChunkSlices<'a> {
@@ -845,15 +871,30 @@ impl World {
         0.05 + 0.95 * ((h * 0.5 + 0.5).clamp(0.0, 1.0))
     }
 
+    /// Jar biome name at a position (beta.4): multi-noise selection
+    /// over the climate axes + depth density at `y` (index Y).
+    pub fn jar_biome_at(&self, x: i32, y: i32, z: i32) -> &'static str {
+        let s = self.climate.sample(x, z);
+        let depth = self.climate.depth_at(x, y - 64, z);
+        let cf = crate::multinoise::ColumnFitness::new(
+            s.temperature,
+            s.humidity,
+            s.continentalness,
+            s.erosion,
+            s.weirdness,
+        );
+        cf.biome_at_depth(depth)
+    }
+
     pub fn biome_at(&self, x: i32, z: i32) -> Biome {
         if self.flat {
             return Biome::Plains;
         }
-        biome_for(
-            self.temperature_at(x, z),
-            self.downfall_at(x, z),
-            self.height_at(x, z),
-        )
+        let h = self.height_at(x, z);
+        if h < SEA_LEVEL {
+            return Biome::Ocean;
+        }
+        local_biome(self.jar_biome_at(x, h, z))
     }
 
     pub fn get_block(&self, x: i32, y: i32, z: i32) -> Block {
@@ -1870,12 +1911,43 @@ impl World {
         // of re-running three fbm fields per pass.
         let mut col_h = [0i32; CHUNK_X * CHUNK_Z];
         let mut col_biome = [Biome::Plains; CHUNK_X * CHUNK_Z];
+        // Beta.4: per-column multi-noise fitness bases (reused for
+        // the surface profile here and the deep-dark rule in the
+        // fill loop), plus the depth offset and a cheap deep-dark
+        // erosion gate (deep_dark needs erosion in [-1, -0.375]).
+        let mut col_cf: Vec<crate::multinoise::ColumnFitness> = Vec::with_capacity(CHUNK_X * CHUNK_Z);
+        let mut col_off = [0.0f64; CHUNK_X * CHUNK_Z];
+        let mut col_dd = [false; CHUNK_X * CHUNK_Z];
         for lx in 0..CHUNK_X {
             for lz in 0..CHUNK_Z {
                 let wx = base_x + lx as i32;
                 let wz = base_z + lz as i32;
-                col_h[lx * CHUNK_Z + lz] = self.height_at(wx, wz);
-                col_biome[lx * CHUNK_Z + lz] = self.biome_at(wx, wz);
+                let idx = lx * CHUNK_Z + lz;
+                let h = self.height_at(wx, wz);
+                col_h[idx] = h;
+                if self.flat {
+                    col_biome[idx] = Biome::Plains;
+                    col_cf.push(crate::multinoise::ColumnFitness::new(0.0, 0.0, 0.0, 0.0, 0.0));
+                    continue;
+                }
+                let s = self.climate.sample(wx, wz);
+                let off = self.climate.offset_at(wx, wz);
+                col_off[idx] = off;
+                col_dd[idx] = (-1.0..=-0.375).contains(&s.erosion);
+                let cf = crate::multinoise::ColumnFitness::new(
+                    s.temperature,
+                    s.humidity,
+                    s.continentalness,
+                    s.erosion,
+                    s.weirdness,
+                );
+                col_biome[idx] = if h < SEA_LEVEL {
+                    Biome::Ocean
+                } else {
+                    let depth = crate::climate::depth_at(h - 64, off);
+                    local_biome(cf.biome_at_depth(depth))
+                };
+                col_cf.push(cf);
             }
         }
 
@@ -1929,6 +2001,17 @@ impl World {
                         subsoil[(h - y - 1) as usize]
                     } else if y <= SEA_LEVEL - 55 {
                         // Java stone->deepslate boundary at Y 8 (index 72).
+                        Block::Deepslate
+                    } else if col_dd[lx * CHUNK_Z + lz] && {
+                        // Beta.4 deep dark: where the multi-noise
+                        // selection at this depth is deep_dark, the
+                        // stone band is deepslate (sculk accents land
+                        // with the block pass in beta.4b). Depth must
+                        // be high for the depth-1.1 point to compete.
+                        let depth = crate::climate::depth_at(y - 64, col_off[lx * CHUNK_Z + lz]);
+                        depth > 0.85
+                            && col_cf[lx * CHUNK_Z + lz].biome_at_depth(depth) == "deep_dark"
+                    } {
                         Block::Deepslate
                     } else {
                         Block::Stone
@@ -2462,6 +2545,29 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn deep_dark_biome_selected_underground_somewhere() {
+        // Beta.4: the multi-noise selector must reach deep_dark
+        // underground (depth point 1.1 + erosion r[0..1]) within a
+        // reasonable scan of the default seed.
+        let w = World::new(DEFAULT_SEED);
+        let mut found = false;
+        'scan: for x in (-2048..2048).step_by(32) {
+            for z in (-2048..2048).step_by(32) {
+                let s = w.climate.sample(x, z);
+                if !(-1.0..=-0.4).contains(&s.erosion) {
+                    continue;
+                }
+                if w.jar_biome_at(x, 10, z) == "deep_dark" {
+                    found = true;
+                    break 'scan;
+                }
+            }
+        }
+        assert!(found, "grid must contain a deep_dark underground column");
+    }
+
+    #[test]
     fn deepslate_below_subsoil_on_high_columns() {
         let mut w = World::new(DEFAULT_SEED);
         let mut checked = 0;
@@ -2588,16 +2694,16 @@ mod tests {
     #[test]
     fn cactus_columns_in_desert_area_sit_on_sand() {
         let mut w = World::new(DEFAULT_SEED);
-        // Anchor on a dense desert patch, located climate-only first
-        // (biome_at pays a full density height scan per column — far
-        // too slow over a ±4096 grid in debug). Desert rule from
-        // biome_for with the temperature_at/downfall_at remaps:
-        // temp >= 1.35 && downfall <= 0.35, early-exit once a column
-        // has >= 20 desert neighbors in its 5x5 (step-16) patch.
+        // Anchor on a dense desert patch (beta.4: biome_at is the
+        // jar multi-noise selection mapped to the local profile).
+        // Climate-only prefilter first — biome_at pays a density
+        // height scan plus a preset fitness build per column, far
+        // too slow over a ±4096 grid in debug. Jar desert sits in
+        // the hottest temperature band with low erosion; candidates
+        // are confirmed through biome_at itself, early-exit once a
+        // column has >= 20 desert neighbors in its 5x5 patch.
         let desertish = |s: &crate::climate::ClimateParams| {
-            let temp = ((s.temperature as f32) * 1.6 + 0.85).clamp(-0.15, 1.9);
-            let down = 0.05 + 0.95 * (((s.humidity as f32) * 0.5 + 0.5).clamp(0.0, 1.0));
-            temp >= 1.35 && down <= 0.35
+            s.temperature >= 0.5 && s.erosion <= -0.2
         };
         let mut found: Option<(i32, i32)> = None;
         'scan: for x in (-4096..4096).step_by(16) {
@@ -2605,12 +2711,12 @@ mod tests {
                 if !desertish(&w.climate.sample(x, z)) {
                     continue;
                 }
-                if w.height_at(x, z) <= SEA_LEVEL + 1 {
+                if w.height_at(x, z) <= SEA_LEVEL + 1 || w.biome_at(x, z) != Biome::Desert {
                     continue;
                 }
                 let neighbors = (-2..=2)
                     .flat_map(|ox| (-2..=2).map(move |oz| (ox, oz)))
-                    .filter(|&(ox, oz)| desertish(&w.climate.sample(x + ox * 16, z + oz * 16)))
+                    .filter(|&(ox, oz)| w.biome_at(x + ox * 16, z + oz * 16) == Biome::Desert)
                     .count();
                 if neighbors >= 20 {
                     found = Some((x, z));
