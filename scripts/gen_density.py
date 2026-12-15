@@ -181,6 +181,11 @@ def emit(node):
             f'DensityNode::WeirdScaled {{ input: &{e("input")}, field: "{fname}", '
             f"mapper_type: {mapper} }}"
         )
+    if t == "minecraft:find_top_surface":
+        return (
+            f"DensityNode::FindTopSurface {{ density: &{e('density')}, upper: &{e('upper_bound')}, "
+            f"lower: {num(arg('lower_bound'))} as i32, cell_height: {num(arg('cell_height'))} as i32 }}"
+        )
     raise ValueError(f"unsupported node type {t!r} in {json.dumps(node)[:200]}")
 
 out = []
@@ -216,6 +221,18 @@ def find_cave_range(node):
 cave_range = find_cave_range(final_density)
 assert cave_range is not None, "cave range_choice not found in final_density"
 out.append("pub static CAVE_RANGE: DensityNode = " + emit(cave_range) + ";")
+out.append("")
+# beta.6.1: preliminary surface level + aquifer router trees
+# (barrier / fluid_level_floodedness / fluid_level_spread / lava).
+for key, label in [
+    ("preliminary_surface_level", "PRELIMINARY_SURFACE_LEVEL"),
+    ("barrier", "AQUIFER_BARRIER"),
+    ("fluid_level_floodedness", "AQUIFER_FLOODEDNESS"),
+    ("fluid_level_spread", "AQUIFER_SPREAD"),
+    ("lava", "AQUIFER_LAVA"),
+]:
+    out.append(f"pub static {label}: DensityNode = " + emit(router[key]) + ";")
+    out.append("")
 out.append("")
 for name, tree in named.items():
     out.append(f"pub static NODE_{name.upper()}: DensityNode = " + emit(tree) + ";")

@@ -265,6 +265,9 @@ pub struct World {
     /// Density fields for the final_density evaluator (beta.3):
     /// surface height comes from the jar density graph.
     density: crate::density::DensityFields,
+    /// Aquifer post-processor (beta.6.1, jar `euc$c`): fills
+    /// density-air cells with water/lava near aquifer centers.
+    aquifer: crate::aquifer::AquiferSampler,
     /// Cave-carve fields (v0.24 interim until the P5 density caves):
     /// two Java-exact ImprovedNoise fields from the P1 extraction.
     cave_noise_a: ImprovedNoise,
@@ -484,6 +487,7 @@ impl World {
             noise: Noise2::new(seed),
             climate: crate::climate::ClimateSampler::from_legacy_seed(seed as i64),
             density: crate::density::DensityFields::from_legacy_seed(seed as i64),
+            aquifer: crate::aquifer::AquiferSampler::new(seed as i64),
             cave_noise_a: ImprovedNoise::new(&mut cave_rng_a),
             cave_noise_b: ImprovedNoise::new(&mut cave_rng_b),
             chunks: FxMap::default(),
@@ -2000,6 +2004,17 @@ impl World {
         let mut biome_slab_cache: std::collections::HashMap<(usize, i32), &'static str> =
             std::collections::HashMap::new();
 
+        // Aquifer top bound for this chunk (beta.6.1, jar ctor `I`):
+        // max preliminary surface over the chunk rect widened by the
+        // neighbor-sample reach, through the jar's cell-12 formula.
+        let aquifer_top = self.aquifer.top_bound(
+            &self.density,
+            base_x - 48,
+            base_z - 48,
+            base_x + (CHUNK_X as i32) + 48,
+            base_z + (CHUNK_Z as i32) + 48,
+        );
+
         // Terrain, one column at a time. `h` is the y of the surface block.
         // Recipe (report §7.2), first match wins: Ocean floor, then Beach
         // (any biome at SEA..=SEA+1), then the biome's own recipe. Below
@@ -2061,20 +2076,30 @@ impl World {
                 // dictates instead of heightmap mesas. The column
                 // scan (h) still picks top/subsoil blocks; the
                 // +16 window above the scan top catches thin
-                // bands between scan samples. Non-solid cells at
-                // or below sea level are water (aquifers refine
-                // this in beta.5b).
+                // bands between scan samples. Beta.6.1: non-solid
+                // cells go through the aquifer mapper (jar `euc$c`)
+                // instead of the flat sea-level water fill.
                 let fill_top = h.max(SEA_LEVEL + 16).min(383);
                 for y in 0..=fill_top {
-                    let solid = y != 0 && self.density.final_density(wx, y - 64, wz) > 0.0;
+                    let density_v = if y == 0 {
+                        1.0
+                    } else {
+                        self.density.final_density(wx, y - 64, wz)
+                    };
+                    let solid = y != 0 && density_v > 0.0;
                     let block = if y == 0 {
                         Block::Bedrock
                     } else if !solid {
-                        if y <= SEA_LEVEL {
-                            Block::Water
-                        } else {
-                            Block::Air
-                        }
+                        self.aquifer
+                            .aquifer_block(
+                                &self.density,
+                                wx,
+                                y - 64,
+                                wz,
+                                density_v,
+                                aquifer_top,
+                            )
+                            .unwrap_or(Block::Air)
                     } else if y == h {
                         top_block
                     } else if y < h && (h - y - 1) < subsoil.len() as i32 {
@@ -2371,30 +2396,29 @@ mod tests {
 
     #[test]
     fn water_at_sea_level_below_sea() {
+        // Beta.6.1 aquifer semantics (jar `euc$c`): the sea-level cell
+        // (Java 63) itself is AIR (fluid level 63 fills y < 63), and
+        // ocean columns carry Water at SEA_LEVEL-1 where the aquifer
+        // centers are wet. The pre-aquifer blanket fill put Water AT
+        // SEA_LEVEL, one block higher than the jar.
         let mut w = World::new(DEFAULT_SEED);
-        let mut found: Option<(i32, i32)> = None;
-        'outer: for x in -64..64 {
+        w.ensure_area(0, 0, 4);
+        let mut water_below_sea = 0;
+        let mut ocean_columns = 0;
+        for x in -64..64 {
             for z in -64..64 {
-                // Beta.5.3 density fill: sea-level cell is water
-                // only where the density itself is non-solid there
-                // (a cave ceiling can legitimately sit at sea level).
-                if w.height_at(x, z) < SEA_LEVEL
-                    && w.density.final_density(x, SEA_LEVEL - 64, z) <= 0.0
-                {
-                    found = Some((x, z));
-                    break 'outer;
+                if w.height_at(x, z) < SEA_LEVEL {
+                    ocean_columns += 1;
+                    if w.get_block(x, SEA_LEVEL - 1, z) == Block::Water {
+                        water_below_sea += 1;
+                    }
                 }
             }
         }
-        let (x, z) = found.expect("sampled grid must contain a column below sea level");
-        let cx = x.div_euclid(CHUNK_X as i32);
-        let cz = z.div_euclid(CHUNK_Z as i32);
-        w.ensure_chunk(cx, cz);
-        assert_eq!(
-            w.get_block(x, SEA_LEVEL, z),
-            Block::Water,
-            "column ({x}, {z}) h={} must have Water at SEA_LEVEL",
-            w.height_at(x, z)
+        assert!(ocean_columns > 0, "sampled grid must contain ocean columns");
+        assert!(
+            water_below_sea > 0,
+            "aquifer must fill water below sea level in ocean columns"
         );
     }
 

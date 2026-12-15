@@ -1,3 +1,4 @@
+pub mod aquifer;
 pub mod block;
 pub mod climate;
 pub mod crafting;

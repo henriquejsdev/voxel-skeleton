@@ -662,6 +662,21 @@ pub fn water_fallback_elements(exposed: bool) -> Vec<ModelElement> {
     vec![el]
 }
 
+/// Lava surface shape (vanilla fluid, beta.6.1): same 14/16 exposed
+/// shape as water, lava tile.
+pub fn lava_fallback_elements(exposed: bool) -> Vec<ModelElement> {
+    let tex = tile_path(223, "block/lava_still");
+    let mut el = box_element(
+        [0.0, 0.0, 0.0],
+        [16.0, if exposed { 14.0 } else { 16.0 }, 16.0],
+        tex,
+    );
+    if let Some(top) = &mut el.faces[1] {
+        top.cullface = None;
+    }
+    vec![el]
+}
+
 /// Slab fallback (vanilla `block/slab` template): bottom half
 /// `[0,0,0]-[16,8,16]` or top half `[0,8,0]-[16,16,16]`; side faces show
 /// the texture half that maps to the slab band (no vertical stretch).

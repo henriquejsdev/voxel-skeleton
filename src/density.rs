@@ -95,6 +95,15 @@ pub enum DensityNode {
     BlendOffset,
     Interpolated(&'static DensityNode),
     Ref(&'static str),
+    /// `find_top_surface` (beta.6.1, jar `euk$j`): scan `upper`
+    /// (floored to a cell multiple) down to `lower` by `cell_height`
+    /// for the first y where `density > 0`; returns that y, else `lower`.
+    FindTopSurface {
+        density: &'static DensityNode,
+        upper: &'static DensityNode,
+        lower: i32,
+        cell_height: i32,
+    },
 }
 
 /// `fkb` `BlendedNoise` (`old_blended_noise`), CFR-exact: three
@@ -221,10 +230,16 @@ pub struct DensityFields {
     spaghetti_roughness: NormalNoise,
     spaghetti_roughness_modulator: NormalNoise,
     blended: BlendedNoise,
+    aquifer_barrier: NormalNoise,
+    aquifer_floodedness: NormalNoise,
+    aquifer_lava: NormalNoise,
+    aquifer_spread: NormalNoise,
     /// Corner-value memo for `interpolated` nodes, keyed by
     /// (subtree address, corner x/y/z). Cleared when it grows
     /// past a bound so long sessions do not accumulate corners.
     interp_cache: Mutex<HashMap<(usize, i32, i32, i32), f64>>,
+    /// Preliminary-surface memo per column (beta.6.1).
+    prelim_cache: Mutex<HashMap<(i32, i32), i32>>,
 }
 
 impl DensityFields {
@@ -269,6 +284,13 @@ impl DensityFields {
         let spaghetti_roughness = NormalNoise::new(&mut rng, -5, vec![1.0]);
         let spaghetti_roughness_modulator = NormalNoise::new(&mut rng, -8, vec![1.0]);
         let blended = BlendedNoise::new(&mut rng);
+        // beta.6.1 aquifer fields (mc-jar noise params; appended after
+        // blended — stream position vs jar binding order unverified,
+        // see aquifer.rs notes).
+        let aquifer_barrier = NormalNoise::new(&mut rng, -3, vec![1.0]);
+        let aquifer_floodedness = NormalNoise::new(&mut rng, -7, vec![1.0]);
+        let aquifer_lava = NormalNoise::new(&mut rng, -1, vec![1.0]);
+        let aquifer_spread = NormalNoise::new(&mut rng, -5, vec![1.0]);
         Self {
             temperature,
             humidity,
@@ -298,7 +320,12 @@ impl DensityFields {
             spaghetti_roughness,
             spaghetti_roughness_modulator,
             blended,
+            aquifer_barrier,
+            aquifer_floodedness,
+            aquifer_lava,
+            aquifer_spread,
             interp_cache: Mutex::new(HashMap::new()),
+            prelim_cache: Mutex::new(HashMap::new()),
         }
     }
 
@@ -331,6 +358,10 @@ impl DensityFields {
             "spaghetti_3d_thickness" => &self.spaghetti_3d_thickness,
             "spaghetti_roughness" => &self.spaghetti_roughness,
             "spaghetti_roughness_modulator" => &self.spaghetti_roughness_modulator,
+            "aquifer_barrier" => &self.aquifer_barrier,
+            "aquifer_fluid_level_floodedness" => &self.aquifer_floodedness,
+            "aquifer_lava" => &self.aquifer_lava,
+            "aquifer_fluid_level_spread" => &self.aquifer_spread,
             other => {
                 debug_assert!(false, "density graph references unknown noise field {other:?}");
                 &self.offset
@@ -493,6 +524,26 @@ impl DensityFields {
                     0.0
                 }
             },
+            DensityNode::FindTopSurface {
+                density,
+                upper,
+                lower,
+                cell_height,
+            } => {
+                let cell = (*cell_height).max(1) as f64;
+                let top = (self.eval(upper, x, y, z) / cell).floor() as i32 * (*cell_height).max(1);
+                if top <= *lower {
+                    return *lower as f64;
+                }
+                let mut yy = top;
+                while yy >= *lower {
+                    if self.eval(density, x, yy as f64, z) > 0.0 {
+                        return yy as f64;
+                    }
+                    yy -= (*cell_height).max(1);
+                }
+                *lower as f64
+            }
         }
     }
 
@@ -613,6 +664,30 @@ impl DensityFields {
             y_java as f64,
             z as f64,
         )
+    }
+
+    /// Preliminary surface height in Java Y (`euq` sampler `a(x,z)`:
+    /// floor of `preliminary_surface_level` sampled at y=0; beta.6.1).
+    /// Memoized per column (the find_top_surface scan is ~48 density
+    /// evals; aquifer sampling re-asks overlapping neighborhoods).
+    pub fn preliminary_height(&self, x: i32, z: i32) -> i32 {
+        if let Some(v) = self.prelim_cache.lock().unwrap().get(&(x, z)) {
+            return *v;
+        }
+        let v = self
+            .eval(
+                &crate::density_data::PRELIMINARY_SURFACE_LEVEL,
+                x as f64,
+                0.0,
+                z as f64,
+            )
+            .floor() as i32;
+        let mut cache = self.prelim_cache.lock().unwrap();
+        if cache.len() > 1_000_000 {
+            cache.clear();
+        }
+        cache.insert((x, z), v);
+        v
     }
 
     /// Surface height (index Y, 0 = Java −64) of a column: scan

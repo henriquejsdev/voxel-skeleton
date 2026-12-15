@@ -356,7 +356,7 @@ pub const TILE_PATHS: [Option<&'static str>; 512] = [
     Some("item/iron_hoe.png"),
     Some("item/golden_hoe.png"),
     Some("item/diamond_hoe.png"),
-    None,
+    Some("block/lava_still.png"),
     None,
     None,
     None,
@@ -2367,6 +2367,18 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
                 rgb(0, 0, 0, 0)
             }
         }
+        223 => {
+            // Lava still: molten orange-yellow churn (beta.6.1).
+            let cell = hash_pixel(seed, tile + 100, x / 2, y / 2);
+            let d = jitter(cell, 26) + jitter(n, 10);
+            if cell % 7 == 0 {
+                rgb(255, 214 + d, 90 + d, 255)
+            } else if cell % 3 == 0 {
+                rgb(245 + d, 150 + d, 30 + d, 255)
+            } else {
+                rgb(220 + d, 100 + d, 16 + d, 255)
+            }
+        }
         _ => [255, 0, 255, 255],
     }
 }
@@ -3492,7 +3504,7 @@ mod tests {
             Some("item/iron_hoe.png"),
             Some("item/golden_hoe.png"),
             Some("item/diamond_hoe.png"),
-            None,
+            Some("block/lava_still.png"),
             None,
             None,
             None,

@@ -1,0 +1,51 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.6.1",
+    "previous_version": "1.0.0-beta.5.6",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "5BF9722722EE033EF94F0B8A5C3854D8C88FA96157BB669B8A20ECA562C8996E",
+        "bytes": 31095715,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Aquiferos (beta.6.1, jar `euc$c` transcrito via CFR): apos o final_density, celulas de ar recebem agua/lava dos centros de aquifero (grade 16x16x12 com offsets posicionais exatos do fork MD5 \"aquifer\"), com fade por distancia, blend de barreira entre centros vizinhos e nivel por floodedness/spread. Substitui o preenchimento plano de agua ate o nivel do mar: oceano enche ate y<63 Java como no jar.",
+        "Preliminary surface level (beta.6.1): no `find_top_surface` do grafo (varredura por celulas de 8 do topo ate a primeira densidade positiva), emitido das arvores do mc-jar e usado pelo aquifero (amostras vizinhas + bound superior por chunk) — base pronta pro surface system da beta.6.2.",
+        "Bloco Lava (beta.6.1): id 209, tile 223 (painter procedural + lava_still do pack), emissao 15, translucido, sem drop, nao-obtivel (sem balde no roster). Fisica de fluido da lava inundada nao modelada ainda (sem dano/queima)."
+    ],
+    "mechanics_note": "Empilha beta.5.6 (modelos de mobs) e anteriores. Fields de ruido do aquifero appendados apos o blended no stream (ordem de binding do jar nao verificada — formas validas, permutacoes podem divergir por seed).",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 403,
+        "bin": 184,
+        "total": 587
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites verdes (lib 403 + bin 184 em release; teste de aquifero confirma fluido em bolsas de ar subterraneas na seed 1337 e teste de mar reescrito pra semantica do jar). Smoke em mundo novo: carregamento e terreno ok."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room: algoritmo transcrito de NoiseBasedAquifer (euc$c) + random posicional (evr$a/bgJ.b) do jar cliente 1.21.11 via CFR."
+    ],
+    "known_limitations": [
+        "Fluido de lava sem fisica/dano; ordenacao dos noises do aquifero no stream nao conferida contra o jar; surface system/features/veios/carvers/estruturas ficam pras fatias seguintes da beta.6; GL nativo adiado."
+    ],
+    "roadmap": [
+        "beta.6.2: surface system (regras do jar: terracota, neve, calcita, mycelium...)",
+        "beta.6.3: ore veins grandes (mapper eva ja decodificado) + features",
+        "beta.6.4: carvers; estruturas (mineshafts, villages); multiplayer Java<->Rust"
+    ]
+}

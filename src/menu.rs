@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the title footer and the F3
 /// debug overlay (kept in sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.5.6";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.6.1";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -8766,6 +8766,7 @@ fn block_name(lang: Lang, block: Block) -> &'static str {
         Block::Sand => t(lang, "Areia", "Sand"),
         Block::Glass => t(lang, "Vidro", "Glass"),
         Block::Water => t(lang, "Água", "Water"),
+        Block::Lava => t(lang, "Lava", "Lava"),
         Block::Bedrock => t(lang, "Rocha-mãe", "Bedrock"),
         Block::Cobblestone => t(lang, "Pedregulho", "Cobblestone"),
         Block::CraftingTable => t(lang, "Mesa de trabalho", "Crafting Table"),

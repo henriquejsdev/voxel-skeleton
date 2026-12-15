@@ -187,13 +187,15 @@ impl PositionalFactory {
         })
     }
 
-    /// `evr$a.a(int,int,int)`: `Mth.getSeed`-style position mix
-    /// (TODO-extract `bgj.b(III)J` constants; the name-fork path
-    /// above is the one worldgen samplers use).
+    /// `evr$a.a(int,int,int)`: lo ^ `bgj.b(x,y,z)` where the position
+    /// hash is `(x*3129871) ^ (z*116129781) ^ y`, then `h*h*42317861 +
+    /// h*11`, arithmetic `>> 16` (beta.6.1 aquifer extraction).
     pub fn fork_position(&self, x: i32, y: i32, z: i32) -> Xoroshiro128PlusPlus {
-        let m = (x as i64).wrapping_mul(3129871)
+        let mut h = (x as i64).wrapping_mul(3129871)
             ^ (z as i64).wrapping_mul(116129781)
             ^ y as i64;
+        h = h.wrapping_mul(h).wrapping_mul(42317861).wrapping_add(h.wrapping_mul(11));
+        let m = h >> 16;
         Xoroshiro128PlusPlus::new(Seed128bit {
             lo: (m as u64) ^ self.lo,
             hi: self.hi,

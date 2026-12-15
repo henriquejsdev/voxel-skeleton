@@ -1478,7 +1478,8 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::BedRedHeadSouth
         | Block::BedRedHeadWest
         | Block::BedRedHeadEast
-        | Block::Water => Vec::new(),
+        | Block::Water
+        | Block::Lava => Vec::new(),
     }
 }
 

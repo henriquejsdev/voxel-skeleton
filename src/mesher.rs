@@ -698,7 +698,7 @@ pub fn build_chunk_mesh_with_models_ao(
                 // neighbour is opaque (interior stone/dirt/leaves) —
                 // skip light sampling and the element loop entirely.
                 // Pack-model blocks and water keep the full path.
-                if block != Block::Water {
+                if block != Block::Water && block != Block::Lava {
                     let id = block.id() as usize;
                     if !has_model[id] && all_culled[id] {
                         let opaque =
@@ -717,7 +717,16 @@ pub fn build_chunk_mesh_with_models_ao(
 
                 // Water surface lowered to 14/16 when exposed (vanilla
                 // liquid shape); only the model-less fallback needs it.
-                let water_shape = if block == Block::Water {
+                let water_shape = if block == Block::Lava {
+                    let has_model = matches!(models.get(&block), Some(m) if !m.elements.is_empty());
+                    if has_model {
+                        None
+                    } else {
+                        Some(crate::model::lava_fallback_elements(
+                            snap.get_block(wx, wy + 1, wz) == Block::Air,
+                        ))
+                    }
+                } else if block == Block::Water {
                     let has_model = matches!(models.get(&block), Some(m) if !m.elements.is_empty());
                     if has_model {
                         None

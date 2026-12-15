@@ -265,6 +265,7 @@ pub enum Block {
     PolishedDeepslate,
     DeepslateBricks,
     DeepslateTiles,
+    Lava,
 }
 
 /// 1:1 render layer of a block (Java `BlockRenderLayer`): drives which
@@ -492,6 +493,7 @@ impl Block {
             206 => Block::PolishedDeepslate,
             207 => Block::DeepslateBricks,
             208 => Block::DeepslateTiles,
+            209 => Block::Lava,
             _ => Block::Air,
         }
     }
@@ -708,6 +710,7 @@ impl Block {
             Block::PolishedDeepslate => 206,
             Block::DeepslateBricks => 207,
             Block::DeepslateTiles => 208,
+            Block::Lava => 209,
         }
     }
 
@@ -923,6 +926,7 @@ impl Block {
             Block::PolishedDeepslate => "polished_deepslate",
             Block::DeepslateBricks => "deepslate_bricks",
             Block::DeepslateTiles => "deepslate_tiles",
+            Block::Lava => "lava",
         }
     }
 
@@ -1132,6 +1136,7 @@ impl Block {
             Block::PolishedDeepslate => "minecraft:polished_deepslate",
             Block::DeepslateBricks => "minecraft:deepslate_bricks",
             Block::DeepslateTiles => "minecraft:deepslate_tiles",
+            Block::Lava => "minecraft:lava",
         }
     }
 
@@ -1144,7 +1149,7 @@ impl Block {
     pub fn render_layer(self) -> RenderLayer {
         if self.is_opaque() {
             RenderLayer::Solid
-        } else if matches!(self, Block::Water | Block::Glass | Block::Ice) {
+        } else if matches!(self, Block::Water | Block::Glass | Block::Ice | Block::Lava) {
             RenderLayer::Translucent
         } else {
             RenderLayer::Cutout
@@ -1169,6 +1174,7 @@ impl Block {
                 | Block::JungleTrapdoorTop
                 | Block::Glass
                 | Block::Water
+                | Block::Lava
                 | Block::Ice
                 | Block::OakSlab
                 | Block::OakSlabTop
@@ -2033,6 +2039,7 @@ impl Block {
             Block::Air
                 | Block::Glass
                 | Block::Water
+                | Block::Lava
                 | Block::Ice
                 | Block::OakSlab
                 | Block::OakSlabTop
@@ -2142,6 +2149,7 @@ impl Block {
             Block::Sand => 0.5,
             Block::Glass => 0.3,
             Block::Water => 0.0,
+            Block::Lava => 0.0,
             Block::Bedrock => -1.0,
             Block::Cobblestone => 2.0,
             Block::CraftingTable => 2.5,
@@ -2378,6 +2386,7 @@ impl Block {
             Block::Sand => 8,
             Block::Glass => 9,
             Block::Water => 10,
+            Block::Lava => 223,
             Block::Bedrock => 11,
             Block::Cobblestone => 12,
             Block::CraftingTable => match face {
@@ -2731,6 +2740,7 @@ impl Block {
             Block::Glowstone => 15,
             Block::RedstoneLampOn => 15,
             Block::Fire => 15,
+            Block::Lava => 15,
             // Vanilla: one lit candle emits light level 3.
             Block::CandleLit | Block::WhiteCandleLit | Block::OrangeCandleLit => 3,
             Block::RedstoneTorch => 7,
@@ -2882,7 +2892,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 209] = [
+    const ALL: [Block; 210] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -3092,6 +3102,7 @@ mod tests {
         Block::PolishedDeepslate,
         Block::DeepslateBricks,
         Block::DeepslateTiles,
+        Block::Lava,
     ];
 
     #[test]
@@ -3100,7 +3111,7 @@ mod tests {
             assert_eq!(b.id(), i as u16, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(209), Block::Air);
+        assert_eq!(Block::from_id(210), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 
