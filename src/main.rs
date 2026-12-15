@@ -11719,92 +11719,159 @@ impl ApplicationHandler for App {
                 return;
             }
         };
-        // Adapter selection (v0.35.10 revert): the enumerated "prefer a
-        // real GPU" path picked the native GL adapter on the operator's
-        // Intel HD2500, whose driver renders this pipeline with sheared
-        // textures. Until that GL defect is fixed, the CPU fallback
-        // adapter (WARP on Windows) is the only backend with correct
-        // output, so it is requested explicitly and a real GPU is only
-        // used when no software adapter exists at all. The ANGLE preload
-        // that shipped beside this code is gone: it existed only to make
-        // the GL path usable and it changes what "normal" means.
-        let mut adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        // Adapter selection (beta.5 patch): enumerate every adapter
+        // and try them in order — real GPUs first (discrete before
+        // integrated, Vulkan/Dx12 before GL), the CPU fallback
+        // (WARP) before Intel-integrated GL (whose driver shears
+        // textures on the operator's HD2500), GL last. Each
+        // candidate must successfully create a device, configure
+        // the surface AND build the renderer; failures fall through
+        // to the next candidate instead of crashing the launch.
+        // VOXEL_GPU=warp forces the old WARP-first behavior.
+        fn adapter_rank(info: &wgpu::AdapterInfo) -> u32 {
+            const INTEL_VENDOR: u32 = 0x8086;
+            if info.backend == wgpu::Backend::Gl
+                && info.device_type == wgpu::DeviceType::IntegratedGpu
+                && info.vendor == INTEL_VENDOR
+            {
+                return 90;
+            }
+            let ty = match info.device_type {
+                wgpu::DeviceType::DiscreteGpu => 0,
+                wgpu::DeviceType::IntegratedGpu => 10,
+                wgpu::DeviceType::VirtualGpu => 20,
+                wgpu::DeviceType::Cpu => 40,
+                _ => 30,
+            };
+            let be = match info.backend {
+                wgpu::Backend::Vulkan => 0,
+                wgpu::Backend::Dx12 => 1,
+                wgpu::Backend::Metal => 2,
+                wgpu::Backend::Gl => 3,
+                _ => 4,
+            };
+            ty + be
+        }
+        let force_warp = std::env::var("VOXEL_GPU").is_ok_and(|v| v.eq_ignore_ascii_case("warp"));
+        let mut candidates: Vec<wgpu::Adapter> = Vec::new();
+        let mut enumerated = instance.enumerate_adapters(wgpu::Backends::all());
+        for a in &enumerated {
+            eprintln!("adapter-candidate: {:?}", a.get_info());
+        }
+        enumerated.sort_by_key(|a| adapter_rank(&a.get_info()));
+        if force_warp {
+            if let Some(fb) = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::LowPower,
+                compatible_surface: Some(&surface),
+                force_fallback_adapter: true,
+            })) {
+                candidates.push(fb);
+            }
+        }
+        candidates.extend(enumerated);
+        // Final safety net: the software fallback request itself.
+        if let Some(fb) = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::LowPower,
             compatible_surface: Some(&surface),
             force_fallback_adapter: true,
-        }));
-        if adapter.is_none() {
-            eprintln!("no fallback adapter; trying the default request");
-            adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::HighPerformance,
-                compatible_surface: Some(&surface),
-                force_fallback_adapter: false,
-            }));
+        })) {
+            candidates.push(fb);
         }
-        let Some(adapter) = adapter else {
+        if candidates.is_empty() {
             eprintln!("no suitable GPU adapter found");
             event_loop.exit();
             return;
-        };
-        // Conservative first: WARP accepts its own limits, but the loop
-        // keeps a real-GPU fallback alive on old drivers.
-        let mut created = None;
-        for lim in [
-            adapter.limits(),
-            wgpu::Limits::downlevel_defaults(),
-            wgpu::Limits::downlevel_webgl2_defaults(),
-        ] {
-            match block_on(adapter.request_device(
-                &wgpu::DeviceDescriptor {
-                    label: Some("voxel-device"),
-                    required_features: wgpu::Features::empty(),
-                    required_limits: lim,
-                    memory_hints: wgpu::MemoryHints::default(),
-                },
-                None,
-            )) {
-                Ok(pair) => {
-                    created = Some(pair);
-                    break;
-                }
-                Err(e) => eprintln!("adapter-device-failed: {e}"),
-            }
         }
-        let Some((device, queue)) = created else {
-            eprintln!("failed to create wgpu device");
-            event_loop.exit();
-            return;
-        };
-        eprintln!("adapter-info: {:?}", adapter.get_info());
-        // Surface validation/compilation failures loudly instead of
-        // silently dropping draws (front-F5 investigation, v0.35.2).
-        device.on_uncaptured_error(Box::new(|e| eprintln!("wgpu uncaptured error: {e}")));
-
         let size = window.inner_size();
         let width = size.width.max(1);
         let height = size.height.max(1);
-        let caps = surface.get_capabilities(&adapter);
-        self.present_modes = caps.present_modes.clone();
-        let mut config = match surface.get_default_config(&adapter, width, height) {
-            Some(config) => config,
-            None => {
-                eprintln!("surface is not supported by the chosen adapter");
-                event_loop.exit();
-                return;
-            }
-        };
-        config.present_mode = desired_present_mode(self.options.vsync, &self.present_modes);
-        surface.configure(&device, &config);
-
         // v0.31 staged boot: placeholder renderer + menu exist NOW so
         // the rust-orange splash can paint through the proven menu
         // pipeline; stages swap in the real atlas/assets in place.
         let placeholder_atlas = voxel_skeleton::texture::generate_atlas(0);
-        let mut renderer =
-            Renderer::new(&surface, &device, &queue, config.format, &placeholder_atlas);
-        renderer.resize(config.width, config.height);
-        renderer.set_draw_radius(self.options.render_distance);
-        renderer.set_graphics_profile(self.options.graphics_fabulous(), self.options.graphics_clouds());
+        let mut chosen: Option<(
+            wgpu::SurfaceConfiguration,
+            wgpu::Device,
+            wgpu::Queue,
+            Renderer,
+        )> = None;
+        for adapter in candidates {
+            let info = adapter.get_info();
+            // Conservative limits first, downlevel fallbacks after.
+            let mut device_queue = None;
+            for lim in [
+                adapter.limits(),
+                wgpu::Limits::downlevel_defaults(),
+                wgpu::Limits::downlevel_webgl2_defaults(),
+            ] {
+                match block_on(adapter.request_device(
+                    &wgpu::DeviceDescriptor {
+                        label: Some("voxel-device"),
+                        required_features: wgpu::Features::empty(),
+                        required_limits: lim,
+                        memory_hints: wgpu::MemoryHints::default(),
+                    },
+                    None,
+                )) {
+                    Ok(pair) => {
+                        device_queue = Some(pair);
+                        break;
+                    }
+                    Err(e) => eprintln!("adapter-device-failed ({info:?}): {e}"),
+                }
+            }
+            let Some((device, queue)) = device_queue else {
+                continue;
+            };
+            // Surface validation/compilation failures loudly instead of
+            // silently dropping draws (front-F5 investigation, v0.35.2).
+            device.on_uncaptured_error(Box::new(|e| eprintln!("wgpu uncaptured error: {e}")));
+            let caps = surface.get_capabilities(&adapter);
+            self.present_modes = caps.present_modes.clone();
+            let mut config = match surface.get_default_config(&adapter, width, height) {
+                Some(config) => config,
+                None => {
+                    eprintln!("surface not supported by adapter {info:?}");
+                    continue;
+                }
+            };
+            config.present_mode = desired_present_mode(self.options.vsync, &self.present_modes);
+            surface.configure(&device, &config);
+            let needed = (config.width, config.height, config.format);
+            let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let mut renderer =
+                    Renderer::new(&surface, &device, &queue, needed.2, &placeholder_atlas);
+                renderer.resize(needed.0, needed.1);
+                renderer
+            }));
+            match built {
+                Ok(mut renderer) => {
+                    renderer.set_draw_radius(self.options.render_distance);
+                    renderer.set_graphics_profile(
+                        self.options.graphics_fabulous(),
+                        self.options.graphics_clouds(),
+                    );
+                    eprintln!("adapter-info: {info:?}");
+                    chosen = Some((config, device, queue, renderer));
+                    break;
+                }
+                Err(payload) => {
+                    let msg = if let Some(s) = payload.downcast_ref::<&str>() {
+                        (*s).to_string()
+                    } else if let Some(s) = payload.downcast_ref::<String>() {
+                        s.clone()
+                    } else {
+                        "unknown panic".to_string()
+                    };
+                    eprintln!("renderer-init panicked on {info:?}: {msg} — trying next adapter");
+                }
+            }
+        }
+        let Some((config, device, queue, mut renderer)) = chosen else {
+            eprintln!("no adapter could initialize the renderer");
+            event_loop.exit();
+            return;
+        };
         let mut menu = GameMenu::new(
             &self.egui_ctx,
             &placeholder_atlas,

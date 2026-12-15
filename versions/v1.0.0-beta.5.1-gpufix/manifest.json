@@ -1,0 +1,48 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.5.1-gpufix",
+    "previous_version": "1.0.0-beta.5-caves",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "56DA6909880F86CFC69B20120476559BD28B09E72A4F21BB55F999186688E2B1",
+        "bytes": 30989204,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Selecao de adapter refeita (patch pos-beta.5): enumera todos os adapters, loga cada candidato e tenta na ordem GPU real primeiro (discreta > integrada, Vulkan/Dx12 > GL), WARP no meio, GL integrado Intel por ultimo (driver cisalha textura na HD2500). Cada candidato so vence se criar device + configurar surface + construir o renderer; panic nessa etapa (catch_unwind) cai pro proximo em vez de crashar a abertura. VOXEL_GPU=warp volta ao comportamento antigo."
+    ],
+    "mechanics_note": "Patch sobre a beta.5 (cavernas + fix farlands). Motivacao: relato de crash na abertura apos a selecao forcar WARP; na maquina do amigo com GPU dedicada o discreto agora e escolhido primeiro (FPS real em vez de software).",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 399,
+        "bin": 184,
+        "total": 583
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Smoke local pos-patch: processo vivo apos 8s; candidatos logados (WARP Dx12 + Intel HD2500 GL) com WARP escolhido por ranking — mesmo comportamento visual de antes nesta maquina, sem crash."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room: mudanca so na camada wgpu de inicializacao."
+    ],
+    "known_limitations": [
+        "GL na Intel segue cisalhando no driver da HD2500 (por isso WARP ganha dela no ranking aqui); GL em GPU dedicada nao entra na frente de Vulkan/Dx12 no ranking. GL cisalhando (wa), F5 frontal suspenso."
+    ],
+    "roadmap": [
+        "beta.5b: aquiferos + estruturas (mineshafts primeiro, depois villages/jigsaw)",
+        "depois multiplayer Java<->Rust (LAN -> protocolo -> servidor)"
+    ]
+}
