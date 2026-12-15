@@ -1,0 +1,56 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-alpha.1-hostiles",
+    "previous_version": "0.35.10-jarfont",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "10974516D6FB73F703CA2D54DB3AAAC1374F3F986FE04DD557E81C9873871B14",
+        "bytes": 30702087,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "1.0 comeca (v1.0.0-alpha.1): roster hostil do Overworld completo — zombie, skeleton, creeper, spider, husk, drowned, stray, bogged, wither skeleton, cave spider, enderman (teleporte), witch, pillager, vindicator, evoker, slime, magma cube, phantom (voo em orbita + mergulho) e warden (500 HP, spawn subterraneo raro + /summon). Geometrias: humanoides compartilham a malha player com texturas proprias do pack, cave spider reusa a aranha, slime/magma ganharam modelo de dois cubos, phantom ganhou modelo com asas animadas. Mobs dimension-bound (ghast, blaze, piglins, guardioes, shulker, vex, ravager, hoglin, dragao) ficam registrados no roadmap para as fases de dimensoes — ver docs/roadmap-1.0.md.",
+        "IA/spawn por especie: familia ranged (esqueleto/stray/bogged/pilhador/bruxa/evocador) com bandas de distancia e cooldowns proprios reusando o projetil vanilla; dano melee por especie; queima a luz do dia nos nao-vivos certos (husk/stray/bogged/wither imunes); enderman pisca para perto do jogador; phantom voa em orbita e mergulha a cada ~7s; drowned nada ate o jogador. Pools ponderados por bioma na superficie (deserto=husk, neve=stray, jungla=bogged/cave spider, oceano=drowned) + pool subterraneo (cavas, qualquer hora). Drops/XP/HP por especie nas tabelas vanilla aproximadas.",
+        "Novos itens de drop com tiles no atlas (153-158): ender_pearl, blaze_rod (reservado), ghast_tear (reservado), phantom_membrane, spider_eye, prismarine_shard (reservado) — canonical name, /give e icone funcionam; magma cream/shulker shell entram com o Nether/End.",
+        "Comando /summon <mob> (cheats gate como os demais) + ciclo F6 estendido ate o warden para inspecao visual de todas as especies. Hook de debug VOXEL_SUMMON=<kind> (uso unico por processo) para capturas.",
+        "Sem mudanca de geracao nesta fatia (de proposito): o roadmap 1.0 esta em docs/roadmap-1.0.md com a ordem completa — alinhamento de Y Java, pipeline de noise/densidade do jar, biomas (deep dark/lush caves/picos), estruturas jigsaw, validacao bloco a bloco contra o jar, depois multiplayer Java<->Rust (LAN endurecida, protocolo vanilla, servidor dedicado)."
+    ],
+    "mechanics_note": "Fonte bitmap do jar + barra vanilla (v0.35.10), camada cutout + modelos reais (v0.35.9) empilhados sem regressao.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 376,
+        "bin": 181,
+        "total": 557
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites completas verdes (lib 376 + bin 181). Capturas WARP: tela de loading com barra grossa+percentual na fonte do jar; phantom invocado acertando o jogador (voo/mergulho funcionando em runtime); slime invocado cacando o jogador ate a morte (tela de morte na fonte do jar). Teste de malha garante que as 19 especies hostis constroem meshes validos com UVs em faixa."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho. /summon <mob> invoca qualquer especie hostil."
+    },
+    "scope_notes": [
+        "Clean-room mantido: texturas de entidade vem do pack do usario em runtime; geometrias sao numeros derivados do comportamento/modelos do jar, nenhum asset embutido."
+    ],
+    "known_limitations": [
+        "Fidelidade fina dos hostis e patch continuo (alpha.2+): escala/split dos slimes, escala do wither skeleton/warden, cabeca/chapeu illager-bruxa exatos, sonic boom do warden, pocoes da bruxa, feitiros do evocador, tridente do drowned, efeitos (veneno/lentidao/wither) pendentes do sistema de efeitos.",
+        "Geracao de mundo ainda NAO e identica ao Java (heightmap simplificado atual); a fase de worldgen seed-identica e o proximo bloco da 1.0 (ver roadmap). Mundos salvos seguem no formato atual.",
+        "GL nativo cisalhando texturas (adiado); F5 frontal texturizado invisivel (herdado, suspenso). Mao em primeira pessoa: cadeia jar conferida, avaliacao fina pendente."
+    ],
+    "roadmap": [
+        "alpha.2+: polish dos hostis (split de slime, escalas, sonic boom, pocoes, vex do evocador)",
+        "beta.1: worldgen identica por seed ao jar 26.x (Y Java, noise/densidade, biomas incl. deep dark e lush caves, estruturas) com contagem de divergencias por chunk no manifest",
+        "rc: multiplayer Java<->Rust — LAN endurecida, protocolo vanilla, servidor dedicado",
+        "1.0.0 so quando base + geracao + MP estiverem fieis"
+    ]
+}

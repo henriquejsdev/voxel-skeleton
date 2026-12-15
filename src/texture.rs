@@ -282,12 +282,13 @@ pub const TILE_PATHS: [Option<&'static str>; 160] = [
     Some("block/barrel_bottom.png"),
     Some("item/flint.png"),
     Some("item/tripwire_hook.png"),
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
+    // v1.0.0-alpha.1 hostile-mob drops (tiles 153-158; 159 spare).
+    Some("item/ender_pearl.png"),
+    Some("item/blaze_rod.png"),
+    Some("item/ghast_tear.png"),
+    Some("item/phantom_membrane.png"),
+    Some("item/spider_eye.png"),
+    Some("item/prismarine_shard.png"),
     None,
 ];
 
@@ -2772,12 +2773,12 @@ mod tests {
             Some("block/barrel_bottom.png"),
             Some("item/flint.png"),
             Some("item/tripwire_hook.png"),
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
+            Some("item/ender_pearl.png"),
+            Some("item/blaze_rod.png"),
+            Some("item/ghast_tear.png"),
+            Some("item/phantom_membrane.png"),
+            Some("item/spider_eye.png"),
+            Some("item/prismarine_shard.png"),
             None,
         ];
         assert_eq!(TILE_PATHS, expected);

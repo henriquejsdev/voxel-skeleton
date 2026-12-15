@@ -121,21 +121,46 @@ fn fps_average(frames: u32, window_secs: f32) -> f32 {
     }
 }
 
-/// F6 entity-preview cycle: off -> Pig -> Cow -> Sheep -> Chicken ->
-/// Zombie -> Skeleton -> Creeper -> Spider -> off. Pure for testing.
+/// F6 entity-preview cycle: off -> passives -> hostiles -> off.
+/// Pure for testing.
 fn next_entity_preview(current: Option<EntityKind>) -> Option<EntityKind> {
+    const CYCLE: [EntityKind; 24] = [
+        EntityKind::Pig,
+        EntityKind::Cow,
+        EntityKind::Sheep,
+        EntityKind::Chicken,
+        EntityKind::Zombie,
+        EntityKind::Skeleton,
+        EntityKind::Creeper,
+        EntityKind::Spider,
+        EntityKind::Husk,
+        EntityKind::Drowned,
+        EntityKind::Stray,
+        EntityKind::Bogged,
+        EntityKind::WitherSkeleton,
+        EntityKind::CaveSpider,
+        EntityKind::Enderman,
+        EntityKind::Witch,
+        EntityKind::Pillager,
+        EntityKind::Vindicator,
+        EntityKind::Evoker,
+        EntityKind::Slime,
+        EntityKind::MagmaCube,
+        EntityKind::Phantom,
+        EntityKind::Warden,
+        EntityKind::PlayerWide,
+    ];
     match current {
-        None => Some(EntityKind::Pig),
-        Some(EntityKind::Pig) => Some(EntityKind::Cow),
-        Some(EntityKind::Cow) => Some(EntityKind::Sheep),
-        Some(EntityKind::Sheep) => Some(EntityKind::Chicken),
-        Some(EntityKind::Chicken) => Some(EntityKind::Zombie),
-        Some(EntityKind::Zombie) => Some(EntityKind::Skeleton),
-        Some(EntityKind::Skeleton) => Some(EntityKind::Creeper),
-        Some(EntityKind::Creeper) => Some(EntityKind::Spider),
-        Some(EntityKind::Spider) => None,
-        // The F6 preview never yields the player model; keep off.
+        None => Some(CYCLE[0]),
         Some(EntityKind::PlayerWide) => None,
+        Some(k) => {
+            let idx = CYCLE.iter().position(|&c| c == k)?;
+            if idx + 1 >= CYCLE.len() - 1 {
+                None
+            } else {
+                Some(CYCLE[idx + 1])
+            }
+        }
     }
 }
 
@@ -1498,6 +1523,17 @@ fn mob_height(kind: EntityKind) -> f32 {
         EntityKind::Skeleton => 1.99,
         EntityKind::Creeper => 1.7,
         EntityKind::Spider => 0.9,
+        EntityKind::Husk | EntityKind::Drowned => 1.95,
+        EntityKind::Stray | EntityKind::Bogged => 1.99,
+        EntityKind::WitherSkeleton => 2.4,
+        EntityKind::CaveSpider => 0.7,
+        EntityKind::Enderman => 2.9,
+        EntityKind::Witch | EntityKind::Pillager | EntityKind::Vindicator | EntityKind::Evoker => {
+            1.95
+        }
+        EntityKind::Slime | EntityKind::MagmaCube => 2.04,
+        EntityKind::Phantom => 0.5,
+        EntityKind::Warden => 2.9,
     }
 }
 
@@ -1520,6 +1556,10 @@ fn mob_half_width(kind: EntityKind) -> f32 {
     match kind {
         EntityKind::Chicken => 0.2,
         EntityKind::Spider => 0.7,
+        EntityKind::CaveSpider => 0.35,
+        EntityKind::Slime | EntityKind::MagmaCube => 1.0,
+        EntityKind::Phantom => 0.9,
+        EntityKind::Enderman => 0.35,
         _ => 0.45,
     }
 }
@@ -1532,6 +1572,15 @@ fn mob_max_health(kind: EntityKind) -> f32 {
         EntityKind::PlayerWide => 20.0,
         EntityKind::Zombie | EntityKind::Skeleton | EntityKind::Creeper => 20.0,
         EntityKind::Spider => 16.0,
+        EntityKind::Husk | EntityKind::Drowned | EntityKind::Stray | EntityKind::Bogged
+        | EntityKind::WitherSkeleton => 20.0,
+        EntityKind::CaveSpider => 12.0,
+        EntityKind::Enderman => 40.0,
+        EntityKind::Witch => 26.0,
+        EntityKind::Pillager | EntityKind::Vindicator | EntityKind::Evoker => 24.0,
+        EntityKind::Slime | EntityKind::MagmaCube => 16.0,
+        EntityKind::Phantom => 10.0,
+        EntityKind::Warden => 500.0,
     }
 }
 
@@ -1569,12 +1618,11 @@ fn mob_rand_f32(state: &mut u64) -> f32 {
 /// XP for killing a mob: chicken 1+nextInt(3) (jar: Animal reward),
 /// pig/cow/sheep 1..=3 from the roll; hostiles 5.
 fn mob_xp(kind: EntityKind, roll: u64) -> u32 {
+    if kind.is_hostile() {
+        return 5;
+    }
     match kind {
         EntityKind::Chicken => 1 + (roll % 3) as u32,
-        EntityKind::Zombie
-        | EntityKind::Skeleton
-        | EntityKind::Creeper
-        | EntityKind::Spider => 5,
         _ => 1 + (roll % 3) as u32,
     }
 }
@@ -1605,6 +1653,42 @@ fn mob_drops(kind: EntityKind, roll: u64) -> Vec<(Item, u8)> {
         ]),
         EntityKind::Creeper => nz(vec![(Item::Gunpowder, at(0, 3))]),
         EntityKind::Spider => nz(vec![(Item::StringItem, at(0, 3))]),
+        EntityKind::Husk => nz(vec![(Item::RottenFlesh, at(0, 3))]),
+        EntityKind::Drowned => nz(vec![
+            (Item::RottenFlesh, at(0, 3)),
+            (Item::CopperIngot, at(8, 2)),
+        ]),
+        EntityKind::Stray | EntityKind::Bogged => nz(vec![
+            (Item::Bone, at(0, 3)),
+            (Item::Arrow, at(8, 3)),
+        ]),
+        EntityKind::WitherSkeleton => nz(vec![
+            (Item::Bone, at(0, 3)),
+            (Item::Coal, at(8, 2)),
+        ]),
+        EntityKind::CaveSpider => nz(vec![
+            (Item::StringItem, at(0, 3)),
+            (Item::SpiderEye, if at(8, 3) == 0 { 1 } else { 0 }),
+        ]),
+        EntityKind::Enderman => nz(vec![(Item::EnderPearl, at(0, 2))]),
+        EntityKind::Witch => nz(vec![
+            (Item::Gunpowder, at(0, 2)),
+            (Item::SpiderEye, if at(8, 3) == 0 { 1 } else { 0 }),
+            (Item::Stick, at(16, 3)),
+        ]),
+        EntityKind::Pillager => nz(vec![
+            (Item::Arrow, at(0, 3)),
+            (Item::Emerald, if at(8, 3) == 0 { 1 } else { 0 }),
+        ]),
+        EntityKind::Vindicator => nz(vec![
+            (Item::IronAxe, 1),
+            (Item::Emerald, if at(0, 3) == 0 { 1 } else { 0 }),
+        ]),
+        EntityKind::Evoker => nz(vec![(Item::Emerald, at(0, 2))]),
+        EntityKind::Slime => nz(vec![(Item::SlimeBall, at(0, 3))]),
+        EntityKind::MagmaCube => Vec::new(), // magma cream lands with the Nether
+        EntityKind::Phantom => nz(vec![(Item::PhantomMembrane, at(0, 2))]),
+        EntityKind::Warden => Vec::new(), // sculk catalyst lands with deep dark
         EntityKind::PlayerWide => Vec::new(),
     }
 }
@@ -1738,8 +1822,13 @@ fn mob_tick(world: &World, mob: &mut Mob) {
         // Vanilla ground speeds: zombie ~2.3 m/s, skeleton ~2.5 m/s,
         // spider ~3 m/s; creepers freeze while the fuse burns.
         MobState::Chase => match mob.kind {
-            EntityKind::Skeleton => 0.125,
+            EntityKind::Skeleton | EntityKind::Stray | EntityKind::Bogged => 0.125,
             EntityKind::Spider => 0.15,
+            EntityKind::Enderman => 0.15,
+            EntityKind::Vindicator => 0.13,
+            EntityKind::Warden => 0.12,
+            EntityKind::Witch | EntityKind::Evoker => 0.1,
+            EntityKind::Slime | EntityKind::MagmaCube => 0.1,
             _ => 0.115,
         },
         MobState::Fuse => 0.0,
@@ -1870,8 +1959,41 @@ fn mob_kind_from_name(name: &str) -> Option<EntityKind> {
         "Skeleton" => EntityKind::Skeleton,
         "Creeper" => EntityKind::Creeper,
         "Spider" => EntityKind::Spider,
+        "Husk" => EntityKind::Husk,
+        "Drowned" => EntityKind::Drowned,
+        "Stray" => EntityKind::Stray,
+        "Bogged" => EntityKind::Bogged,
+        "WitherSkeleton" => EntityKind::WitherSkeleton,
+        "CaveSpider" => EntityKind::CaveSpider,
+        "Enderman" => EntityKind::Enderman,
+        "Witch" => EntityKind::Witch,
+        "Pillager" => EntityKind::Pillager,
+        "Vindicator" => EntityKind::Vindicator,
+        "Evoker" => EntityKind::Evoker,
+        "Slime" => EntityKind::Slime,
+        "MagmaCube" => EntityKind::MagmaCube,
+        "Phantom" => EntityKind::Phantom,
+        "Warden" => EntityKind::Warden,
         _ => return None,
     })
+}
+
+/// `/summon` lookup: case-insensitive Debug names, optional
+/// `minecraft:` prefix and underscores ignored (`wither_skeleton`,
+/// `cave_spider`…).
+fn mob_kind_from_command(name: &str) -> Option<EntityKind> {
+    let lowered = name.trim().to_lowercase();
+    let stripped = lowered.strip_prefix("minecraft:").unwrap_or(&lowered);
+    let key: String = stripped
+        .chars()
+        .filter(|c| *c != '_')
+        .collect();
+    EntityKind::HOSTILE
+        .iter()
+        .chain(EntityKind::ALL.iter())
+        .find(|k| format!("{:?}", k).to_lowercase() == key)
+        .map(|k| *k)
+        .or_else(|| mob_kind_from_name(name.trim()))
 }
 
 /// Crit burst: fast grey debris star at the victim (vanilla crit
@@ -2062,36 +2184,71 @@ fn update_mobs(
                 m.pos[2].floor() as i32,
             ) <= 7;
         if m.kind.is_hostile() && spider_active && m.death_timer <= 0.0 {
-            if m.kind == EntityKind::Skeleton {
-                if dist < 16.0 {
-                    if dist < 3.0 {
+            // Ranged family (v1.0.0-alpha.1): (keep-away band min, max
+            //Aggro range, shot cooldown s, shot speed, muzzle height).
+            // Witch throws potions and the evoker casts spells in the
+            // jar; both ride the arrow projectile until those systems
+            // land (roadmap).
+            let ranged: Option<(f32, f32, f32, f32, f32)> = match m.kind {
+                EntityKind::Skeleton | EntityKind::Stray | EntityKind::Bogged => {
+                    Some((2.0, 16.0, 2.0, 1.6, 1.6))
+                }
+                EntityKind::Pillager => Some((4.0, 16.0, 2.2, 1.6, 1.5)),
+                EntityKind::Witch => Some((6.0, 14.0, 2.5, 1.2, 1.4)),
+                EntityKind::Evoker => Some((8.0, 18.0, 3.0, 2.2, 1.5)),
+                _ => None,
+            };
+            if m.kind == EntityKind::Phantom {
+                // Dive cycle timing lives here; flight itself is in
+                // the movement branch below (`fly_kind`).
+                m.attack_cooldown -= dt;
+                if dist < 24.0 && m.attack_cooldown <= 0.0 && m.state != MobState::Chase {
+                    m.state = MobState::Chase;
+                    m.state_timer = 1.4;
+                }
+                if dist > 1.0 {
+                    m.target_yaw = dx.atan2(dz).to_degrees();
+                }
+            } else if let Some((band_min, band_max, cooldown, shot_speed, shot_h)) = ranged {
+                if dist < band_max {
+                    if dist < band_min {
                         m.target_yaw = (dx.atan2(dz).to_degrees() + 180.0).rem_euclid(360.0);
-                    } else if dist > 1.0 {
+                    } else if dist > band_min * 0.7 {
                         m.target_yaw = dx.atan2(dz).to_degrees();
                     }
                     m.state = MobState::Chase;
                     m.attack_cooldown -= dt;
-                    if (2.0..=16.0).contains(&dist) && m.attack_cooldown <= 0.0 {
-                        let from = [m.pos[0], m.pos[1] + 1.6, m.pos[2]];
+                    if dist >= band_min && m.attack_cooldown <= 0.0 {
+                        let from = [m.pos[0], m.pos[1] + shot_h, m.pos[2]];
                         let to = [player_pos[0], player_pos[1] + 1.0, player_pos[2]];
                         let d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
                         let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-3);
-                        // Jar audit: skeleton base damage =
+                        // Jar audit (skeletons): base damage =
                         // power·2 + rand·ordinal·0.11 + 0.57425 (Normal
-                        // ordinal 2; shot power ~1.0 at combat range —
-                        // distance→power goal still UNVERIFIED).
+                        // ordinal 2; shot power ~1.0 at combat range).
+                        // Other ranged kinds use flat approximations.
                         let roll = (next_rng(rng) >> 40) as f32 / (1u64 << 24) as f32;
+                        let base_damage = match m.kind {
+                            EntityKind::Witch => 1.8,
+                            EntityKind::Evoker => 3.0,
+                            EntityKind::Pillager => 2.0 + roll * 0.6,
+                            _ => 2.0 + roll * 2.0 * 0.11 + 0.57425,
+                        };
                         let arrow = Arrow {
                             pos: from,
-                            vel: [d[0] / len * 1.6, d[1] / len * 1.6, d[2] / len * 1.6],
+                            vel: [
+                                d[0] / len * shot_speed,
+                                d[1] / len * shot_speed,
+                                d[2] / len * shot_speed,
+                            ],
                             from_player: false,
                             stuck: false,
                             age: 0.0,
-                            base_damage: 2.0 + roll * 2.0 * 0.11 + 0.57425,
+                            base_damage,
                         };
                         arrow_spawns.push(arrow);
                         arrows.push(arrow);
-                        m.attack_cooldown = 2.0;
+                        m.attack_cooldown = cooldown;
                         m.swing_timer = 0.3;
                     }
                 } else if m.state == MobState::Chase {
@@ -2118,14 +2275,37 @@ fn update_mobs(
                 if dist > 1.0 {
                     m.target_yaw = dx.atan2(dz).to_degrees();
                 }
+                // Enderman blink: occasionally repositions near the
+                // player (stare-to-aggro arrives with the look check;
+                // teleport-on-damage lands with effects work).
+                if m.kind == EntityKind::Enderman && mob_rand_f32(rng) < dt * 0.35 {
+                    let ang = mob_rand_f32(rng) * std::f32::consts::TAU;
+                    let rr = 3.0 + mob_rand_f32(rng) * 3.0;
+                    let tx = player_pos[0] + ang.cos() * rr;
+                    let tz = player_pos[2] + ang.sin() * rr;
+                    if let Some(top) = mob_ground_top(world, tx, tz, CHUNK_Y as i32 - 1) {
+                        let (bx, by, bz) = (tx.floor() as i32, top as i32, tz.floor() as i32);
+                        if world.get_block(bx, by, bz) == Block::Air
+                            && !world.get_block(bx, by + 1, bz).is_solid()
+                        {
+                            m.pos = [tx, top, tz];
+                        }
+                    }
+                }
                 m.attack_cooldown -= dt;
                 if dist <= 1.4 && m.attack_cooldown <= 0.0 {
                     hits.push((
                         m.pos,
-                        if m.kind == EntityKind::Zombie {
-                            3.0
-                        } else {
-                            2.0
+                        match m.kind {
+                            EntityKind::Zombie
+                            | EntityKind::Husk
+                            | EntityKind::Drowned => 3.0,
+                            EntityKind::Vindicator => 5.0,
+                            EntityKind::WitherSkeleton | EntityKind::Enderman => 7.0,
+                            EntityKind::Slime => 4.0,
+                            EntityKind::MagmaCube => 6.0,
+                            EntityKind::Warden => 12.0,
+                            _ => 2.0,
                         },
                     ));
                     m.attack_cooldown = 1.0;
@@ -2134,6 +2314,35 @@ fn update_mobs(
             } else if m.state == MobState::Chase {
                 m.state = MobState::Idle;
                 m.state_timer = 0.0;
+            }
+        }
+
+        // Daylight burning (v1.0.0-alpha.1): undead + phantom take
+        // 1 hp/s standing in open sky light. Husk/stray/bogged/wither
+        // skeleton are immune in the jar (verify list on the polish
+        // pass); drowned only burns out of water.
+        if matches!(
+            m.kind,
+            EntityKind::Zombie
+                | EntityKind::Skeleton
+                | EntityKind::Drowned
+                | EntityKind::Phantom
+        ) && !night
+        {
+            let (bx, by, bz) = (
+                m.pos[0].floor() as i32,
+                m.pos[1].floor() as i32,
+                m.pos[2].floor() as i32,
+            );
+            let in_water = world.get_block(bx, by, bz) == Block::Water;
+            if !in_water && world.light_at(bx, by, bz) >= 12 {
+                m.health -= dt;
+                if m.hurt_timer < 0.3 {
+                    m.hurt_timer = 0.3;
+                }
+                if m.health <= 0.0 && m.death_timer <= 0.0 {
+                    m.death_timer = MOB_DEATH_TIME;
+                }
             }
         }
 
@@ -2160,7 +2369,15 @@ fn update_mobs(
                     m.death_timer = MOB_DEATH_TIME;
                 }
                 MobState::Chase => {
-                    m.state_timer = 0.5;
+                    if m.kind == EntityKind::Phantom {
+                        // Dive over: climb back to the orbit and rest
+                        // the next swoop for a few seconds.
+                        m.state = MobState::Idle;
+                        m.attack_cooldown = 6.0;
+                        m.state_timer = 1.0;
+                    } else {
+                        m.state_timer = 0.5;
+                    }
                 }
                 MobState::Flee => {
                     m.state = MobState::Idle;
@@ -2199,7 +2416,76 @@ fn update_mobs(
         }
 
         let before = m.pos;
-        step_mob(world, m, dt);
+        // Flying kinds (phantom always; drowned while submerged) move
+        // by direct steering instead of the ground physics tick.
+        let feet_block = world.get_block(
+            m.pos[0].floor() as i32,
+            m.pos[1].floor() as i32,
+            m.pos[2].floor() as i32,
+        );
+        let fly_kind = m.kind == EntityKind::Phantom
+            || (m.kind == EntityKind::Drowned && feet_block == Block::Water);
+        if fly_kind {
+            let diving = m.kind == EntityKind::Phantom && m.state == MobState::Chase;
+            let target = if diving || m.kind == EntityKind::Drowned {
+                [player_pos[0], player_pos[1] + 1.0, player_pos[2]]
+            } else {
+                // Orbit circle above the player (phantom cruise).
+                let a = m.age * 0.7;
+                [
+                    player_pos[0] + a.sin() * 6.0,
+                    player_pos[1] + 9.0 + (m.age * 1.3).sin() * 1.5,
+                    player_pos[2] + a.cos() * 6.0,
+                ]
+            };
+            let speed = if diving {
+                13.0
+            } else if m.kind == EntityKind::Phantom {
+                6.5
+            } else {
+                4.5
+            };
+            let d = [
+                target[0] - m.pos[0],
+                target[1] - m.pos[1],
+                target[2] - m.pos[2],
+            ];
+            let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-3);
+            let step = (speed * dt).min(len);
+            m.pos[0] += d[0] / len * step;
+            m.pos[1] += d[1] / len * step;
+            m.pos[2] += d[2] / len * step;
+            m.vel = [d[0] / len * speed / 20.0, d[1] / len * speed / 20.0, d[2] / len * speed / 20.0];
+            m.on_ground = false;
+            if dist > 1.0 {
+                m.target_yaw = dx.atan2(dz).to_degrees();
+            }
+            // Dive/swim contact hits (cooldown shared with the AI;
+            // phantom ticks it in the AI branch above).
+            if m.kind == EntityKind::Drowned {
+                m.attack_cooldown -= dt;
+            }
+            let melee = if m.kind == EntityKind::Phantom {
+                Some(6.0)
+            } else {
+                Some(3.0)
+            };
+            if let Some(dmg) = melee {
+                let dd = [
+                    player_pos[0] - m.pos[0],
+                    player_pos[1] + 1.0 - m.pos[1],
+                    player_pos[2] - m.pos[2],
+                ];
+                let dd_len = (dd[0] * dd[0] + dd[1] * dd[1] + dd[2] * dd[2]).sqrt();
+                if dd_len < 1.8 && m.attack_cooldown <= 0.0 {
+                    hits.push((m.pos, dmg));
+                    m.attack_cooldown = 1.0;
+                    m.swing_timer = 0.3;
+                }
+            }
+        } else {
+            step_mob(world, m, dt);
+        }
         let moved = ((m.pos[0] - before[0]).powi(2) + (m.pos[2] - before[2]).powi(2)).sqrt();
 
         // Walk animation (§1): target = min(dist_per_tick * 4, 1);
@@ -2297,6 +2583,73 @@ fn try_spawn_mob(
     })
 }
 
+/// Weighted surface hostile pool per biome (duplicates = weights,
+/// v1.0.0-alpha.1 simplified vanilla spawn tables; dimension-bound
+/// kinds — ghast, blaze, piglins, guardians, shulkers, vex, ravager —
+/// join with their dimensions/structures, see docs/roadmap-1.0.md).
+fn hostile_surface_pool(biome: Biome) -> &'static [EntityKind] {
+    use EntityKind::*;
+    match biome {
+        Biome::Plains => &[
+            Zombie, Zombie, Zombie, Skeleton, Skeleton, Skeleton, Creeper, Creeper, Spider,
+            Spider, Enderman, Phantom, Slime, Witch, Pillager,
+        ],
+        Biome::Forest => &[
+            Zombie, Zombie, Skeleton, Skeleton, Creeper, Creeper, Spider, Spider, Enderman,
+            Witch, Vindicator, Evoker, Phantom,
+        ],
+        Biome::Taiga => &[
+            Zombie, Zombie, Skeleton, Skeleton, Creeper, Spider, Spider, Enderman, Witch,
+            Phantom,
+        ],
+        Biome::Desert => &[Husk, Husk, Husk, Zombie, Skeleton, Creeper, Spider],
+        Biome::SnowyPlains => &[Stray, Stray, Stray, Zombie, Skeleton, Spider, Phantom],
+        Biome::Jungle => &[Bogged, Bogged, Skeleton, Creeper, Spider, CaveSpider, Witch, Evoker],
+        Biome::Ocean => &[Drowned, Drowned, Drowned, Drowned, Zombie],
+    }
+}
+
+/// Underground hostile pool (caves/deep dark pockets, any hour):
+/// cave spiders and wither skeletons live here, the warden is the
+/// rare deep-dark apex.
+fn hostile_underground_pool() -> &'static [EntityKind] {
+    use EntityKind::*;
+    &[
+        Zombie, Zombie, Skeleton, Spider, Spider, CaveSpider, CaveSpider, Enderman, Slime,
+        WitherSkeleton, Warden,
+    ]
+}
+
+/// Builds a fresh mob (summon/underground spawns share this).
+fn make_mob(kind: EntityKind, pos: [f32; 3], yaw: f32) -> Mob {
+    Mob {
+        id: 0,
+        kind,
+        pos,
+        vel: [0.0; 3],
+        yaw,
+        target_yaw: 0.0,
+        state: MobState::Idle,
+        state_timer: 1.0,
+        health: mob_max_health(kind),
+        hurt_timer: 0.0,
+        death_timer: 0.0,
+        age: 0.0,
+        anim_pos: 0.0,
+        anim_speed: 0.0,
+        flap: 0.0,
+        flap_speed: 0.0,
+        flapping: 0.0,
+        graze_tick: 0.0,
+        on_ground: false,
+        tick_accumulator: 0.0,
+        attack_cooldown: 0.0,
+        invuln_time: 0.0,
+        last_hurt: 0.0,
+        swing_timer: 0.0,
+    }
+}
+
 /// Hostile spawn attempt (night only, caller gates on time): ring
 /// 18-32 blocks, dark cell (sky light <= 7), air at feet + headroom.
 /// Zombies and skeletons only, capped at 6 alive.
@@ -2313,10 +2666,17 @@ fn try_spawn_hostile(
     let r = 18.0 + mob_rand_f32(rng) * 14.0;
     let x = player_pos[0] + angle.cos() * r;
     let z = player_pos[2] + angle.sin() * r;
-    let kind = EntityKind::HOSTILE[(mob_rand_f32(rng) * 4.0) as usize % 4];
+    let biome = world.biome_at(x.floor() as i32, z.floor() as i32);
+    let pool = hostile_surface_pool(biome);
+    let kind = pool[(mob_rand_f32(rng) * pool.len() as f32) as usize % pool.len()];
     let top = mob_ground_top(world, x, z, CHUNK_Y as i32 - 1)?;
     let (bx, by, bz) = (x.floor() as i32, top as i32, z.floor() as i32);
-    if world.light_at(bx, by, bz) > 7 {
+    if kind == EntityKind::Drowned {
+        // Drowned spawn submerged regardless of sky light.
+        if world.get_block(bx, by, bz) != Block::Water {
+            return None;
+        }
+    } else if world.light_at(bx, by, bz) > 7 {
         return None;
     }
     if world.get_block(bx, by, bz) != Block::Air {
@@ -2351,6 +2711,44 @@ fn try_spawn_hostile(
             last_hurt: 0.0,
             swing_timer: 0.0,
     })
+}
+
+/// Underground hostile spawn attempt (any hour): ring 12-28 blocks,
+/// dark cave pocket (solid floor, air for the feet cell, sky light
+/// <= 7). Kind from [`hostile_underground_pool`].
+fn try_spawn_underground(
+    world: &World,
+    mobs: &[Mob],
+    player_pos: [f32; 3],
+    rng: &mut u64,
+) -> Option<Mob> {
+    if mobs.iter().filter(|m| m.kind.is_hostile()).count() >= 6 {
+        return None;
+    }
+    let angle = mob_rand_f32(rng) * std::f32::consts::TAU;
+    let r = 12.0 + mob_rand_f32(rng) * 16.0;
+    let x = player_pos[0] + angle.cos() * r;
+    let z = player_pos[2] + angle.sin() * r;
+    let pool = hostile_underground_pool();
+    let kind = pool[(mob_rand_f32(rng) * pool.len() as f32) as usize % pool.len()];
+    let (bx, bz) = (x.floor() as i32, z.floor() as i32);
+    let mut top: Option<f32> = None;
+    for y in (4..=80i32).rev() {
+        if world.get_block(bx, y, bz).is_solid()
+            && world.get_block(bx, y + 1, bz) == Block::Air
+            && !world.get_block(bx, y + 2, bz).is_solid()
+            && world.light_at(bx, y + 1, bz) <= 7
+        {
+            top = Some((y + 1) as f32);
+            break;
+        }
+    }
+    let top = top?;
+    Some(make_mob(
+        kind,
+        [x, top, z],
+        mob_rand_f32(rng) * 360.0,
+    ))
 }
 
 /// Whether a mob of `kind` may spawn with feet at `(x, top, z)`: open-sky
@@ -5478,6 +5876,23 @@ impl App {
         self.mob_spawn_timer -= dt;
         if self.mob_spawn_timer <= 0.0 {
             self.mob_spawn_timer = MOB_SPAWN_PERIOD;
+            // Debug hook (VOXEL_SUMMON=<kind>): summon one mob in
+            // front of the player on the first spawn tick, for
+            // screenshot verification of new species.
+            static SUMMONED: std::sync::atomic::AtomicBool =
+                std::sync::atomic::AtomicBool::new(false);
+            if !SUMMONED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                if let Ok(name) = std::env::var("VOXEL_SUMMON") {
+                    if let Some(kind) = mob_kind_from_command(&name) {
+                        let feet = entity_preview_feet(&self.world, &self.player);
+                        self.mobs.push(make_mob(
+                            kind,
+                            feet,
+                            self.player.yaw.to_degrees(),
+                        ));
+                    }
+                }
+            }
             if let Some(mut mob) = try_spawn_mob(
                 &self.world,
                 &self.mobs,
@@ -5516,6 +5931,25 @@ impl App {
                     }
                     self.mobs.push(mob);
                 }
+            }
+            // Underground hostile attempt (dark cave pockets, any hour).
+            if let Some(mut mob) = try_spawn_underground(
+                &self.world,
+                &self.mobs,
+                self.player.pos,
+                &mut self.mob_rng,
+            ) {
+                mob.id = self.next_mob_id;
+                self.next_mob_id += 1;
+                if self.lan_hosting && self.net_writer.is_some() {
+                    self.net_send(net::NetMsg::MobSpawn {
+                        id: mob.id,
+                        kind: format!("{:?}", mob.kind),
+                        pos: mob.pos,
+                        yaw: mob.yaw,
+                    });
+                }
+                self.mobs.push(mob);
             }
         }
         // v0.33: mobs that vanished this tick (despawned/died out)
@@ -6361,6 +6795,7 @@ impl App {
                         "/gamemode <survival|creative>"
                     },
                     "/tp <x> <y> <z>  (~ = relativo)",
+                    "/summon <mob>",
                     "/time set <dia|noite|0..24000>",
                     "/give <item> [qtd]",
                     "/kill",
@@ -6423,6 +6858,45 @@ impl App {
                     None => self.chat_sys(
                         if pt { "Uso: /tp <x> <y> <z>" } else { "Usage: /tp <x> <y> <z>" }
                             .to_string(),
+                    ),
+                }
+            }
+            "summon" => {
+                if self.cheat_denied() {
+                    return;
+                }
+                match args.first().and_then(|n| mob_kind_from_command(n)) {
+                    Some(kind) => {
+                        let feet = entity_preview_feet(&self.world, &self.player);
+                        let mut mob = make_mob(kind, feet, self.player.yaw.to_degrees());
+                        mob.id = self.next_mob_id;
+                        self.next_mob_id += 1;
+                        if self.lan_hosting && self.net_writer.is_some() {
+                            self.net_send(net::NetMsg::MobSpawn {
+                                id: mob.id,
+                                kind: format!("{:?}", mob.kind),
+                                pos: mob.pos,
+                                yaw: mob.yaw,
+                            });
+                        }
+                        self.mobs.push(mob);
+                        self.chat_sys(format!(
+                            "{} {:?}",
+                            if pt {
+                                "Invocado:"
+                            } else {
+                                "Summoned:"
+                            },
+                            kind
+                        ));
+                    }
+                    None => self.chat_sys(
+                        if pt {
+                            "Uso: /summon <mob> (ex.: warden, phantom)"
+                        } else {
+                            "Usage: /summon <mob> (e.g. warden, phantom)"
+                        }
+                        .to_string(),
                     ),
                 }
             }
@@ -11467,7 +11941,19 @@ mod tests {
             next_entity_preview(Some(EntityKind::Creeper)),
             Some(EntityKind::Spider)
         );
-        assert_eq!(next_entity_preview(Some(EntityKind::Spider)), None);
+        assert_eq!(
+            next_entity_preview(Some(EntityKind::Spider)),
+            Some(EntityKind::Husk)
+        );
+        assert_eq!(
+            next_entity_preview(Some(EntityKind::Warden)),
+            None,
+            "cycle ends at the warden"
+        );
+        assert_eq!(
+            next_entity_preview(Some(EntityKind::Phantom)),
+            Some(EntityKind::Warden)
+        );
     }
 
     #[test]
@@ -13837,6 +14323,178 @@ mod tests {
         assert!(mob_spawn_kinds(Biome::Plains).contains(&EntityKind::Pig));
         assert!(mob_spawn_kinds(Biome::Plains).contains(&EntityKind::Chicken));
         assert_eq!(mob_spawn_kinds(Biome::Jungle), &[EntityKind::Chicken]);
+    }
+
+    #[test]
+    fn hostile_roster_is_fully_tabled() {
+        // Every hostile kind has a health pool, an XP value and a
+        // drops row that at least sometimes yields something (the two
+        // documented exceptions drop nothing until their biomes land).
+        for kind in EntityKind::HOSTILE {
+            assert!(kind.is_hostile(), "{kind:?}");
+            assert!(mob_max_health(kind) > 0.0, "{kind:?} health");
+            assert!(mob_height(kind) > 0.0, "{kind:?} height");
+            assert_eq!(mob_xp(kind, 7), 5, "{kind:?} xp");
+            let any_drop = (0..64u64).any(|roll| !mob_drops(kind, roll).is_empty());
+            let documented_empty = matches!(
+                kind,
+                EntityKind::MagmaCube | EntityKind::Warden
+            );
+            assert!(any_drop || documented_empty, "{kind:?} never drops");
+        }
+        // Signature drops actually occur.
+        let drops_of = |kind: EntityKind, want: Item| {
+            (0..4096u64).any(|roll| mob_drops(kind, roll).iter().any(|(i, _)| *i == want))
+        };
+        assert!(drops_of(EntityKind::Enderman, Item::EnderPearl));
+        assert!(drops_of(EntityKind::Phantom, Item::PhantomMembrane));
+        assert!(drops_of(EntityKind::CaveSpider, Item::SpiderEye));
+        assert!(drops_of(EntityKind::Drowned, Item::CopperIngot));
+        assert!(
+            mob_drops(EntityKind::Vindicator, 0)
+                .iter()
+                .any(|(i, _)| *i == Item::IronAxe),
+            "vindicator always drops its axe"
+        );
+    }
+
+    #[test]
+    fn hostile_pools_match_biomes() {
+        let desert = hostile_surface_pool(Biome::Desert);
+        assert!(desert.contains(&EntityKind::Husk));
+        assert!(!desert.contains(&EntityKind::Stray));
+        assert!(hostile_surface_pool(Biome::SnowyPlains).contains(&EntityKind::Stray));
+        assert!(hostile_surface_pool(Biome::Ocean).contains(&EntityKind::Drowned));
+        let plains = hostile_surface_pool(Biome::Plains);
+        for k in [
+            EntityKind::Enderman,
+            EntityKind::Phantom,
+            EntityKind::Witch,
+            EntityKind::Pillager,
+            EntityKind::Slime,
+        ] {
+            assert!(plains.contains(&k), "plains pool missing {k:?}");
+        }
+        assert!(hostile_surface_pool(Biome::Jungle).contains(&EntityKind::Bogged));
+        let ug = hostile_underground_pool();
+        for k in [
+            EntityKind::CaveSpider,
+            EntityKind::WitherSkeleton,
+            EntityKind::Warden,
+            EntityKind::Enderman,
+        ] {
+            assert!(ug.contains(&k), "underground pool missing {k:?}");
+        }
+    }
+
+    #[test]
+    fn summon_names_resolve() {
+        assert_eq!(
+            mob_kind_from_command("wither_skeleton"),
+            Some(EntityKind::WitherSkeleton)
+        );
+        assert_eq!(
+            mob_kind_from_command("minecraft:phantom"),
+            Some(EntityKind::Phantom)
+        );
+        assert_eq!(mob_kind_from_command("WARDEN"), Some(EntityKind::Warden));
+        assert_eq!(mob_kind_from_command("bogus_mob"), None);
+    }
+
+    #[test]
+    fn pillager_shoots_from_band() {
+        let w = item_floor_world();
+        let mut mobs = vec![mob_of(EntityKind::Pillager, [8.5, 11.0, 8.5])];
+        let mut rng = 7u64;
+        let mut arrows = Vec::new();
+        let events = update_mobs(
+            &w,
+            &mut mobs,
+            [18.5, 11.0, 8.5],
+            false,
+            0.05,
+            &mut rng,
+            &mut arrows,
+            true,
+        );
+        assert!(
+            !events.arrow_spawns.is_empty() || !arrows.is_empty(),
+            "pillager at 10 blocks must loose a bolt immediately"
+        );
+    }
+
+    #[test]
+    fn phantom_flies_toward_player_without_gravity() {
+        let mut w = mob_air_world();
+        // Keep the chunk loaded for the whole flight column.
+        let mut mobs = vec![mob_of(EntityKind::Phantom, [8.5, 30.0, 8.5])];
+        let mut rng = 3u64;
+        let mut arrows = Vec::new();
+        let start = mobs[0].pos;
+        for _ in 0..20 {
+            update_mobs(
+                &w,
+                &mut mobs,
+                [18.5, 11.0, 8.5],
+                false,
+                0.05,
+                &mut rng,
+                &mut arrows,
+                true,
+            );
+        }
+        let p = mobs[0].pos;
+        assert!(p[0] > start[0] + 2.0, "phantom closes in: {p:?} vs {start:?}");
+        assert!(p[1] < start[1] - 3.0, "phantom dives (no gravity fall): {p:?}");
+        let _ = &mut w;
+    }
+
+    #[test]
+    fn undead_burn_in_daylight_husk_does_not() {
+        let mut w = item_floor_world();
+        w.apply_light_dirty();
+        assert!(
+            w.light_at(8, 11, 8) >= 12,
+            "fixture sky light must read daylight, got {}",
+            w.light_at(8, 11, 8)
+        );
+        let mut rng = 5u64;
+        let mut arrows = Vec::new();
+        let mut zombie = vec![mob_of(EntityKind::Zombie, [8.5, 11.0, 8.5])];
+        let hp0 = zombie[0].health;
+        for _ in 0..20 {
+            update_mobs(
+                &w,
+                &mut zombie,
+                [40.5, 11.0, 8.5],
+                false,
+                0.05,
+                &mut rng,
+                &mut arrows,
+                false,
+            );
+        }
+        assert!(
+            zombie[0].health < hp0,
+            "zombie must burn in daylight: {} -> {}",
+            hp0,
+            zombie[0].health
+        );
+        let mut husk = vec![mob_of(EntityKind::Husk, [8.5, 11.0, 8.5])];
+        let hp0 = husk[0].health;
+        for _ in 0..20 {
+            update_mobs(
+                &w,
+                &mut husk,
+                [40.5, 11.0, 8.5],
+                false,
+                0.05,
+                &mut rng,
+                &mut arrows,
+                false,
+            );
+        }
+        assert_eq!(husk[0].health, hp0, "husk is immune to daylight burning");
     }
 
     #[test]

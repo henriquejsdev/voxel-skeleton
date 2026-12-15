@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the title footer and the F3
 /// debug overlay (kept in sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 0.35.10";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-alpha.1";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -8572,6 +8572,12 @@ fn item_name(lang: Lang, item: Item) -> &'static str {
         Item::Quartz => t(lang, "Quartzo", "Quartz"),
         Item::Flint => t(lang, "Sílex", "Flint"),
         Item::TripWireHook => t(lang, "Gancho de armadilha", "Tripwire Hook"),
+        Item::EnderPearl => t(lang, "Pérola do Ender", "Ender Pearl"),
+        Item::BlazeRod => t(lang, "Vara de Blaze", "Blaze Rod"),
+        Item::GhastTear => t(lang, "Lágrima de Ghast", "Ghast Tear"),
+        Item::PhantomMembrane => t(lang, "Membrana de Phantom", "Phantom Membrane"),
+        Item::SpiderEye => t(lang, "Olho de Aranha", "Spider Eye"),
+        Item::PrismarineShard => t(lang, "Fragmento de Prismarinho", "Prismarine Shard"),
     }
 }
 

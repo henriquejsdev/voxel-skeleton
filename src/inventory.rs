@@ -61,6 +61,13 @@ pub enum Item {
     Flint,
     // v0.35.7 (trapped chest recipe).
     TripWireHook,
+    // v1.0.0-alpha.1 hostile-mob drops (tiles 153-158).
+    EnderPearl,
+    BlazeRod,
+    GhastTear,
+    PhantomMembrane,
+    SpiderEye,
+    PrismarineShard,
 }
 
 impl Item {
@@ -111,6 +118,12 @@ impl Item {
             Item::Quartz => "minecraft:quartz",
             Item::Flint => "minecraft:flint",
             Item::TripWireHook => "minecraft:tripwire_hook",
+            Item::EnderPearl => "minecraft:ender_pearl",
+            Item::BlazeRod => "minecraft:blaze_rod",
+            Item::GhastTear => "minecraft:ghast_tear",
+            Item::PhantomMembrane => "minecraft:phantom_membrane",
+            Item::SpiderEye => "minecraft:spider_eye",
+            Item::PrismarineShard => "minecraft:prismarine_shard",
         }
     }
 
@@ -257,6 +270,12 @@ impl Item {
             "minecraft:quartz" => Some(Item::Quartz),
             "minecraft:flint" => Some(Item::Flint),
             "minecraft:tripwire_hook" => Some(Item::TripWireHook),
+            "minecraft:ender_pearl" => Some(Item::EnderPearl),
+            "minecraft:blaze_rod" => Some(Item::BlazeRod),
+            "minecraft:ghast_tear" => Some(Item::GhastTear),
+            "minecraft:phantom_membrane" => Some(Item::PhantomMembrane),
+            "minecraft:spider_eye" => Some(Item::SpiderEye),
+            "minecraft:prismarine_shard" => Some(Item::PrismarineShard),
             "minecraft:trapped_chest" => Some(Item::Block(Block::TrappedChestSouth)),
             "minecraft:barrel" => Some(Item::Block(Block::Barrel)),
             "minecraft:white_bed" => Some(Item::Block(Block::BedWhiteFootNorth)),
@@ -318,6 +337,12 @@ impl Item {
             Item::Quartz => 124,
             Item::Flint => 151,
             Item::TripWireHook => 152,
+            Item::EnderPearl => 153,
+            Item::BlazeRod => 154,
+            Item::GhastTear => 155,
+            Item::PhantomMembrane => 156,
+            Item::SpiderEye => 157,
+            Item::PrismarineShard => 158,
         }
     }
 

@@ -79,6 +79,24 @@ pub enum EntityKind {
     Skeleton,
     Creeper,
     Spider,
+    // v1.0.0-alpha.1 hostile roster (Overworld + summon-only kinds;
+    // dimension-bound kinds join with their dimensions — see
+    // docs/roadmap-1.0.md).
+    Husk,
+    Drowned,
+    Stray,
+    Bogged,
+    WitherSkeleton,
+    CaveSpider,
+    Enderman,
+    Witch,
+    Pillager,
+    Vindicator,
+    Evoker,
+    Slime,
+    MagmaCube,
+    Phantom,
+    Warden,
 }
 
 impl EntityKind {
@@ -89,13 +107,28 @@ impl EntityKind {
         EntityKind::Chicken,
     ];
 
-    /// Hostile species (night spawns, chase AI). Kept out of [`Self::ALL`]
-    /// so passive spawn pools never pick them.
-    pub const HOSTILE: [EntityKind; 4] = [
+    /// Hostile species (night/underground spawns, chase AI). Kept out
+    /// of [`Self::ALL`] so passive spawn pools never pick them.
+    pub const HOSTILE: [EntityKind; 19] = [
         EntityKind::Zombie,
         EntityKind::Skeleton,
         EntityKind::Creeper,
         EntityKind::Spider,
+        EntityKind::Husk,
+        EntityKind::Drowned,
+        EntityKind::Stray,
+        EntityKind::Bogged,
+        EntityKind::WitherSkeleton,
+        EntityKind::CaveSpider,
+        EntityKind::Enderman,
+        EntityKind::Witch,
+        EntityKind::Pillager,
+        EntityKind::Vindicator,
+        EntityKind::Evoker,
+        EntityKind::Slime,
+        EntityKind::MagmaCube,
+        EntityKind::Phantom,
+        EntityKind::Warden,
     ];
 
     pub fn is_hostile(self) -> bool {
@@ -105,6 +138,21 @@ impl EntityKind {
                 | EntityKind::Skeleton
                 | EntityKind::Creeper
                 | EntityKind::Spider
+                | EntityKind::Husk
+                | EntityKind::Drowned
+                | EntityKind::Stray
+                | EntityKind::Bogged
+                | EntityKind::WitherSkeleton
+                | EntityKind::CaveSpider
+                | EntityKind::Enderman
+                | EntityKind::Witch
+                | EntityKind::Pillager
+                | EntityKind::Vindicator
+                | EntityKind::Evoker
+                | EntityKind::Slime
+                | EntityKind::MagmaCube
+                | EntityKind::Phantom
+                | EntityKind::Warden
         )
     }
 
@@ -116,11 +164,26 @@ impl EntityKind {
             | EntityKind::Cow
             | EntityKind::PlayerWide
             | EntityKind::Zombie
-            | EntityKind::Skeleton => (64, 64),
+            | EntityKind::Skeleton
+            | EntityKind::Husk
+            | EntityKind::Drowned
+            | EntityKind::Stray
+            | EntityKind::Bogged
+            | EntityKind::WitherSkeleton
+            | EntityKind::Enderman
+            | EntityKind::Witch
+            | EntityKind::Pillager
+            | EntityKind::Vindicator
+            | EntityKind::Evoker
+            | EntityKind::Slime
+            | EntityKind::MagmaCube
+            | EntityKind::Warden => (64, 64),
             EntityKind::Sheep
             | EntityKind::Chicken
             | EntityKind::Creeper
-            | EntityKind::Spider => (64, 32),
+            | EntityKind::Spider
+            | EntityKind::CaveSpider
+            | EntityKind::Phantom => (64, 32),
         }
     }
 
@@ -151,6 +214,21 @@ impl EntityKind {
             EntityKind::Skeleton => &["entity/skeleton/skeleton.png"],
             EntityKind::Creeper => &["entity/creeper/creeper.png"],
             EntityKind::Spider => &["entity/spider/spider.png"],
+            EntityKind::Husk => &["entity/zombie/husk.png"],
+            EntityKind::Drowned => &["entity/zombie/drowned.png"],
+            EntityKind::Stray => &["entity/skeleton/stray.png"],
+            EntityKind::Bogged => &["entity/skeleton/bogged.png"],
+            EntityKind::WitherSkeleton => &["entity/skeleton/wither_skeleton.png"],
+            EntityKind::CaveSpider => &["entity/spider/cave_spider.png"],
+            EntityKind::Enderman => &["entity/enderman/enderman.png"],
+            EntityKind::Witch => &["entity/witch/witch.png"],
+            EntityKind::Pillager => &["entity/illager/pillager.png"],
+            EntityKind::Vindicator => &["entity/illager/vindicator.png"],
+            EntityKind::Evoker => &["entity/illager/evoker.png"],
+            EntityKind::Slime => &["entity/slime/slime.png"],
+            EntityKind::MagmaCube => &["entity/slime/magmacube.png"],
+            EntityKind::Phantom => &["entity/phantom/phantom.png"],
+            EntityKind::Warden => &["entity/warden/warden.png"],
         }
     }
 
@@ -172,6 +250,21 @@ impl EntityKind {
             (EntityKind::Skeleton, _) => [192, 192, 192, 255],
             (EntityKind::Creeper, _) => [70, 140, 60, 255],
             (EntityKind::Spider, _) => [60, 50, 45, 255],
+            (EntityKind::Husk, _) => [168, 144, 92, 255],
+            (EntityKind::Drowned, _) => [92, 138, 122, 255],
+            (EntityKind::Stray, _) => [166, 178, 188, 255],
+            (EntityKind::Bogged, _) => [104, 126, 84, 255],
+            (EntityKind::WitherSkeleton, _) => [58, 58, 58, 255],
+            (EntityKind::CaveSpider, _) => [86, 64, 140, 255],
+            (EntityKind::Enderman, _) => [22, 22, 26, 255],
+            (EntityKind::Witch, _) => [96, 74, 110, 255],
+            (EntityKind::Pillager, _) => [122, 96, 84, 255],
+            (EntityKind::Vindicator, _) => [110, 84, 76, 255],
+            (EntityKind::Evoker, _) => [88, 92, 96, 255],
+            (EntityKind::Slime, _) => [124, 196, 116, 255],
+            (EntityKind::MagmaCube, _) => [176, 84, 36, 255],
+            (EntityKind::Phantom, _) => [72, 86, 98, 255],
+            (EntityKind::Warden, _) => [36, 84, 84, 255],
         }
     }
 }
@@ -351,11 +444,27 @@ pub fn model_for(kind: EntityKind) -> EntityModel {
         EntityKind::Sheep => sheep_model(),
         EntityKind::Chicken => chicken_model(),
         EntityKind::PlayerWide => player_model(false),
-        // Zombies/skeletons use the humanoid player geometry with their
-        // own 64x64 textures (same UV layout, vanilla HumanoidModel).
-        EntityKind::Zombie | EntityKind::Skeleton => player_model(false),
+        // Humanoid-model hostiles share the player geometry with their
+        // own 64x64 textures (same UV layout family). Exact per-species
+        // proportions (wither skeleton / warden scale, illager heads,
+        // witch hat) are a later fidelity patch — see roadmap-1.0.
+        EntityKind::Zombie
+        | EntityKind::Skeleton
+        | EntityKind::Husk
+        | EntityKind::Drowned
+        | EntityKind::Stray
+        | EntityKind::Bogged
+        | EntityKind::WitherSkeleton
+        | EntityKind::Enderman
+        | EntityKind::Witch
+        | EntityKind::Pillager
+        | EntityKind::Vindicator
+        | EntityKind::Evoker
+        | EntityKind::Warden => player_model(false),
         EntityKind::Creeper => creeper_model(),
-        EntityKind::Spider => spider_model(),
+        EntityKind::Spider | EntityKind::CaveSpider => spider_model(),
+        EntityKind::Slime | EntityKind::MagmaCube => slime_model(),
+        EntityKind::Phantom => phantom_model(),
     }
 }
 
@@ -506,7 +615,20 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
         0.0,
     ];
     match kind {
-        EntityKind::PlayerWide | EntityKind::Zombie | EntityKind::Skeleton => {
+        EntityKind::PlayerWide
+        | EntityKind::Zombie
+        | EntityKind::Skeleton
+        | EntityKind::Husk
+        | EntityKind::Drowned
+        | EntityKind::Stray
+        | EntityKind::Bogged
+        | EntityKind::WitherSkeleton
+        | EntityKind::Enderman
+        | EntityKind::Witch
+        | EntityKind::Pillager
+        | EntityKind::Vindicator
+        | EntityKind::Evoker
+        | EntityKind::Warden => {
             // Order: head, hat, body, jacket, right_arm, right_sleeve,
             // left_arm, left_sleeve, right_leg, right_pants, left_leg,
             // left_pants. Sequence follows jar `HumanoidModel.setupAnim`
@@ -623,7 +745,7 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
             }
             // Species arm overrides run after the humanoid pose in the
             // jar (subclass setupAnim) and re-apply the bob once.
-            if kind == EntityKind::Zombie {
+            if matches!(kind, EntityKind::Zombie | EntityKind::Husk | EntityKind::Drowned) {
                 // `AnimationUtils.animateZombieArms` (jar `gzj`): both
                 // arms raised forward (-π/1.5 aggressive, -π/2.25 calm),
                 // attack-time dip, then bobArms.
@@ -638,7 +760,11 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
                 pose[6][2] = -bob_z;
                 pose[6][1] = 0.1 - f7 * 0.6;
                 pose[6][0] = base + dip - bob_x;
-            } else if kind == EntityKind::Skeleton && state.aggressive {
+            } else if matches!(
+                kind,
+                EntityKind::Skeleton | EntityKind::Stray | EntityKind::Bogged
+            ) && state.aggressive
+            {
                 // `SkeletonModel.setupAnim` aim (jar `hfg`): arms level
                 // at -π/2 with the attack-time dip, zRot zeroed, bobArms.
                 let f3 = (t * std::f32::consts::PI).sin();
@@ -668,7 +794,7 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
             pose[4][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s; // right_front
             pose[5][0] = ph.cos() * 1.4 * s; // left_front
         }
-        EntityKind::Spider => {
+        EntityKind::Spider | EntityKind::CaveSpider => {
             // Order: head, body0, body1, then leg pairs hind /
             // middle-hind / middle-front / front (right,left each).
             // Waves run on 2p (research §5.2): yRot/zRot deltas on the
@@ -735,6 +861,19 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
             let wing = (state.flap.sin() + 1.0) * state.flap_speed;
             pose[6][2] = wing;
             pose[7][2] = -wing;
+        }
+        EntityKind::Slime | EntityKind::MagmaCube => {
+            // Two rigid cubes (outer + inner): no limb animation in the
+            // jar either (squash/stretch is a later fidelity patch).
+        }
+        EntityKind::Phantom => {
+            // Order: head, body, wing_left, wing_right. Wings flap with
+            // the walk phase (flying mobs accumulate it from flight
+            // movement in main.rs, like the chicken flap integrator).
+            pose[0] = head_rot;
+            let flap = (ph * 2.0).sin() * (0.35 + 0.65 * s);
+            pose[2][2] = flap;
+            pose[3][2] = -flap;
         }
     }
     pose
@@ -857,6 +996,58 @@ fn spider_model() -> EntityModel {
             part([4.0, 15.0, 0.0], [0.0, P8, MID], vec![left_leg()]),
             part([-4.0, 15.0, -1.0], [0.0, -P4, -P4], vec![right_leg()]),
             part([4.0, 15.0, -1.0], [0.0, P4, P4], vec![left_leg()]),
+        ],
+    }
+}
+
+/// Slime / magma cube (v1.0.0-alpha.1): two rigid cubes — the full
+/// 16px outer cube and the 8px inner cube — sharing the feet pivot
+/// (model y=24). Vanilla texture layout: outer `texOffs(0,0)`, inner
+/// `texOffs(0,16)`. Size variants/squash are a later patch.
+fn slime_model() -> EntityModel {
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, 24.0, 0.0],
+                NO_ROT,
+                vec![bx([-8.0, -16.0, -8.0], [16.0, 16.0, 16.0], [0, 0, 64, 32], false)],
+            ),
+            part(
+                [0.0, 24.0, 0.0],
+                NO_ROT,
+                vec![bx([-4.0, -12.0, -4.0], [8.0, 8.0, 8.0], [0, 16, 32, 32], false)],
+            ),
+        ],
+    }
+}
+
+/// Phantom (v1.0.0-alpha.1): head, body and two wing parts (left at
+/// -X, right mirrored), posed by wing flap in [`pose_at`]. Approximate
+/// jar boxes — exact texOffs/phalanges polish is queued in the 1.0
+/// roadmap (the silhouette and flap read correctly at alpha.1).
+fn phantom_model() -> EntityModel {
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, 10.0, -6.0],
+                NO_ROT,
+                vec![bx([-4.0, -4.0, -7.0], [8.0, 8.0, 8.0], [0, 0, 32, 16], false)],
+            ), // head
+            part(
+                [0.0, 10.0, 0.0],
+                NO_ROT,
+                vec![bx([-5.0, -3.0, -3.0], [10.0, 6.0, 14.0], [14, 0, 62, 20], false)],
+            ), // body
+            part(
+                [-5.0, 10.0, 0.0],
+                NO_ROT,
+                vec![bx([-20.0, 0.0, -3.0], [20.0, 1.0, 8.0], [0, 17, 46, 26], false)],
+            ), // wing_left
+            part(
+                [5.0, 10.0, 0.0],
+                NO_ROT,
+                vec![bx([0.0, 0.0, -3.0], [20.0, 1.0, 8.0], [0, 17, 46, 26], true)],
+            ), // wing_right
         ],
     }
 }
@@ -2355,6 +2546,32 @@ mod tests {
         let chicken = pose_at(EntityKind::Chicken, &anim(0.0, 1.0));
         assert!(approx(chicken[4][0], 1.4), "right leg {}", chicken[4][0]);
         assert!(approx(chicken[5][0], -1.4), "left leg {}", chicken[5][0]);
+    }
+
+    #[test]
+    fn every_species_builds_a_valid_mesh() {
+        // v1.0.0-alpha.1: the full hostile roster must build
+        // non-empty meshes with in-range UVs and pose slices aligned
+        // with their part lists (guards the shared-geometry routing).
+        let mut kinds: Vec<EntityKind> = EntityKind::ALL.to_vec();
+        kinds.extend(EntityKind::HOSTILE.iter().copied());
+        kinds.push(EntityKind::PlayerWide);
+        for kind in kinds {
+            let model = model_for(kind);
+            assert!(!model.parts.is_empty(), "{kind:?} has no parts");
+            let pose = pose_at(kind, &AnimState::default());
+            assert_eq!(pose.len(), model.parts.len(), "{kind:?} pose length");
+            let mesh = build_entity_mesh(kind, [0.0, 64.0, 0.0], 0.0, [1.0, 1.0]);
+            assert!(!mesh.is_empty(), "{kind:?} mesh empty");
+            assert_eq!(mesh.len() % 6, 0, "{kind:?} mesh not triangulated");
+            for v in &mesh {
+                assert!(
+                    (0.0..=1.0).contains(&v.uv[0]) && (0.0..=1.0).contains(&v.uv[1]),
+                    "{kind:?} uv out of range: {:?}",
+                    v.uv
+                );
+            }
+        }
     }
 
     #[test]
