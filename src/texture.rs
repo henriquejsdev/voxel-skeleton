@@ -313,9 +313,10 @@ pub const TILE_PATHS: [Option<&'static str>; 192] = [
     Some("item/magma_cube_spawn_egg.png"),
     Some("item/phantom_spawn_egg.png"),
     Some("item/warden_spawn_egg.png"),
-    None,
-    None,
-    None,
+    // beta.4b cave blocks (tiles 182-184; 185-191 spare).
+    Some("block/sculk.png"),
+    Some("block/moss_block.png"),
+    Some("block/dripstone_block.png"),
     None,
     None,
     None,
@@ -892,6 +893,37 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
                 d -= 16;
             }
             rgb(64 + d, 66 + d, 74 + d, 255)
+        }
+        // beta.4b cave tiles (atlas spare range 182..=184).
+        182 => {
+            // Sculk: near-black teal mass with pale cyan veins.
+            let d = jitter(n, 6);
+            let vein = hash_pixel(seed, tile + 100, x / 3, y / 3);
+            if vein % 11 < 2 || (x + y * 2) % 13 == 0 {
+                rgb(120 + d, 195 + d, 205 + d, 255)
+            } else {
+                rgb(14 + d, 24 + d, 30 + d, 255)
+            }
+        }
+        183 => {
+            // Moss block: blotchy greens.
+            let cell = hash_pixel(seed, tile + 100, x / 2, y / 2);
+            let d = jitter(cell, 22) + jitter(n, 8);
+            if cell % 5 == 0 {
+                rgb(72 + d, 108 + d, 52 + d, 255)
+            } else {
+                rgb(96 + d, 142 + d, 68 + d, 255)
+            }
+        }
+        184 => {
+            // Dripstone block: brown-gray with vertical streaks.
+            let col = hash_pixel(seed, tile + 100, x, 0);
+            let d = jitter(col, 14) + jitter(n, 8);
+            if col % 4 == 0 {
+                rgb(142 + d, 118 + d, 92 + d, 255)
+            } else {
+                rgb(168 + d, 142 + d, 112 + d, 255)
+            }
         }
         45 => {
             // Sandstone top: smooth light tan with a darker horizontal band.
@@ -2835,9 +2867,9 @@ mod tests {
             Some("item/magma_cube_spawn_egg.png"),
             Some("item/phantom_spawn_egg.png"),
             Some("item/warden_spawn_egg.png"),
-            None,
-            None,
-            None,
+            Some("block/sculk.png"),
+            Some("block/moss_block.png"),
+            Some("block/dripstone_block.png"),
             None,
             None,
             None,

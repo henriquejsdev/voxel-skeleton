@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the title footer and the F3
 /// debug overlay (kept in sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.4";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.4b";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -8695,6 +8695,9 @@ fn block_name(lang: Lang, block: Block) -> &'static str {
         Block::SnowyGrass => t(lang, "Bloco de neve", "Snow Block"),
         Block::Cactus => t(lang, "Cacto", "Cactus"),
         Block::Deepslate => t(lang, "Ardósia profunda", "Deepslate"),
+        Block::Sculk => t(lang, "Sculk", "Sculk"),
+        Block::MossBlock => t(lang, "Bloco de musgo", "Moss Block"),
+        Block::DripstoneBlock => t(lang, "Bloco de dripstone", "Dripstone Block"),
         Block::CoalOre => t(lang, "Minério de carvão", "Coal Ore"),
         Block::IronOre => t(lang, "Minério de ferro", "Iron Ore"),
         Block::CopperOre => t(lang, "Minério de cobre", "Copper Ore"),
@@ -10290,13 +10293,13 @@ mod tests {
         let all = creative_palette(CreativeTab::All, "", Lang::Pt);
         assert_eq!(
             all.len(),
-            124,
-            "89 blocks + 11 tools/stick/bow + apple + 23 spawn eggs"
+            127,
+            "92 blocks + 11 tools/stick/bow + apple + 23 spawn eggs"
         );
         assert_eq!(all[0].item, Item::Block(Block::Grass));
         assert_eq!(all[0].count, 64);
         let blocks = creative_palette(CreativeTab::Blocks, "", Lang::Pt);
-        assert_eq!(blocks.len(), 89);
+        assert_eq!(blocks.len(), 92);
         let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
         assert_eq!(tools.len(), 11);
         assert_eq!(tools[0].item, Item::Stick);

@@ -271,6 +271,9 @@ impl Item {
             "minecraft:snow_block" => Some(Item::Block(Block::SnowyGrass)),
             "minecraft:cactus" => Some(Item::Block(Block::Cactus)),
             "minecraft:deepslate" => Some(Item::Block(Block::Deepslate)),
+            "minecraft:sculk" => Some(Item::Block(Block::Sculk)),
+            "minecraft:moss_block" => Some(Item::Block(Block::MossBlock)),
+            "minecraft:dripstone_block" => Some(Item::Block(Block::DripstoneBlock)),
             "minecraft:coal_ore" => Some(Item::Block(Block::CoalOre)),
             "minecraft:iron_ore" => Some(Item::Block(Block::IronOre)),
             "minecraft:copper_ore" => Some(Item::Block(Block::CopperOre)),
@@ -811,7 +814,9 @@ impl Item {
                 | Block::CobbleStairsEast
                 | Block::CobbleSlab
                 | Block::CobbleSlabTop
-                | Block::CobblestoneWall,
+                | Block::CobblestoneWall
+                | Block::DripstoneBlock
+                | Block::Sculk,
             ) => true,
             (
                 Item::WoodenAxe | Item::StoneAxe | Item::IronAxe,
@@ -974,13 +979,16 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::CobbleStairsEast
         | Block::CobbleSlab
         | Block::CobbleSlabTop
-        | Block::CobblestoneWall => {
+        | Block::CobblestoneWall
+        | Block::DripstoneBlock => {
             if correct_tool {
                 vec![Item::Block(block)]
             } else {
                 Vec::new()
             }
         }
+        // beta.4b: sculk and moss drop themselves by hand (vanilla).
+        Block::Sculk | Block::MossBlock => vec![Item::Block(block)],
         Block::Pumpkin
         | Block::Melon
         | Block::Bookshelf

@@ -228,6 +228,11 @@ pub enum Block {
     BedRedHeadSouth,
     BedRedHeadWest,
     BedRedHeadEast,
+    // beta.4b cave blocks (ids 176..=178, append-only): sculk in
+    // deep dark, moss in lush caves, dripstone in dripstone caves.
+    Sculk,
+    MossBlock,
+    DripstoneBlock,
 }
 
 /// 1:1 render layer of a block (Java `BlockRenderLayer`): drives which
@@ -422,6 +427,9 @@ impl Block {
             169 => Block::BedRedHeadSouth,
             170 => Block::BedRedHeadWest,
             171 => Block::BedRedHeadEast,
+            176 => Block::Sculk,
+            177 => Block::MossBlock,
+            178 => Block::DripstoneBlock,
             _ => Block::Air,
         }
     }
@@ -604,6 +612,10 @@ impl Block {
             Block::BedRedHeadSouth => 169,
             Block::BedRedHeadWest => 170,
             Block::BedRedHeadEast => 171,
+            // beta.4b cave blocks (atlas spare tiles 182..=184).
+            Block::Sculk => 176,
+            Block::MossBlock => 177,
+            Block::DripstoneBlock => 178,
         }
     }
 
@@ -785,6 +797,10 @@ impl Block {
             Block::BedRedHeadSouth => "bed_red_head_south",
             Block::BedRedHeadWest => "bed_red_head_west",
             Block::BedRedHeadEast => "bed_red_head_east",
+            // beta.4b cave blocks.
+            Block::Sculk => "sculk",
+            Block::MossBlock => "moss_block",
+            Block::DripstoneBlock => "dripstone_block",
         }
     }
 
@@ -960,6 +976,10 @@ impl Block {
             | Block::BedRedHeadSouth
             | Block::BedRedHeadWest
             | Block::BedRedHeadEast => "minecraft:red_bed",
+            // beta.4b cave blocks.
+            Block::Sculk => "minecraft:sculk",
+            Block::MossBlock => "minecraft:moss_block",
+            Block::DripstoneBlock => "minecraft:dripstone_block",
         }
     }
 
@@ -1996,6 +2016,10 @@ impl Block {
             | Block::BedRedHeadSouth
             | Block::BedRedHeadWest
             | Block::BedRedHeadEast => 0.2,
+            // Vanilla hardness: sculk 1.5, moss 0.4, dripstone 1.5.
+            Block::Sculk => 1.5,
+            Block::MossBlock => 0.4,
+            Block::DripstoneBlock => 1.5,
             Block::BirchLog => 2.0,
             Block::BirchPlanks => 2.0,
             Block::SpruceLog => 2.0,
@@ -2404,6 +2428,10 @@ impl Block {
             | Block::BedRedHeadSouth
             | Block::BedRedHeadWest
             | Block::BedRedHeadEast => 58,
+            // beta.4b cave blocks: spare atlas tiles 182..=184.
+            Block::Sculk => 182,
+            Block::MossBlock => 183,
+            Block::DripstoneBlock => 184,
             // v0.35.3 barrel tiles (148 side, 149 top, 150 bottom).
             Block::Barrel => match face {
                 Face::Top => 149,
@@ -2470,7 +2498,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 89] = [
+pub const ALL_PLACEABLE: [Block; 92] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -2560,6 +2588,10 @@ pub const ALL_PLACEABLE: [Block; 89] = [
     Block::BedWhiteFootNorth,
     Block::BedRedFootNorth,
     Block::TrappedChestSouth,
+    // beta.4b cave blocks.
+    Block::Sculk,
+    Block::MossBlock,
+    Block::DripstoneBlock,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -2578,7 +2610,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 176] = [
+    const ALL: [Block; 179] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -2755,6 +2787,9 @@ mod tests {
         Block::TrappedChestSouth,
         Block::TrappedChestWest,
         Block::TrappedChestEast,
+        Block::Sculk,
+        Block::MossBlock,
+        Block::DripstoneBlock,
     ];
 
     #[test]
@@ -2763,7 +2798,7 @@ mod tests {
             assert_eq!(b.id(), i as u8, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(176), Block::Air);
+        assert_eq!(Block::from_id(179), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 

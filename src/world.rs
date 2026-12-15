@@ -1918,6 +1918,11 @@ impl World {
         let mut col_cf: Vec<crate::multinoise::ColumnFitness> = Vec::with_capacity(CHUNK_X * CHUNK_Z);
         let mut col_off = [0.0f64; CHUNK_X * CHUNK_Z];
         let mut col_dd = [false; CHUNK_X * CHUNK_Z];
+        let mut col_lush = [false; CHUNK_X * CHUNK_Z];
+        let mut col_drip = [false; CHUNK_X * CHUNK_Z];
+        // Surface-rule override by jar biome (beta.4b): 0 none,
+        // 1 river gravel bed, 2 stone peaks, 3 snowy peaks/slopes.
+        let mut col_rule = [0u8; CHUNK_X * CHUNK_Z];
         for lx in 0..CHUNK_X {
             for lz in 0..CHUNK_Z {
                 let wx = base_x + lx as i32;
@@ -1934,6 +1939,8 @@ impl World {
                 let off = self.climate.offset_at(wx, wz);
                 col_off[idx] = off;
                 col_dd[idx] = (-1.0..=-0.375).contains(&s.erosion);
+                col_lush[idx] = s.humidity >= 0.65;
+                col_drip[idx] = s.continentalness >= 0.75;
                 let cf = crate::multinoise::ColumnFitness::new(
                     s.temperature,
                     s.humidity,
@@ -1941,12 +1948,19 @@ impl World {
                     s.erosion,
                     s.weirdness,
                 );
-                col_biome[idx] = if h < SEA_LEVEL {
-                    Biome::Ocean
+                if h < SEA_LEVEL {
+                    col_biome[idx] = Biome::Ocean;
                 } else {
                     let depth = crate::climate::depth_at(h - 64, off);
-                    local_biome(cf.biome_at_depth(depth))
-                };
+                    let jar = cf.biome_at_depth(depth);
+                    col_biome[idx] = local_biome(jar);
+                    col_rule[idx] = match jar {
+                        "river" | "frozen_river" => 1,
+                        "jagged_peaks" | "stony_peaks" => 2,
+                        "frozen_peaks" | "snowy_slopes" => 3,
+                        _ => 0,
+                    };
+                }
                 col_cf.push(cf);
             }
         }
@@ -1964,7 +1978,7 @@ impl World {
                 let h = col_h[lx * CHUNK_Z + lz];
                 let biome = col_biome[lx * CHUNK_Z + lz];
                 let is_beach = (SEA_LEVEL..=SEA_LEVEL + 1).contains(&h);
-                let (top_block, subsoil): (Block, &[Block]) = if biome == Biome::Ocean {
+                let (mut top_block, mut subsoil): (Block, &[Block]) = if biome == Biome::Ocean {
                     (Block::Sand, &[Block::Sand])
                 } else if is_beach {
                     (Block::Sand, &[Block::Sand, Block::Sand])
@@ -1986,6 +2000,26 @@ impl World {
                         _ => (Block::Grass, &[Block::Dirt, Block::Dirt, Block::Dirt]),
                     }
                 };
+                // Beta.4b surface rules by jar biome (riverbeds,
+                // stone/snowy peaks) — beach and ocean floors keep
+                // their recipes above.
+                if biome != Biome::Ocean && !is_beach {
+                    match col_rule[lx * CHUNK_Z + lz] {
+                        1 => {
+                            top_block = Block::Gravel;
+                            subsoil = &[Block::Gravel, Block::Gravel, Block::Sand];
+                        }
+                        2 => {
+                            top_block = Block::Stone;
+                            subsoil = &[Block::Stone, Block::Stone, Block::Stone];
+                        }
+                        3 => {
+                            top_block = Block::SnowyGrass;
+                            subsoil = &[Block::Stone, Block::Stone, Block::Stone];
+                        }
+                        _ => {}
+                    }
+                }
                 // Fill only up to the waterline/surface: cells above are
                 // already Air in a fresh chunk (the 384-tall loop used to
                 // visit them all — pure waste at the new height).
@@ -2000,21 +2034,64 @@ impl World {
                     } else if (h - y - 1) < subsoil.len() as i32 {
                         subsoil[(h - y - 1) as usize]
                     } else if y <= SEA_LEVEL - 55 {
-                        // Java stone->deepslate boundary at Y 8 (index 72).
-                        Block::Deepslate
-                    } else if col_dd[lx * CHUNK_Z + lz] && {
-                        // Beta.4 deep dark: where the multi-noise
-                        // selection at this depth is deep_dark, the
-                        // stone band is deepslate (sculk accents land
-                        // with the block pass in beta.4b). Depth must
-                        // be high for the depth-1.1 point to compete.
-                        let depth = crate::climate::depth_at(y - 64, col_off[lx * CHUNK_Z + lz]);
-                        depth > 0.85
-                            && col_cf[lx * CHUNK_Z + lz].biome_at_depth(depth) == "deep_dark"
-                    } {
-                        Block::Deepslate
+                        // Java stone->deepslate boundary at Y 8 (index 72);
+                        // beta.4b: deep-dark sculk sprinkles here too.
+                        let idx = lx * CHUNK_Z + lz;
+                        if col_dd[idx] {
+                            let depth = crate::climate::depth_at(y - 64, col_off[idx]);
+                            if depth > 0.85
+                                && col_cf[idx].biome_at_depth(depth) == "deep_dark"
+                                && tree_hash(self.seed, wx + y * 101, wz, 0x5C11) % 100 < 8
+                            {
+                                Block::Sculk
+                            } else {
+                                Block::Deepslate
+                            }
+                        } else {
+                            Block::Deepslate
+                        }
                     } else {
-                        Block::Stone
+                        // Stone band with beta.4b cave-biome blocks:
+                        // gated per column (erosion/humidity/continent)
+                        // so the preset selection only runs where a
+                        // cave biome can plausibly win.
+                        let idx = lx * CHUNK_Z + lz;
+                        let base = if col_dd[idx] || col_lush[idx] || col_drip[idx] {
+                            let depth = crate::climate::depth_at(y - 64, col_off[idx]);
+                            if depth > 0.1 && depth < 1.35 {
+                                match col_cf[idx].biome_at_depth(depth) {
+                                    "deep_dark" => Block::Deepslate,
+                                    "lush_caves" => {
+                                        if tree_hash(self.seed, wx + y * 101, wz, 0x4055) % 100 < 25 {
+                                            Block::MossBlock
+                                        } else {
+                                            Block::Stone
+                                        }
+                                    }
+                                    "dripstone_caves" => {
+                                        if tree_hash(self.seed, wx + y * 101, wz, 0xD121) % 100 < 30 {
+                                            Block::DripstoneBlock
+                                        } else {
+                                            Block::Stone
+                                        }
+                                    }
+                                    _ => Block::Stone,
+                                }
+                            } else {
+                                Block::Stone
+                            }
+                        } else {
+                            Block::Stone
+                        };
+                        // Deep-dark sculk accents on converted stone.
+                        if base == Block::Deepslate
+                            && col_dd[idx]
+                            && tree_hash(self.seed, wx + y * 101, wz, 0x5C11) % 100 < 8
+                        {
+                            Block::Sculk
+                        } else {
+                            base
+                        }
                     };
                     if block != Block::Air {
                         chunk.set(lx, y as usize, lz, block);
@@ -2053,7 +2130,12 @@ impl World {
                     );
                     if n2 > 0.35 {
                         let cell = chunk.get(lx, y as usize, lz);
-                        if cell == Block::Stone || cell == Block::Deepslate {
+                        if cell == Block::Stone
+                            || cell == Block::Deepslate
+                            || cell == Block::Sculk
+                            || cell == Block::MossBlock
+                            || cell == Block::DripstoneBlock
+                        {
                             chunk.set(lx, y as usize, lz, Block::Air);
                         }
                     }
@@ -2565,6 +2647,64 @@ mod tests {
             }
         }
         assert!(found, "grid must contain a deep_dark underground column");
+    }
+
+    #[test]
+    fn cave_biome_blocks_generate() {
+        // Beta.4b: deep_dark columns yield Sculk, lush_caves yield
+        // MossBlock, dripstone_caves yield DripstoneBlock in the
+        // generated chunk stone band.
+        let mut w = World::new(DEFAULT_SEED);
+        let mut counts = (0u32, 0u32, 0u32);
+        let mut found = (false, false, false);
+        'scan: for x in (-1536..1536).step_by(48) {
+            for z in (-1536..1536).step_by(48) {
+                let s = w.climate.sample(x, z);
+                let want_dd = !found.0 && (-1.0..=-0.4).contains(&s.erosion);
+                let want_lush = !found.1 && s.humidity >= 0.7;
+                let want_drip = !found.2 && s.continentalness >= 0.8;
+                if !(want_dd || want_lush || want_drip) {
+                    continue;
+                }
+                let h = w.height_at(x, z);
+                let mut hit = (false, false, false);
+                if want_dd && w.jar_biome_at(x, 85, z) == "deep_dark" {
+                    hit.0 = true;
+                }
+                if want_lush && h > 120 && w.jar_biome_at(x, 110, z) == "lush_caves" {
+                    hit.1 = true;
+                }
+                if want_drip && h > 120 && w.jar_biome_at(x, 110, z) == "dripstone_caves" {
+                    hit.2 = true;
+                }
+                if !(hit.0 || hit.1 || hit.2) {
+                    continue;
+                }
+                w.ensure_chunk(x.div_euclid(16), z.div_euclid(16));
+                let (cx, cz) = (x.div_euclid(16) * 16, z.div_euclid(16) * 16);
+                for bx in cx..cx + 16 {
+                    for bz in cz..cz + 16 {
+                        for by in 0..h {
+                            match w.get_block(bx, by, bz) {
+                                Block::Sculk => counts.0 += 1,
+                                Block::MossBlock => counts.1 += 1,
+                                Block::DripstoneBlock => counts.2 += 1,
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                found.0 |= hit.0;
+                found.1 |= hit.1;
+                found.2 |= hit.2;
+                if found.0 && found.1 && found.2 {
+                    break 'scan;
+                }
+            }
+        }
+        assert!(found.0 && counts.0 > 0, "deep_dark columns must yield Sculk (found={found:?} counts={counts:?})");
+        assert!(found.1 && counts.1 > 0, "lush_caves columns must yield MossBlock (found={found:?} counts={counts:?})");
+        assert!(found.2 && counts.2 > 0, "dripstone_caves columns must yield DripstoneBlock (found={found:?} counts={counts:?})");
     }
 
     #[test]

@@ -1,0 +1,51 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.4b-caveblocks",
+    "previous_version": "1.0.0-beta.4-multinoise",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "41EEF7C2C16687551534122A1C2482A18F2820D395345464B385DE4B40C7995C",
+        "bytes": 30869564,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Blocos de caverna (beta.4b): Block::Sculk (id 176, tile 182), MossBlock (177, tile 183) e DripstoneBlock (178, tile 184) append-only — ids canonicos minecraft:sculk/moss_block/dripstone_block, durezas do jar (1.5/0.4/1.5), drops fieis (sculk/musgo na mao, dripstone so com picareta), nomes PT/EN, tiles de pack (block/sculk.png etc.) com pintura procedural de fallback, entrada no criativo (ALL_PLACEABLE 92).",
+        "Geracao por bioma subterraneo do selector: deep_dark converte a banda para Deepslate com respingos de Sculk (hash deterministico 8%); lush_caves troca pedra por MossBlock (25%); dripstone_caves troca pedra por DripstoneBlock (30%) — gates baratos por coluna (erosao/umidade/continente) antes da selecao completa, reusando as bases de fitness por coluna. O carve de cavernas interim tambem escava os tres blocos novos.",
+        "Surface rules por bioma do jar: rios (river/frozen_river) ganham leito de Gravel com subleito de gravel/areia; picos (jagged/stony) topo de pedra; frozen_peaks/snowy_slopes topo de neve sobre pedra — aplicados na geracao por coluna fora de praia/oceano."
+    ],
+    "mechanics_note": "Empilha beta.4 (selector), beta.3 (densidade), beta.2 (compat), fundacoes e alphas sem regressao (suites verdes).",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 398,
+        "bin": 184,
+        "total": 582
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites verdes (lib 398 + bin 184): teste novo cave_biome_blocks_generate confirma Sculk/MossBlock/DripstoneBlock gerados nas colunas certas do mundo default; roundtrip de ids 0..178, paths de tile 182..184 e contagem do criativo (92 blocos) atualizados."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room: tres blocos do jar nomeados/drops/durezas fiéis; texturas de pack sao runtime-only e os fallbacks sao procedurais proprios."
+    ],
+    "known_limitations": [
+        "Musgo/dripstone aparecem como trocas na banda de pedra (nao so em pisos expostos de caverna) — o grafo de densidade de cavernas da beta.5 refina a exposicao; pointed dripstone/azaleias ficam para depois.",
+        "ShiftA/ShiftB e blend zones aproximados; sem celula 4x8; carve interino de cavernas. GL cisalhando (adiado), F5 frontal suspenso."
+    ],
+    "roadmap": [
+        "beta.5: cavernas do grafo de densidade (cheese/spaghetti/noodle + aquiferos) e estruturas jigsaw",
+        "depois multiplayer Java<->Rust (LAN -> protocolo -> servidor)"
+    ]
+}
