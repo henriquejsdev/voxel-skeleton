@@ -591,9 +591,13 @@ impl DensityFields {
 
     /// The cave `range_choice` subtree of `final_density` at a
     /// point (Java Y): non-positive means the jar carves cave
-    /// there (beta.5 chunk carve).
+    /// there (beta.5 chunk carve). Evaluated through the same
+    /// 4×8 interpolation as the jar's `interpolated` wrapper —
+    /// evaluating this tree per block directly measured minutes
+    /// per chunk (the beta.5.1 hang); corner sharing makes the
+    /// carve pass ~64× cheaper.
     pub fn cave_value(&self, x: i32, y_java: i32, z: i32) -> f64 {
-        self.eval(
+        self.eval_interpolated(
             &crate::density_data::CAVE_RANGE,
             x as f64,
             y_java as f64,

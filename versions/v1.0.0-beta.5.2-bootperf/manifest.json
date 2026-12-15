@@ -1,0 +1,48 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.5.2-bootperf",
+    "previous_version": "1.0.0-beta.5.1-gpufix",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "7FBDA3D54DD83EC0CE0DB7693BD5DB57291E69D2A8A3F57179BE95B3C2F0CF48",
+        "bytes": 30990781,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Boot quebrado corrigido (reportado: janela branca 'nao esta respondendo' na abertura): (1) a arvore de cavernas CAVE_RANGE passa pela mesma interpolacao 4x8 do jar em vez de avaliada por bloco — o carve por celula custava minutos por chunk; (2) selecao de bioma subterraneo memoizada por slab de 8 blocos por coluna (era um scan de ~7k entradas por celula de pedra); (3) area sincrona inicial capada em raio 3 (streaming completa o raio de render depois) nos paths de load/ephemeral/join; (4) stages de boot so rodam depois do primeiro frame apresentado — a splash laranja pinta antes de qualquer trabalho pesado."
+    ],
+    "mechanics_note": "Patch sobre a beta.5.1 (gpu fix) / beta.5 (cavernas + farlands). Verificado no PC do operador: mundo novo responsivo em ~15s (antes: nunca saia do branco em 100s+).",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 399,
+        "bin": 184,
+        "total": 583
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Testes focados verdes em release (cavernas, cave-blocks, receitas, cactus, smooth, deep_dark) + smoke local nao-minimizado: Responding=True aos ~15s em mundo novo; antes do fix, False aos 105s com CPU saturada."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room: mudancas de performance na geracao; comportamento observavel identico ao jar exceto o memo por slab no bioma subterraneo (fronteiras podem deslocar ate 7 blocos)."
+    ],
+    "known_limitations": [
+        "Primeiro load ainda e sincrono por ate ~10s em CPU fraca (stage 0 com raio 3) — fatiar o load em frames e trabalho futuro. GL cisalhando (wa), F5 frontal suspenso."
+    ],
+    "roadmap": [
+        "beta.5b: aquiferos + estruturas (mineshafts primeiro, depois villages/jigsaw)",
+        "depois multiplayer Java<->Rust (LAN -> protocolo -> servidor)"
+    ]
+}

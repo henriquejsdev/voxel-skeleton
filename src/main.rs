@@ -4473,7 +4473,10 @@ fn load_world_from(dir: &Path, seed_override: Option<u64>, load_radius: i32) -> 
 /// persisted): seed [`EPHEMERAL_SEED`] with the spawn area generated.
 fn ephemeral_loaded(load_radius: i32) -> LoadedWorld {
     let mut world = World::new(PANORAMA_SEED);
-    world.ensure_area(0, 0, load_radius);
+    // Beta.5.2: synchronous boot area capped — streaming fills the
+    // render radius in the background (a full-radius synchronous
+    // generate froze the first frame for minutes on slow CPUs).
+    world.ensure_area(0, 0, load_radius.min(3));
     let spawn = spawn_position(&world);
     LoadedWorld {
         name: String::new(),
@@ -4627,7 +4630,7 @@ fn load_world_from_inner(
     let (spawn_pos, player, survival, inventory, offhand, time_of_day, xp) = match meta {
         Some(meta) => {
             let (scx, scz) = player_chunk(meta.spawn);
-            world.ensure_area(scx, scz, load_radius);
+            world.ensure_area(scx, scz, load_radius.min(3));
             let inv = inventory_from_saved(&meta.player.inventory);
             if meta.player.health <= 0.0 {
                 eprintln!("saved player in '{}' was dead; full respawn at spawn", meta.name);
@@ -4670,7 +4673,7 @@ fn load_world_from_inner(
             }
         }
         None => {
-            world.ensure_area(0, 0, load_radius);
+            world.ensure_area(0, 0, load_radius.min(3));
             let spawn = spawn_position(&world);
             let mut inv = Inventory::new();
             // Starter planks only in Survival; Creative starts empty and
@@ -5060,6 +5063,10 @@ struct App {
     /// 5=fade-out (vanilla 1000 ms), 6=done. The rust-orange loading
     /// screen draws between stages so startup never looks frozen.
     boot_stage: u8,
+    /// True after the first frame actually presented (beta.5.2:
+    /// boot stages only run after the splash has painted once, so
+    /// a slow stage 0 world load no longer leaves a white window).
+    boot_painted: bool,
     boot_env_present: bool,
     boot_dir: Option<PathBuf>,
     boot_atlas: Option<(voxel_skeleton::texture::AtlasImage, HashMap<String, DynamicImage>)>,
@@ -5232,6 +5239,7 @@ impl App {
             break_sent: None,
             remote_crack: None,
             boot_stage: 0,
+            boot_painted: false,
             boot_env_present: env_present,
             boot_dir,
             boot_atlas: None,
@@ -7739,7 +7747,7 @@ impl App {
             // rest — entering play instantly over unmeshed terrain
             // was the client's severe input lag (v0.35.1).
             let (scx, scz) = player_chunk(pos);
-            world.ensure_area(scx, scz, self.load_radius());
+            world.ensure_area(scx, scz, self.load_radius().min(3));
             self.world = world;
             self.player = Player::new(pos);
             self.player.yaw = yaw;
@@ -9937,7 +9945,7 @@ impl App {
         // Screen::Boot splash paints between them (progress rides
         // MenuUiState.loading) while the 3D panorama renders behind
         // it. Stage 5 (fade-out) ends the sequence at stage 6.
-        if self.boot_stage < 6 {
+        if self.boot_stage < 6 && self.boot_painted {
             self.boot_step();
         }
         if self.renderer.is_none() {
@@ -11649,6 +11657,7 @@ impl App {
         }
         queue.submit(Some(encoder.finish()));
         frame.present();
+        self.boot_painted = true;
         // Stage-4 gate latch: a fully-meshed panorama frame has now
         // actually been presented behind the splash, so the next
         // boot_step may start the fade-out (stage 5).

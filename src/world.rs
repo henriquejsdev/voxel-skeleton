@@ -1965,6 +1965,14 @@ impl World {
             }
         }
 
+        // Per-column biome-by-depth-slab memo (beta.5.1 hotfix):
+        // the preset selection is a ~7k-entry scan; evaluating it
+        // per stone cell made chunk generation take minutes.
+        // Biome is constant per (column, 8-block slab) here —
+        // depth at the slab bottom decides the whole slab.
+        let mut biome_slab_cache: std::collections::HashMap<(usize, i32), &'static str> =
+            std::collections::HashMap::new();
+
         // Terrain, one column at a time. `h` is the y of the surface block.
         // Recipe (report §7.2), first match wins: Ocean floor, then Beach
         // (any biome at SEA..=SEA+1), then the biome's own recipe. Below
@@ -2039,8 +2047,17 @@ impl World {
                         let idx = lx * CHUNK_Z + lz;
                         if col_dd[idx] {
                             let depth = crate::climate::depth_at(y - 64, col_off[idx]);
+                            let slab_biome = *biome_slab_cache
+                                .entry((idx, y >> 3))
+                                .or_insert_with(|| {
+                                    let d = crate::climate::depth_at(
+                                        ((y >> 3) << 3) - 64,
+                                        col_off[idx],
+                                    );
+                                    col_cf[idx].biome_at_depth(d)
+                                });
                             if depth > 0.85
-                                && col_cf[idx].biome_at_depth(depth) == "deep_dark"
+                                && slab_biome == "deep_dark"
                                 && tree_hash(self.seed, wx + y * 101, wz, 0x5C11) % 100 < 8
                             {
                                 Block::Sculk
@@ -2059,7 +2076,16 @@ impl World {
                         let base = if col_dd[idx] || col_lush[idx] || col_drip[idx] {
                             let depth = crate::climate::depth_at(y - 64, col_off[idx]);
                             if depth > 0.1 && depth < 1.35 {
-                                match col_cf[idx].biome_at_depth(depth) {
+                                let slab_biome = *biome_slab_cache
+                                    .entry((idx, y >> 3))
+                                    .or_insert_with(|| {
+                                        let d = crate::climate::depth_at(
+                                            ((y >> 3) << 3) - 64,
+                                            col_off[idx],
+                                        );
+                                        col_cf[idx].biome_at_depth(d)
+                                    });
+                                match slab_biome {
                                     "deep_dark" => Block::Deepslate,
                                     "lush_caves" => {
                                         if tree_hash(self.seed, wx + y * 101, wz, 0x4055) % 100 < 25 {
