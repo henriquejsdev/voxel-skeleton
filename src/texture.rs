@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use image::imageops::FilterType;
 use image::DynamicImage;
 
-pub const ATLAS_TILES: u32 = 160;
+pub const ATLAS_TILES: u32 = 192;
 pub const TILE_PX: u32 = 16;
 pub const ATLAS_W: u32 = 256;
-pub const ATLAS_H: u32 = 160;
+pub const ATLAS_H: u32 = 192;
 
 /// Plains biome tints applied to pack-sourced grayscale grass/leaves tiles
 /// at compose time (real packs ship those textures grayscale).
@@ -115,7 +115,7 @@ pub struct AuxTextures {
 /// icons and the crafting-table faces in row 1 of the atlas; then the
 /// v0.6 block tiles 22..=35 in row 1/2 of the 16x3 atlas; then the ore item
 /// icons 36..=43 on row 2; then the v0.8 face tiles 44..=47 on row 2).
-pub const TILE_PATHS: [Option<&'static str>; 160] = [
+pub const TILE_PATHS: [Option<&'static str>; 192] = [
     Some("block/grass_block_top.png"),
     Some("block/grass_block_side.png"),
     Some("block/dirt.png"),
@@ -289,6 +289,39 @@ pub const TILE_PATHS: [Option<&'static str>; 160] = [
     Some("item/phantom_membrane.png"),
     Some("item/spider_eye.png"),
     Some("item/prismarine_shard.png"),
+    // v1.0.0-alpha.2 spawn eggs (tiles 159-181, SPAWN_EGG_KINDS order).
+    Some("item/pig_spawn_egg.png"),
+    Some("item/cow_spawn_egg.png"),
+    Some("item/sheep_spawn_egg.png"),
+    Some("item/chicken_spawn_egg.png"),
+    Some("item/zombie_spawn_egg.png"),
+    Some("item/skeleton_spawn_egg.png"),
+    Some("item/creeper_spawn_egg.png"),
+    Some("item/spider_spawn_egg.png"),
+    Some("item/husk_spawn_egg.png"),
+    Some("item/drowned_spawn_egg.png"),
+    Some("item/stray_spawn_egg.png"),
+    Some("item/bogged_spawn_egg.png"),
+    Some("item/wither_skeleton_spawn_egg.png"),
+    Some("item/cave_spider_spawn_egg.png"),
+    Some("item/enderman_spawn_egg.png"),
+    Some("item/witch_spawn_egg.png"),
+    Some("item/pillager_spawn_egg.png"),
+    Some("item/vindicator_spawn_egg.png"),
+    Some("item/evoker_spawn_egg.png"),
+    Some("item/slime_spawn_egg.png"),
+    Some("item/magma_cube_spawn_egg.png"),
+    Some("item/phantom_spawn_egg.png"),
+    Some("item/warden_spawn_egg.png"),
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
     None,
 ];
 
@@ -2327,14 +2360,14 @@ mod tests {
     fn generated_atlas_has_expected_dimensions() {
         let atlas = generate_atlas(1337);
         assert_eq!(atlas.width, 256);
-        assert_eq!(atlas.height, 160);
+        assert_eq!(atlas.height, 192);
         assert_eq!(atlas.width, ATLAS_W);
         assert_eq!(atlas.height, ATLAS_H);
-        assert_eq!(ATLAS_TILES, 160);
-        assert_eq!(ATLAS_H, 160);
+        assert_eq!(ATLAS_TILES, 192);
+        assert_eq!(ATLAS_H, 192);
         assert_eq!(ATLAS_W, 256);
         assert_eq!(TILE_PX, 16);
-        assert_eq!(atlas.rgba.len(), 256 * 160 * 4);
+        assert_eq!(atlas.rgba.len(), 256 * 192 * 4);
     }
 
     #[test]
@@ -2374,8 +2407,8 @@ mod tests {
         // Half-texel inset: tile 1 spans x in [16, 32) of a 256-wide atlas.
         assert!((u0 - 16.5 / 256.0).abs() < 1e-6, "u0={u0}");
         assert!((u1 - 31.5 / 256.0).abs() < 1e-6, "u1={u1}");
-        assert!((v0 - 0.5 / 160.0).abs() < 1e-6, "v0={v0}");
-        assert!((v1 - 15.5 / 160.0).abs() < 1e-6, "v1={v1}");
+        assert!((v0 - 0.5 / 192.0).abs() < 1e-6, "v0={v0}");
+        assert!((v1 - 15.5 / 192.0).abs() < 1e-6, "v1={v1}");
         let (last_u0, _, last_u1, _) = atlas_uv(47);
         assert!(last_u0 < 1.0 && last_u1 <= 1.0 && last_u1 > last_u0);
     }
@@ -2390,19 +2423,19 @@ mod tests {
             let t = tile as f32;
             assert!((u0 - (t * 16.0 + 0.5) / 256.0).abs() < 1e-6, "tile {tile} u0={u0}");
             assert!((u1 - ((t + 1.0) * 16.0 - 0.5) / 256.0).abs() < 1e-6, "tile {tile} u1={u1}");
-            assert!((v0 - 0.5 / 160.0).abs() < 1e-6, "tile {tile} v0={v0}");
-            assert!((v1 - 15.5 / 160.0).abs() < 1e-6, "tile {tile} v1={v1}");
-            assert!(v1 < 1.0 / 10.0, "tile {tile} must be in row 0");
+            assert!((v0 - 0.5 / 192.0).abs() < 1e-6, "tile {tile} v0={v0}");
+            assert!((v1 - 15.5 / 192.0).abs() < 1e-6, "tile {tile} v1={v1}");
+            assert!(v1 < 1.0 / 12.0, "tile {tile} must be in row 0");
         }
     }
 
     #[test]
     fn atlas_uv_row_major_second_row() {
         let (u0_16, v0_16, u1_16, v1_16) = atlas_uv(16);
-        assert!(v0_16 >= 1.0 / 10.0, "tile 16 must fall in row 1, v0={v0_16}");
-        assert!(v1_16 < 2.0 / 10.0, "tile 16 must stay in row 1, v1={v1_16}");
-        assert!((v0_16 - 16.5 / 160.0).abs() < 1e-6, "v0_16={v0_16}");
-        assert!((v1_16 - 31.5 / 160.0).abs() < 1e-6, "v1_16={v1_16}");
+        assert!(v0_16 >= 1.0 / 12.0, "tile 16 must fall in row 1, v0={v0_16}");
+        assert!(v1_16 < 2.0 / 12.0, "tile 16 must stay in row 1, v1={v1_16}");
+        assert!((v0_16 - 16.5 / 192.0).abs() < 1e-6, "v0_16={v0_16}");
+        assert!((v1_16 - 31.5 / 192.0).abs() < 1e-6, "v1_16={v1_16}");
         assert!((u0_16 - 0.5 / 256.0).abs() < 1e-6, "u0_16={u0_16}");
         assert!((u1_16 - 15.5 / 256.0).abs() < 1e-6, "u1_16={u1_16}");
         let (u0_17, v0_17, u1_17, v1_17) = atlas_uv(17);
@@ -2415,21 +2448,21 @@ mod tests {
     fn atlas_uv_third_row_and_tile0_texel_equivalence() {
         // Tile 32 is the first tile of row 2 in the 16x3 grid.
         let (u0, v0, u1, v1) = atlas_uv(32);
-        assert!(v0 >= 2.0 / 10.0, "tile 32 must fall in row 2, v0={v0}");
+        assert!(v0 >= 2.0 / 12.0, "tile 32 must fall in row 2, v0={v0}");
         assert!((u0 - 0.5 / 256.0).abs() < 1e-6, "u0={u0}");
         assert!((u1 - 15.5 / 256.0).abs() < 1e-6, "u1={u1}");
-        assert!((v0 - 32.5 / 160.0).abs() < 1e-6, "v0={v0}");
-        assert!((v1 - 47.5 / 160.0).abs() < 1e-6, "v1={v1}");
+        assert!((v0 - 32.5 / 192.0).abs() < 1e-6, "v0={v0}");
+        assert!((v1 - 47.5 / 192.0).abs() < 1e-6, "v1={v1}");
         // Tile 0 keeps the same texel-space spans as the old 256x32 atlas:
         // u in [0.5, 15.5] texels, v in [0.5, 15.5] texels (denominator now 48).
         let (u0, v0, u1, v1) = atlas_uv(0);
         assert!((u0 * 256.0 - 0.5).abs() < 1e-4, "tile0 u0 texel={}", u0 * 256.0);
         assert!((u1 * 256.0 - 15.5).abs() < 1e-4, "tile0 u1 texel={}", u1 * 256.0);
-        assert!((v0 * 160.0 - 0.5).abs() < 1e-4, "tile0 v0 texel={}", v0 * 160.0);
-        assert!((v1 * 160.0 - 15.5).abs() < 1e-4, "tile0 v1 texel={}", v1 * 160.0);
-        // Out-of-range tiles clamp to the last tile (159).
-        assert_eq!(atlas_uv(160), atlas_uv(159));
-        assert_eq!(atlas_uv(u16::MAX), atlas_uv(159));
+        assert!((v0 * 192.0 - 0.5).abs() < 1e-4, "tile0 v0 texel={}", v0 * 192.0);
+        assert!((v1 * 192.0 - 15.5).abs() < 1e-4, "tile0 v1 texel={}", v1 * 192.0);
+        // Out-of-range tiles clamp to the last tile (191).
+        assert_eq!(atlas_uv(192), atlas_uv(191));
+        assert_eq!(atlas_uv(u16::MAX), atlas_uv(191));
     }
 
     #[test]
@@ -2779,6 +2812,38 @@ mod tests {
             Some("item/phantom_membrane.png"),
             Some("item/spider_eye.png"),
             Some("item/prismarine_shard.png"),
+            Some("item/pig_spawn_egg.png"),
+            Some("item/cow_spawn_egg.png"),
+            Some("item/sheep_spawn_egg.png"),
+            Some("item/chicken_spawn_egg.png"),
+            Some("item/zombie_spawn_egg.png"),
+            Some("item/skeleton_spawn_egg.png"),
+            Some("item/creeper_spawn_egg.png"),
+            Some("item/spider_spawn_egg.png"),
+            Some("item/husk_spawn_egg.png"),
+            Some("item/drowned_spawn_egg.png"),
+            Some("item/stray_spawn_egg.png"),
+            Some("item/bogged_spawn_egg.png"),
+            Some("item/wither_skeleton_spawn_egg.png"),
+            Some("item/cave_spider_spawn_egg.png"),
+            Some("item/enderman_spawn_egg.png"),
+            Some("item/witch_spawn_egg.png"),
+            Some("item/pillager_spawn_egg.png"),
+            Some("item/vindicator_spawn_egg.png"),
+            Some("item/evoker_spawn_egg.png"),
+            Some("item/slime_spawn_egg.png"),
+            Some("item/magma_cube_spawn_egg.png"),
+            Some("item/phantom_spawn_egg.png"),
+            Some("item/warden_spawn_egg.png"),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
             None,
         ];
         assert_eq!(TILE_PATHS, expected);
@@ -2840,8 +2905,8 @@ mod tests {
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let loaded = loaded.expect("override atlas should load");
         assert_eq!(loaded.width, 256);
-        assert_eq!(loaded.height, 160);
-        assert_eq!(loaded.rgba.len(), 256 * 160 * 4);
+        assert_eq!(loaded.height, 192);
+        assert_eq!(loaded.rgba.len(), 256 * 192 * 4);
         assert_eq!(loaded.rgba, atlas.rgba);
 
         // A smaller atlas.png is resized (nearest) to 256x48. An old
@@ -2855,7 +2920,7 @@ mod tests {
         let resized = load_atlas_override();
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let resized = resized.expect("small override should load and resize");
-        assert_eq!((resized.width, resized.height), (256, 160));
+        assert_eq!((resized.width, resized.height), (256, 192));
 
         // Nonexistent override dir => None, no panic (and no exe-side atlas in tests).
         std::env::set_var(
@@ -2883,7 +2948,7 @@ mod tests {
             solid_image(16, 64, [0, 0, 255, 255]),
         );
         let atlas = compose_atlas(1337, &map);
-        assert_eq!((atlas.width, atlas.height), (256, 160));
+        assert_eq!((atlas.width, atlas.height), (256, 192));
         for y in 0..16 {
             for x in 0..16 {
                 assert_eq!(tile_pixel(&atlas, 2, x, y), [255, 0, 0, 255], "dirt tile");
@@ -3228,7 +3293,7 @@ mod tests {
         let _lock = env_lock();
         std::env::remove_var("VOXEL_TEXTURE_DIR");
         let atlas = load_startup_atlas();
-        assert_eq!((atlas.width, atlas.height), (256, 160));
-        assert_eq!(atlas.rgba.len(), 256 * 160 * 4);
+        assert_eq!((atlas.width, atlas.height), (256, 192));
+        assert_eq!(atlas.rgba.len(), 256 * 192 * 4);
     }
 }

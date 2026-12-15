@@ -1,0 +1,52 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-alpha.2-spawneggs",
+    "previous_version": "1.0.0-alpha.1-hostiles",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "1A951C9057F8F9875E0C055A3F30037CB4A804C9E02500C0F7F50926E0AB9E86",
+        "bytes": 30714859,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Ovos de invocacao (v1.0.0-alpha.2): as 23 especies modeladas (4 passivas + 19 hostis) ganharam Item::SpawnEgg(kind) com nome canonico vanilla (minecraft:<mob>_spawn_egg), roundtrip de save via nome e tiles proprios no atlas (159-181; atlas expandido para 192 tiles/256x192, texturas item/*_spawn_egg.png do pack ativo). Clique direito com o ovo na mao invoca a criatura na face mirada (ou 3 blocos a frente sem alvo), consumindo 1 ovo fora do criativo — com precedencia vanilla sobre abrir bau/fornalha e alimentar mobs.",
+        "Aba Spawn Eggs no inventario criativo (nova CreativeTab::Eggs no slot vazio da faixa inferior, sprite tab_bottom_*_2): lista os 23 ovos (e eles aparecem tambem na busca/All). Nome localizado por especie (PT/EN) em item_name."
+    ],
+    "mechanics_note": "Roster hostil completo (v1.0.0-alpha.1) + fonte do jar (v0.35.10) empilhados sem regressao.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 376,
+        "bin": 181,
+        "total": 557
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites completas verdes (lib 376 + bin 181 apos a expansao do atlas para 192 tiles e os testes de dimensao/UV atualizados). Paleta criativa pinada por teste: All=124 itens (89 blocos + 11 ferramentas + maca + 23 ovos), aba Eggs=23 ovos do porco ao warden."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: ovo de invocacao na aba Spawn Eggs do criativo, ou /give minecraft:zombie_spawn_egg."
+    },
+    "scope_notes": [
+        "Clean-room mantido: texturas de ovo vem do pack em runtime; nenhum asset embutido."
+    ],
+    "known_limitations": [
+        "Fidelidade fina dos hostis segue em patch continuo: split/escala de slime, escala de wither/warden, cabecas illager/bruxa exatas, sonic boom, pocoes/feitiros e o sistema de efeitos (veneno/lentidao/wither) — proxima fatia alpha.3.",
+        "Geracao de mundo ainda nao e identica ao Java; fase de worldgen seed-identica em docs/roadmap-1.0.md.",
+        "GL cisalhando texturas (adiado, WARP ativo); F5 frontal texturizado invisivel (suspenso)."
+    ],
+    "roadmap": [
+        "alpha.3: sistema de efeitos base (veneno/lentidao/wither do jogador, regeneracao da bruxa) + split de slime com tamanhos",
+        "beta: worldgen identica por seed ao jar 26.x (Y Java, noise/densidade, biomas incl. deep dark e lush caves, estruturas)",
+        "multiplayer Java<->Rust: LAN endurecida, protocolo vanilla, servidor dedicado"
+    ]
+}

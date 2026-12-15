@@ -5434,6 +5434,39 @@ impl App {
     /// Per-frame mob simulation + spawn attempts (play only).
     /// Shared death rewards (melee, arrows, blasts): XP in survival,
     /// poof particles, and the drop table as item entities.
+    /// Right-click with a spawn egg held: spawn the mob on the aimed
+    /// block's face (or 3 blocks ahead when aiming at nothing) and
+    /// consume one egg outside creative (vanilla use semantics,
+    /// minus baby-on-mob which lands with the breeding slice).
+    fn use_spawn_egg(&mut self, kind: EntityKind) {
+        let pos = match self.aim_hit() {
+            Some(hit) => {
+                let c = [
+                    hit.block[0] + hit.normal[0],
+                    hit.block[1] + hit.normal[1],
+                    hit.block[2] + hit.normal[2],
+                ];
+                [c[0] as f32 + 0.5, c[1] as f32, c[2] as f32 + 0.5]
+            }
+            None => entity_preview_feet(&self.world, &self.player),
+        };
+        let mut mob = make_mob(kind, pos, self.player.yaw.to_degrees());
+        mob.id = self.next_mob_id;
+        self.next_mob_id += 1;
+        if self.lan_hosting && self.net_writer.is_some() {
+            self.net_send(net::NetMsg::MobSpawn {
+                id: mob.id,
+                kind: format!("{:?}", mob.kind),
+                pos: mob.pos,
+                yaw: mob.yaw,
+            });
+        }
+        self.mobs.push(mob);
+        if !self.is_creative() {
+            self.inventory.decrement_selected();
+        }
+    }
+
     fn mob_death_rewards(&mut self, kind: EntityKind, pos: [f32; 3]) {
         let roll = mob_rand(&mut self.mob_rng);
         if !self.is_creative() {
@@ -11695,6 +11728,13 @@ impl ApplicationHandler for App {
                             if bow_ready {
                                 self.bow_charging = true;
                                 self.bow_charge = 0.0;
+                            } else if let Some(Item::SpawnEgg(kind)) =
+                                self.inventory.selected_stack().map(|s| s.item)
+                            {
+                                // Spawn eggs take precedence over feeding
+                                // and container opening (vanilla use).
+                                self.use_spawn_egg(kind);
+                                self.swing_timer = HAND_SWING_TIME;
                             } else if !self.feed_mob() {
                                 // Chest first (v0.35): sneaking places a
                                 // block instead of opening, like vanilla

@@ -1,6 +1,7 @@
 //! Inventory model: 36 slots (9 hotbar + 27 backpack), pure logic, no I/O.
 
 use crate::block::{Block, Face};
+use crate::entity::EntityKind;
 
 pub const MAX_STACK: u8 = 64;
 pub const HOTBAR_SLOTS: usize = 9;
@@ -68,6 +69,101 @@ pub enum Item {
     PhantomMembrane,
     SpiderEye,
     PrismarineShard,
+    // v1.0.0-alpha.2 spawn eggs (tiles 159+): right-click spawns the mob.
+    SpawnEgg(EntityKind),
+}
+
+/// Every species with a spawn egg, in atlas-tile order (tile = 159 + index).
+pub const SPAWN_EGG_KINDS: [EntityKind; 23] = [
+    EntityKind::Pig,
+    EntityKind::Cow,
+    EntityKind::Sheep,
+    EntityKind::Chicken,
+    EntityKind::Zombie,
+    EntityKind::Skeleton,
+    EntityKind::Creeper,
+    EntityKind::Spider,
+    EntityKind::Husk,
+    EntityKind::Drowned,
+    EntityKind::Stray,
+    EntityKind::Bogged,
+    EntityKind::WitherSkeleton,
+    EntityKind::CaveSpider,
+    EntityKind::Enderman,
+    EntityKind::Witch,
+    EntityKind::Pillager,
+    EntityKind::Vindicator,
+    EntityKind::Evoker,
+    EntityKind::Slime,
+    EntityKind::MagmaCube,
+    EntityKind::Phantom,
+    EntityKind::Warden,
+];
+
+/// Atlas tile of a spawn egg (tiles 159.. in `SPAWN_EGG_KINDS` order).
+pub fn spawn_egg_tile(kind: EntityKind) -> u16 {
+    let idx = SPAWN_EGG_KINDS.iter().position(|k| *k == kind).unwrap_or(0);
+    159 + idx as u16
+}
+
+fn spawn_egg_canonical_name(kind: EntityKind) -> &'static str {
+    use EntityKind::*;
+    match kind {
+        Pig => "minecraft:pig_spawn_egg",
+        Cow => "minecraft:cow_spawn_egg",
+        Sheep => "minecraft:sheep_spawn_egg",
+        Chicken => "minecraft:chicken_spawn_egg",
+        Zombie => "minecraft:zombie_spawn_egg",
+        Skeleton => "minecraft:skeleton_spawn_egg",
+        Creeper => "minecraft:creeper_spawn_egg",
+        Spider => "minecraft:spider_spawn_egg",
+        Husk => "minecraft:husk_spawn_egg",
+        Drowned => "minecraft:drowned_spawn_egg",
+        Stray => "minecraft:stray_spawn_egg",
+        Bogged => "minecraft:bogged_spawn_egg",
+        WitherSkeleton => "minecraft:wither_skeleton_spawn_egg",
+        CaveSpider => "minecraft:cave_spider_spawn_egg",
+        Enderman => "minecraft:enderman_spawn_egg",
+        Witch => "minecraft:witch_spawn_egg",
+        Pillager => "minecraft:pillager_spawn_egg",
+        Vindicator => "minecraft:vindicator_spawn_egg",
+        Evoker => "minecraft:evoker_spawn_egg",
+        Slime => "minecraft:slime_spawn_egg",
+        MagmaCube => "minecraft:magma_cube_spawn_egg",
+        Phantom => "minecraft:phantom_spawn_egg",
+        Warden => "minecraft:warden_spawn_egg",
+        PlayerWide => "minecraft:player_spawn_egg",
+    }
+}
+
+fn spawn_egg_kind_from_base(base: &str) -> Option<EntityKind> {
+    use EntityKind::*;
+    Some(match base {
+        "pig" => Pig,
+        "cow" => Cow,
+        "sheep" => Sheep,
+        "chicken" => Chicken,
+        "zombie" => Zombie,
+        "skeleton" => Skeleton,
+        "creeper" => Creeper,
+        "spider" => Spider,
+        "husk" => Husk,
+        "drowned" => Drowned,
+        "stray" => Stray,
+        "bogged" => Bogged,
+        "wither_skeleton" => WitherSkeleton,
+        "cave_spider" => CaveSpider,
+        "enderman" => Enderman,
+        "witch" => Witch,
+        "pillager" => Pillager,
+        "vindicator" => Vindicator,
+        "evoker" => Evoker,
+        "slime" => Slime,
+        "magma_cube" => MagmaCube,
+        "phantom" => Phantom,
+        "warden" => Warden,
+        _ => return None,
+    })
 }
 
 impl Item {
@@ -124,6 +220,7 @@ impl Item {
             Item::PhantomMembrane => "minecraft:phantom_membrane",
             Item::SpiderEye => "minecraft:spider_eye",
             Item::PrismarineShard => "minecraft:prismarine_shard",
+            Item::SpawnEgg(kind) => spawn_egg_canonical_name(*kind),
         }
     }
 
@@ -147,6 +244,15 @@ impl Item {
     }
 
     pub fn from_canonical_name(name: &str) -> Option<Item> {
+        // Spawn eggs first: `minecraft:<mob>_spawn_egg`.
+        if let Some(base) = name
+            .strip_prefix("minecraft:")
+            .and_then(|n| n.strip_suffix("_spawn_egg"))
+        {
+            if let Some(kind) = spawn_egg_kind_from_base(base) {
+                return Some(Item::SpawnEgg(kind));
+            }
+        }
         match name {
             "minecraft:air" => Some(Item::Block(Block::Air)),
             "minecraft:grass_block" => Some(Item::Block(Block::Grass)),
@@ -343,6 +449,7 @@ impl Item {
             Item::PhantomMembrane => 156,
             Item::SpiderEye => 157,
             Item::PrismarineShard => 158,
+            Item::SpawnEgg(kind) => spawn_egg_tile(*kind),
         }
     }
 

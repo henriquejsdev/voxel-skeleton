@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the title footer and the F3
 /// debug overlay (kept in sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-alpha.1";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-alpha.2";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -6148,14 +6148,16 @@ enum CreativeTab {
     Blocks,
     Tools,
     Food,
+    Eggs,
 }
 
 impl CreativeTab {
-    const ALL: [CreativeTab; 4] = [
+    const ALL: [CreativeTab; 5] = [
         CreativeTab::All,
         CreativeTab::Blocks,
         CreativeTab::Tools,
         CreativeTab::Food,
+        CreativeTab::Eggs,
     ];
 
 }
@@ -6166,6 +6168,7 @@ fn creative_tab_name(lang: Lang, tab: CreativeTab) -> &'static str {
         CreativeTab::Blocks => t(lang, "Blocos", "Building Blocks"),
         CreativeTab::Tools => t(lang, "Ferramentas", "Tools & Utilities"),
         CreativeTab::Food => t(lang, "Comida", "Food & Drinks"),
+        CreativeTab::Eggs => t(lang, "Ovos de invocação", "Spawn Eggs"),
     }
 }
 
@@ -6204,6 +6207,11 @@ fn creative_palette(tab: CreativeTab, query: &str, lang: Lang) -> Vec<ItemStack>
     }
     if matches!(tab, CreativeTab::All | CreativeTab::Food) {
         push(Item::Apple, &mut out);
+    }
+    if matches!(tab, CreativeTab::All | CreativeTab::Eggs) {
+        for kind in voxel_skeleton::inventory::SPAWN_EGG_KINDS {
+            push(Item::SpawnEgg(kind), &mut out);
+        }
     }
     out
 }
@@ -6379,6 +6387,7 @@ fn creative_tab_placement(tab: CreativeTab) -> (bool, usize, usize) {
         CreativeTab::Blocks => (true, 1, 2),
         CreativeTab::Tools => (false, 0, 1),
         CreativeTab::Food => (false, 2, 3),
+        CreativeTab::Eggs => (false, 1, 2),
     }
 }
 
@@ -6515,6 +6524,18 @@ fn paint_creative_tab(
                 res.atlas,
                 icon,
                 ItemStack::new(Item::Apple, 1),
+                res.block_models,
+            );
+        }
+        CreativeTab::Eggs => {
+            paint_item_icon(
+                painter,
+                res.atlas,
+                icon,
+                ItemStack::new(
+                    Item::SpawnEgg(voxel_skeleton::entity::EntityKind::Zombie),
+                    1,
+                ),
                 res.block_models,
             );
         }
@@ -8578,6 +8599,80 @@ fn item_name(lang: Lang, item: Item) -> &'static str {
         Item::PhantomMembrane => t(lang, "Membrana de Phantom", "Phantom Membrane"),
         Item::SpiderEye => t(lang, "Olho de Aranha", "Spider Eye"),
         Item::PrismarineShard => t(lang, "Fragmento de Prismarinho", "Prismarine Shard"),
+        Item::SpawnEgg(kind) => match kind {
+            voxel_skeleton::entity::EntityKind::Pig => {
+                t(lang, "Ovo de Porco", "Pig Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Cow => {
+                t(lang, "Ovo de Vaca", "Cow Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Sheep => {
+                t(lang, "Ovo de Ovelha", "Sheep Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Chicken => {
+                t(lang, "Ovo de Galinha", "Chicken Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Zombie => {
+                t(lang, "Ovo de Zumbi", "Zombie Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Skeleton => {
+                t(lang, "Ovo de Esqueleto", "Skeleton Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Creeper => {
+                t(lang, "Ovo de Creeper", "Creeper Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Spider => {
+                t(lang, "Ovo de Aranha", "Spider Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Husk => {
+                t(lang, "Ovo de Husk", "Husk Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Drowned => {
+                t(lang, "Ovo de Afogado", "Drowned Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Stray => {
+                t(lang, "Ovo de Stray", "Stray Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Bogged => {
+                t(lang, "Ovo de Bogged", "Bogged Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::WitherSkeleton => {
+                t(lang, "Ovo de Esqueleto Wither", "Wither Skeleton Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::CaveSpider => {
+                t(lang, "Ovo de Aranha da Caverna", "Cave Spider Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Enderman => {
+                t(lang, "Ovo de Enderman", "Enderman Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Witch => {
+                t(lang, "Ovo de Bruxa", "Witch Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Pillager => {
+                t(lang, "Ovo de Pillager", "Pillager Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Vindicator => {
+                t(lang, "Ovo de Vindicator", "Vindicator Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Evoker => {
+                t(lang, "Ovo de Evocador", "Evoker Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Slime => {
+                t(lang, "Ovo de Slime", "Slime Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::MagmaCube => {
+                t(lang, "Ovo de Cubo de Magma", "Magma Cube Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Phantom => {
+                t(lang, "Ovo de Phantom", "Phantom Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::Warden => {
+                t(lang, "Ovo de Warden", "Warden Spawn Egg")
+            }
+            voxel_skeleton::entity::EntityKind::PlayerWide => {
+                t(lang, "Ovo de Jogador", "Player Spawn Egg")
+            }
+        },
     }
 }
 
@@ -10193,7 +10288,11 @@ mod tests {
     #[test]
     fn creative_palette_tabs_and_search() {
         let all = creative_palette(CreativeTab::All, "", Lang::Pt);
-        assert_eq!(all.len(), 101, "89 blocks + 11 tools/stick/bow + apple");
+        assert_eq!(
+            all.len(),
+            124,
+            "89 blocks + 11 tools/stick/bow + apple + 23 spawn eggs"
+        );
         assert_eq!(all[0].item, Item::Block(Block::Grass));
         assert_eq!(all[0].count, 64);
         let blocks = creative_palette(CreativeTab::Blocks, "", Lang::Pt);
@@ -10206,6 +10305,18 @@ mod tests {
         let food = creative_palette(CreativeTab::Food, "", Lang::Pt);
         assert_eq!(food.len(), 1);
         assert_eq!(food[0].item, Item::Apple);
+        let eggs = creative_palette(CreativeTab::Eggs, "", Lang::Pt);
+        assert_eq!(eggs.len(), 23, "one spawn egg per modelled species");
+        assert_eq!(
+            eggs[0].item,
+            Item::SpawnEgg(voxel_skeleton::entity::EntityKind::Pig)
+        );
+        assert_eq!(
+            eggs[22].item,
+            Item::SpawnEgg(voxel_skeleton::entity::EntityKind::Warden),
+            "warden closes the eggs tab"
+        );
+        assert_eq!(eggs[0].count, 64);
         let hits = creative_palette(CreativeTab::All, "tijolos", Lang::Pt);
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].item, Item::Block(Block::StoneBricks));
