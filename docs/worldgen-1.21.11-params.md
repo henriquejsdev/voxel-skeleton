@@ -83,3 +83,39 @@ completo: 684.412, divisores 512/128, octaves invertidos).
 - `dimension/overworld.json` (biome_source multi-noise com ranges por
   bioma): **ausente do mc-jar também** (só há `dimension_type/`) —
   ranges atuais vêm do relatório v0.6 até coletarmos o arquivo.
+
+## Preset multi-noise do overworld (extraído na beta.3, CFR do jar cliente)
+
+O preset `minecraft:overworld` **não é um arquivo de dados**: o
+`data/minecraft/worldgen/multi_noise_biome_source_parameter_list/overworld.json`
+contém só `{"preset": "minecraft:overworld"}`. Os ranges são
+construídos em código na classe `dye` (OverworldBiomeBuilder):
+
+- Eixos `dxx.b` (ranges `[min,max]` em float, união por `a(b1,b2)`,
+  ponto por `a(v)`): temperatura `p[5]` =
+  [-1,-0.45],[-0.45,-0.15],[-0.15,0.2],[0.2,0.55],[0.55,1];
+  umidade `q[5]` = [-1,-0.35],[-0.35,-0.1],[-0.1,0.1],[0.1,0.3],[0.3,1];
+  erosão `r[7]` = [-1,-0.78],[-0.78,-0.375],[-0.375,-0.2225],
+  [-0.2225,0.05],[0.05,0.45],[0.45,0.55],[0.55,1].
+- Continente `u..B` (cortes -1.2/-1.05/-0.455/-0.19/-0.11/0.03/0.3/1):
+  `u`=[-1.2,-1.05] mushroom, `v`=[-1.05,-0.455] deep ocean,
+  `w`=[-0.455,-0.19] ocean, `x`=[-0.19,-0.11] coast,
+  `z`=[-0.11,0.03] near inland, `A`=[0.03,0.3] mid inland,
+  `B`=[0.3,1] far inland; `y`=[-0.11,0.55].
+- `a()` (superfície, depth ponto 0 e 1.0): mushroom_fields + oceanos.
+- `c()` (oceano/rivers, depth ponto 0/1.0): 13 faixas de
+  continentalness de -1 a 1; helpers `a/b/c/d/e/f/g/h(i,j,contRange)`
+  consultam as tabelas C/D/E/F/G/H[5][5] (temperatura×umidade) com
+  fallbacks (ex.: `a(i,j)` = beach/snowy_beach/desert por temperatura).
+- `b()`/`d()`: faixas intermediárias (near/mid inland), mesma grade.
+- `e(consumer)`: rios — coast (`x`, r[0..1]) vira river/frozen_river
+  (congelado se `contRange.b() >= 0`, i.e. estranheza positiva).
+- `e()` (final, cavernas): dripstone_caves com continente [0.8,1] e
+  depth [0.2,0.9] (helper `b`), lush_caves com umidade [0.7,1] e
+  depth [0.2,0.9], deep_dark com erosão r[0..1] e depth ponto 1.1
+  (helper `c`).
+- Offset 0.0f em todas as entradas do overworld.
+- Seleção (`dxx`): fitness por soma de quadrados da distância aos
+  ranges nos 6 eixos (+ offset), menor vence; `a` helper estático de
+  `dye`: `entrances < -0.225 && depth... > 0.9` existe no builder
+  (uso no NoiseChunk = TODO da beta.4).
