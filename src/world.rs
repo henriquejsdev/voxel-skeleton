@@ -232,8 +232,10 @@ impl Default for ChestState {
 pub struct World {
     seed: u64,
     noise: Noise2,
-    temp_noise: Noise2,
-    hum_noise: Noise2,
+    /// Jar-climate fields (temperature/humidity/... from the 26.x
+    /// noise JSONs, beta.1): drives `temperature_at`/`downfall_at`
+    /// and, from beta.2, the full multi-noise biome source.
+    climate: crate::climate::ClimateSampler,
     /// Cave-carve fields (v0.24 interim until the P5 density caves):
     /// two Java-exact ImprovedNoise fields from the P1 extraction.
     cave_noise_a: ImprovedNoise,
@@ -451,8 +453,7 @@ impl World {
         Self {
             seed,
             noise: Noise2::new(seed),
-            temp_noise: Noise2::new(seed ^ 0x7E57),
-            hum_noise: Noise2::new(seed ^ 0x8BAD),
+            climate: crate::climate::ClimateSampler::from_legacy_seed(seed as i64),
             cave_noise_a: ImprovedNoise::new(&mut cave_rng_a),
             cave_noise_b: ImprovedNoise::new(&mut cave_rng_b),
             chunks: FxMap::default(),
@@ -826,11 +827,21 @@ impl World {
     }
 
     pub fn temperature_at(&self, x: i32, z: i32) -> f32 {
-        -0.15 + 2.05 * (self.temp_noise.fbm(x as f32 * 0.0022, z as f32 * 0.0022, 4) * 0.5 + 0.5)
+        // Jar climate temperature field (beta.1): Perlin octave stack
+        // from worldgen/noise/temperature.json, sampled at the density
+        // node's xz_scale of 0.25 (no shift terms yet — beta.2).
+        // Linearly remapped into the legacy [-0.15, 1.9] band that
+        // `biome_for` thresholds expect until the multi-noise selector
+        // lands in beta.2.
+        let t = self.climate.sample(x, z).temperature as f32;
+        (t * 0.85 + 0.85).clamp(-0.15, 1.9)
     }
 
     pub fn downfall_at(&self, x: i32, z: i32) -> f32 {
-        0.05 + 0.95 * (self.hum_noise.fbm(x as f32 * 0.0031, z as f32 * 0.0031, 3) * 0.5 + 0.5)
+        // Humidity field (vegetation noise in 26.x) remapped onto the
+        // legacy 0.05..1.0 downfall range biome_for expects.
+        let h = self.climate.sample(x, z).humidity as f32;
+        0.05 + 0.95 * ((h * 0.5 + 0.5).clamp(0.0, 1.0))
     }
 
     pub fn biome_at(&self, x: i32, z: i32) -> Biome {

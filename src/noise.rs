@@ -230,10 +230,14 @@ fn wrap(v: f64) -> f64 {
     v - f as f64 * 33554432.0
 }
 
-/// TODO-2: exact consumeCount(262) step count is unresolved for
-/// java.util.Random; no-op placeholder (legacy configs with skipped
-/// octaves are not bit-identical until the re-check lands).
-fn consume_count<R: NoiseRandom>(_rng: &mut R, _count: i32) {}
+/// Skips one octave's worth of RNG consumption by constructing and
+/// discarding an `ImprovedNoise` — stream-identical to building the
+/// octave (the jar's `consumeCount(262)` shortcut is the same idea
+/// counted in raw `next()` calls; constructing is exact by
+/// construction for both RNG families we support).
+fn consume_count<R: NoiseRandom>(rng: &mut R, _count: i32) {
+    let _ = ImprovedNoise::new(rng);
+}
 
 pub struct PerlinNoise {
     noise_levels: Vec<Option<ImprovedNoise>>,
@@ -444,5 +448,21 @@ mod improved_noise_vectors {
         let a = pn.get(0.5, 1.5, 2.5);
         let b = pn.get(0.5, 1.5, 2.5);
         assert_eq!(a, b);
+    }
+
+    #[test]
+    fn perlin_zero_amplitude_skip_consumes_a_full_octave() {
+        // firstOctave -2, amplitudes [1, 0, 1]: constructor creates
+        // temp, then i=1 (zero -> skip), i=0 (create). A manual
+        // construct-and-discard reference must land on the same
+        // stream position for the next draw.
+        let mut rng = JavaRandom::new(7);
+        let _pn = PerlinNoise::new_legacy(&mut rng, -2, vec![1.0, 0.0, 1.0]);
+        let after = rng.next_double();
+        let mut reference = JavaRandom::new(7);
+        let _temp = ImprovedNoise::new(&mut reference); // temp (discarded: -first=2 >= k? kept/dropped per ctor)
+        let _skipped = ImprovedNoise::new(&mut reference); // i=1 zero amplitude
+        let _kept = ImprovedNoise::new(&mut reference); // i=0
+        assert_eq!(after.to_bits(), reference.next_double().to_bits());
     }
 }

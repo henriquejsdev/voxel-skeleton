@@ -1,0 +1,52 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.1-genfoundations",
+    "previous_version": "1.0.0-alpha.3-effects",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "4D4FBB1C32756E9F9210740939D8D8F03783933F2E9232C5DC172AA0EEEB5491",
+        "bytes": 30742611,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Fundacoes de worldgen identica (v1.0.0-beta.1, plano P0/P1 de docs/worldgen-26x-params.md): RNG Xoroshiro128++ (src/rng.rs) com conversao de seed legada de 128 bits (dois nextLong do java.util.Random) e formas nextInt/nextFloat/nextDouble do RandomSource; PerlinNoise legado com skip de oitava por construcao-e-descarte (stream exata por construcao, substitui o consumeCount placeholder); ClimateSampler (src/climate.rs) com os 6 campos do jar 26.x (temperature, humidity via vegetation, continentalness, erosion, ridge->weirdness por ridges_folded, offset) extraidos de worldgen/noise/*.json e amostrados com o xz_scale 0.25 dos density nodes. World.temperature_at/downfall_at agora vem do clima do jar (remapeados as faixas atuais dos limiares ate o selector multi-noise da beta.2).",
+        "Efeitos/slimes da alpha.3 e ovos da alpha.2 empilhados sem regressao (suites verdes apos a troca de campos de bioma)."
+    ],
+    "mechanics_note": "Beta.1 NAO torna o terreno identico: alturas ainda vem do heightmap atual e o selector de biomas mantem os limiares antigos sobre os campos novos. O avaliador de densidade completo e a beta.2.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 383,
+        "bin": 184,
+        "total": 567
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites completas verdes (lib 383 + bin 184). Novos testes: conversao Seed128bit == dois nextLong legados, determinismo/faixas do Xoroshiro, skip de oitava do PerlinNoise stream-equivalente, determinismo e faixas do ClimateSampler, extremos da formula ridges_folded do jar."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room: constantes numericas extraidas dos JSONs de dados do jar; nenhum codigo Mojang copiado. Confirmacao opcode-a-opcode das constantes de RNG/noise segue TODO-extract no plano P0/P1."
+    ],
+    "known_limitations": [
+        "Terreno/bIomas ainda nao identicos ao Java (heightmap + limiares atuais sobre campos novos; shifts de densidade e blend do offset nao implementados; dimension/overworld.json ausente do dump de assets impede os ranges multi-noise exatos).",
+        "GL cisalhando texturas (adiado, WARP ativo); F5 frontal suspenso; fidelidade fina dos hostis em patch continuo."
+    ],
+    "roadmap": [
+        "beta.2: avaliador de densidade do jar (final_density: sloped cheese, factor/jaggedness splines, BlendedNoise), alturas identicas por seed com montanhas gigantes, selector multi-noise completo",
+        "beta.3: cavernas/aquiferos do jar (cheese/spaghetti/noodle), deep dark + lush caves, surface rules completas",
+        "beta.4: estruturas jigsaw do jar",
+        "rc: multiplayer Java<->Rust (LAN, protocolo vanilla, servidor dedicado)"
+    ]
+}
