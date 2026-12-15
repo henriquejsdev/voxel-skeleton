@@ -1,7 +1,7 @@
-use crate::block::{Block, Face};
+use crate::block::{Block, Face, RenderLayer};
 use crate::model::{fallback_elements, ModelElement};
 use crate::texture::{ATLAS_H, ATLAS_TILES, ATLAS_W, TILE_PATHS, TILE_PX};
-use crate::world::{World, CHUNK_X, CHUNK_Y, CHUNK_Z};
+use crate::world::{ChunkSlices, World, CHUNK_X, CHUNK_Y, CHUNK_Z};
 use std::collections::HashMap;
 
 /// One vertex of the (non-indexed) chunk meshes consumed by the renderer:
@@ -20,11 +20,19 @@ pub struct Vertex {
 unsafe impl bytemuck::Pod for Vertex {}
 unsafe impl bytemuck::Zeroable for Vertex {}
 
-/// Triangle soup for one chunk: 6 vertices per emitted face.
+/// Indexed chunk mesh: 4 corner vertices per emitted quad plus a
+/// `u32` index vec (6 indices per quad) — the vertex shader runs on
+/// 4 verts per quad instead of 6 soup duplicates. Geometry, order
+/// and winding are identical to the old soup (triangles 0-1-2/0-2-3,
+/// or the AO-flipped diagonal 0-1-3/1-2-3).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MeshData {
     pub opaque: Vec<Vertex>,
+    pub opaque_idx: Vec<u32>,
+    pub cutout: Vec<Vertex>,
+    pub cutout_idx: Vec<u32>,
     pub transparent: Vec<Vertex>,
+    pub transparent_idx: Vec<u32>,
 }
 
 struct FaceDef {
@@ -70,6 +78,83 @@ const FACES: [FaceDef; 6] = [
     },
 ];
 
+/// Read-only 3x3-chunk snapshot for one mesh build: every query the
+/// mesher makes (own cells, face neighbours, AO cells, light) stays
+/// inside the target chunk plus one cell of border, so nine borrowed
+/// slices replace a hash probe per cell. Semantics match `World`
+/// exactly (unloaded chunk / out-of-height reads are air / 0, sky
+/// light above the world is 15); cells fetched from outside the 3x3
+/// never occur in meshing and read as unloaded.
+struct MeshSnapshot<'a> {
+    center: (i32, i32),
+    chunks: [[Option<ChunkSlices<'a>>; 3]; 3],
+}
+
+impl<'a> MeshSnapshot<'a> {
+    fn new(world: &'a World, cx: i32, cz: i32) -> Self {
+        let mut chunks: [[Option<ChunkSlices<'a>>; 3]; 3] =
+            [[None, None, None], [None, None, None], [None, None, None]];
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                chunks[(dx + 1) as usize][(dz + 1) as usize] =
+                    world.chunk_slices(cx + dx, cz + dz);
+            }
+        }
+        Self {
+            center: (cx, cz),
+            chunks,
+        }
+    }
+
+    fn cell_chunk(&self, x: i32, z: i32) -> Option<&ChunkSlices<'a>> {
+        let dx = x.div_euclid(CHUNK_X as i32) - self.center.0 + 1;
+        let dz = z.div_euclid(CHUNK_Z as i32) - self.center.1 + 1;
+        if (0..3).contains(&dx) && (0..3).contains(&dz) {
+            self.chunks[dx as usize][dz as usize].as_ref()
+        } else {
+            None
+        }
+    }
+
+    fn idx(x: i32, y: i32, z: i32) -> usize {
+        (y as usize * CHUNK_Z + z.rem_euclid(CHUNK_Z as i32) as usize) * CHUNK_X
+            + x.rem_euclid(CHUNK_X as i32) as usize
+    }
+
+    fn get_block(&self, x: i32, y: i32, z: i32) -> Block {
+        if !(0..CHUNK_Y as i32).contains(&y) {
+            return Block::Air;
+        }
+        match self.cell_chunk(x, z) {
+            Some(c) => Block::from_id(c.data[Self::idx(x, y, z)]),
+            None => Block::Air,
+        }
+    }
+
+    fn light_at(&self, x: i32, y: i32, z: i32) -> u8 {
+        if y < 0 {
+            return 0;
+        }
+        if y >= CHUNK_Y as i32 {
+            return 15;
+        }
+        match self.cell_chunk(x, z) {
+            Some(c) => c.sky_light[Self::idx(x, y, z)],
+            None => 0,
+        }
+    }
+
+    fn block_light_at(&self, x: i32, y: i32, z: i32) -> u8 {
+        if !(0..CHUNK_Y as i32).contains(&y) {
+            return 0;
+        }
+        match self.cell_chunk(x, z) {
+            Some(c) => c.block_light[Self::idx(x, y, z)],
+            None => 0,
+        }
+    }
+}
+
 /// Per-vertex ambient-occlusion multiplier for one corner of a face.
 ///
 /// The three candidate occluders are the cells in the layer across the
@@ -86,7 +171,7 @@ const FACES: [FaceDef; 6] = [
 /// serves full cubes and partial model elements alike; neighbours come
 /// only from the world, so elements of the same block never shade each
 /// other.
-fn ao_multiplier(world: &World, block_pos: [i32; 3], normal: [i32; 3], corner: [f32; 3]) -> f32 {
+fn ao_multiplier(snap: &MeshSnapshot, block_pos: [i32; 3], normal: [i32; 3], corner: [f32; 3]) -> f32 {
     let axis = normal
         .iter()
         .position(|&c| c != 0)
@@ -109,7 +194,7 @@ fn ao_multiplier(world: &World, block_pos: [i32; 3], normal: [i32; 3], corner: [
         c[tangents[1]] += db;
         c
     };
-    let opaque_at = |c: [i32; 3]| world.get_block(c[0], c[1], c[2]).is_opaque();
+    let opaque_at = |c: [i32; 3]| snap.get_block(c[0], c[1], c[2]).is_opaque();
     let side_a = opaque_at(cell(sa, 0));
     let side_b = opaque_at(cell(0, sb));
     // Vanilla both-sides rule: two solid sides fully occlude the corner
@@ -229,6 +314,93 @@ fn resolve_tile(
         .unwrap_or_else(|| block.tile(dir_face))
 }
 
+/// One atlas-textured quad of a block model as it appears OUTSIDE the
+/// world: held in hand, dropped as an item entity, or shown in a slot.
+/// Positions are block-centred metres (`-0.5..=0.5` on every axis, the
+/// space Java's item renderer uses after its `translate(-0.5, -0.5,
+/// -0.5)`), UVs are already resolved into the atlas, and `shade` is the
+/// face-direction shade. Item rendering ignores `cullface` (there are no
+/// world neighbours to cull against), so every face the model defines is
+/// emitted, exactly like Java's `ItemRenderer`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ItemQuad {
+    pub corners: [[f32; 3]; 4],
+    pub uvs: [[f32; 2]; 4],
+    pub shade: f32,
+}
+
+/// Builds the item-model quads for `block` from `elements` (resolved pack
+/// model or `model::fallback_elements`). Degenerate elements are skipped;
+/// an element with no faces contributes nothing, so callers fall back to
+/// the flat sprite only when the whole list is empty.
+pub fn block_item_quads(block: Block, elements: &[ModelElement]) -> Vec<ItemQuad> {
+    let tile_by_path = tile_lookup();
+    let mut quads = Vec::new();
+    for element in elements {
+        if element.from[0] >= element.to[0]
+            || element.from[1] >= element.to[1]
+            || element.from[2] >= element.to[2]
+        {
+            continue;
+        }
+        // Model units (16/block, origin at the block corner) -> centred
+        // block space.
+        let origin = [
+            element.from[0] / 16.0 - 0.5,
+            element.from[1] / 16.0 - 0.5,
+            element.from[2] / 16.0 - 0.5,
+        ];
+        let size = [
+            (element.to[0] - element.from[0]) / 16.0,
+            (element.to[1] - element.from[1]) / 16.0,
+            (element.to[2] - element.from[2]) / 16.0,
+        ];
+        for (dir_idx, model_face) in element.faces.iter().enumerate() {
+            let Some(model_face) = model_face else {
+                continue;
+            };
+            if model_face.texture.is_empty() && !model_face.uv.iter().any(|v| *v != 0.0) {
+                // An unresolved texture still samples the block's own tile
+                // (resolve_tile fallback), so only skip a face that has
+                // neither a texture nor a UV rectangle.
+                continue;
+            }
+            let (def_idx, dir_face) = MODEL_DIR_FACES[dir_idx];
+            let def = &FACES[def_idx];
+            let tile = resolve_tile(block, dir_face, &model_face.texture, tile_by_path);
+            let rect = tile_sub_uv(tile, model_face.uv);
+            let uvs = rotated_uv_corners(rect, model_face.rotation);
+            let mut corners = [[0.0f32; 3]; 4];
+            for i in 0..4 {
+                corners[i] = [
+                    origin[0] + def.corners[i][0] * size[0],
+                    origin[1] + def.corners[i][1] * size[1],
+                    origin[2] + def.corners[i][2] * size[2],
+                ];
+            }
+            quads.push(ItemQuad {
+                corners,
+                uvs,
+                shade: def.shade,
+            });
+        }
+    }
+    quads
+}
+
+/// Per-block item quads for the hardcoded fallback shapes, cached once
+/// (a held/dropped block rebuilds its quads every frame — this keeps the
+/// allocation at zero).
+pub fn fallback_item_quads(block: Block) -> &'static [ItemQuad] {
+    static CACHE: std::sync::OnceLock<Vec<Vec<ItemQuad>>> = std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(|| {
+        (0..=255u8)
+            .map(|id| block_item_quads(Block::from_id(id), &fallback_elements(Block::from_id(id))))
+            .collect()
+    });
+    &cache[block.id() as usize]
+}
+
 /// Emits every present face of every element of one block. Element origin
 /// is `block_pos + from/16`, size `(to - from)/16`, in world coordinates;
 /// a degenerate element (`from >= to` on any axis) is skipped. Faces
@@ -240,13 +412,15 @@ fn resolve_tile(
 #[allow(clippy::too_many_arguments)]
 fn emit_elements(
     mesh: &mut MeshData,
-    world: &World,
+    snap: &MeshSnapshot,
     wx: i32,
     wy: i32,
     wz: i32,
     block: Block,
     elements: &[ModelElement],
     tile_by_path: &HashMap<&str, u16>,
+    ao_enabled: bool,
+    precomp_uv: Option<&[[Option<[[f32; 2]; 4]>; 6]]>,
 ) {
     // Per-vertex light sampled once at the owning block's cell for every
     // element and face of the block (opaque and transparent alike).
@@ -254,10 +428,10 @@ fn emit_elements(
     // not their own sub-cell position, so all elements of a block share
     // one `[sky, block]` pair.
     let light = [
-        world.light_at(wx, wy, wz) as f32 / 15.0,
-        world.block_light_at(wx, wy, wz) as f32 / 15.0,
+        snap.light_at(wx, wy, wz) as f32 / 15.0,
+        snap.block_light_at(wx, wy, wz) as f32 / 15.0,
     ];
-    for element in elements {
+    for (elem_idx, element) in elements.iter().enumerate() {
         if element.from[0] >= element.to[0]
             || element.from[1] >= element.to[1]
             || element.from[2] >= element.to[2]
@@ -281,7 +455,7 @@ fn emit_elements(
                 None
             };
             if let Some(d) = dir {
-                let n = world.get_block(wx + d[0], wy + d[1], wz + d[2]);
+                let n = snap.get_block(wx + d[0], wy + d[1], wz + d[2]);
                 if !(n.is_fence_like() || n.is_opaque()) {
                     continue;
                 }
@@ -313,12 +487,12 @@ fn emit_elements(
                     // (or glass) blocks would emit their shared faces again,
                     // breaking the legacy counts the fallback must preserve.
                     let n = cull.normal();
-                    let neighbour = world.get_block(wx + n[0], wy + n[1], wz + n[2]);
+                    let neighbour = snap.get_block(wx + n[0], wy + n[1], wz + n[2]);
                     !neighbour.is_opaque() && neighbour != block
                 }
                 None => {
                     let n = def.face.normal();
-                    let neighbour = world.get_block(wx + n[0], wy + n[1], wz + n[2]);
+                    let neighbour = snap.get_block(wx + n[0], wy + n[1], wz + n[2]);
                     !neighbour.is_opaque() && neighbour != block
                 }
             };
@@ -326,17 +500,25 @@ fn emit_elements(
                 continue;
             }
 
-            let tile = resolve_tile(block, dir_face, &model_face.texture, tile_by_path);
-            let rect = tile_sub_uv(tile, model_face.uv);
-            let uv_corners = rotated_uv_corners(rect, model_face.rotation);
+            let uv_corners = match precomp_uv
+                .and_then(|p| p.get(elem_idx))
+                .and_then(|f| f[dir_idx])
+            {
+                Some(uv) => uv,
+                None => {
+                    let tile = resolve_tile(block, dir_face, &model_face.texture, tile_by_path);
+                    let rect = tile_sub_uv(tile, model_face.uv);
+                    rotated_uv_corners(rect, model_face.rotation)
+                }
+            };
             // Per-vertex AO (opaque blocks only): each corner darkens by the
             // occluders in the face plane across the face. Transparent
             // meshes keep AO = 1.0 everywhere.
             let mut ao = [1.0f32; 4];
-            if block.is_opaque() {
+            if block.is_opaque() && ao_enabled {
                 let normal = def.face.normal();
                 for i in 0..4 {
-                    ao[i] = ao_multiplier(world, [wx, wy, wz], normal, def.corners[i]);
+                    ao[i] = ao_multiplier(snap, [wx, wy, wz], normal, def.corners[i]);
                 }
             }
             let mut quad = [Vertex::default(); 4];
@@ -353,20 +535,24 @@ fn emit_elements(
                 };
             }
 
-            let target = if block.is_opaque() {
-                &mut mesh.opaque
-            } else {
-                &mut mesh.transparent
+            let (target, indices) = match block.render_layer() {
+                RenderLayer::Solid => (&mut mesh.opaque, &mut mesh.opaque_idx),
+                RenderLayer::Cutout => (&mut mesh.cutout, &mut mesh.cutout_idx),
+                RenderLayer::Translucent => {
+                    (&mut mesh.transparent, &mut mesh.transparent_idx)
+                }
             };
+            let base = target.len() as u32;
+            target.extend_from_slice(&quad);
             // Diagonal flip: keep the legacy 0-2 diagonal when its pair is
             // at least as bright as the 1-3 pair (`ao0+ao2 >= ao1+ao3`;
             // the brief's strict `>` governs the unequal case, and a tie
             // keeps the legacy diagonal so an isolated block's output is
             // byte-identical). Otherwise triangulate across 1-3 instead.
             if ao[0] + ao[2] >= ao[1] + ao[3] {
-                target.extend_from_slice(&[quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]]);
+                indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
             } else {
-                target.extend_from_slice(&[quad[0], quad[1], quad[3], quad[1], quad[2], quad[3]]);
+                indices.extend_from_slice(&[base, base + 1, base + 3, base + 1, base + 2, base + 3]);
             }
         }
     }
@@ -393,16 +579,81 @@ pub fn build_chunk_mesh_with_models(
     cz: i32,
     models: &std::collections::HashMap<Block, crate::model::ResolvedModel>,
 ) -> MeshData {
+    build_chunk_mesh_with_models_ao(world, cx, cz, models, true)
+}
+
+/// Like [`build_chunk_mesh_with_models`] with the ambient-occlusion
+/// pass switchable (Fast graphics profile: `ao_enabled = false` keeps
+/// the plain face shade, exactly the pre-AO output).
+pub fn build_chunk_mesh_with_models_ao(
+    world: &World,
+    cx: i32,
+    cz: i32,
+    models: &std::collections::HashMap<Block, crate::model::ResolvedModel>,
+    ao_enabled: bool,
+) -> MeshData {
     let mut mesh = MeshData::default();
     let tile_by_path = tile_lookup();
     // Fallback element sets per block id, built once (they were rebuilt
     // per cell for every unmodelled block).
     static FALLBACKS: std::sync::OnceLock<Vec<Vec<ModelElement>>> = std::sync::OnceLock::new();
     let fallbacks = FALLBACKS.get_or_init(|| {
-        (0..155)
+        (0..256)
             .map(|i| fallback_elements(Block::from_id(i as u8)))
             .collect::<Vec<_>>()
     });
+    // Per-id all-faces-cull flags + per-face UV corners for the
+    // fallback shapes, resolved once (they were rebuilt / re-hashed
+    // per chunk build before).
+    static ALL_CULLED: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
+    let all_culled: &Vec<bool> = ALL_CULLED.get_or_init(|| {
+        fallbacks
+            .iter()
+            .map(|els| {
+                !els.is_empty()
+                    && els.iter().all(|e| {
+                        e.faces
+                            .iter()
+                            .all(|f| f.as_ref().map_or(true, |f| f.cullface.is_some()))
+                    })
+            })
+            .collect()
+    });
+    static FALLBACK_UVS: std::sync::OnceLock<Vec<Vec<[Option<[[f32; 2]; 4]>; 6]>>> =
+        std::sync::OnceLock::new();
+    let fallback_uvs: &Vec<Vec<[Option<[[f32; 2]; 4]>; 6]>> =
+        FALLBACK_UVS.get_or_init(|| {
+            (0..256)
+                .map(|i| {
+                    let block = Block::from_id(i as u8);
+                    fallbacks[i as usize]
+                        .iter()
+                        .map(|el| {
+                            let mut faces: [Option<[[f32; 2]; 4]>; 6] = [None; 6];
+                            for (dir_idx, mf) in el.faces.iter().enumerate() {
+                                if let Some(mf) = mf {
+                                    let (_, dir_face) = MODEL_DIR_FACES[dir_idx];
+                                    let tile =
+                                        resolve_tile(block, dir_face, &mf.texture, tile_by_path);
+                                    let rect = tile_sub_uv(tile, mf.uv);
+                                    faces[dir_idx] =
+                                        Some(rotated_uv_corners(rect, mf.rotation));
+                                }
+                            }
+                            faces
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        });
+    let snap = MeshSnapshot::new(world, cx, cz);
+    // v0.35.9 perf: per-id model presence (array lookup replaces a
+    // SipHash probe per block) + all-faces-cull flags for the
+    // fully-occluded early-out below (identical output).
+    let mut has_model = [false; 256];
+    for &b in models.keys() {
+        has_model[b.id() as usize] = true;
+    }
     let base_x = cx * CHUNK_X as i32;
     let base_z = cz * CHUNK_Z as i32;
 
@@ -416,7 +667,21 @@ pub fn build_chunk_mesh_with_models(
             // Stop at the column top: air above emits no faces, and at
             // height 384 most layers are air (identical mesh, far less
             // work — get_block also stops hash-probing empty space).
-            let top = world.column_top(base_x + lx, base_z + lz);
+            let top = match own_data {
+                Some(data) => {
+                    let mut t = -1;
+                    for y in (0..CHUNK_Y).rev() {
+                        if data[(y * CHUNK_Z + lz as usize) * CHUNK_X + lx as usize]
+                            != Block::Air.id()
+                        {
+                            t = y as i32;
+                            break;
+                        }
+                    }
+                    t
+                }
+                None => world.column_top(base_x + lx, base_z + lz),
+            };
             for ly in 0..=top {
                 let (wx, wy, wz) = (base_x + lx, ly, base_z + lz);
                 let block = match own_data {
@@ -428,6 +693,27 @@ pub fn build_chunk_mesh_with_models(
                 if block == Block::Air {
                     continue;
                 }
+                // v0.35.9 perf: blocks whose fallback faces all cull
+                // against neighbours emit nothing when every
+                // neighbour is opaque (interior stone/dirt/leaves) —
+                // skip light sampling and the element loop entirely.
+                // Pack-model blocks and water keep the full path.
+                if block != Block::Water {
+                    let id = block.id() as usize;
+                    if !has_model[id] && all_culled[id] {
+                        let opaque =
+                            |x: i32, y: i32, z: i32| snap.get_block(x, y, z).is_opaque();
+                        if opaque(wx - 1, wy, wz)
+                            && opaque(wx + 1, wy, wz)
+                            && opaque(wx, wy - 1, wz)
+                            && opaque(wx, wy + 1, wz)
+                            && opaque(wx, wy, wz - 1)
+                            && opaque(wx, wy, wz + 1)
+                        {
+                            continue;
+                        }
+                    }
+                }
 
                 // Water surface lowered to 14/16 when exposed (vanilla
                 // liquid shape); only the model-less fallback needs it.
@@ -437,39 +723,48 @@ pub fn build_chunk_mesh_with_models(
                         None
                     } else {
                         Some(crate::model::water_fallback_elements(
-                            world.get_block(wx, wy + 1, wz) == Block::Air,
+                            snap.get_block(wx, wy + 1, wz) == Block::Air,
                         ))
                     }
                 } else {
                     None
                 };
                 if let Some(elements) = &water_shape {
-                    emit_elements(&mut mesh, world, wx, wy, wz, block, elements, tile_by_path);
+                    emit_elements(&mut mesh, &snap, wx, wy, wz, block, elements, tile_by_path, ao_enabled, None);
                     continue;
                 }
-                match models.get(&block) {
+                let resolved = if has_model[block.id() as usize] {
+                    models.get(&block)
+                } else {
+                    None
+                };
+                match resolved {
                     Some(model) if !model.elements.is_empty() => {
                         emit_elements(
                             &mut mesh,
-                            world,
+                            &snap,
                             wx,
                             wy,
                             wz,
                             block,
                             &model.elements,
                             tile_by_path,
+                            ao_enabled,
+                            None,
                         );
                     }
                     _ => {
                         emit_elements(
                             &mut mesh,
-                            world,
+                            &snap,
                             wx,
                             wy,
                             wz,
                             block,
                             &fallbacks[block.id() as usize],
                             tile_by_path,
+                            ao_enabled,
+                            Some(&fallback_uvs[block.id() as usize]),
                         );
                     }
                 }
@@ -551,7 +846,7 @@ mod tests {
 
         let mesh = build_chunk_mesh(&world, 0, 0);
 
-        assert_eq!(mesh.opaque.len(), 36);
+        assert_eq!(mesh.opaque.len(), 24);
         assert!(mesh.transparent.is_empty());
     }
 
@@ -564,7 +859,7 @@ mod tests {
         let mesh = build_chunk_mesh(&world, 0, 0);
 
         // 12 faces minus the 2 internal faces = 10 faces * 6 vertices.
-        assert_eq!(mesh.opaque.len(), 60);
+        assert_eq!(mesh.opaque.len(), 40);
         assert!(mesh.transparent.is_empty());
     }
 
@@ -590,7 +885,7 @@ mod tests {
         // so this counts whole 6-vertex faces, not individual vertices.
         let centre_faces = mesh
             .opaque
-            .chunks(6)
+            .chunks(4)
             .filter(|face| {
                 face.iter().all(|v| {
                     (8.0..=9.0).contains(&v.pos[0])
@@ -602,7 +897,7 @@ mod tests {
         assert_eq!(centre_faces, 0);
         // The six neighbours are only edge/corner-adjacent to each other and
         // face-adjacent to the centre, so each emits 5 faces: 6 * 5 * 6.
-        assert_eq!(mesh.opaque.len(), 180);
+        assert_eq!(mesh.opaque.len(), 120);
         assert!(mesh.transparent.is_empty());
     }
 
@@ -613,8 +908,68 @@ mod tests {
 
         let mesh = build_chunk_mesh(&world, 0, 0);
 
-        assert_eq!(mesh.transparent.len(), 36);
+        assert_eq!(mesh.transparent.len(), 24);
         assert!(mesh.opaque.is_empty());
+        assert!(mesh.cutout.is_empty());
+    }
+
+    #[test]
+    fn chest_and_torch_go_to_cutout_mesh_not_transparent() {
+        // Java 1:1 layers: a chest's far faces must depth-occlude its
+        // near faces (cutout, depth-writing), never blend see-through.
+        for block in [Block::ChestSouth, Block::RedstoneTorch, Block::OakDoorLower] {
+            assert_eq!(block.render_layer(), crate::block::RenderLayer::Cutout);
+            let mut world = empty_world(&[(0, 0)]);
+            place(&mut world, 8, 32, 8, block);
+            let mesh = build_chunk_mesh(&world, 0, 0);
+            assert!(!mesh.cutout.is_empty(), "{block:?} must emit cutout geometry");
+            assert!(mesh.transparent.is_empty(), "{block:?} must not blend");
+            assert!(mesh.opaque.is_empty(), "{block:?} must not be solid-layer");
+            assert_eq!(mesh.cutout.len() % 4, 0);
+            assert_eq!(mesh.cutout_idx.len(), mesh.cutout.len() / 4 * 6);
+        }
+        // The translucent trio stays blended.
+        for block in [Block::Water, Block::Glass, Block::Ice] {
+            assert_eq!(
+                block.render_layer(),
+                crate::block::RenderLayer::Translucent,
+                "{block:?}"
+            );
+        }
+        assert_eq!(Block::Stone.render_layer(), crate::block::RenderLayer::Solid);
+    }
+
+    #[test]
+    fn item_quads_keep_real_block_shapes() {
+        // Held/dropped blocks must render their real model, not a cube:
+        // a slab is half-height, redstone dust is a flat patch, a chest
+        // is a tall inset body+lid.
+        let slab = fallback_item_quads(Block::OakSlab);
+        assert!(!slab.is_empty(), "slab item model must emit quads");
+        for q in slab {
+            for c in q.corners {
+                assert!(c[1] >= -0.5 - 1e-6 && c[1] <= 0.0 + 1e-6, "slab corner y={c:?}");
+                assert!(c[0].abs() <= 0.5 + 1e-6 && c[2].abs() <= 0.5 + 1e-6);
+            }
+        }
+        let dust = fallback_item_quads(Block::RedstoneDust);
+        assert!(!dust.is_empty(), "dust item model must emit quads");
+        let ys: Vec<f32> = dust.iter().flat_map(|q| q.corners.map(|c| c[1])).collect();
+        let (lo, hi) = ys.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), y| {
+            (lo.min(*y), hi.max(*y))
+        });
+        assert!(
+            hi - lo <= 1.0 / 16.0 + 1e-6 && hi <= -0.375,
+            "dust must be a floor patch, got y span {lo}..{hi}"
+        );
+        let chest = fallback_item_quads(Block::ChestSouth);
+        assert!(!chest.is_empty(), "chest item model must emit quads");
+        let ys: Vec<f32> = chest.iter().flat_map(|q| q.corners.map(|c| c[1])).collect();
+        let (lo, hi) = ys.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), y| {
+            (lo.min(*y), hi.max(*y))
+        });
+        assert!(hi - lo > 0.5, "chest must be taller than a slab: {lo}..{hi}");
+        assert!(lo >= -0.5 - 1e-6 && hi <= 0.5 + 1e-6);
     }
 
     #[test]
@@ -625,7 +980,7 @@ mod tests {
 
         let mesh = build_chunk_mesh(&world, 0, 0);
 
-        assert_eq!(mesh.transparent.len(), 60);
+        assert_eq!(mesh.transparent.len(), 40);
         assert!(mesh.opaque.is_empty());
     }
 
@@ -698,11 +1053,11 @@ mod tests {
         let mesh = build_chunk_mesh(&world, 0, 0);
 
         let count = |shade: f32| mesh.opaque.iter().filter(|v| v.shade == shade).count();
-        assert_eq!(count(1.0), 6, "top");
-        assert_eq!(count(0.55), 6, "bottom");
-        assert_eq!(count(0.8), 12, "east/west");
-        assert_eq!(count(0.65), 12, "north/south");
-        assert_eq!(mesh.opaque.len(), 36);
+        assert_eq!(count(1.0), 4, "top");
+        assert_eq!(count(0.55), 4, "bottom");
+        assert_eq!(count(0.8), 8, "east/west");
+        assert_eq!(count(0.65), 8, "north/south");
+        assert_eq!(mesh.opaque.len(), 24);
     }
 
     #[test]
@@ -726,7 +1081,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(side_vertices, 24);
+        assert_eq!(side_vertices, 16);
     }
 
     #[test]
@@ -784,14 +1139,14 @@ mod tests {
 
         let mesh = build_chunk_mesh(&world, 0, 0);
 
-        assert_eq!(mesh.opaque.len(), 36);
-        assert_eq!(mesh.opaque.len() % 6, 0);
+        assert_eq!(mesh.opaque.len(), 24);
+        assert_eq!(mesh.opaque.len() % 4, 0);
         let centre = [8.5f32, 32.5, 8.5];
-        for face in mesh.opaque.chunks(6) {
+        for face in mesh.opaque.chunks(4) {
             let mut face_centre = [0.0f32; 3];
             for v in face {
                 for i in 0..3 {
-                    face_centre[i] += v.pos[i] / 6.0;
+                    face_centre[i] += v.pos[i] / 4.0;
                 }
             }
             let a = face[0].pos;
@@ -825,8 +1180,8 @@ mod tests {
 
         // Each chunk sees one in-chunk block whose shared face is culled by
         // the (opaque) neighbour in the adjacent chunk: 5 faces * 6.
-        assert_eq!(mesh0.opaque.len(), 30);
-        assert_eq!(mesh1.opaque.len(), 30);
+        assert_eq!(mesh0.opaque.len(), 20);
+        assert_eq!(mesh1.opaque.len(), 20);
         assert!(mesh0.transparent.is_empty());
         assert!(mesh1.transparent.is_empty());
     }
@@ -888,7 +1243,7 @@ mod tests {
         let mesh = build_chunk_mesh_with_models(&world, 0, 0, &models);
 
         // 4 lateral faces + top of the half element = 5 faces * 6 vertices.
-        assert_eq!(mesh.opaque.len(), 30);
+        assert_eq!(mesh.opaque.len(), 20);
         assert!(mesh.transparent.is_empty());
         let (tu0, tv0, tu1, tv1) = atlas_uv(Block::Stone.tile(Face::East));
         let mut saw_top = false;
@@ -941,21 +1296,21 @@ mod tests {
 
         let count_east_plane_faces = |mesh: &MeshData| {
             mesh.opaque
-                .chunks(6)
+                .chunks(4)
                 .filter(|face| face.iter().all(|v| v.pos[0] == 16.0))
                 .count()
         };
 
         // Air to the east (in the neighbouring chunk, not meshed here): shown.
         let mesh = build_chunk_mesh_with_models(&world, 0, 0, &models);
-        assert_eq!(mesh.opaque.len(), 36);
+        assert_eq!(mesh.opaque.len(), 24);
         assert_eq!(count_east_plane_faces(&mesh), 1, "east face must appear");
 
         // Opaque neighbour to the east: cullface hides the east face.
         place(&mut world, 16, 32, 8, Block::Dirt);
         let mesh = build_chunk_mesh_with_models(&world, 0, 0, &models);
         assert_eq!(count_east_plane_faces(&mesh), 0, "east face must be culled");
-        assert_eq!(mesh.opaque.len(), 30);
+        assert_eq!(mesh.opaque.len(), 20);
     }
 
     #[test]
@@ -971,7 +1326,7 @@ mod tests {
         // from a plain cube via the fractional arm coordinates below.
         assert_eq!(
             mesh.opaque.len(),
-            36,
+            24,
             "cactus fallback (caps + arm sides) must emit exactly 36 vertices, got {}",
             mesh.opaque.len()
         );
@@ -993,17 +1348,17 @@ mod tests {
             ],
         );
         // Isolated fence: post only (6 faces x 6 verts; fences are
-        // non-opaque so faces land in the transparent vec).
-        let total = |m: &MeshData| m.opaque.len() + m.transparent.len();
+        // cutout-layer blocks, so faces land in the cutout vec).
+        let total = |m: &MeshData| m.opaque.len() + m.cutout.len() + m.transparent.len();
         let mut world = empty_world(&[(0, 0)]);
         place(&mut world, 8, 32, 8, Block::OakFence);
         let single = build_chunk_mesh_with_models(&world, 0, 0, &models);
-        assert_eq!(total(&single), 36, "isolated fence is post-only");
+        assert_eq!(total(&single), 24, "isolated fence is post-only");
         // Neighbour fence east: both connecting arms emit.
         place(&mut world, 9, 32, 8, Block::OakFence);
         let pair = build_chunk_mesh_with_models(&world, 0, 0, &models);
         assert!(
-            total(&pair) > 72,
+            total(&pair) > 48,
             "connected arms must add vertices: {}",
             total(&pair)
         );
@@ -1013,7 +1368,7 @@ mod tests {
         place(&mut world2, 9, 32, 8, Block::Stone);
         let beside = build_chunk_mesh_with_models(&world2, 0, 0, &models);
         assert!(
-            total(&beside) > 36 + 36,
+            total(&beside) > 24 + 24,
             "east arm toward opaque stone must emit: {}",
             total(&beside)
         );
@@ -1045,7 +1400,7 @@ mod tests {
         let (u0, v0, u1, _v1) = atlas_uv(Block::Stone.tile(Face::East));
 
         let base = build_chunk_mesh_with_models(&world, 0, 0, &east_only(0));
-        assert_eq!(base.opaque.len(), 6);
+        assert_eq!(base.opaque.len(), 4);
         assert_eq!(base.opaque[0].pos, [9.0, 33.0, 9.0]);
         assert!(
             (base.opaque[0].uv[0] - u0).abs() < 1e-6 && (base.opaque[0].uv[1] - v0).abs() < 1e-6,
@@ -1054,7 +1409,7 @@ mod tests {
         );
 
         let rotated = build_chunk_mesh_with_models(&world, 0, 0, &east_only(90));
-        assert_eq!(rotated.opaque.len(), 6);
+        assert_eq!(rotated.opaque.len(), 4);
         // Same positions, permuted UVs: 90 degrees maps normalized (s, t) to
         // (1 - t, s), so corner 0 (s,t) = (0,0) takes uv (u1, v0) and
         // corner 1 (0,1) takes (u0, v0).
@@ -1094,7 +1449,7 @@ mod tests {
         );
 
         let mesh = build_chunk_mesh_with_models(&world, 0, 0, &models);
-        assert_eq!(mesh.opaque.len(), 6);
+        assert_eq!(mesh.opaque.len(), 4);
 
         let (u0, v0, u1, v1) = atlas_uv(Block::Stone.tile(Face::East));
         // Corner 0 takes sub-rect (x1, y1) = (4, 4): a quarter into the tile.
@@ -1144,7 +1499,7 @@ mod tests {
 
     fn top_face_of<'a>(verts: &'a [Vertex], x: f32, z: f32) -> &'a [Vertex] {
         verts
-            .chunks(6)
+            .chunks(4)
             .find(|face| {
                 face.iter().all(|v| {
                     v.pos[1] == 33.0
@@ -1158,7 +1513,7 @@ mod tests {
     /// East face (x = 9 plane) of the block at (8, 32, 8).
     fn east_face_of<'a>(verts: &'a [Vertex]) -> &'a [Vertex] {
         verts
-            .chunks(6)
+            .chunks(4)
             .find(|face| {
                 face.iter().all(|v| {
                     v.pos[0] == 9.0
@@ -1194,7 +1549,7 @@ mod tests {
 
         let mesh = build_chunk_mesh(&world, 0, 0);
 
-        assert_eq!(mesh.opaque.len(), 36, "isolated block vertex count unchanged");
+        assert_eq!(mesh.opaque.len(), 24, "isolated block vertex count unchanged");
         let top = top_face_of(&mesh.opaque, 8.0, 8.0);
         for pos in [[8.0, 33.0, 8.0], [8.0, 33.0, 9.0], [9.0, 33.0, 9.0], [9.0, 33.0, 8.0]] {
             assert_eq!(shade_at(top, pos), 1.0, "isolated top corner {pos:?}");
@@ -1217,18 +1572,29 @@ mod tests {
         let mesh = build_chunk_mesh(&world, 0, 0);
         let top = top_face_of(&mesh.opaque, 8.0, 8.0);
 
-        assert_eq!(top.len(), 6, "top face vertex count unchanged");
+        assert_eq!(top.len(), 4, "top face vertex count unchanged");
         assert_eq!(shade_at(top, [8.0, 33.0, 8.0]), 1.0, "NW c0");
         assert_eq!(shade_at(top, [8.0, 33.0, 9.0]), 0.8, "SW c1 (1 occluder)");
         assert_eq!(shade_at(top, [9.0, 33.0, 9.0]), 0.45, "SE c2 (both sides solid, diagonal empty)");
         assert_eq!(shade_at(top, [9.0, 33.0, 8.0]), 0.8, "NE c3 (1 occluder)");
         // ao(c0)+ao(c2) = 1.45 < ao(c1)+ao(c3) = 1.6: diagonal flips to c1-c3.
+        let quad = mesh
+            .opaque_idx
+            .chunks(6)
+            .find(|idx| {
+                idx.iter().all(|&i| {
+                    let p = mesh.opaque[i as usize].pos;
+                    p[1] == 33.0 && (8.0..=9.0).contains(&p[0]) && (8.0..=9.0).contains(&p[2])
+                })
+            })
+            .expect("top quad indices not found");
+        let tri = |ix: &[u32]| sorted(ix.iter().map(|&i| mesh.opaque[i as usize].pos).collect());
         assert_eq!(
-            tri_positions(&top[0..3]),
+            tri(&quad[0..3]),
             sorted(vec![[8.0, 33.0, 8.0], [8.0, 33.0, 9.0], [9.0, 33.0, 8.0]])
         );
         assert_eq!(
-            tri_positions(&top[3..6]),
+            tri(&quad[3..6]),
             sorted(vec![[8.0, 33.0, 9.0], [9.0, 33.0, 9.0], [9.0, 33.0, 8.0]])
         );
     }
@@ -1271,13 +1637,26 @@ mod tests {
         assert_eq!(shade_at(top, [8.0, 33.0, 9.0]), 0.8, "SW c1 (west occluder shared with c0)");
         assert_eq!(shade_at(top, [9.0, 33.0, 9.0]), 1.0, "SE c2");
         assert_eq!(shade_at(top, [9.0, 33.0, 8.0]), 0.8, "NE c3 (north occluder shared with c0)");
-        // Flipped diagonal: triangles are {c0,c1,c3} and {c1,c2,c3}.
+        // Flipped diagonal: index triangles are {c0,c1,c3} and
+        // {c1,c2,c3} (vertices stay quad corners; the flip lives in
+        // the index buffer now).
+        let quad = mesh
+            .opaque_idx
+            .chunks(6)
+            .find(|idx| {
+                idx.iter().all(|&i| {
+                    let p = mesh.opaque[i as usize].pos;
+                    p[1] == 33.0 && (8.0..=9.0).contains(&p[0]) && (8.0..=9.0).contains(&p[2])
+                })
+            })
+            .expect("top quad indices not found");
+        let tri = |ix: &[u32]| sorted(ix.iter().map(|&i| mesh.opaque[i as usize].pos).collect());
         assert_eq!(
-            tri_positions(&top[0..3]),
+            tri(&quad[0..3]),
             sorted(vec![[8.0, 33.0, 8.0], [8.0, 33.0, 9.0], [9.0, 33.0, 8.0]])
         );
         assert_eq!(
-            tri_positions(&top[3..6]),
+            tri(&quad[3..6]),
             sorted(vec![[8.0, 33.0, 9.0], [9.0, 33.0, 9.0], [9.0, 33.0, 8.0]])
         );
     }
@@ -1297,7 +1676,7 @@ mod tests {
         let mesh = build_chunk_mesh(&world, 0, 0);
         let east = east_face_of(&mesh.opaque);
 
-        assert_eq!(east.len(), 6, "east face vertex count unchanged");
+        assert_eq!(east.len(), 4, "east face vertex count unchanged");
         let near = |actual: f32, expected: f32| (actual - expected).abs() < 1e-6;
         // c1 (9,32,9) bottom-south: south side only -> 0.8*0.8 = 0.64.
         // c2 (9,32,8) bottom-north: no occluders -> 0.8.
@@ -1307,12 +1686,23 @@ mod tests {
         assert!(near(shade_at(east, [9.0, 32.0, 8.0]), 0.8), "c2 bottom-north 0 occluders");
         assert!(near(shade_at(east, [9.0, 33.0, 8.0]), 0.64), "c3 top-north 1 occluder");
         // ao(c0)+ao(c2) = 1.45 < ao(c1)+ao(c3) = 1.6: diagonal flips to c1-c3.
+        let quad = mesh
+            .opaque_idx
+            .chunks(6)
+            .find(|idx| {
+                idx.iter().all(|&i| {
+                    let p = mesh.opaque[i as usize].pos;
+                    p[0] == 9.0 && (32.0..=33.0).contains(&p[1]) && (8.0..=9.0).contains(&p[2])
+                })
+            })
+            .expect("east quad indices not found");
+        let tri = |ix: &[u32]| sorted(ix.iter().map(|&i| mesh.opaque[i as usize].pos).collect());
         assert_eq!(
-            tri_positions(&east[0..3]),
+            tri(&quad[0..3]),
             sorted(vec![[9.0, 33.0, 9.0], [9.0, 32.0, 9.0], [9.0, 33.0, 8.0]])
         );
         assert_eq!(
-            tri_positions(&east[3..6]),
+            tri(&quad[3..6]),
             sorted(vec![[9.0, 32.0, 9.0], [9.0, 32.0, 8.0], [9.0, 33.0, 8.0]])
         );
     }
@@ -1329,7 +1719,7 @@ mod tests {
         let mesh = build_chunk_mesh(&world, 0, 0);
         let top = top_face_of(&mesh.transparent, 8.0, 8.0);
 
-        assert_eq!(top.len(), 6);
+        assert_eq!(top.len(), 4);
         for v in top {
             assert_eq!(v.shade, 1.0, "glass top vertex at {:?} must keep shade 1.0", v.pos);
         }
@@ -1419,7 +1809,7 @@ mod tests {
 
         let mesh = build_chunk_mesh(&world, 0, 0);
 
-        assert_eq!(mesh.opaque.len(), 36);
+        assert_eq!(mesh.opaque.len(), 24);
         for v in &mesh.opaque {
             assert_eq!(v.light[0], 1.0, "open-sky vertex at {:?} must sample sky 15/15", v.pos);
             assert_eq!(v.light[1], 0.0, "no block light yet at {:?}", v.pos);
@@ -1451,7 +1841,7 @@ mod tests {
                 && (8.0..=9.0).contains(&v.pos[2])
         };
         let target_verts: Vec<&Vertex> = mesh.opaque.iter().filter(|v| in_target(v)).collect();
-        assert_eq!(target_verts.len(), 36, "all six faces of the roofed block");
+        assert_eq!(target_verts.len(), 24, "all six faces of the roofed block");
         for v in target_verts {
             assert!(v.light[0] < 1.0, "roofed vertex at {:?} must be dimmed, got {}", v.pos, v.light[0]);
             assert!(v.light[0] >= 0.0);
@@ -1467,7 +1857,7 @@ mod tests {
 
         let mesh = build_chunk_mesh(&world, 0, 0);
 
-        assert_eq!(mesh.transparent.len(), 36);
+        assert_eq!(mesh.transparent.len(), 24);
         for v in &mesh.transparent {
             assert_eq!(v.light[0], 1.0, "open-sky glass vertex at {:?}", v.pos);
             assert_eq!(v.light[1], 0.0, "no block light yet at {:?}", v.pos);

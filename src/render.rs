@@ -395,8 +395,29 @@ fn vertex_layout() -> wgpu::VertexBufferLayout<'static> {
 struct ChunkMesh {
     opaque: Option<wgpu::Buffer>,
     opaque_count: u32,
+    /// Allocated byte capacity of `opaque` (grow-only reuse across
+    /// remeshes: a fitting buffer is rewritten in place).
+    opaque_cap: u64,
+    opaque_idx: Option<wgpu::Buffer>,
+    opaque_idx_count: u32,
+    opaque_idx_cap: u64,
+    cutout: Option<wgpu::Buffer>,
+    cutout_count: u32,
+    cutout_cap: u64,
+    cutout_idx: Option<wgpu::Buffer>,
+    cutout_idx_count: u32,
+    cutout_idx_cap: u64,
     transparent: Option<wgpu::Buffer>,
     transparent_count: u32,
+    transparent_cap: u64,
+    transparent_idx: Option<wgpu::Buffer>,
+    transparent_idx_count: u32,
+    transparent_idx_cap: u64,
+    /// Tight geometry bounds (min/max vertex pos over all layers) for
+    /// the frame frustum test — far tighter than the full-height chunk
+    /// AABB. Full-height fallback for empty meshes (never drawn).
+    bounds_min: [f32; 3],
+    bounds_max: [f32; 3],
 }
 
 pub struct Renderer {
@@ -407,7 +428,29 @@ pub struct Renderer {
     /// Less): same layout as the world pipelines, alpha-discarding so
     /// transparent skin overlay texels never draw as black shells.
     pipeline_entity_cutout: wgpu::RenderPipeline,
+    /// Chunk cutout layer pipelines (`fs_main_cutout`, blend None,
+    /// depth-write Less): chests/torches/doors/fences/dust. The culled
+    /// twin follows the same Fabulous flag as the opaque pair.
+    pipeline_cutout: wgpu::RenderPipeline,
+    pipeline_cutout_cull: wgpu::RenderPipeline,
     pipeline_transparent: wgpu::RenderPipeline,
+    /// Backface-culled twins for chunk draws (mesher faces are CCW
+    /// outward, `front_face: Ccw`): Fast/Beautiful. Fabulous swaps
+    /// back to the unculled pipelines above.
+    pipeline_opaque_cull: wgpu::RenderPipeline,
+    pipeline_transparent_cull: wgpu::RenderPipeline,
+    /// Fabulous! profile: chunk draws use the unculled pipelines.
+    fabulous: bool,
+    /// Clouds layer enabled (Fast profile turns it off).
+    clouds_enabled: bool,
+    /// Reused visible-chunk scratch for distance-sorted draws.
+    draw_scratch: Vec<(i32, i32)>,
+    /// Triangles submitted by the last `draw` (perf telemetry).
+    drawn_tris: u32,
+    drawn_opaque_tris: u32,
+    drawn_cutout_tris: u32,
+    drawn_transp_tris: u32,
+    drawn_chunks: u32,
     pipeline_crack: wgpu::RenderPipeline,
     pipeline_lines: wgpu::RenderPipeline,
     pipeline_hud: wgpu::RenderPipeline,
@@ -479,6 +522,9 @@ pub struct Renderer {
     camera_pos: [f32; 3],
     draw_radius: i32,
     crack_state: Option<([i32; 3], u8)>,
+    /// Grow-only transient vertex arena (see transient_slice_impl).
+    transient_buf: Option<wgpu::Buffer>,
+    transient_cursor: u64,
 }
 
 /// Creates the atlas GPU texture from `atlas` (data is top-row-first and
@@ -614,6 +660,43 @@ fn make_vertex_buffer(
     }))
 }
 
+/// Per-frame transient vertex arena (v0.35.9 perf): one grow-only
+/// buffer rewritten via `write_buffer` replaces the per-draw
+/// `create_buffer_init` churn (dozens of staging uploads per frame
+/// on ANGLE/D3D11). The cursor resets at the top of `draw`; slices
+/// from earlier draws this frame stay valid because the old buffer
+/// object lives on inside each `BufferSlice` even after a grow.
+fn transient_slice_impl<'a>(
+    buf: &'a mut Option<wgpu::Buffer>,
+    cursor: &mut u64,
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    vertices: &[Vertex],
+) -> Option<wgpu::BufferSlice<'a>> {
+    let bytes = (vertices.len() * std::mem::size_of::<Vertex>()) as u64;
+    if bytes == 0 {
+        return None;
+    }
+    let offset = *cursor;
+    let end = offset + bytes;
+    let fits = matches!(buf, Some(b) if b.size() >= end);
+    if !fits {
+        let cap = end.max(64 * 1024).next_power_of_two();
+        *buf = Some(device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("transient-verts"),
+            size: cap,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        }));
+        *cursor = 0;
+        return transient_slice_impl(buf, cursor, device, queue, vertices);
+    }
+    let buffer = buf.as_ref()?;
+    queue.write_buffer(buffer, offset, bytemuck::cast_slice(vertices));
+    *cursor = end;
+    Some(buffer.slice(offset..end))
+}
+
 /// Clamps a daylight value for the shader uniform: `NaN` falls back to
 /// 1.0, everything else is clamped to 0.0..=2.0. The 2.0 ceiling (not 1.0)
 /// lets the Video brightness multiplier (0.5–2.0, applied by `main` as
@@ -697,6 +780,12 @@ pub fn frustum_planes(vp: &[[f32; 4]; 4]) -> [[f32; 4]; 6] {
 pub fn chunk_in_frustum(planes: &[[f32; 4]; 6], cx: i32, cz: i32) -> bool {
     let min = [cx as f32 * 16.0, 0.0, cz as f32 * 16.0];
     let max = [min[0] + 16.0, voxel_skeleton::world::CHUNK_Y as f32, min[2] + 16.0];
+    aabb_in_frustum(planes, min, max)
+}
+
+/// P-vertex AABB/frustum test for arbitrary bounds (chunk meshes pass
+/// their tight geometry bounds instead of the full-height box).
+pub fn aabb_in_frustum(planes: &[[f32; 4]; 6], min: [f32; 3], max: [f32; 3]) -> bool {
     for p in planes {
         let px = if p[0] >= 0.0 { max[0] } else { min[0] };
         let py = if p[1] >= 0.0 { max[1] } else { min[1] };
@@ -1111,7 +1200,8 @@ impl Renderer {
                              fragment_entry_point: &'static str,
                              topology: wgpu::PrimitiveTopology,
                              blend: Option<wgpu::BlendState>,
-                             depth_stencil: Option<wgpu::DepthStencilState>| {
+                             depth_stencil: Option<wgpu::DepthStencilState>,
+                             cull_mode: Option<wgpu::Face>| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(&pipeline_layout),
@@ -1125,9 +1215,11 @@ impl Renderer {
                     topology,
                     strip_index_format: None,
                     front_face: wgpu::FrontFace::Ccw,
-                    // Winding was verified outward-facing, but cull_mode None
-                    // in this slice guarantees no face can vanish on screen.
-                    cull_mode: None,
+                    // Chunk pipelines pass Some(Back): mesher faces are
+                    // CCW outward (`FACES`), so backfaces are always hidden
+                    // interior faces. Entity/item-sprite pipelines keep
+                    // None (entity box top/bottom winding is not uniform).
+                    cull_mode,
                     unclipped_depth: false,
                     polygon_mode: wgpu::PolygonMode::Fill,
                     conservative: false,
@@ -1166,6 +1258,16 @@ impl Renderer {
             wgpu::PrimitiveTopology::TriangleList,
             None,
             depth_state(true, wgpu::CompareFunction::Less),
+            None,
+        );
+        let pipeline_opaque_cull = make_pipeline(
+            "pipeline-opaque-cull",
+            "vs_main",
+            "fs_main",
+            wgpu::PrimitiveTopology::TriangleList,
+            None,
+            depth_state(true, wgpu::CompareFunction::Less),
+            Some(wgpu::Face::Back),
         );
         // Entity cutout: fs_main_cutout (alpha < 0.5 discarded), opaque
         // blend/depth-write like pipeline_opaque — chunks keep the plain
@@ -1177,6 +1279,29 @@ impl Renderer {
             wgpu::PrimitiveTopology::TriangleList,
             None,
             depth_state(true, wgpu::CompareFunction::Less),
+            None,
+        );
+        // Chunk cutout layer: same fs_main_cutout entry, depth-writing
+        // like the opaque pair (this is what makes chests/torches/doors
+        // occlude their own far faces instead of reading see-through).
+        // Culled twin mirrors the opaque pair's Fabulous! behaviour.
+        let pipeline_cutout = make_pipeline(
+            "pipeline-cutout",
+            "vs_main",
+            "fs_main_cutout",
+            wgpu::PrimitiveTopology::TriangleList,
+            None,
+            depth_state(true, wgpu::CompareFunction::Less),
+            None,
+        );
+        let pipeline_cutout_cull = make_pipeline(
+            "pipeline-cutout-cull",
+            "vs_main",
+            "fs_main_cutout",
+            wgpu::PrimitiveTopology::TriangleList,
+            None,
+            depth_state(true, wgpu::CompareFunction::Less),
+            Some(wgpu::Face::Back),
         );
         let pipeline_transparent = make_pipeline(
             "pipeline-transparent",
@@ -1185,6 +1310,16 @@ impl Renderer {
             wgpu::PrimitiveTopology::TriangleList,
             blend_alpha,
             depth_state(false, wgpu::CompareFunction::Less),
+            None,
+        );
+        let pipeline_transparent_cull = make_pipeline(
+            "pipeline-transparent-cull",
+            "vs_main",
+            "fs_main",
+            wgpu::PrimitiveTopology::TriangleList,
+            blend_alpha,
+            depth_state(false, wgpu::CompareFunction::Less),
+            Some(wgpu::Face::Back),
         );
         // Crack overlay: same transparent blend, no depth write, LessEqual
         // (it sits 0.002 proud of the block faces), cull none (make_pipeline).
@@ -1195,6 +1330,7 @@ impl Renderer {
             wgpu::PrimitiveTopology::TriangleList,
             blend_alpha,
             depth_state(false, wgpu::CompareFunction::LessEqual),
+            None,
         );
         let pipeline_lines = make_pipeline(
             "pipeline-lines",
@@ -1203,6 +1339,7 @@ impl Renderer {
             wgpu::PrimitiveTopology::LineList,
             None,
             depth_state(false, wgpu::CompareFunction::Less),
+            None,
         );
         // HUD: no depth attachment at all (depth_stencil None); fs_hud
         // ignores vertex light/fog so the HUD renders exactly as before.
@@ -1211,6 +1348,7 @@ impl Renderer {
             "vs_hud",
             "fs_hud",
             wgpu::PrimitiveTopology::TriangleList,
+            None,
             None,
             None,
         );
@@ -1224,6 +1362,7 @@ impl Renderer {
             wgpu::PrimitiveTopology::TriangleList,
             blend_alpha,
             depth_state(false, wgpu::CompareFunction::Less),
+            None,
         );
 
         // Persistent crack vertex buffer (>= 36 vertices); rewritten by
@@ -1240,7 +1379,19 @@ impl Renderer {
             queue: queue.clone(),
             pipeline_opaque,
             pipeline_entity_cutout,
+            pipeline_cutout,
+            pipeline_cutout_cull,
             pipeline_transparent,
+            pipeline_opaque_cull,
+            pipeline_transparent_cull,
+            fabulous: false,
+            clouds_enabled: true,
+            draw_scratch: Vec::new(),
+            drawn_tris: 0,
+            drawn_opaque_tris: 0,
+            drawn_cutout_tris: 0,
+            drawn_transp_tris: 0,
+            drawn_chunks: 0,
             pipeline_crack,
             pipeline_lines,
             pipeline_hud,
@@ -1283,6 +1434,8 @@ impl Renderer {
             camera_pos: [0.0, 0.0, 0.0],
             draw_radius: DEFAULT_DRAW_RADIUS,
             crack_state: None,
+            transient_buf: None,
+            transient_cursor: 0,
         }
     }
 
@@ -1558,15 +1711,122 @@ impl Renderer {
     /// Registers (or replaces) a chunk mesh. An empty mesh is registered
     /// with count 0 and no GPU buffer — never a zero-sized buffer.
     pub fn set_chunk_mesh(&mut self, cx: i32, cz: i32, mesh: &MeshData) {
-        let opaque = make_vertex_buffer(&self.device, "chunk-opaque", &mesh.opaque);
-        let transparent = make_vertex_buffer(&self.device, "chunk-transparent", &mesh.transparent);
+        // Grow-only buffer reuse across remeshes: a salvaged buffer
+        // that fits is rewritten in place (no driver alloc per light
+        // drain remesh); empty layers keep their buffer for the next
+        // remesh and just draw 0 vertices.
+        fn upload(
+            device: &wgpu::Device,
+            queue: &wgpu::Queue,
+            old: &mut Option<wgpu::Buffer>,
+            cap: &mut u64,
+            label: &'static str,
+            data: &[u8],
+            usage: wgpu::BufferUsages,
+            elem_size: u64,
+        ) -> u32 {
+            if data.is_empty() {
+                return 0;
+            }
+            let bytes = data.len() as u64;
+            let fits = matches!(old, Some(b) if *cap >= bytes && b.size() >= bytes);
+            if !fits {
+                let size = bytes.max(4096).next_power_of_two();
+                *old = Some(device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some(label),
+                    size,
+                    usage,
+                    mapped_at_creation: false,
+                }));
+                *cap = size;
+            }
+            queue.write_buffer(old.as_ref().expect("buffer just ensured"), 0, data);
+            (bytes / elem_size) as u32
+        }
+        let (
+            mut opaque,
+            mut opaque_cap,
+            mut cutout,
+            mut cutout_cap,
+            mut transparent,
+            mut transparent_cap,
+            mut opaque_idx,
+            mut opaque_idx_cap,
+            mut cutout_idx,
+            mut cutout_idx_cap,
+            mut transparent_idx,
+            mut transparent_idx_cap,
+        ) = match self.chunks.remove(&(cx, cz)) {
+            Some(o) => (
+                o.opaque,
+                o.opaque_cap,
+                o.cutout,
+                o.cutout_cap,
+                o.transparent,
+                o.transparent_cap,
+                o.opaque_idx,
+                o.opaque_idx_cap,
+                o.cutout_idx,
+                o.cutout_idx_cap,
+                o.transparent_idx,
+                o.transparent_idx_cap,
+            ),
+            None => (None, 0, None, 0, None, 0, None, 0, None, 0, None, 0),
+        };
+        let vsize = std::mem::size_of::<Vertex>() as u64;
+        let opaque_count = upload(&self.device, &self.queue, &mut opaque, &mut opaque_cap, "chunk-opaque", bytemuck::cast_slice(&mesh.opaque), wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, vsize);
+        let opaque_idx_count = upload(&self.device, &self.queue, &mut opaque_idx, &mut opaque_idx_cap, "chunk-opaque-idx", bytemuck::cast_slice(&mesh.opaque_idx), wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST, 4);
+        let cutout_count = upload(&self.device, &self.queue, &mut cutout, &mut cutout_cap, "chunk-cutout", bytemuck::cast_slice(&mesh.cutout), wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, vsize);
+        let cutout_idx_count = upload(&self.device, &self.queue, &mut cutout_idx, &mut cutout_idx_cap, "chunk-cutout-idx", bytemuck::cast_slice(&mesh.cutout_idx), wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST, 4);
+        let transparent_count = upload(&self.device, &self.queue, &mut transparent, &mut transparent_cap, "chunk-transparent", bytemuck::cast_slice(&mesh.transparent), wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, vsize);
+        let transparent_idx_count = upload(&self.device, &self.queue, &mut transparent_idx, &mut transparent_idx_cap, "chunk-transparent-idx", bytemuck::cast_slice(&mesh.transparent_idx), wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST, 4);
+        let mut bounds_min = [cx as f32 * 16.0, 0.0, cz as f32 * 16.0];
+        let mut bounds_max = [
+            bounds_min[0] + 16.0,
+            voxel_skeleton::world::CHUNK_Y as f32,
+            bounds_min[2] + 16.0,
+        ];
+        let mut have = false;
+        for v in mesh
+            .opaque
+            .iter()
+            .chain(mesh.cutout.iter())
+            .chain(mesh.transparent.iter())
+        {
+            if have {
+                for a in 0..3 {
+                    bounds_min[a] = bounds_min[a].min(v.pos[a]);
+                    bounds_max[a] = bounds_max[a].max(v.pos[a]);
+                }
+            } else {
+                bounds_min = v.pos;
+                bounds_max = v.pos;
+                have = true;
+            }
+        }
         self.chunks.insert(
             (cx, cz),
             ChunkMesh {
-                opaque_count: mesh.opaque.len() as u32,
+                opaque_count,
                 opaque,
-                transparent_count: mesh.transparent.len() as u32,
+                opaque_cap,
+                cutout_count,
+                cutout,
+                cutout_cap,
+                transparent_count,
                 transparent,
+                transparent_cap,
+                opaque_idx,
+                opaque_idx_count,
+                opaque_idx_cap,
+                cutout_idx,
+                cutout_idx_count,
+                cutout_idx_cap,
+                transparent_idx,
+                transparent_idx_count,
+                transparent_idx_cap,
+                bounds_min,
+                bounds_max,
             },
         );
     }
@@ -1581,6 +1841,28 @@ impl Renderer {
 
     pub fn chunk_keys(&self) -> Vec<(i32, i32)> {
         self.chunks.keys().copied().collect()
+    }
+
+    /// Graphics-profile switches from the Video options: Fabulous!
+    /// draws chunks unculled (proper translucency at a fill cost);
+    /// Fast disables the cloud layer entirely.
+    /// Chunk triangles submitted by the last `draw` call.
+    pub fn drawn_tris(&self) -> u32 {
+        self.drawn_tris
+    }
+
+    pub fn drawn_split(&self) -> (u32, u32, u32, u32) {
+        (
+            self.drawn_opaque_tris,
+            self.drawn_cutout_tris,
+            self.drawn_transp_tris,
+            self.drawn_chunks,
+        )
+    }
+
+    pub fn set_graphics_profile(&mut self, fabulous: bool, clouds_enabled: bool) {
+        self.fabulous = fabulous;
+        self.clouds_enabled = clouds_enabled;
     }
 
     /// Final day multiplier (uniform `params.x`): `fs_main` uses it ONLY
@@ -1663,11 +1945,18 @@ impl Renderer {
         hud: &HudData,
         show_hud: bool,
         show_crosshair: bool,
+        encoder: &mut wgpu::CommandEncoder,
     ) {
         let Some(depth_view) = self.depth_view.as_ref() else {
             // `resize` has not been called with a non-zero size yet.
             return;
         };
+        self.transient_cursor = 0;
+        self.drawn_tris = 0;
+        self.drawn_opaque_tris = 0;
+        self.drawn_cutout_tris = 0;
+        self.drawn_transp_tris = 0;
+        self.drawn_chunks = 0;
 
         // `view_proj` is row-major ([row][col]); WGSL `mat4x4` uploads are
         // column-major, so transpose while flattening. Layout after the
@@ -1709,15 +1998,18 @@ impl Renderer {
         let (sun_dir, moon_dir) = celestial_dirs(self.time_of_day);
         let sun_vertices = celestial_quad(sun_dir, SUN_HALF_SIZE, camera, cam_right, cam_up);
         let moon_vertices = celestial_quad(moon_dir, MOON_HALF_SIZE, camera, cam_right, cam_up);
-        let cloud_vertices = cloud_plane_vertices(
-            camera,
-            self.clouds_size.0 as f32 * CLOUD_TEXEL_WORLD,
-            0.35 + 0.65 * self.daylight.clamp(0.0, 1.0),
-        );
+        let cloud_vertices = if self.clouds_enabled {
+            cloud_plane_vertices(
+                camera,
+                self.clouds_size.0 as f32 * CLOUD_TEXEL_WORLD,
+                0.35 + 0.65 * self.daylight.clamp(0.0, 1.0),
+            )
+        } else {
+            Vec::new()
+        };
 
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("voxel-frame"),
-        });
+        // Records into the caller's encoder (single submit per
+        // frame together with the egui pass — v0.35.9 perf).
 
         // Pass 1: world + selection box, with the sky clear.
         let sky_color = self.sky_color;
@@ -1760,7 +2052,6 @@ impl Renderer {
             // each chunk's AABB (16 × world-height × 16). Behind-camera
             // and off-screen chunks skip their draw calls entirely.
             let frustum = frustum_planes(&view_proj);
-            let visible = |cx: i32, cz: i32| chunk_in_frustum(&frustum, cx, cz);
 
             // Opaque chunks first, then entities/player, then transparents:
             // the entity block sits between the opaque loop end and the
@@ -1771,28 +2062,92 @@ impl Renderer {
             // drawn after simply covers them (fs_sky: no fog, no light
             // curve, alpha blended, depth test only).
             pass.set_pipeline(&self.pipeline_sky);
-            for (vertices, bind_group, label) in [
-                (&sun_vertices, &self.sun_bind_group, "sun"),
-                (&moon_vertices, &self.moon_bind_group, "moon"),
+            for (vertices, bind_group) in [
+                (&sun_vertices, self.sun_bind_group.clone()),
+                (&moon_vertices, self.moon_bind_group.clone()),
             ] {
                 let Some(vertices) = vertices else { continue };
-                pass.set_bind_group(0, bind_group, &[]);
-                if let Some(buffer) = make_vertex_buffer(device, label, vertices) {
-                    pass.set_vertex_buffer(0, buffer.slice(..));
+                pass.set_bind_group(0, &bind_group, &[]);
+                if let Some(slice) = transient_slice_impl(
+                    &mut self.transient_buf,
+                    &mut self.transient_cursor,
+                    device,
+                    queue,
+                    vertices,
+                ) {
+                    pass.set_vertex_buffer(0, slice);
                     pass.draw(0..vertices.len() as u32, 0..1);
                 }
             }
             pass.set_bind_group(0, &self.bind_group, &[]);
 
-            pass.set_pipeline(&self.pipeline_opaque);
+            // Visible opaque chunks near-first (depth rejects cheap
+            // early, less overdraw on integrated GPUs).
+            self.draw_scratch.clear();
             for (&(cx, cz), chunk) in self.chunks.iter() {
-                if !in_range(cx, cz) || chunk.opaque_count == 0 || !visible(cx, cz) {
+                if !in_range(cx, cz) || chunk.opaque_count == 0 {
                     continue;
                 }
-                if let Some(buffer) = &chunk.opaque {
-                    pass.set_vertex_buffer(0, buffer.slice(..));
-                    pass.draw(0..chunk.opaque_count, 0..1);
+                if aabb_in_frustum(&frustum, chunk.bounds_min, chunk.bounds_max) {
+                    self.draw_scratch.push((cx, cz));
                 }
+            }
+            self.draw_scratch.sort_by_key(|&(cx, cz)| {
+                let dx = cx as i64 - player_chunk.0 as i64;
+                let dz = cz as i64 - player_chunk.1 as i64;
+                dx * dx + dz * dz
+            });
+            pass.set_pipeline(if self.fabulous {
+                &self.pipeline_opaque
+            } else {
+                &self.pipeline_opaque_cull
+            });
+            for &(cx, cz) in &self.draw_scratch {
+                let chunk = &self.chunks[&(cx, cz)];
+                let tris = chunk.opaque_idx_count / 3;
+                if let (Some(buffer), Some(ibuf)) = (&chunk.opaque, &chunk.opaque_idx) {
+                    pass.set_vertex_buffer(0, buffer.slice(..));
+                    pass.set_index_buffer(ibuf.slice(..), wgpu::IndexFormat::Uint32);
+                    pass.draw_indexed(0..chunk.opaque_idx_count, 0, 0..1);
+                }
+                self.drawn_tris += tris;
+                self.drawn_opaque_tris += tris;
+                self.drawn_chunks += 1;
+            }
+
+            // Cutout chunks next (Java order: solid, then cutout, then
+            // translucent): depth-writing alpha-test, near-first like
+            // the opaque pass. This is the pass that stops chests,
+            // torches, doors and fences reading as see-through.
+            self.draw_scratch.clear();
+            for (&(cx, cz), chunk) in self.chunks.iter() {
+                if !in_range(cx, cz) || chunk.cutout_count == 0 {
+                    continue;
+                }
+                if aabb_in_frustum(&frustum, chunk.bounds_min, chunk.bounds_max) {
+                    self.draw_scratch.push((cx, cz));
+                }
+            }
+            self.draw_scratch.sort_by_key(|&(cx, cz)| {
+                let dx = cx as i64 - player_chunk.0 as i64;
+                let dz = cz as i64 - player_chunk.1 as i64;
+                dx * dx + dz * dz
+            });
+            pass.set_pipeline(if self.fabulous {
+                &self.pipeline_cutout
+            } else {
+                &self.pipeline_cutout_cull
+            });
+            for &(cx, cz) in &self.draw_scratch {
+                let chunk = &self.chunks[&(cx, cz)];
+                let tris = chunk.cutout_idx_count / 3;
+                if let (Some(buffer), Some(ibuf)) = (&chunk.cutout, &chunk.cutout_idx) {
+                    pass.set_vertex_buffer(0, buffer.slice(..));
+                    pass.set_index_buffer(ibuf.slice(..), wgpu::IndexFormat::Uint32);
+                    pass.draw_indexed(0..chunk.cutout_idx_count, 0, 0..1);
+                }
+                self.drawn_tris += tris;
+                self.drawn_cutout_tris += tris;
             }
 
             // Entity preview + third-person player model: static meshes
@@ -1806,28 +2161,35 @@ impl Renderer {
             // present) draws second with its own bind group.
             if !self.entity_preview.is_empty() {
                 pass.set_pipeline(&self.pipeline_entity_cutout);
-                for (kind, base, wool) in self.entity_preview.iter() {
+                let previews = std::mem::take(&mut self.entity_preview);
+                for (kind, base, wool) in &previews {
                     let kind = *kind;
-                    let draw_layer = |pass: &mut wgpu::RenderPass<'_>,
-                                          vertices: &[Vertex],
-                                          wool_layer: bool,
-                                          label: &str| {
-                        if vertices.is_empty() {
+                    let mut draw_layer = |slice_src: &[Vertex], bg: Option<wgpu::BindGroup>| {
+                        if slice_src.is_empty() {
                             return;
                         }
-                        if let Some(bg) = self.entity_bind_groups.get(&(kind, wool_layer)) {
-                            if let Some(buffer) = make_vertex_buffer(device, label, vertices) {
-                                pass.set_bind_group(0, bg, &[]);
-                                pass.set_vertex_buffer(0, buffer.slice(..));
-                                pass.draw(0..vertices.len() as u32, 0..1);
+                        if let Some(bg) = bg {
+                            if let Some(slice) = transient_slice_impl(
+                                &mut self.transient_buf,
+                                &mut self.transient_cursor,
+                                device,
+                                queue,
+                                slice_src,
+                            ) {
+                                pass.set_bind_group(0, &bg, &[]);
+                                pass.set_vertex_buffer(0, slice);
+                                pass.draw(0..slice_src.len() as u32, 0..1);
                             }
                         }
                     };
-                    draw_layer(&mut pass, base, false, "entity-preview");
+                    let base_bg = self.entity_bind_groups.get(&(kind, false)).cloned();
+                    draw_layer(base, base_bg);
                     if let Some(wool_vertices) = wool {
-                        draw_layer(&mut pass, wool_vertices, true, "entity-preview-wool");
+                        let wool_bg = self.entity_bind_groups.get(&(kind, true)).cloned();
+                        draw_layer(wool_vertices, wool_bg);
                     }
                 }
+                self.entity_preview = previews;
                 pass.set_bind_group(0, &self.bind_group, &[]);
             }
             if let Some(vertices) = self.player_model.as_ref() {
@@ -1854,17 +2216,24 @@ impl Renderer {
                                 over.extend_from_slice(part);
                             }
                         }
-                        for (verts, pipe) in [
-                            (&base, &self.pipeline_opaque),
-                            (&over, &self.pipeline_transparent),
-                        ] {
+                        for (verts, transparent) in [(&base, false), (&over, true)] {
                             if verts.is_empty() {
                                 continue;
                             }
-                            if let Some(buffer) = make_vertex_buffer(device, "player-model", verts) {
-                                pass.set_pipeline(pipe);
+                            if let Some(slice) = transient_slice_impl(
+                                &mut self.transient_buf,
+                                &mut self.transient_cursor,
+                                device,
+                                queue,
+                                verts,
+                            ) {
+                                pass.set_pipeline(if transparent {
+                                    &self.pipeline_transparent
+                                } else {
+                                    &self.pipeline_opaque
+                                });
                                 pass.set_bind_group(0, bg, &[]);
-                                pass.set_vertex_buffer(0, buffer.slice(..));
+                                pass.set_vertex_buffer(0, slice);
                                 pass.draw(0..verts.len() as u32, 0..1);
                             }
                         }
@@ -1880,86 +2249,85 @@ impl Renderer {
             // the atlas bind group. Sprites draw before the transparent
             // chunks so water/glass blends over them like over entities.
             if !self.item_cube_vertices.is_empty() {
-                if let Some(buffer) =
-                    make_vertex_buffer(device, "item-cubes", &self.item_cube_vertices)
-                {
+                let verts = std::mem::take(&mut self.item_cube_vertices);
+                if let Some(slice) = transient_slice_impl(
+                    &mut self.transient_buf,
+                    &mut self.transient_cursor,
+                    device,
+                    queue,
+                    &verts,
+                ) {
                     pass.set_pipeline(&self.pipeline_opaque);
                     pass.set_bind_group(0, &self.bind_group, &[]);
-                    pass.set_vertex_buffer(0, buffer.slice(..));
-                    pass.draw(0..self.item_cube_vertices.len() as u32, 0..1);
+                    pass.set_vertex_buffer(0, slice);
+                    pass.draw(0..verts.len() as u32, 0..1);
                 }
-            }
-            // First-person hand arm: entity cutout pipeline with the player
-            // skin, then the held block cube back on the atlas pipeline.
-            if !self.hand_arm_vertices.is_empty() {
-                if let Some(bg) = self
-                    .hand_entity_bind_groups
-                    .get(&(EntityKind::PlayerWide, false))
-                    .or_else(|| self.entity_bind_groups.get(&(EntityKind::PlayerWide, false)))
-                {
-                    if let Some(buffer) =
-                        make_vertex_buffer(device, "hand-arm", &self.hand_arm_vertices)
-                    {
-                        pass.set_pipeline(&self.pipeline_entity_cutout);
-                        pass.set_bind_group(0, bg, &[]);
-                        pass.set_vertex_buffer(0, buffer.slice(..));
-                        pass.draw(0..self.hand_arm_vertices.len() as u32, 0..1);
-                        pass.set_bind_group(0, &self.hand_bind_group, &[]);
-                    }
-                }
-            }
-            if !self.hand_cube_vertices.is_empty() {
-                if let Some(buffer) =
-                    make_vertex_buffer(device, "hand-cube", &self.hand_cube_vertices)
-                {
-                    pass.set_pipeline(&self.pipeline_opaque);
-                    pass.set_bind_group(0, &self.hand_bind_group, &[]);
-                    pass.set_vertex_buffer(0, buffer.slice(..));
-                    pass.draw(0..self.hand_cube_vertices.len() as u32, 0..1);
-                }
+                self.item_cube_vertices = verts;
             }
             if !self.item_sprite_vertices.is_empty() {
-                if let Some(buffer) = make_vertex_buffer(
+                let verts = std::mem::take(&mut self.item_sprite_vertices);
+                if let Some(slice) = transient_slice_impl(
+                    &mut self.transient_buf,
+                    &mut self.transient_cursor,
                     device,
-                    "item-sprites",
-                    &self.item_sprite_vertices,
+                    queue,
+                    &verts,
                 ) {
                     pass.set_pipeline(&self.pipeline_transparent);
                     pass.set_bind_group(0, &self.bind_group, &[]);
-                    pass.set_vertex_buffer(0, buffer.slice(..));
-                    pass.draw(0..self.item_sprite_vertices.len() as u32, 0..1);
+                    pass.set_vertex_buffer(0, slice);
+                    pass.draw(0..verts.len() as u32, 0..1);
                 }
-            }
-            if !self.hand_sprite_vertices.is_empty() {
-                if let Some(buffer) =
-                    make_vertex_buffer(device, "hand-sprite", &self.hand_sprite_vertices)
-                {
-                    pass.set_pipeline(&self.pipeline_transparent);
-                    pass.set_bind_group(0, &self.hand_bind_group, &[]);
-                    pass.set_vertex_buffer(0, buffer.slice(..));
-                    pass.draw(0..self.hand_sprite_vertices.len() as u32, 0..1);
-                }
+                self.item_sprite_vertices = verts;
             }
             // Transparent chunks below rely on the world bind group.
             pass.set_bind_group(0, &self.bind_group, &[]);
 
-            pass.set_pipeline(&self.pipeline_transparent);
+            self.draw_scratch.clear();
             for (&(cx, cz), chunk) in self.chunks.iter() {
-                if !in_range(cx, cz) || chunk.transparent_count == 0 || !visible(cx, cz) {
+                if !in_range(cx, cz) || chunk.transparent_count == 0 {
                     continue;
                 }
-                if let Some(buffer) = &chunk.transparent {
-                    pass.set_vertex_buffer(0, buffer.slice(..));
-                    pass.draw(0..chunk.transparent_count, 0..1);
+                if aabb_in_frustum(&frustum, chunk.bounds_min, chunk.bounds_max) {
+                    self.draw_scratch.push((cx, cz));
                 }
+            }
+            // Far-first: blended transparents composite back-to-front.
+            self.draw_scratch.sort_by_key(|&(cx, cz)| {
+                let dx = cx as i64 - player_chunk.0 as i64;
+                let dz = cz as i64 - player_chunk.1 as i64;
+                -(dx * dx + dz * dz)
+            });
+            pass.set_pipeline(if self.fabulous {
+                &self.pipeline_transparent
+            } else {
+                &self.pipeline_transparent_cull
+            });
+            for &(cx, cz) in &self.draw_scratch {
+                let chunk = &self.chunks[&(cx, cz)];
+                let tris = chunk.transparent_idx_count / 3;
+                if let (Some(buffer), Some(ibuf)) = (&chunk.transparent, &chunk.transparent_idx) {
+                    pass.set_vertex_buffer(0, buffer.slice(..));
+                    pass.set_index_buffer(ibuf.slice(..), wgpu::IndexFormat::Uint32);
+                    pass.draw_indexed(0..chunk.transparent_idx_count, 0, 0..1);
+                }
+                self.drawn_tris += tris;
+                self.drawn_transp_tris += tris;
+                self.drawn_chunks += 1;
             }
 
             // Cloud layer: flat blended plane above the camera, fixed grid,
             // faded out at the edge (fs_sky ignores fog and light).
             pass.set_pipeline(&self.pipeline_sky);
             pass.set_bind_group(0, &self.clouds_bind_group, &[]);
-            if let Some(buffer) = make_vertex_buffer(device, "clouds", &cloud_vertices) {
-                pass.set_vertex_buffer(0, buffer.slice(..));
+            if let Some(slice) = transient_slice_impl(
+                &mut self.transient_buf,
+                &mut self.transient_cursor,
+                device,
+                queue,
+                &cloud_vertices,
+            ) {
+                pass.set_vertex_buffer(0, slice);
                 pass.draw(0..cloud_vertices.len() as u32, 0..1);
             }
             pass.set_bind_group(0, &self.bind_group, &[]);
@@ -2026,12 +2394,107 @@ impl Renderer {
                     }
                 }
                 if !vertices.is_empty() {
-                    if let Some(buffer) = make_vertex_buffer(device, "selection-lines", &vertices) {
+                    if let Some(slice) = transient_slice_impl(
+                        &mut self.transient_buf,
+                        &mut self.transient_cursor,
+                        device,
+                        queue,
+                        &vertices,
+                    ) {
                         pass.set_pipeline(&self.pipeline_lines);
-                        pass.set_vertex_buffer(0, buffer.slice(..));
+                        pass.set_vertex_buffer(0, slice);
                         pass.draw(0..vertices.len() as u32, 0..1);
                     }
                 }
+            }
+        }
+
+        // Hand pass: the first-person arm + held item, after the whole
+        // world (Java `ItemInHandRenderer` runs after `LevelRenderer`
+        // and clears `GL_DEPTH_BUFFER_BIT`). The depth attachment is
+        // cleared here so the hand always draws on top — no world
+        // geometry (a block face against the camera, the water surface)
+        // can clip it, and the hand's own fixed-70° projection never
+        // competes in the world's depth buffer. Depth writes stay ON
+        // inside the pass, so arm/item self-occlusion still works.
+        let hand_empty = self.hand_arm_vertices.is_empty()
+            && self.hand_cube_vertices.is_empty()
+            && self.hand_sprite_vertices.is_empty();
+        if !hand_empty {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("hand-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Discard,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            if !self.hand_arm_vertices.is_empty() {
+                if let Some(bg) = self
+                    .hand_entity_bind_groups
+                    .get(&(EntityKind::PlayerWide, false))
+                    .or_else(|| self.entity_bind_groups.get(&(EntityKind::PlayerWide, false)))
+                {
+                    let verts = std::mem::take(&mut self.hand_arm_vertices);
+                    if let Some(slice) = transient_slice_impl(
+                        &mut self.transient_buf,
+                        &mut self.transient_cursor,
+                        device,
+                        queue,
+                        &verts,
+                    ) {
+                        pass.set_pipeline(&self.pipeline_entity_cutout);
+                        pass.set_bind_group(0, bg, &[]);
+                        pass.set_vertex_buffer(0, slice);
+                        pass.draw(0..verts.len() as u32, 0..1);
+                    }
+                    self.hand_arm_vertices = verts;
+                }
+            }
+            if !self.hand_cube_vertices.is_empty() {
+                let verts = std::mem::take(&mut self.hand_cube_vertices);
+                if let Some(slice) = transient_slice_impl(
+                    &mut self.transient_buf,
+                    &mut self.transient_cursor,
+                    device,
+                    queue,
+                    &verts,
+                ) {
+                    pass.set_pipeline(&self.pipeline_opaque);
+                    pass.set_bind_group(0, &self.hand_bind_group, &[]);
+                    pass.set_vertex_buffer(0, slice);
+                    pass.draw(0..verts.len() as u32, 0..1);
+                }
+                self.hand_cube_vertices = verts;
+            }
+            if !self.hand_sprite_vertices.is_empty() {
+                let verts = std::mem::take(&mut self.hand_sprite_vertices);
+                if let Some(slice) = transient_slice_impl(
+                    &mut self.transient_buf,
+                    &mut self.transient_cursor,
+                    device,
+                    queue,
+                    &verts,
+                ) {
+                    pass.set_pipeline(&self.pipeline_transparent);
+                    pass.set_bind_group(0, &self.hand_bind_group, &[]);
+                    pass.set_vertex_buffer(0, slice);
+                    pass.draw(0..verts.len() as u32, 0..1);
+                }
+                self.hand_sprite_vertices = verts;
             }
         }
 
@@ -2044,7 +2507,13 @@ impl Renderer {
             Vec::new()
         };
         if !hud_vertices.is_empty() {
-            if let Some(buffer) = make_vertex_buffer(device, "hud", &hud_vertices) {
+            if let Some(slice) = transient_slice_impl(
+                &mut self.transient_buf,
+                &mut self.transient_cursor,
+                device,
+                queue,
+                &hud_vertices,
+            ) {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("hud-pass"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -2061,12 +2530,12 @@ impl Renderer {
                 });
                 pass.set_pipeline(&self.pipeline_hud);
                 pass.set_bind_group(0, &self.bind_group, &[]);
-                pass.set_vertex_buffer(0, buffer.slice(..));
+                pass.set_vertex_buffer(0, slice);
                 pass.draw(0..hud_vertices.len() as u32, 0..1);
             }
         }
 
-        queue.submit(Some(encoder.finish()));
+        // Submitting is the caller's job (egui records next).
     }
 }
 

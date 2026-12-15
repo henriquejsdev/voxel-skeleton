@@ -205,7 +205,7 @@ fn is_zip_path(path: &Path) -> bool {
 
 /// GUI button sprite keys consumed by the menu, in addition to the tile
 /// textures in `crate::texture::TILE_PATHS`.
-const GUI_BUTTON_TEXTURE_KEYS: [&'static str; 8] = [
+const GUI_BUTTON_TEXTURE_KEYS: [&'static str; 12] = [
     "gui/sprites/widget/button.png",
     "gui/sprites/widget/button_highlighted.png",
     "gui/sprites/widget/button_disabled.png",
@@ -216,6 +216,14 @@ const GUI_BUTTON_TEXTURE_KEYS: [&'static str; 8] = [
     "gui/sprites/widget/tab.png",
     "gui/sprites/widget/tab_selected.png",
     "gui/sprites/widget/tab_highlighted.png",
+    // Menu dirt backgrounds (16x16 tiles, tiled by the painter) — the
+    // menu reads them but the loader never asked, so they were always
+    // absent (audit finding: GuiButtons.background always None).
+    "gui/menu_background.png",
+    "gui/menu_list_background.png",
+    // Title wordmark + edition badge (jar `gui/title/`).
+    "gui/title/minecraft.png",
+    "gui/title/edition.png",
 ];
 
 /// HUD sprite keys consumed by the menu's sprite HUD (crosshair, hotbar
@@ -246,7 +254,7 @@ const HUD_TEXTURE_KEYS: [&'static str; 17] = [
 
 /// Container panel texture keys consumed by the menu's inventory /
 /// crafting-table screens (`container_sprites_from_pack` in menu.rs).
-const CONTAINER_TEXTURE_KEYS: [&'static str; 12] = [
+const CONTAINER_TEXTURE_KEYS: [&'static str; 15] = [
     "gui/container/inventory.png",
     "gui/container/crafting_table.png",
     "gui/container/furnace.png",
@@ -266,6 +274,12 @@ const CONTAINER_TEXTURE_KEYS: [&'static str; 12] = [
     "gui/sprites/container/slot/leggings.png",
     "gui/sprites/container/slot/boots.png",
     "gui/sprites/container/slot/shield.png",
+    // Base slot frame + hover highlights (jar `gui/sprites/container/`:
+    // slot.png 18x18, slot_highlight_back/front.png 24x24). The menu
+    // previously painted all three procedurally.
+    "gui/sprites/container/slot.png",
+    "gui/sprites/container/slot_highlight_back.png",
+    "gui/sprites/container/slot_highlight_front.png",
 ];
 
 /// Creative-inventory textures consumed by the menu's creative palette

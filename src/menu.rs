@@ -72,6 +72,10 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 
 /// Optional pack-GUI button sprites (all three or none; loaded at runtime
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
+/// Human-readable build label shown in the title footer and the F3
+/// debug overlay (kept in sync with the `versions/<v>/` ship folder).
+pub const VERSION_LABEL: &str = "Voxel Skeleton 0.35.9";
+
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
     pub hover: egui::TextureHandle,
@@ -94,6 +98,11 @@ pub struct GuiButtons {
     pub tab: Option<egui::TextureHandle>,
     pub tab_selected: Option<egui::TextureHandle>,
     pub tab_highlighted: Option<egui::TextureHandle>,
+    /// Title wordmark (`gui/title/minecraft.png`) + edition badge
+    /// (`gui/title/edition.png`); painted on the title screen when the
+    /// pack ships them, else the text logo stands.
+    pub title_logo: Option<egui::TextureHandle>,
+    pub title_edition: Option<egui::TextureHandle>,
     /// Source size (px) of the normal sprite; hover/disabled are assumed
     /// to share it. Drives the 9-slice button background.
     pub size: Vec2,
@@ -197,6 +206,12 @@ pub fn gui_buttons_from_pack(
         tab_highlighted: textures
             .get("gui/sprites/widget/tab_highlighted.png")
             .and_then(|img| load("gui/sprites/widget/tab_highlighted.png", img)),
+        title_logo: textures
+            .get("gui/title/minecraft.png")
+            .and_then(|img| load("gui/title/minecraft.png", img)),
+        title_edition: textures
+            .get("gui/title/edition.png")
+            .and_then(|img| load("gui/title/edition.png", img)),
         size,
     })
 }
@@ -492,6 +507,13 @@ pub struct ContainerSprites {
     pub creative_tab_top_unselected: [Option<egui::TextureHandle>; 7],
     pub creative_tab_bottom_selected: [Option<egui::TextureHandle>; 7],
     pub creative_tab_bottom_unselected: [Option<egui::TextureHandle>; 7],
+    /// Base slot frame + hover highlights (jar
+    /// `gui/sprites/container/slot.png` 18x18 and
+    /// `slot_highlight_back/front.png` 24x24). Painted when present;
+    /// the procedural bevel/white wash stands in otherwise.
+    pub slot: Option<egui::TextureHandle>,
+    pub slot_highlight_back: Option<egui::TextureHandle>,
+    pub slot_highlight_front: Option<egui::TextureHandle>,
 }
 
 /// Composes the 176x166 three-row chest panel from the 26.x merged
@@ -677,6 +699,17 @@ pub fn container_sprites_from_pack(
         creative_tab_top_unselected: creative_tab_sprites(ctx, textures, "top", "unselected"),
         creative_tab_bottom_selected: creative_tab_sprites(ctx, textures, "bottom", "selected"),
         creative_tab_bottom_unselected: creative_tab_sprites(ctx, textures, "bottom", "unselected"),
+        slot: load(ctx, textures, "gui/sprites/container/slot.png"),
+        slot_highlight_back: load(
+            ctx,
+            textures,
+            "gui/sprites/container/slot_highlight_back.png",
+        ),
+        slot_highlight_front: load(
+            ctx,
+            textures,
+            "gui/sprites/container/slot_highlight_front.png",
+        ),
     }
 }
 
@@ -1180,6 +1213,10 @@ fn default_sensitivity() -> f32 {
     1.0
 }
 
+fn default_graphics() -> String {
+    "beautiful".to_string()
+}
+
 fn default_brightness() -> f32 {
     1.0
 }
@@ -1217,6 +1254,11 @@ pub struct GameOptions {
     pub fov_effects: bool,
     #[serde(default = "default_true")]
     pub autosave_indicator: bool,
+    /// Graphics profile ("fast" | "beautiful" | "fabulous"), vanilla
+    /// Video Settings. Stored as a string so unknown/manual values
+    /// degrade to Beautiful in `clamped` instead of failing the load.
+    #[serde(default = "default_graphics")]
+    pub graphics: String,
     #[serde(default)]
     pub lang: Lang,
     #[serde(default)]
@@ -1240,6 +1282,7 @@ impl Default for GameOptions {
             view_bobbing: true,
             fov_effects: true,
             autosave_indicator: true,
+            graphics: default_graphics(),
             lang: Lang::Pt,
             disabled_packs: Vec::new(),
             pack_order: Vec::new(),
@@ -1273,7 +1316,48 @@ impl GameOptions {
             v if v < 90 => 60,
             _ => 120,
         };
+        self.graphics = match self.graphics.trim().to_ascii_lowercase().as_str() {
+            "fast" => "fast".to_string(),
+            "fabulous" | "fabulous!" => "fabulous".to_string(),
+            _ => "beautiful".to_string(),
+        };
         self
+    }
+
+    /// Normalized graphics profile: "fast" | "beautiful" | "fabulous".
+    pub fn graphics_mode(&self) -> &'static str {
+        match self.graphics.as_str() {
+            "fast" => "fast",
+            "fabulous" => "fabulous",
+            _ => "beautiful",
+        }
+    }
+
+    /// Fast profile drops the cloud layer; Beautiful/Fabulous keep it.
+    pub fn graphics_clouds(&self) -> bool {
+        self.graphics_mode() != "fast"
+    }
+
+    /// Fast profile meshes without ambient occlusion (plain face
+    /// shade); Beautiful/Fabulous keep smooth lighting.
+    pub fn graphics_ao(&self) -> bool {
+        self.graphics_mode() != "fast"
+    }
+
+    /// Fabulous! draws chunk transparents unculled (vanilla's proper
+    /// translucency pass, at a fill cost).
+    pub fn graphics_fabulous(&self) -> bool {
+        self.graphics_mode() == "fabulous"
+    }
+
+    /// Live-particle cap per profile (Fast bounds the per-frame
+    /// particle rebuild; oldest particles drop first).
+    pub fn particle_cap(&self) -> usize {
+        if self.graphics_mode() == "fast" {
+            192
+        } else {
+            1024
+        }
     }
 }
 
@@ -2490,6 +2574,7 @@ impl GameMenu {
         view: &wgpu::TextureView,
         size: [u32; 2],
         state: &MenuUiState,
+        encoder: &mut wgpu::CommandEncoder,
     ) -> MenuAction {
         self.current_difficulty = state.difficulty.clone();
         let raw_input = self.winit_state.take_egui_input(&self.window);
@@ -2527,13 +2612,11 @@ impl GameMenu {
             size_in_pixels: size,
             pixels_per_point: full_output.pixels_per_point,
         };
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("egui-menu"),
-        });
+        // Records into the caller's encoder (single submit/frame).
         let _callback_buffers = self.renderer.update_buffers(
             device,
             queue,
-            &mut encoder,
+            &mut *encoder,
             &paint_jobs,
             &screen_descriptor,
         );
@@ -2555,7 +2638,7 @@ impl GameMenu {
             self.renderer
                 .render(&mut pass.forget_lifetime(), &paint_jobs, &screen_descriptor);
         }
-        queue.submit(std::iter::once(encoder.finish()));
+        // Submitting is the caller's job (shared encoder).
         action
     }
 
@@ -2626,7 +2709,7 @@ impl GameMenu {
         ];
         let mut lines: Vec<String> = vec![
             // Vanilla's first debug line is the game version string.
-            "Voxel Skeleton 0.10.0-engine".to_string(),
+            VERSION_LABEL.to_string(),
             format!("{:.0} fps ({:.1} ms)", info.fps, info.frame_ms),
             format!(
                 "XYZ: {:.2} / {:.2} / {:.2}",
@@ -3395,25 +3478,68 @@ impl GameMenu {
         ui.vertical_centered(|ui| {
             ui.add_space((ui.available_height() * 0.13).max(30.0));
 
-            // Logo with displaced shadow text.
+            // Logo: the jar wordmark (`gui/title/minecraft.png`) when the
+            // pack ships it, else the text logo with displaced shadow.
             let (logo_rect, _) =
                 ui.allocate_exact_size(Vec2::new(560.0, 64.0), egui::Sense::hover());
             let painter = ui.painter();
             let center = logo_rect.center();
-            painter.text(
-                center + Vec2::new(3.0, 3.0),
-                Align2::CENTER_CENTER,
-                "VOXEL SKELETON",
-                egui::FontId::proportional(44.0),
-                Color32::BLACK,
-            );
-            painter.text(
-                center,
-                Align2::CENTER_CENTER,
-                "VOXEL SKELETON",
-                egui::FontId::proportional(44.0),
-                Color32::WHITE,
-            );
+            let logo_tex = self
+                .gui_buttons
+                .as_ref()
+                .and_then(|b| b.title_logo.as_ref());
+            if let Some(tex) = logo_tex {
+                // Fit the wordmark inside the allocated rect, preserving
+                // aspect (255x38 source -> height-driven at this width).
+                let src = tex.size();
+                let (sw, sh) = (src[0] as f32, src[1] as f32);
+                let scale = (logo_rect.width() / sw).min(logo_rect.height() / sh);
+                let fitted = Rect::from_center_size(
+                    center,
+                    Vec2::new(sw * scale, sh * scale),
+                );
+                painter.image(
+                    tex.id(),
+                    fitted,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            } else {
+                painter.text(
+                    center + Vec2::new(3.0, 3.0),
+                    Align2::CENTER_CENTER,
+                    "VOXEL SKELETON",
+                    egui::FontId::proportional(44.0),
+                    Color32::BLACK,
+                );
+                painter.text(
+                    center,
+                    Align2::CENTER_CENTER,
+                    "VOXEL SKELETON",
+                    egui::FontId::proportional(44.0),
+                    Color32::WHITE,
+                );
+            }
+            if let Some(tex) = self
+                .gui_buttons
+                .as_ref()
+                .and_then(|b| b.title_edition.as_ref())
+            {
+                // Edition badge tucked under the logo's right end.
+                let src = tex.size();
+                let h = 14.0;
+                let w = src[0] as f32 * (h / src[1] as f32);
+                let rect = Rect::from_min_size(
+                    Pos2::new(logo_rect.right() - w, logo_rect.bottom() + 2.0),
+                    Vec2::new(w, h),
+                );
+                painter.image(
+                    tex.id(),
+                    rect,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            }
 
             // Splash: rotated yellow text anchored to the logo rect's
             // lower-right corner (not a fixed screen offset), slightly
@@ -3578,8 +3704,8 @@ impl GameMenu {
         let scr = ctx.screen_rect();
         let font = egui::FontId::proportional(12.0);
         let left = Pos2::new(scr.left() + 8.0, scr.bottom() - 6.0);
-        painter.text(left + Vec2::new(1.0, 1.0), Align2::LEFT_BOTTOM, "Voxel Skeleton 0.10.0-engine", font.clone(), Color32::BLACK);
-        painter.text(left, Align2::LEFT_BOTTOM, "Voxel Skeleton 0.10.0-engine", font.clone(), Color32::WHITE);
+        painter.text(left + Vec2::new(1.0, 1.0), Align2::LEFT_BOTTOM, VERSION_LABEL, font.clone(), Color32::BLACK);
+        painter.text(left, Align2::LEFT_BOTTOM, VERSION_LABEL, font.clone(), Color32::WHITE);
         let right_text = t(
             lang,
             "Projeto de fã não-oficial — feito em Rust/wgpu",
@@ -4716,6 +4842,27 @@ impl GameMenu {
                 ) {
                     self.opt.autosave_indicator = !self.opt.autosave_indicator;
                 }
+                let graphics_text = match self.opt.graphics_mode() {
+                    "fast" => "Fast",
+                    "fabulous" => "Fabulous!",
+                    _ => "Beautiful",
+                };
+                if self
+                    .mc_button_sized(
+                        ui,
+                        &format!(
+                            "{}: {}",
+                            t(lang, "Gráficos", "Graphics"),
+                            graphics_text
+                        ),
+                        true,
+                        Vec2::new(340.0, 26.0),
+                    )
+                    .clicked()
+                {
+                    self.opt.graphics =
+                        next_graphics(self.opt.graphics_mode()).to_string();
+                }
                 if self
                     .mc_button_sized(ui, t(lang, "Concluído", "Done"), true, Vec2::new(340.0, 28.0))
                     .clicked()
@@ -5446,6 +5593,9 @@ impl GameMenu {
             furnace_burn: self.container_sprites.furnace_burn.as_ref(),
             slot_ghost_armor: &self.container_sprites.slot_ghost_armor,
             slot_ghost_offhand: self.container_sprites.slot_ghost_offhand.as_ref(),
+            slot: self.container_sprites.slot.as_ref(),
+            slot_highlight_back: self.container_sprites.slot_highlight_back.as_ref(),
+            slot_highlight_front: self.container_sprites.slot_highlight_front.as_ref(),
             creative_items_panel: self.container_sprites.creative_items_panel.as_ref(),
             creative_search_panel: self.container_sprites.creative_search_panel.as_ref(),
             creative_scroller: self.container_sprites.creative_scroller.as_ref(),
@@ -5539,6 +5689,10 @@ struct InventoryResources<'a> {
     furnace_burn: Option<&'a egui::TextureHandle>,
     slot_ghost_armor: &'a [Option<egui::TextureHandle>; 4],
     slot_ghost_offhand: Option<&'a egui::TextureHandle>,
+    /// Base slot frame + hover highlight sprites (see ContainerSprites).
+    slot: Option<&'a egui::TextureHandle>,
+    slot_highlight_back: Option<&'a egui::TextureHandle>,
+    slot_highlight_front: Option<&'a egui::TextureHandle>,
     /// Pack creative-inventory panel sheets (items / search variants).
     creative_items_panel: Option<&'a egui::TextureHandle>,
     creative_search_panel: Option<&'a egui::TextureHandle>,
@@ -5739,9 +5893,9 @@ fn show_inventory_panel(
             // press.
             let hovered = pointer_over(ui, item);
             if bevel {
-                paint_beveled_slot(ui.painter(), frame, scale);
+                paint_beveled_slot(ui.painter(), frame, scale, res.slot);
             }
-            paint_slot_hover(ui.painter(), item, hovered);
+            paint_slot_hover(ui.painter(), item, hovered, res.slot_highlight_back, res.slot_highlight_front);
             paint_slot_stack(ui.painter(), item, res.atlas, stack, res.block_models);
             // Empty armor/offhand slots carry their vanilla ghost icons
             // (helmet/chestplate/leggings/boots/shield slot sprites).
@@ -6003,14 +6157,14 @@ fn show_chest_slots(
         let frame = tex_rect(panel, scale, x - 1.0, y - 1.0, 18.0, 18.0);
         let item = tex_rect(panel, scale, x, y, 16.0, 16.0);
         if bevel {
-            paint_beveled_slot(&painter, frame, scale);
+            paint_beveled_slot(&painter, frame, scale, res.slot);
         }
         let response = ui.interact(
             item,
             egui::Id::new(("chest-cell", slot)),
             egui::Sense::click(),
         );
-        paint_slot_hover(&painter, item, pointer_over(ui, item));
+        paint_slot_hover(&painter, item, pointer_over(ui, item), res.slot_highlight_back, res.slot_highlight_front);
         paint_slot_stack(&painter, item, res.atlas, chest[slot], res.block_models);
         paint_stack_hover(&response, res.lang, chest[slot]);
         if let Some(button) = pressed_slot_button(ui, item) {
@@ -6046,14 +6200,14 @@ fn show_furnace_slots(
         let frame = tex_rect(panel, scale, x - 1.0, y - 1.0, 18.0, 18.0);
         let item = tex_rect(panel, scale, x, y, 16.0, 16.0);
         if bevel {
-            paint_beveled_slot(&painter, frame, scale);
+            paint_beveled_slot(&painter, frame, scale, res.slot);
         }
         let response = ui.interact(
             item,
             egui::Id::new(("furnace-cell", which)),
             egui::Sense::click(),
         );
-        paint_slot_hover(&painter, item, pointer_over(ui, item));
+        paint_slot_hover(&painter, item, pointer_over(ui, item), res.slot_highlight_back, res.slot_highlight_front);
         paint_slot_stack(&painter, item, res.atlas, stack, res.block_models);
         paint_stack_hover(&response, res.lang, stack);
         if let Some(button) = pressed_slot_button(ui, item) {
@@ -6412,7 +6566,7 @@ fn show_creative_palette(
                 18.0,
                 18.0,
             );
-            paint_beveled_slot(&painter, cell, scale);
+            paint_beveled_slot(&painter, cell, scale, res.slot);
         }
     }
     let mut picked = None;
@@ -7503,7 +7657,23 @@ fn paint_container_panel(
 
 /// Procedural slot background on the light-gray panel: gray fill with a
 /// bevel — dark top/left edges, light bottom/right edges (1 texture px).
-fn paint_beveled_slot(painter: &egui::Painter, rect: Rect, scale: f32) {
+fn paint_beveled_slot(
+    painter: &egui::Painter,
+    rect: Rect,
+    scale: f32,
+    slot_tex: Option<&egui::TextureHandle>,
+) {
+    // Jar slot sprite (18x18) when the pack ships it; the procedural
+    // bevel below is the no-pack fallback.
+    if let Some(tex) = slot_tex {
+        painter.image(
+            tex.id(),
+            rect,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
+        );
+        return;
+    }
     painter.rect_filled(
         rect,
         egui::CornerRadius::ZERO,
@@ -8220,15 +8390,35 @@ fn slot_highlight_rect(item: Rect) -> Rect {
 /// Paints [`slot_highlight_rect`] over a hovered slot (no-op otherwise).
 /// Must be called BEFORE the slot's item so the highlight stays under it,
 /// like Java's per-slot `renderSlot` order.
-fn paint_slot_hover(painter: &egui::Painter, item: Rect, hovered: bool) {
+fn paint_slot_hover(
+    painter: &egui::Painter,
+    item: Rect,
+    hovered: bool,
+    back_tex: Option<&egui::TextureHandle>,
+    front_tex: Option<&egui::TextureHandle>,
+) {
     if !hovered {
         return;
     }
-    painter.rect_filled(
-        slot_highlight_rect(item),
-        egui::CornerRadius::ZERO,
-        Color32::from_white_alpha(102),
-    );
+    let rect = slot_highlight_rect(item);
+    let full = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+    // Back highlight under the item (jar `slot_highlight_back.png`
+    // 24x24), else the translucent wash.
+    if let Some(tex) = back_tex {
+        painter.image(tex.id(), rect, full, Color32::WHITE);
+    } else {
+        painter.rect_filled(
+            rect,
+            egui::CornerRadius::ZERO,
+            Color32::from_white_alpha(102),
+        );
+    }
+    // Front highlight: painted now (before the item) because its centre
+    // is transparent — the item lands inside the frame, exactly like
+    // Java's back -> item -> front sandwich.
+    if let Some(tex) = front_tex {
+        painter.image(tex.id(), rect, full, Color32::WHITE);
+    }
 }
 
 /// Name + count hover text for a cell (tools: name + durability/current-max
@@ -8439,6 +8629,14 @@ fn next_difficulty(current: &str) -> &'static str {
         "easy" => "normal",
         "normal" => "hard",
         _ => "peaceful",
+    }
+}
+
+fn next_graphics(current: &str) -> &'static str {
+    match current {
+        "fast" => "beautiful",
+        "beautiful" => "fabulous",
+        _ => "fast",
     }
 }
 
@@ -9454,6 +9652,29 @@ mod tests {
     }
 
     #[test]
+    fn graphics_profile_parses_defaults_and_clamps() {
+        let mut o = GameOptions::default();
+        assert_eq!(o.graphics_mode(), "beautiful");
+        assert!(o.graphics_clouds() && o.graphics_ao() && !o.graphics_fabulous());
+        assert_eq!(o.particle_cap(), 1024);
+        o.graphics = "FAST".into();
+        o = o.clamped();
+        assert_eq!(o.graphics_mode(), "fast");
+        assert!(!o.graphics_clouds() && !o.graphics_ao() && !o.graphics_fabulous());
+        assert_eq!(o.particle_cap(), 192);
+        o.graphics = "fabulous!".into();
+        o = o.clamped();
+        assert_eq!(o.graphics_mode(), "fabulous");
+        assert!(o.graphics_fabulous() && o.graphics_clouds() && o.graphics_ao());
+        o.graphics = "ultra".into();
+        o = o.clamped();
+        assert_eq!(o.graphics_mode(), "beautiful");
+        assert_eq!(next_graphics("fast"), "beautiful");
+        assert_eq!(next_graphics("beautiful"), "fabulous");
+        assert_eq!(next_graphics("fabulous"), "fast");
+    }
+
+    #[test]
     fn render_distance_clamp_spans_2_to_16_and_preserves_saved_values() {
         // v0.10 T9 bounds: the slider/`clamped()` must agree on 2..=16
         // while the historical default (5) and every value an existing
@@ -10230,6 +10451,9 @@ mod tests {
                 furnace_burn: None,
                 slot_ghost_armor: &no_slot_ghosts,
                 slot_ghost_offhand: None,
+                slot: None,
+                slot_highlight_back: None,
+                slot_highlight_front: None,
                 creative_items_panel: None,
                 creative_search_panel: None,
                 creative_scroller: None,

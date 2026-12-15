@@ -18,3 +18,12 @@ serde = { version = "1", features = ["derive"] }
 egui = "0.31"
 egui-wgpu = "0.31"
 egui-winit = "0.31"
+log = "0.4"
+
+[patch.crates-io]
+# Vendored wgpu-core with one change: indirect-validation pipeline
+# failure is non-fatal at device creation (see third_party/wgpu-core
+# src/device/resource.rs). Needed so GL 4.0 adapters without compute
+# shaders (Intel HD2500) can create a device instead of falling back
+# to the WARP software rasterizer.
+wgpu-core = { path = "third_party/wgpu-core" }

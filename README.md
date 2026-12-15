@@ -34,8 +34,8 @@ hotbar/inventário/cursor, o **sistema de modelos de entidade**
 perspectiva com **F5** (1ª → 3ª atrás → 3ª frente, com o modelo do
 jogador no mundo), o overlay de debug com **F3** e distância de
 renderização **2–16** (padrão 5; o teto 16 é opt-in e pesado).
-Versão atual do snapshot: `v0.35.8-bugbatch2` (ver
-`versions/v0.35.8-bugbatch2/manifest.json`) — segundo lote de
+Versão atual do snapshot: `v0.35.9-warp-models` (ver
+`versions/v0.35.9-warp-models/manifest.json`) — camada de render 1:1 (solido/cutout/translucido) com pipelines proprias, modelos reais de bloco na mao, no chao e no mundo (lajes, escadas, cercas, parede), mao em primeira pessoa com depth-clear proprio, wordmark e sprites de slot/fundo do jar na GUI, adapter de volta no fallback WARP (GL cisalhado em investigacao) e a base de perf da fatia (arena de vertices, buffers persistentes, culling); antes disso o segundo lote de — segundo lote de
 correções dos hunts (explosão derrama container, fornalha
 validada, charge do arco cancela, XP de fundição, machado
 completo); antes: baú duplo

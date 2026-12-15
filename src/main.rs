@@ -31,7 +31,9 @@ use voxel_skeleton::entity::{
 use voxel_skeleton::inventory::{
     break_drops, fuel_seconds, smelt_result, smelt_xp, Inventory, Item, ItemStack,
 };
-use voxel_skeleton::mesher::{build_chunk_mesh_with_models, dirty_chunks_for_edit, MeshData};
+use voxel_skeleton::mesher::{
+    build_chunk_mesh_with_models_ao, dirty_chunks_for_edit, MeshData,
+};
 use voxel_skeleton::model::{resolve_block_model, ResolvedModel};
 use voxel_skeleton::player::{block_cell_intersects_player, InputState, Player};
 use voxel_skeleton::raycast::raycast;
@@ -3076,31 +3078,76 @@ const ITEM_CUBE_FACES: [(Face, f32, [[f32; 3]; 4]); 6] = [
 fn push_block_item(
     m: &Mat4,
     block: Block,
+    quads: &[voxel_skeleton::mesher::ItemQuad],
     light: [f32; 2],
     cube: &mut Vec<voxel_skeleton::mesher::Vertex>,
     sprite: &mut Vec<voxel_skeleton::mesher::Vertex>,
 ) {
     use voxel_skeleton::mesher::Vertex;
-    for &(face, shade, cs) in &ITEM_CUBE_FACES {
-        let (a, b, c, d) = voxel_skeleton::texture::atlas_uv(block.tile(face));
-        let uvs = [[a, b], [a, d], [c, d], [c, b]];
-        let mut quad = [Vertex::default(); 4];
+    // Held/dropped blocks render their real model (slab stays a slab,
+    // trapdoor a trapdoor, redstone dust a dust patch) through the same
+    // atlas UVs the world mesher uses. Only a block with no model at all
+    // keeps the legacy cube so nothing can ever vanish from the hand.
+    if quads.is_empty() {
+        for &(face, shade, cs) in &ITEM_CUBE_FACES {
+            let (a, b, c, d) = voxel_skeleton::texture::atlas_uv(block.tile(face));
+            let uvs = [[a, b], [a, d], [c, d], [c, b]];
+            let mut quad = [Vertex::default(); 4];
+            for i in 0..4 {
+                let p = [cs[i][0] - 0.5, cs[i][1] - 0.5, cs[i][2] - 0.5];
+                quad[i] = Vertex {
+                    pos: mat_apply(m, p),
+                    uv: uvs[i],
+                    shade,
+                    light,
+                };
+            }
+            let tris = [quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]];
+            if block == Block::Glass {
+                sprite.extend_from_slice(&tris);
+            } else {
+                cube.extend_from_slice(&tris);
+            }
+        }
+        return;
+    }
+    for quad in quads {
+        let mut out = [Vertex::default(); 4];
         for i in 0..4 {
-            let p = [cs[i][0] - 0.5, cs[i][1] - 0.5, cs[i][2] - 0.5];
-            quad[i] = Vertex {
-                pos: mat_apply(m, p),
-                uv: uvs[i],
-                shade,
+            out[i] = Vertex {
+                pos: mat_apply(m, quad.corners[i]),
+                uv: quad.uvs[i],
+                shade: quad.shade,
                 light,
             };
         }
-        let tris = [quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]];
+        let tris = [out[0], out[1], out[2], out[0], out[2], out[3]];
         if block == Block::Glass {
             sprite.extend_from_slice(&tris);
         } else {
             cube.extend_from_slice(&tris);
         }
     }
+}
+
+/// Item-model quads for every block: the resolved pack model when it
+/// carries elements, otherwise the hardcoded fallback shape. Built once
+/// per pack set so per-frame hand/drop/third-person draws are lookups.
+fn build_item_quads(
+    models: &HashMap<Block, ResolvedModel>,
+) -> HashMap<Block, Vec<voxel_skeleton::mesher::ItemQuad>> {
+    let mut out = HashMap::new();
+    for id in 0..=255u8 {
+        let block = Block::from_id(id);
+        let quads = match models.get(&block) {
+            Some(model) if !model.elements.is_empty() => {
+                voxel_skeleton::mesher::block_item_quads(block, &model.elements)
+            }
+            _ => voxel_skeleton::mesher::fallback_item_quads(block).to_vec(),
+        };
+        out.insert(block, quads);
+    }
+    out
 }
 
 /// CPU copy of a composed atlas for silhouette extrusion (see
@@ -4356,6 +4403,10 @@ struct App {
     /// on `ResourcePacksChanged`; empty until the first renderer boot
     /// fills it (meshing then falls back to cube shapes).
     block_models: HashMap<Block, ResolvedModel>,
+    /// Item-space quads (held/dropped/third-person) for every block,
+    /// derived from `block_models` when they carry elements and from
+    /// `model::fallback_elements` otherwise. Rebuilt with `block_models`.
+    item_quads: HashMap<Block, Vec<voxel_skeleton::mesher::ItemQuad>>,
     start_at_title: bool,
     quit_requested: bool,
     /// Title panorama orbit angle (radians); drifts only while the
@@ -4373,6 +4424,10 @@ struct App {
     fps_window_frames: u32,
     fps_rolling: f32,
     frame_times_ms: VecDeque<f32>,
+    /// Light-affected chunks queued for capped remesh (perf).
+    pending_remesh: Vec<(i32, i32)>,
+    /// Window held focus at least once (alt-tab pause gate).
+    was_focused: bool,
     /// F6 static entity preview kind (`None` = off). Debug visual only:
     /// no AI/spawn/collision; cleared on world switch.
     entity_preview: Option<EntityKind>,
@@ -4565,6 +4620,7 @@ impl App {
             options_path,
             pack_infos,
             block_models: HashMap::new(),
+            item_quads: HashMap::new(),
             start_at_title: !env_present,
             quit_requested: false,
             panorama_yaw: 0.0,
@@ -4575,6 +4631,8 @@ impl App {
             fps_window_frames: 0,
             fps_rolling: 0.0,
             frame_times_ms: VecDeque::new(),
+            pending_remesh: Vec::new(),
+            was_focused: false,
             entity_preview: None,
             item_entities: Vec::new(),
             mobs: Vec::new(),
@@ -5706,12 +5764,23 @@ impl App {
         true
     }
 
+    /// Item-space quads for `block` (held, dropped, third-person). Falls
+    /// back to the cached fallback-shape quads when the map has no entry
+    /// yet (renderer boot order), so the hand never draws nothing.
+    fn item_quads_for(&self, block: Block) -> &[voxel_skeleton::mesher::ItemQuad] {
+        match self.item_quads.get(&block) {
+            Some(quads) => quads.as_slice(),
+            None => voxel_skeleton::mesher::fallback_item_quads(block),
+        }
+    }
+
     /// Builds this frame's first-person hand vertices for both hands: the
     /// arm + sleeve boxes of the player skin (main hand always, offhand
-    /// while it holds something), the held block mini-cube and the flat
-    /// item quad, each at its hand end. Empty in third person or while a
-    /// screen is open. Held items are not depth-cleared from the world
-    /// like vanilla renders them: a documented approximation.
+    /// while it holds something), the held block model and the flat item
+    /// quad, each at its hand end. Empty in third person or while a
+    /// screen is open. The renderer draws these in their own depth-cleared
+    /// pass after the world (Java `ItemInHandRenderer`), so the hand can
+    /// never be clipped by world geometry.
     fn build_hand_vertices(
         &self,
     ) -> (
@@ -5739,7 +5808,16 @@ impl App {
         let mut arm = Vec::new();
         let mut cube = Vec::new();
         let mut sprite = Vec::new();
-        let c2w = camera_to_world(eye, right, up, back);
+        // Camera-space anchor must use the same bobbed eye as the hand
+        // view-proj (`camera_pos` in the frame builder): with the raw
+        // eye the translation gap makes the hand bob against the screen,
+        // the opposite of vanilla (anchored to the camera, fixed on
+        // screen). Same eye in both matrices -> the bob cancels.
+        let mut cam_eye = eye;
+        if self.options.view_bobbing && self.perspective == Perspective::FirstPerson {
+            cam_eye[1] += self.bob_phase.sin() * 0.045;
+        }
+        let c2w = camera_to_world(cam_eye, right, up, back);
         // Main hand: right arm + sleeve (parts 4/5). Offhand: left arm +
         // sleeve (parts 6/7), drawn only while it holds an item (vanilla
         // renders the offhand arm only with an offhand item).
@@ -5772,7 +5850,8 @@ impl App {
                     match stack.item {
                         Item::Block(block) if block != Block::Air && block != Block::Water => {
                             let m = mat_mul(c2w, mat_mul(item_m, hand_block_display(side)));
-                            push_block_item(&m, block, light, &mut cube, &mut sprite);
+                            let quads = self.item_quads_for(block);
+                            push_block_item(&m, block, quads, light, &mut cube, &mut sprite);
                         }
                         _ => {
                             let m = mat_mul(
@@ -5987,6 +6066,10 @@ impl App {
         self.fov_modifier = 1.0;
         if let Some(renderer) = &mut self.renderer {
             renderer.set_draw_radius(options.render_distance);
+            renderer.set_graphics_profile(
+                options.graphics_fabulous(),
+                options.graphics_clouds(),
+            );
         }
         self.apply_present_mode();
         self.apply_fullscreen();
@@ -6010,6 +6093,7 @@ impl App {
         self.atlas_image = Some(clone_atlas(&atlas));
         let packs = filtered_resource_packs(&disabled, &order);
         self.block_models = build_block_models(&packs);
+        self.item_quads = build_item_quads(&self.block_models);
         let device = self.device.clone();
         let queue = self.queue.clone();
         if let (Some(renderer), Some(device), Some(queue)) =
@@ -7537,20 +7621,6 @@ impl App {
     /// Reloads saved chunks from disk for not-yet-loaded chunks in the load
     /// area, before `ensure_area` would generate pristine terrain over
     /// their saved edits (e.g. chunks saved before an eviction).
-    fn load_missing_saved_chunks(&mut self, pcx: i32, pcz: i32) {
-        let Some(dir) = self.current_world_dir.clone() else {
-            return;
-        };
-        let radius = self.load_radius();
-        for cx in (pcx - radius)..=(pcx + radius) {
-            for cz in (pcz - radius)..=(pcz + radius) {
-                if !self.world.loaded(cx, cz) {
-                    load_chunk_into(&mut self.world, &dir, cx, cz);
-                }
-            }
-        }
-    }
-
     fn reset_breaking(&mut self) {
         self.break_target = None;
         self.break_progress = 0.0;
@@ -7802,11 +7872,12 @@ impl App {
                 .map(|&(cx, cz)| {
                     (
                         (cx, cz),
-                        build_chunk_mesh_with_models(&self.world, cx, cz, &self.block_models),
+                        build_chunk_mesh_with_models_ao(&self.world, cx, cz, &self.block_models, self.options.graphics_ao()),
                     )
                 })
                 .collect();
         }
+        let ao_enabled = self.options.graphics_ao();
         let chunk_size = coords.len().div_ceil(threads);
         std::thread::scope(|scope| {
             let mut handles = Vec::new();
@@ -7819,7 +7890,7 @@ impl App {
                         .map(|&(cx, cz)| {
                             (
                                 (cx, cz),
-                                build_chunk_mesh_with_models(world, cx, cz, models),
+                                build_chunk_mesh_with_models_ao(world, cx, cz, models, ao_enabled),
                             )
                         })
                         .collect::<Vec<_>>()
@@ -7831,6 +7902,36 @@ impl App {
             }
             out
         })
+    }
+
+    /// v0.35.9 perf: queue light-affected remeshes for capped
+    /// per-frame draining instead of unbounded joined remeshes.
+    fn queue_remesh_light_affected(&mut self, affected: Vec<(i32, i32)>) {
+        for c in affected {
+            if self.world.loaded(c.0, c.1)
+                && self
+                    .renderer
+                    .as_ref()
+                    .map(|r| r.has_mesh(c.0, c.1))
+                    .unwrap_or(false)
+                && !self.pending_remesh.contains(&c)
+            {
+                self.pending_remesh.push(c);
+            }
+        }
+    }
+
+    fn drain_pending_remesh(&mut self, max: usize) {
+        if self.pending_remesh.is_empty() {
+            return;
+        }
+        let n = max.min(self.pending_remesh.len());
+        let batch: Vec<(i32, i32)> = self.pending_remesh.drain(..n).collect();
+        for ((cx, cz), mesh) in self.mesh_chunks_parallel(&batch) {
+            if let Some(renderer) = &mut self.renderer {
+                renderer.set_chunk_mesh(cx, cz, &mesh);
+            }
+        }
     }
 
     fn remesh_light_affected(&mut self, affected: Vec<(i32, i32)>, skip: &[(i32, i32)]) {
@@ -7854,15 +7955,18 @@ impl App {
     }
 
     fn remesh_dirty(&mut self, x: i32, z: i32) {
-        // Drain the deferred relight queued by the edit's `set_block`
-        // before meshing, so the new vertices sample fresh sky/block
-        // light (no-op when nothing is dirty).
-        let affected = self.world.apply_light_dirty_affected();
+        // Drain only the edited chunk's light neighbourhood now
+        // (v0.35.9 perf: the rest of the backlog stays for the
+        // per-frame budgeted drain instead of stalling every edit).
+        let affected = self.world.drain_light_around(
+            x.div_euclid(voxel_skeleton::world::CHUNK_X as i32),
+            z.div_euclid(voxel_skeleton::world::CHUNK_Z as i32),
+        );
         let edit_chunks = dirty_chunks_for_edit(x, z);
         for &(cx, cz) in &edit_chunks {
             if self.world.loaded(cx, cz) {
                 let mesh =
-                    build_chunk_mesh_with_models(&self.world, cx, cz, &self.block_models);
+                    build_chunk_mesh_with_models_ao(&self.world, cx, cz, &self.block_models, self.options.graphics_ao());
                 if let Some(renderer) = &mut self.renderer {
                     renderer.set_chunk_mesh(cx, cz, &mesh);
                 }
@@ -8356,6 +8460,7 @@ impl App {
                     Renderer::new(surface, &device, &queue, config.format, &atlas);
                 renderer.resize(config.width, config.height);
                 renderer.set_draw_radius(self.options.render_distance);
+        renderer.set_graphics_profile(self.options.graphics_fabulous(), self.options.graphics_clouds());
                 // Entity textures: pack images when present, procedural
                 // solid tints per species otherwise (sizes kept for UV
                 // scaling). The slim flag comes from the same
@@ -8381,6 +8486,7 @@ impl App {
                     &self.options.pack_order,
                 );
                 self.block_models = build_block_models(&packs);
+                self.item_quads = build_item_quads(&self.block_models);
                 // Swap assets into the EXISTING menu (created at
                 // resumed for the splash): recreating GameMenu here
                 // would strand its egui font/atlas textures in the old
@@ -9039,7 +9145,10 @@ impl App {
                     .unwrap_or(false);
                 if has {
                     meshed += 1;
-                } else {
+                } else if !self.world.is_light_dirty(cx, cz) {
+                    // v0.35.9 perf: chunks whose light is still
+                    // draining wait (meshing now would bake stale
+                    // light and force a remesh right after).
                     missing.push((cx, cz));
                 }
             }
@@ -9047,6 +9156,14 @@ impl App {
         // v0.33 parallel meshing: scoped threads over the missing set
         // (World + models are shared read-only; GPU upload stays on
         // this thread). Identical meshes, near-linear speedup.
+        // v0.35.9 perf: nearest chunks mesh first (scan order
+        // spent the budget on far-corner chunks often evicted
+        // before use).
+        missing.sort_by_key(|&(cx, cz)| {
+            let dx = cx as i64 - ccx as i64;
+            let dz = cz as i64 - ccz as i64;
+            dx * dx + dz * dz
+        });
         let batch: Vec<(i32, i32)> = missing.into_iter().take(max_chunks).collect();
         let built = batch.len();
         if built > 1 && self.renderer.is_some() {
@@ -9057,6 +9174,7 @@ impl App {
                 .max(1);
             let world = &self.world;
             let models = &self.block_models;
+            let ao_enabled = self.options.graphics_ao();
             let results: Vec<Vec<((i32, i32), MeshData)>> = std::thread::scope(|scope| {
                 let mut handles = Vec::new();
                 let chunk_size = built.div_ceil(threads).max(1);
@@ -9068,7 +9186,7 @@ impl App {
                                 (cx, cz)
                             })
                             .map(|(cx, cz)| {
-                                ((cx, cz), build_chunk_mesh_with_models(world, cx, cz, models))
+                                ((cx, cz), build_chunk_mesh_with_models_ao(world, cx, cz, models, ao_enabled))
                             })
                             .collect::<Vec<_>>()
                     }));
@@ -9087,7 +9205,7 @@ impl App {
             }
         } else {
             for (cx, cz) in batch {
-                let mesh = build_chunk_mesh_with_models(&self.world, cx, cz, &self.block_models);
+                let mesh = build_chunk_mesh_with_models_ao(&self.world, cx, cz, &self.block_models, self.options.graphics_ao());
                 if let Some(renderer) = &mut self.renderer {
                     renderer.set_chunk_mesh(cx, cz, &mesh);
                 }
@@ -9135,6 +9253,15 @@ impl App {
                 self.frame_times_ms.pop_front();
             }
             self.frame_times_ms.push_back(frame_ms);
+        }
+        // TEMP FPS-LOG (remove): VOXEL_FPS_LOG=1 prints windowed avg.
+        if std::env::var_os("VOXEL_FPS_LOG").is_some() && self.frame_times_ms.len() == 120 {
+            static FPS_COUNT: std::sync::atomic::AtomicU32 =
+                std::sync::atomic::AtomicU32::new(0);
+            if FPS_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 120 == 0 {
+                let avg: f32 = self.frame_times_ms.iter().sum::<f32>() / 120.0;
+                eprintln!("fps-log: avg_ms={avg:.2} fps={:.1}", 1000.0 / avg);
+            }
         }
         self.fps_window_frames += 1;
         let fps_window_secs = now.duration_since(self.fps_window_start).as_secs_f32();
@@ -9319,28 +9446,40 @@ impl App {
         let stream_center_pos = if on_panorama { self.spawn_pos } else { self.player.pos };
         let (pcx, pcz) = player_chunk(stream_center_pos);
         self.save_doomed_dirty_before_ensure();
-        self.load_missing_saved_chunks(pcx, pcz);
-        // v0.35.1 time-budgeted streaming: in play, generation runs
-        // nearest-first one chunk at a time inside a ~4 ms slice (the
-        // old fixed 3/frame could spend tens of ms generating +
-        // lighting, which read as severe input lag on a freshly
-        // joined LAN client crossing ungenerated terrain); the
-        // Loading screen keeps the count budget (no gameplay input
-        // to protect there, and its progress needs the throughput).
+        // v0.35.9 perf: one budgeted load-or-generate loop —
+        // nearest missing chunk first; saved chunks load from disk
+        // inside the same budget instead of a synchronous
+        // all-chunks load before the slice (the old pre-loop did
+        // unbounded fs reads + born-lit recomputes in one frame).
+        // Eviction retains run once via ensure_area_budgeted(0)
+        // (gated internally on center change). Born-light is
+        // deferred for generated/loaded chunks (the drain below
+        // catches up; mesh_batch skips light-dirty chunks).
         let stream_t0 = Instant::now();
-        if on_loading {
-            self.world
-                .ensure_area_budgeted(pcx, pcz, self.load_radius(), 3);
-        } else {
-            loop {
-                let remaining =
-                    self.world
-                        .ensure_area_budgeted(pcx, pcz, self.load_radius(), 1);
-                if remaining == 0 || stream_t0.elapsed() >= Duration::from_millis(4) {
-                    break;
-                }
+        self.world.ensure_area_budgeted(pcx, pcz, self.load_radius(), 0);
+        self.world.set_defer_born_light(true);
+        let mut budget_left = if on_loading { 3 } else { usize::MAX };
+        loop {
+            if budget_left == 0 {
+                break;
+            }
+            let Some((mx, mz)) =
+                self.world.nearest_missing_chunk(pcx, pcz, self.load_radius())
+            else {
+                break;
+            };
+            let loaded_saved = self.current_world_dir.as_ref().is_some_and(|dir| {
+                voxel_skeleton::save::load_chunk_into(&mut self.world, dir, mx, mz)
+            });
+            if !loaded_saved {
+                self.world.ensure_chunk(mx, mz);
+            }
+            budget_left -= 1;
+            if !on_loading && stream_t0.elapsed() >= Duration::from_millis(4) {
+                break;
             }
         }
+        self.world.set_defer_born_light(false);
 
         // Scan radius = draw radius = render distance; the load radius
         // above only loads chunks one ring further out. Meshing runs in
@@ -9354,12 +9493,20 @@ impl App {
         // Already-meshed chunks whose light changed across a border are
         // remeshed right away; affected chunks without a mesh yet pick
         // up the fresh light when `mesh_batch` builds them below.
+        let drain_t0 = Instant::now();
+        let gen_el = stream_t0.elapsed();
         let affected = if on_loading {
             self.world.apply_light_dirty_affected()
         } else {
-            self.world.apply_light_dirty_affected_budgeted(2)
+            self.world.apply_light_dirty_timed(Duration::from_millis(4))
         };
-        self.remesh_light_affected(affected, &[]);
+        if on_loading {
+            self.remesh_light_affected(affected, &[]);
+        } else {
+            self.queue_remesh_light_affected(affected);
+            self.drain_pending_remesh(4);
+        }
+        let drain_el = drain_t0.elapsed();
         let mesh_radius = self.mesh_scan_radius();
         let mesh_center = if on_loading {
             self.loading_center.unwrap_or_else(|| player_chunk(self.spawn_pos))
@@ -9371,7 +9518,7 @@ impl App {
         // in play the batch is also halved so a parallel mesh burst
         // cannot eat the whole frame either.
         let (meshed, required) =
-            if on_loading || stream_t0.elapsed() < Duration::from_millis(8) {
+            if on_loading || drain_t0.elapsed() < Duration::from_millis(8) {
                 self.mesh_batch(
                     mesh_center,
                     mesh_radius,
@@ -9380,6 +9527,20 @@ impl App {
             } else {
                 (0, 0)
             };
+        let mesh_el = drain_t0.elapsed();
+        let mesh_abs_el = stream_t0.elapsed();
+        if std::env::var_os("VOXEL_PERF_LOG").is_some() {
+            static PERF_COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            if PERF_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 120 == 0 {
+                eprintln!(
+                    "perf-log: gen={:.1}ms drain={:.1}ms mesh_cum={:.1}ms pending={}",
+                    gen_el.as_secs_f64() * 1000.0,
+                    drain_el.as_secs_f64() * 1000.0,
+                    mesh_el.as_secs_f64() * 1000.0,
+                    self.pending_remesh.len()
+                );
+            }
+        }
         if on_loading {
             // Never dismiss on an unenumerated world (required == 0
             // passed trivially before the first batch — the same
@@ -9410,6 +9571,7 @@ impl App {
             }
         }
 
+        let keys_el = stream_t0.elapsed();
         if playing {
             let pos_before = self.player.pos;
             let events = self.player.update(&self.world, &self.input, dt);
@@ -9777,6 +9939,11 @@ impl App {
             }
             self.tick_furnaces(dt);
             update_particles(&mut self.particles, dt);
+            let particle_cap = self.options.particle_cap();
+            if self.particles.len() > particle_cap {
+                let excess = self.particles.len() - particle_cap;
+                self.particles.drain(..excess);
+            }
             self.swing_timer = (self.swing_timer - dt).max(0.0);
             // Holding attack keeps swinging like vanilla: the swing
             // restarts every HAND_SWING_TIME while LMB is held (breaking
@@ -9907,6 +10074,7 @@ impl App {
         // Hand pass at the jar's fixed 70° (`getFov(camera, pt, false)`):
         // same eye/look as the frame camera, fixed vertical FOV, so the
         // hand and held item keep their size at any world FOV setting.
+        let play_el = stream_t0.elapsed();
         let hand_vp = look_at_view_proj(camera_pos, self.player.look_dir(), aspect, 70.0);
         if let Some(renderer) = &mut self.renderer {
             renderer.set_hand_view_proj(hand_vp);
@@ -9965,6 +10133,7 @@ impl App {
         // animation pose (`pose_at`). Dying mobs tip over (Z tilt) over
         // `MOB_DEATH_TIME`. Hidden while any screen is open; kinds/kinds
         // also clear on world switch.
+        let tick_el = stream_t0.elapsed();
         let mut entity_preview: Vec<(EntityKind, Vec<voxel_skeleton::mesher::Vertex>, Option<Vec<voxel_skeleton::mesher::Vertex>>)> = Vec::new();
         if self.screen().is_none() {
             if let Some(kind) = self.entity_preview {
@@ -10174,7 +10343,7 @@ impl App {
                                 mat_scale(16.0 * 0.375),
                             ]),
                         );
-                        push_block_item(&m, block, light, &mut remote_cube, &mut remote_sprite);
+                        push_block_item(&m, block, self.item_quads_for(block), light, &mut remote_cube, &mut remote_sprite);
                     }
                     _ => {
                         let m = mat_mul(
@@ -10353,7 +10522,7 @@ impl App {
                                 mat_scale(16.0 * 0.375),
                             ]),
                         );
-                        push_block_item(&m, block, light, &mut cube, &mut sprite);
+                        push_block_item(&m, block, self.item_quads_for(block), light, &mut cube, &mut sprite);
                     }
                     _ => {
                         // Third-person flat display rows (jar item models):
@@ -10491,7 +10660,11 @@ impl App {
                 }
             }
         }
+        let pre_draw_el = stream_t0.elapsed();
         let (hand_arm, hand_cube, hand_sprite) = self.build_hand_vertices();
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("voxel-frame"),
+        });
         if let Some(renderer) = &mut self.renderer {
             renderer.set_camera_pos(camera_pos);
             renderer.set_fog(fog_color, fog_near, fog_far);
@@ -10499,6 +10672,7 @@ impl App {
             renderer.set_player_model(player_model);
             renderer.set_item_entities(item_cubes, item_sprites);
             renderer.set_hand_vertices(hand_arm, hand_cube, hand_sprite);
+            let draw_t0 = Instant::now();
             renderer.draw(
                 &device,
                 &queue,
@@ -10509,7 +10683,93 @@ impl App {
                 &hud,
                 show_hud_3d,
                 show_crosshair_3d,
+                &mut encoder,
             );
+            if std::env::var_os("VOXEL_PERF_LOG").is_some() {
+                static M_SUM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static PM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static K_SUM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static PK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static P_SUM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static PP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static A_SUM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static PA: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static E_SUM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static PE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static TRIS_SUM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static PTR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static OTRIS_SUM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static POTR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static CTRIS_SUM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static PCTR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static TTRIS_SUM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static PTTR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static DCHUNK_SUM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static PDC: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                TRIS_SUM.fetch_add(renderer.drawn_tris() as u64, std::sync::atomic::Ordering::Relaxed);
+                let (ot, ct, tt, dc) = renderer.drawn_split();
+                OTRIS_SUM.fetch_add(ot as u64, std::sync::atomic::Ordering::Relaxed);
+                CTRIS_SUM.fetch_add(ct as u64, std::sync::atomic::Ordering::Relaxed);
+                TTRIS_SUM.fetch_add(tt as u64, std::sync::atomic::Ordering::Relaxed);
+                DCHUNK_SUM.fetch_add(dc as u64, std::sync::atomic::Ordering::Relaxed);
+                static C3: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                use std::sync::atomic::Ordering::Relaxed as O3;
+                M_SUM.fetch_add(mesh_abs_el.as_micros() as u64, O3);
+                K_SUM.fetch_add((keys_el - mesh_abs_el).as_micros() as u64, O3);
+                P_SUM.fetch_add((play_el - keys_el).as_micros() as u64, O3);
+                A_SUM.fetch_add((tick_el - play_el).as_micros() as u64, O3);
+                E_SUM.fetch_add((pre_draw_el - tick_el).as_micros() as u64, O3);
+                let n3 = C3.fetch_add(1, O3) + 1;
+                if n3 % 120 == 0 {
+                    let win = |sum: &std::sync::atomic::AtomicU64, prev: &std::sync::atomic::AtomicU64| -> f64 {
+                        let cur = sum.load(O3);
+                        let d = (cur - prev.load(O3)) as f64 / 120.0 / 1000.0;
+                        prev.store(cur, O3);
+                        d
+                    };
+                    eprintln!(
+                        "perf-log3: mesh={:.2} keys={:.2} play={:.2} acquire={:.2} ents={:.2} tris={:.0} opq={:.0} cut={:.0} trn={:.0} chunks={:.0} size={}x{}",
+                        win(&M_SUM, &PM),
+                        win(&K_SUM, &PK),
+                        win(&P_SUM, &PP),
+                        win(&A_SUM, &PA),
+                        win(&E_SUM, &PE),
+                        win(&TRIS_SUM, &PTR),
+                        win(&OTRIS_SUM, &POTR),
+                        win(&CTRIS_SUM, &PCTR),
+                        win(&TTRIS_SUM, &PTTR),
+                        win(&DCHUNK_SUM, &PDC),
+                        size[0],
+                        size[1]
+                    );
+                }
+            }
+            if std::env::var_os("VOXEL_PERF_LOG").is_some() {
+                static PRE_SUM: std::sync::atomic::AtomicU64 =
+                    std::sync::atomic::AtomicU64::new(0);
+                static DRAW_SUM: std::sync::atomic::AtomicU64 =
+                    std::sync::atomic::AtomicU64::new(0);
+                static TICK_SUM: std::sync::atomic::AtomicU64 =
+                    std::sync::atomic::AtomicU64::new(0);
+                static ENT_SUM: std::sync::atomic::AtomicU64 =
+                    std::sync::atomic::AtomicU64::new(0);
+                static DRAW_COUNT: std::sync::atomic::AtomicU32 =
+                    std::sync::atomic::AtomicU32::new(0);
+                PRE_SUM.fetch_add(pre_draw_el.as_micros() as u64, std::sync::atomic::Ordering::Relaxed);
+                TICK_SUM.fetch_add(tick_el.as_micros() as u64, std::sync::atomic::Ordering::Relaxed);
+                ENT_SUM.fetch_add((pre_draw_el - tick_el).as_micros() as u64, std::sync::atomic::Ordering::Relaxed);
+                DRAW_SUM.fetch_add(draw_t0.elapsed().as_micros() as u64, std::sync::atomic::Ordering::Relaxed);
+                let n = DRAW_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                if n % 120 == 0 {
+                    eprintln!(
+                        "perf-log2: pre_draw_avg={:.2}ms ticks_avg={:.2}ms ents_avg={:.2}ms draw_cpu_avg={:.2}ms",
+                        PRE_SUM.load(std::sync::atomic::Ordering::Relaxed) as f64 / n as f64 / 1000.0,
+                        TICK_SUM.load(std::sync::atomic::Ordering::Relaxed) as f64 / n as f64 / 1000.0,
+                        ENT_SUM.load(std::sync::atomic::Ordering::Relaxed) as f64 / n as f64 / 1000.0,
+                        DRAW_SUM.load(std::sync::atomic::Ordering::Relaxed) as f64 / n as f64 / 1000.0
+                    );
+                }
+            }
         }
         // egui pass on top of the 3D frame (own encoder, LoadOp::Load):
         // the open menu screen, or only the survival HUD when playing.
@@ -10638,13 +10898,18 @@ impl App {
         if let Some(menu) = &mut self.menu {
             menu.set_offhand(self.offhand_stack);
         }
-        let action = match &mut self.menu {
-            Some(menu) => menu.show(&egui_ctx, &device, &queue, &view, size, &ui_state),
-            None => MenuAction::None,
+        let action = if std::env::var_os("VOXEL_NO_EGUI").is_some() {
+            MenuAction::None
+        } else {
+            match &mut self.menu {
+                Some(menu) => menu.show(&egui_ctx, &device, &queue, &view, size, &ui_state, &mut encoder),
+                None => MenuAction::None,
+            }
         };
         if action != MenuAction::None {
             self.handle_menu_action(action);
         }
+        queue.submit(Some(encoder.finish()));
         frame.present();
         // Stage-4 gate latch: a fully-meshed panorama frame has now
         // actually been presented behind the splash, so the next
@@ -10716,32 +10981,63 @@ impl ApplicationHandler for App {
                 return;
             }
         };
-        let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::default(),
+        // Adapter selection (v0.35.10 revert): the enumerated "prefer a
+        // real GPU" path picked the native GL adapter on the operator's
+        // Intel HD2500, whose driver renders this pipeline with sheared
+        // textures. Until that GL defect is fixed, the CPU fallback
+        // adapter (WARP on Windows) is the only backend with correct
+        // output, so it is requested explicitly and a real GPU is only
+        // used when no software adapter exists at all. The ANGLE preload
+        // that shipped beside this code is gone: it existed only to make
+        // the GL path usable and it changes what "normal" means.
+        let mut adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::LowPower,
             compatible_surface: Some(&surface),
-            force_fallback_adapter: false,
+            force_fallback_adapter: true,
         }));
+        if adapter.is_none() {
+            eprintln!("no fallback adapter; trying the default request");
+            adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::HighPerformance,
+                compatible_surface: Some(&surface),
+                force_fallback_adapter: false,
+            }));
+        }
         let Some(adapter) = adapter else {
             eprintln!("no suitable GPU adapter found");
             event_loop.exit();
             return;
         };
-        let (device, queue) = match block_on(adapter.request_device(
-            &wgpu::DeviceDescriptor {
-                label: Some("voxel-device"),
-                required_features: wgpu::Features::empty(),
-                required_limits: wgpu::Limits::default(),
-                memory_hints: wgpu::MemoryHints::default(),
-            },
-            None,
-        )) {
-            Ok(pair) => pair,
-            Err(e) => {
-                eprintln!("failed to create wgpu device: {e}");
-                event_loop.exit();
-                return;
+        // Conservative first: WARP accepts its own limits, but the loop
+        // keeps a real-GPU fallback alive on old drivers.
+        let mut created = None;
+        for lim in [
+            adapter.limits(),
+            wgpu::Limits::downlevel_defaults(),
+            wgpu::Limits::downlevel_webgl2_defaults(),
+        ] {
+            match block_on(adapter.request_device(
+                &wgpu::DeviceDescriptor {
+                    label: Some("voxel-device"),
+                    required_features: wgpu::Features::empty(),
+                    required_limits: lim,
+                    memory_hints: wgpu::MemoryHints::default(),
+                },
+                None,
+            )) {
+                Ok(pair) => {
+                    created = Some(pair);
+                    break;
+                }
+                Err(e) => eprintln!("adapter-device-failed: {e}"),
             }
+        }
+        let Some((device, queue)) = created else {
+            eprintln!("failed to create wgpu device");
+            event_loop.exit();
+            return;
         };
+        eprintln!("adapter-info: {:?}", adapter.get_info());
         // Surface validation/compilation failures loudly instead of
         // silently dropping draws (front-F5 investigation, v0.35.2).
         device.on_uncaptured_error(Box::new(|e| eprintln!("wgpu uncaptured error: {e}")));
@@ -10770,6 +11066,7 @@ impl ApplicationHandler for App {
             Renderer::new(&surface, &device, &queue, config.format, &placeholder_atlas);
         renderer.resize(config.width, config.height);
         renderer.set_draw_radius(self.options.render_distance);
+        renderer.set_graphics_profile(self.options.graphics_fabulous(), self.options.graphics_clouds());
         let mut menu = GameMenu::new(
             &self.egui_ctx,
             &placeholder_atlas,
@@ -10825,16 +11122,24 @@ impl ApplicationHandler for App {
                 self.save_all();
                 event_loop.exit();
             }
+            WindowEvent::Focused(true) => {
+                self.was_focused = true;
+            }
             WindowEvent::Focused(false) => {
                 self.reset_input();
                 // Alt-tabbing out of live play pauses (vanilla);
-                // already-open screens/chat keep their state.
-                if self.screen().is_none()
+                // already-open screens/chat keep their state. A
+                // launch that never held focus must not self-pause.
+                if self.was_focused
+                    && self.boot_stage >= 6
+                    && self.screen().is_none()
                     && self.current_world_dir.is_some()
                     && !self.menu.as_ref().is_some_and(|m| m.chat_open())
                 {
+                    self.was_focused = false;
                     self.open_pause();
                 } else {
+                    self.was_focused = false;
                     self.release_cursor();
                 }
             }
@@ -11056,7 +11361,25 @@ impl ApplicationHandler for App {
     }
 }
 
+struct StderrLogger;
+impl log::Log for StderrLogger {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        metadata.level() <= log::Level::Debug
+    }
+    fn log(&self, record: &log::Record) {
+        if self.enabled(record.metadata()) {
+            eprintln!("[{} {}] {}", record.level(), record.target(), record.args());
+        }
+    }
+    fn flush(&self) {}
+}
+static STDERR_LOGGER: StderrLogger = StderrLogger;
+
 fn main() {
+    if std::env::var_os("VOXEL_LOG").is_some() {
+        let _ = log::set_logger(&STDERR_LOGGER);
+        log::set_max_level(log::LevelFilter::Debug);
+    }
     let event_loop = EventLoop::new().expect("create event loop");
     let mut app = App::new();
     event_loop

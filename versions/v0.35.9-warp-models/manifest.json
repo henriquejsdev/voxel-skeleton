@@ -1,0 +1,60 @@
+{
+    "name": "voxel-skeleton",
+    "version": "0.35.9-warp-models",
+    "previous_version": "0.35.8-bugbatch2",
+    "snapshot_date": "2026-12-14",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "C6CB60B75722CC9C4A65C83D13FF7C74D958BAB4DCEF53D78DBFC0325C672D8A",
+        "bytes": 30583153,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Render layer 1:1 (v0.35.9): blocos divididos em Solid/Cutout/Translucent (Block::render_layer) com 3 buffers por chunk no mesher e pipeline cutout (fs_main_cutout, depth-write, sem blend) desenhada depois dos opacos e antes dos translucidos. Bau, tocha, porta, trapdoor, cerca, poeira e cia param de parecer semi-transparentes: faces distantes agora sao ocluidas pelas proximas como no Java.",
+        "Modelos reais fora do mundo: itens segurados/dropped/terceira pessoa usam os quads do modelo real do bloco (mesher::block_item_quads + fallback_item_quads cacheados; push_block_item reconfigurado) em vez do cubo 1x1x1 hardcoded — slab na mao e slab, poeira e um patch plano, bau tem tampa.",
+        "Formas fallback completas: slabs (metade inferior/superior), escadas (4 sentidos x 2 materiais, metade alta no sentido da variante) e cercas/parede (poste + bracos vanilla com UVs sub-retangulo) ganharam elementos proprios em model::fallback_elements; slabs/escadas deixaram de ser opacos (is_opaque/is_transparent) e entraram em is_solid — vizinhos nao somem mais atras de slab/escada e selecao/colisao usam a forma real.",
+        "Mao em primeira pessoa com depth proprio: arm/item desenhados num hand-pass separado apos o mundo inteiro, com clear de depth (o glClear(GL_DEPTH_BUFFER_BIT) do Java) — nada do mundo clipa braco/item; bob corrigido usando o mesmo olho com bob nos dois lados (mao fixa na tela).",
+        "GUI com assets do jar: menu_background/menu_list_background finalmente pedidos ao loader (needed_texture_keys), sprite de slot (gui/sprites/container/slot.png) e highlights back/front pintados nos slots, e o wordmark gui/title/minecraft.png + edition na tela inicial substituindo o logo em texto.",
+        "Adapter revertido para o fallback normal (WARP/Dx12): a enumeracao prefere-GPU/ANGLE do inicio da fatia renderizou texturas cisalhadas no GL Intel HD2500 e foi removida a pedido do operador; a pesquisa do defeito GL continua em aberto para fatia futura. O patch vendorizado do wgpu-core (falha de indirect-validation nao-fatal) fica na arvore para quando o GL for religado.",
+        "Perf da fatia (mantida): arena transiente de vertices por frame, buffers de chunk persistentes grow-only, meshes indexados, culling de backface (exceto Fabulous), frustum por chunk com bounds apertados, ordenacao near-first opacos / far-first translucidos e perfis Fast/Beautiful/Fabulous!."
+    ],
+    "mechanics_note": "Bau duplo+trapped (v0.35.7), morte/offhand (v0.35.6), lote de correcoes (v0.35.5), camas (v0.35.4), shift-clique+barrel (v0.35.3), comparador/lampada+visual (v0.35.2), bugbatch2 (v0.35.8) empilhados sem regressao.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 370,
+        "bin": 174,
+        "total": 544
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites completas verdes (lib 370 + bin 174). Capturas WARP (adapter-info: Microsoft Basic Render Driver, Dx12): linha de modelos no mundo (bau/laje/trapdoor/poeira/escada/cerca/vela/alavanca/barril/vidro/pistao com formas reais), titulo com wordmark MINECRAFT + JAVA EDITION do jar, mao/item por cima do mundo sem clipping."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room mantido: apenas comportamento/observaveis vanilla (camadas de render, bounds de modelo do jar, sprites de GUI). Nenhum asset Mojang embutido no binario."
+    ],
+    "known_limitations": [
+        "GL nativo (Intel HD2500) continua com texturas cisalhadas — build roda no fallback WARP (Dx12 CPU) por decisao do operador ate a causa ser encontrada; pesquisa GL reaberta em fatia futura.",
+        "FRENTE/F5: modelo texturizado invisivel so no modo frontal (herdado, investigacao suspensa).",
+        "Fonte da GUI continua Consolas quando nao ha TTF no pack (o jar so entrega fontes bitmap; provider de glifos bitmap e o proximo passo da auditoria de GUI) e ~85% dos sprites de gui/ ainda nao sao pedidos (HUD por efeito, widgets de opcoes) — fila em docs/status-2026-12-14.md.",
+        "base do jogo ainda incompleta; 1.0 so comeca quando a base estiver fiel"
+    ],
+    "roadmap": [
+        "causa do cisalhamento de textura no GL + religar GPU (meta >=60 FPS em floresta densa)",
+        "fonte bitmap do jar na GUI; fechar os sprites HUD/widgets restantes",
+        "daylight sensor; observer; itens no chao persistidos; explosao com blast resistance",
+        "fila LAN/mobs/menus restante conforme docs/status-2026-12-14.md",
+        "1.0 (worldgen identica por seed + multiplayer Java<->Rust) somente apos a base estar completa/fiel"
+    ]
+}

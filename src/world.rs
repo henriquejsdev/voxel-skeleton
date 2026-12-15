@@ -136,6 +136,14 @@ pub fn biome_for(temperature: f32, downfall: f32, surface_y: i32) -> Biome {
     }
 }
 
+/// Borrowed per-chunk slices for the mesher snapshot (blocks + both
+/// light layers, same layout as `Chunk::data`).
+pub struct ChunkSlices<'a> {
+    pub data: &'a [u8],
+    pub sky_light: &'a [u8],
+    pub block_light: &'a [u8],
+}
+
 pub struct Chunk {
     data: Vec<u8>,
     /// Sky light 0..=15 per cell (same index layout as `data`). Derived
@@ -236,6 +244,12 @@ pub struct World {
     /// edited chunk). Drained by `take_light_dirty`/`apply_light_dirty`;
     /// see `set_block` for why relight is deferred instead of synchronous.
     light_dirty: FxSet<(i32, i32)>,
+    /// Skip the born-lit solo pass on generated/loaded chunks
+    /// (streaming path; the budgeted drain catches up and
+    /// mesh_batch skips light-dirty chunks meanwhile).
+    defer_born_light: bool,
+    /// Last ensure_area_budgeted center+radius (retain gating).
+    last_ensure: Option<(i32, i32, i32)>,
     /// Superflat generation (bedrock/dirt/dirt/grass everywhere).
     flat: bool,
     furnaces: FxMap<(i32, i32, i32), FurnaceState>,
@@ -450,6 +464,8 @@ impl World {
             dust_power: FxMap::default(),
             repeater_delay: FxMap::default(),
             trapped_open: FxSet::default(),
+            defer_born_light: false,
+            last_ensure: None,
         }
     }
 
@@ -1001,10 +1017,77 @@ impl World {
         }
         let mut dirty: Vec<(i32, i32)> = self.light_dirty.iter().copied().collect();
         dirty.sort_unstable();
-        let (process, rest) = dirty.split_at(max_dirty);
-        let process: Vec<(i32, i32)> = process.to_vec();
-        self.light_dirty = rest.iter().copied().collect();
-        let targets = self.light_targets_for(&process);
+        // v0.35.9 perf: pick a pairwise non-adjacent subset
+        // (Chebyshev >= 3 between picks) so the 3x3 unions are
+        // disjoint this frame — overlapping picks recomputed the
+        // same targets repeatedly while streaming. Skipped chunks
+        // stay dirty for later frames; convergence to the same
+        // fixpoint is unchanged (every pick recomputes its union).
+        let mut picked: Vec<(i32, i32)> = Vec::with_capacity(max_dirty);
+        let mut rest: Vec<(i32, i32)> = Vec::new();
+        for c in dirty {
+            let disjoint = picked
+                .iter()
+                .all(|&(px, pz)| (c.0 - px).abs() >= 3 || (c.1 - pz).abs() >= 3);
+            if disjoint && picked.len() < max_dirty {
+                picked.push(c);
+            } else {
+                rest.push(c);
+            }
+        }
+        self.light_dirty = rest.into_iter().collect();
+        let targets = self.light_targets_for(&picked);
+        self.recompute_chunks(&targets)
+    }
+
+    /// Time-budgeted drain (v0.35.9 perf): like the budgeted
+    /// variant but picks non-adjacent dirty chunks until the time
+    /// slice is spent, so a large backlog drains as fast as the
+    /// frame budget allows instead of a fixed 2 chunks/frame.
+    /// Same fixpoint: every pick recomputes its full 3x3 union and
+    /// picked chunks leave the dirty set; convergence when the
+    /// set empties.
+    pub fn apply_light_dirty_timed(
+        &mut self,
+        budget: std::time::Duration,
+    ) -> Vec<(i32, i32)> {
+        let start = std::time::Instant::now();
+        let mut affected: Vec<(i32, i32)> = Vec::new();
+        let mut picked_all: Vec<(i32, i32)> = Vec::new();
+        loop {
+            if self.light_dirty.is_empty() || picked_all.len() >= 64 {
+                break;
+            }
+            if !picked_all.is_empty() && start.elapsed() >= budget {
+                break;
+            }
+            let mut dirty: Vec<(i32, i32)> = self.light_dirty.iter().copied().collect();
+            dirty.sort_unstable();
+            let Some(next) = dirty.into_iter().find(|c| {
+                picked_all
+                    .iter()
+                    .all(|&(px, pz)| (c.0 - px).abs() >= 3 || (c.1 - pz).abs() >= 3)
+            }) else {
+                break;
+            };
+            self.light_dirty.remove(&next);
+            picked_all.push(next);
+            let targets = self.light_targets_for(&[next]);
+            affected.extend(self.recompute_chunks(&targets));
+        }
+        affected
+    }
+
+    /// Targeted relight around one chunk (edit path): recomputes
+    /// only that chunk's 3x3 union now and clears those targets
+    /// from the dirty set; the rest of the backlog stays for the
+    /// per-frame budgeted drain (v0.35.9 perf — the old edit path
+    /// drained the ENTIRE backlog synchronously on every edit).
+    pub fn drain_light_around(&mut self, cx: i32, cz: i32) -> Vec<(i32, i32)> {
+        let targets = self.light_targets_for(&[(cx, cz)]);
+        for t in &targets {
+            self.light_dirty.remove(t);
+        }
         self.recompute_chunks(&targets)
     }
 
@@ -1444,7 +1527,13 @@ impl World {
         // region pass so cross-border inflow converges once all
         // neighbours exist; generated terrain has no caves, so the
         // single-chunk pass is already exact for it.
-        self.recompute_light(cx, cz);
+        if !self.defer_born_light {
+            self.recompute_light(cx, cz);
+            // Own light is fresh: leave the dirty set (neighbours
+            // still marked; this chunk re-enters their unions when
+            // they drain, which is what convergence needs).
+            self.light_dirty.remove(&(cx, cz));
+        }
         self.mark_light_dirty_neighborhood(cx, cz);
     }
 
@@ -1473,15 +1562,22 @@ impl World {
     /// hitch the frame for seconds. Returns chunks still missing.
     pub fn ensure_area_budgeted(&mut self, cx: i32, cz: i32, radius: i32, max_new: usize) -> usize {
         let radius = radius.max(0);
-        let keep = radius as i64 + 2;
-        self.chunks.retain(|&(x, z), _| {
-            let chebyshev = (x as i64 - cx as i64)
-                .abs()
-                .max((z as i64 - cz as i64).abs());
-            chebyshev <= keep
-        });
-        self.dirty.retain(|pos| self.chunks.contains_key(pos));
-        self.light_dirty.retain(|pos| self.chunks.contains_key(pos));
+        // v0.35.9 perf: eviction retains only run when the
+        // streaming center/radius actually changed (stationary
+        // play repeats the same center every frame).
+        let center_key = (cx, cz, radius);
+        if self.last_ensure != Some(center_key) {
+            self.last_ensure = Some(center_key);
+            let keep = radius as i64 + 2;
+            self.chunks.retain(|&(x, z), _| {
+                let chebyshev = (x as i64 - cx as i64)
+                    .abs()
+                    .max((z as i64 - cz as i64).abs());
+                chebyshev <= keep
+            });
+            self.dirty.retain(|pos| self.chunks.contains_key(pos));
+            self.light_dirty.retain(|pos| self.chunks.contains_key(pos));
+        }
         let mut missing: Vec<(i64, i32, i32)> = Vec::new();
         for dx in -radius..=radius {
             for dz in -radius..=radius {
@@ -1494,10 +1590,39 @@ impl World {
         }
         missing.sort_unstable();
         let remaining = missing.len().saturating_sub(max_new);
+        self.defer_born_light = true;
         for &(_, x, z) in missing.iter().take(max_new) {
             self.ensure_chunk(x, z);
         }
+        self.defer_born_light = false;
         remaining
+    }
+
+    pub fn is_light_dirty(&self, cx: i32, cz: i32) -> bool {
+        self.light_dirty.contains(&(cx, cz))
+    }
+
+    pub fn set_defer_born_light(&mut self, on: bool) {
+        self.defer_born_light = on;
+    }
+
+    /// Nearest missing chunk in the square (dist2, then x, then z —
+    /// deterministic), for the unified load-or-generate loop.
+    pub fn nearest_missing_chunk(&self, cx: i32, cz: i32, radius: i32) -> Option<(i32, i32)> {
+        let mut best: Option<(i64, i32, i32)> = None;
+        for dx in -radius..=radius {
+            for dz in -radius..=radius {
+                let (x, z) = (cx + dx, cz + dz);
+                if !self.chunks.contains_key(&(x, z)) {
+                    let d2 = (dx as i64) * (dx as i64) + (dz as i64) * (dz as i64);
+                    let cand = (d2, x, z);
+                    if best.map_or(true, |b| cand < b) {
+                        best = Some(cand);
+                    }
+                }
+            }
+        }
+        best.map(|(_, x, z)| (x, z))
     }
 
     pub fn loaded(&self, cx: i32, cz: i32) -> bool {
@@ -1539,7 +1664,10 @@ impl World {
         };
         self.chunks.insert((cx, cz), Chunk::from_data(data));
         self.dirty.remove(&(cx, cz));
-        self.recompute_light(cx, cz);
+        if !self.defer_born_light {
+            self.recompute_light(cx, cz);
+            self.light_dirty.remove(&(cx, cz));
+        }
         self.mark_light_dirty_neighborhood(cx, cz);
         true
     }
@@ -1553,6 +1681,17 @@ impl World {
     /// per cell — neighbours still go through `get_block`).
     pub fn chunk_data(&self, cx: i32, cz: i32) -> Option<&[u8]> {
         self.chunks.get(&(cx, cz)).map(|c| c.data.as_slice())
+    }
+
+    /// Blocks + light slices of a loaded chunk (mesher snapshot fast
+    /// path: array reads instead of a hash probe per cell). `None`
+    /// when the chunk is not loaded.
+    pub fn chunk_slices(&self, cx: i32, cz: i32) -> Option<ChunkSlices<'_>> {
+        self.chunks.get(&(cx, cz)).map(|c| ChunkSlices {
+            data: &c.data,
+            sky_light: &c.sky_light,
+            block_light: &c.block_light,
+        })
     }
 
     /// Topmost non-air Y index in a column (−1 when the chunk is not

@@ -230,6 +230,19 @@ pub enum Block {
     BedRedHeadEast,
 }
 
+/// 1:1 render layer of a block (Java `BlockRenderLayer`): drives which
+/// chunk buffer the mesher emits into and which pipeline draws it.
+/// `Solid` writes depth and never blends; `Cutout` alpha-tests
+/// (`fs_main_cutout` discards texels below 0.5) but still writes depth,
+/// so a chest/torch/door occludes its own far faces like Java;
+/// `Translucent` blends without depth writes (water, glass, ice only).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RenderLayer {
+    Solid,
+    Cutout,
+    Translucent,
+}
+
 impl Block {
     pub fn from_id(id: u8) -> Block {
         match id {
@@ -950,6 +963,22 @@ impl Block {
         }
     }
 
+    /// Java 1:1 render layer. Everything opaque is `Solid`; water,
+    /// glass and ice are the only `Translucent` blocks in this set;
+    /// every remaining non-opaque shape (chest, door, trapdoor, fence,
+    /// torch, lever, button, dust, plate, piston head, repeater,
+    /// comparator, bed, candle, wall) is `Cutout` — alpha-tested with
+    /// depth writes, never blended.
+    pub fn render_layer(self) -> RenderLayer {
+        if self.is_opaque() {
+            RenderLayer::Solid
+        } else if matches!(self, Block::Water | Block::Glass | Block::Ice) {
+            RenderLayer::Translucent
+        } else {
+            RenderLayer::Cutout
+        }
+    }
+
     pub fn is_opaque(self) -> bool {
         !matches!(
             self,
@@ -957,6 +986,18 @@ impl Block {
                 | Block::Glass
                 | Block::Water
                 | Block::Ice
+                | Block::OakSlab
+                | Block::OakSlabTop
+                | Block::CobbleSlab
+                | Block::CobbleSlabTop
+                | Block::OakStairsNorth
+                | Block::OakStairsSouth
+                | Block::OakStairsWest
+                | Block::OakStairsEast
+                | Block::CobbleStairsNorth
+                | Block::CobbleStairsSouth
+                | Block::CobbleStairsWest
+                | Block::CobbleStairsEast
                 | Block::OakFence
                 | Block::BirchFence
                 | Block::SpruceFence
@@ -1738,6 +1779,18 @@ impl Block {
                 Block::Glass
                     | Block::Ice
                     | Block::Leaves
+                    | Block::OakSlab
+                    | Block::OakSlabTop
+                    | Block::CobbleSlab
+                    | Block::CobbleSlabTop
+                    | Block::OakStairsNorth
+                    | Block::OakStairsSouth
+                    | Block::OakStairsWest
+                    | Block::OakStairsEast
+                    | Block::CobbleStairsNorth
+                    | Block::CobbleStairsSouth
+                    | Block::CobbleStairsWest
+                    | Block::CobbleStairsEast
                     | Block::OakFence
                     | Block::BirchFence
                     | Block::SpruceFence
@@ -1786,6 +1839,18 @@ impl Block {
                 | Block::Glass
                 | Block::Water
                 | Block::Ice
+                | Block::OakSlab
+                | Block::OakSlabTop
+                | Block::CobbleSlab
+                | Block::CobbleSlabTop
+                | Block::OakStairsNorth
+                | Block::OakStairsSouth
+                | Block::OakStairsWest
+                | Block::OakStairsEast
+                | Block::CobbleStairsNorth
+                | Block::CobbleStairsSouth
+                | Block::CobbleStairsWest
+                | Block::CobbleStairsEast
                 | Block::OakFence
                 | Block::BirchFence
                 | Block::SpruceFence

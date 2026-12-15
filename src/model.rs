@@ -476,6 +476,109 @@ pub fn water_fallback_elements(exposed: bool) -> Vec<ModelElement> {
     vec![el]
 }
 
+/// Slab fallback (vanilla `block/slab` template): bottom half
+/// `[0,0,0]-[16,8,16]` or top half `[0,8,0]-[16,16,16]`; side faces show
+/// the texture half that maps to the slab band (no vertical stretch).
+fn slab_element(block: Block, top: bool) -> ModelElement {
+    let tex = tile_path(block.tile(Face::North), "");
+    let (from, to, side_uv) = if top {
+        ([0.0, 8.0, 0.0], [16.0, 16.0, 16.0], [0.0, 0.0, 16.0, 8.0])
+    } else {
+        ([0.0, 0.0, 0.0], [16.0, 8.0, 16.0], [0.0, 8.0, 16.0, 16.0])
+    };
+    let mut el = box_element(from, to, tex);
+    // Face order Down, Up, North, South, West, East.
+    for idx in [2usize, 3, 4, 5] {
+        if let Some(face) = &mut el.faces[idx] {
+            face.uv = side_uv;
+        }
+    }
+    el
+}
+
+/// Stairs fallback (vanilla `block/stairs` template, straight shape):
+/// bottom slab plus a tall half toward the variant's direction (our
+/// variant names encode the ascend direction: `OakStairsEast` has its
+/// tall half on the east side). Corner shapes are not modelled (the
+/// palette has no corner variants).
+fn stairs_elements(block: Block) -> Vec<ModelElement> {
+    let tex = tile_path(block.tile(Face::North), "");
+    let upper = match block {
+        Block::OakStairsNorth | Block::CobbleStairsNorth => {
+            box_element([0.0, 8.0, 0.0], [16.0, 16.0, 8.0], tex)
+        }
+        Block::OakStairsSouth | Block::CobbleStairsSouth => {
+            box_element([0.0, 8.0, 8.0], [16.0, 16.0, 16.0], tex)
+        }
+        Block::OakStairsWest | Block::CobbleStairsWest => {
+            box_element([0.0, 8.0, 0.0], [8.0, 16.0, 16.0], tex)
+        }
+        _ => box_element([8.0, 8.0, 0.0], [16.0, 16.0, 16.0], tex),
+    };
+    vec![slab_element(block, false), upper]
+}
+
+/// Fence fallback (vanilla `block/fence_post` + `block/fence_side`):
+/// centre post `[6,0,6]-[10,16,10]` plus two bars per direction; the
+/// mesher's fence-connection rule emits an arm only toward a fence-like
+/// or opaque neighbour. Long faces carry the vanilla sub-rect UVs so
+/// the wood grain is not stretched over the thin bars.
+fn fence_elements(block: Block) -> Vec<ModelElement> {
+    let tex = tile_path(block.tile(Face::North), "");
+    let mut els = vec![box_element([6.0, 0.0, 6.0], [10.0, 16.0, 10.0], tex)];
+    // (from, to) per bar: north pair, south pair, east pair, west pair.
+    let bars: [([f32; 3], [f32; 3]); 8] = [
+        ([7.0, 12.0, 0.0], [9.0, 15.0, 9.0]),
+        ([7.0, 6.0, 0.0], [9.0, 9.0, 9.0]),
+        ([7.0, 12.0, 7.0], [9.0, 15.0, 16.0]),
+        ([7.0, 6.0, 7.0], [9.0, 9.0, 16.0]),
+        ([0.0, 12.0, 7.0], [9.0, 15.0, 9.0]),
+        ([0.0, 6.0, 7.0], [9.0, 9.0, 9.0]),
+        ([7.0, 12.0, 7.0], [16.0, 15.0, 9.0]),
+        ([7.0, 6.0, 7.0], [16.0, 9.0, 9.0]),
+    ];
+    for (i, (from, to)) in bars.iter().enumerate() {
+        let mut el = box_element(*from, *to, tex);
+        // Vanilla fence_side rects: top bar y 1..4, lower bar y 7..10
+        // along the bar's long faces; end cap + top/bottom [7,0,9,9].
+        let (long_a, long_b, cap): ([f32; 4], [f32; 4], [f32; 4]) = if i % 2 == 0 {
+            ([0.0, 1.0, 9.0, 4.0], [0.0, 1.0, 9.0, 4.0], [7.0, 1.0, 9.0, 4.0])
+        } else {
+            ([0.0, 7.0, 9.0, 10.0], [0.0, 7.0, 9.0, 10.0], [7.0, 7.0, 9.0, 10.0])
+        };
+        let _ = long_b;
+        let topbottom = [7.0, 0.0, 9.0, 9.0];
+        // Face order Down, Up, North, South, West, East.
+        let rects: [[f32; 4]; 6] = match i / 2 {
+            0 => [topbottom, topbottom, cap, long_a, long_a, long_a], // north arm
+            1 => [topbottom, topbottom, long_a, cap, long_a, long_a], // south arm
+            2 => [topbottom, topbottom, long_a, long_a, cap, long_a], // east arm
+            _ => [topbottom, topbottom, long_a, long_a, long_a, cap], // west arm
+        };
+        for (idx, rect) in rects.iter().enumerate() {
+            if let Some(face) = &mut el.faces[idx] {
+                face.uv = *rect;
+            }
+        }
+        els.push(el);
+    }
+    els
+}
+
+/// Wall fallback (vanilla `template_wall_post` + `template_wall_side`):
+/// post `[4,0,4]-[12,16,12]` plus one tall arm per direction to the cell
+/// edge; same mesher connection rule as fences.
+fn wall_elements(block: Block) -> Vec<ModelElement> {
+    let tex = tile_path(block.tile(Face::North), "");
+    vec![
+        box_element([4.0, 0.0, 4.0], [12.0, 16.0, 12.0], tex),
+        box_element([5.0, 0.0, 0.0], [11.0, 14.0, 8.0], tex),
+        box_element([5.0, 0.0, 8.0], [11.0, 14.0, 16.0], tex),
+        box_element([0.0, 0.0, 5.0], [8.0, 14.0, 11.0], tex),
+        box_element([8.0, 0.0, 5.0], [16.0, 14.0, 11.0], tex),
+    ]
+}
+
 /// Hardcoded fallback shapes (dimensions/textures/tints from the v0.7
 /// research table) used when no pack model resolves for `block`.
 /// Face textures are the atlas tile paths for the block's faces (via the
@@ -873,6 +976,18 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
             }
             els
         }
+        Block::OakSlab | Block::CobbleSlab => vec![slab_element(block, false)],
+        Block::OakSlabTop | Block::CobbleSlabTop => vec![slab_element(block, true)],
+        Block::OakStairsNorth
+        | Block::OakStairsSouth
+        | Block::OakStairsWest
+        | Block::OakStairsEast
+        | Block::CobbleStairsNorth
+        | Block::CobbleStairsSouth
+        | Block::CobbleStairsWest
+        | Block::CobbleStairsEast => stairs_elements(block),
+        Block::OakFence | Block::BirchFence | Block::SpruceFence => fence_elements(block),
+        Block::CobblestoneWall => wall_elements(block),
         _ => {
             // Full cube_all blocks (dirt, stone, planks, sand, glass,
             // bedrock, cobblestone, ores, TNT...): per-face textures
