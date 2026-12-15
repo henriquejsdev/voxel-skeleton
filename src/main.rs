@@ -183,10 +183,10 @@ fn ground_feet(world: &World, x: f32, z: f32) -> [f32; 3] {
     }
 }
 
-fn entity_preview_feet(world: &World, player: &Player) -> [f32; 3] {
+fn entity_preview_feet(world: &World, player: &Player, dist: f32) -> [f32; 3] {
     let (sin_yaw, cos_yaw) = player.yaw.sin_cos();
-    let ahead_x = player.pos[0] + sin_yaw * 3.0;
-    let ahead_z = player.pos[2] + cos_yaw * 3.0;
+    let ahead_x = player.pos[0] + sin_yaw * dist;
+    let ahead_z = player.pos[2] + cos_yaw * dist;
     let bx = ahead_x.floor() as i32;
     let bz = ahead_z.floor() as i32;
     [ahead_x, (world.height_at(bx, bz) + 1) as f32, ahead_z]
@@ -515,6 +515,42 @@ fn resolve_player_skin_image_from(
     })
 }
 
+/// Bakes the emissive eyes layer over the base sheet for the species
+/// whose jar renderer draws one (enderman, phantom — beta.5.6): the
+/// base textures carry only tiny white eye glints, the purple/cyan
+/// glow lives in `*_eyes.png`. Standard-over composite where the
+/// layer has alpha; returns the input unchanged for other kinds,
+/// missing layers, or size mismatches.
+fn composite_eyes_layer(
+    kind: EntityKind,
+    base: &DynamicImage,
+    pack_textures: &HashMap<String, DynamicImage>,
+) -> DynamicImage {
+    let keys: &[&str] = match kind {
+        EntityKind::Enderman => &["entity/enderman/enderman_eyes.png"],
+        EntityKind::Phantom => &["entity/phantom_eyes.png", "entity/phantom/phantom_eyes.png"],
+        _ => return base.clone(),
+    };
+    let Some(eyes) = keys.iter().find_map(|k| pack_textures.get(*k)) else {
+        return base.clone();
+    };
+    let mut out = base.to_rgba8();
+    let eyes = eyes.to_rgba8();
+    if out.dimensions() != eyes.dimensions() {
+        return base.clone();
+    }
+    for (dst, src) in out.pixels_mut().zip(eyes.pixels()) {
+        let a = src[3] as f32 / 255.0;
+        if a > 0.0 {
+            for c in 0..3 {
+                dst[c] = (src[c] as f32 * a + dst[c] as f32 * (1.0 - a)).round() as u8;
+            }
+            dst[3] = dst[3].max(src[3]);
+        }
+    }
+    DynamicImage::ImageRgba8(out)
+}
+
 /// Uploads every entity texture layer from the pack map (or a procedural
 /// solid-tint fallback per species when the pack lacks the key) and returns
 /// the real pixel size per `(kind, wool_layer)` for UV scaling in the
@@ -543,6 +579,7 @@ fn upload_entity_textures(
             });
             let size = match found {
                 Some(image) => {
+                    let image = &composite_eyes_layer(kind, image, pack_textures);
                     if wool_layer {
                         renderer.set_entity_texture_layer(kind, true, image)
                     } else {
@@ -994,7 +1031,7 @@ fn push_item_entity(
             stack.durability = stack.item.max_durability();
         }
     } else {
-        stack.count = stack.count.clamp(1, 64);
+        stack.count = stack.count.clamp(1, stack.item.max_stack());
         stack.durability = None;
     }
     items.push(ItemEntity {
@@ -1490,6 +1527,9 @@ struct Mob {
     size: u8,
     /// Generic per-species effect accumulator (witch regeneration).
     effect_timer: f32,
+    /// Debug hold (VOXEL_SUMMON captures): physics tick is a no-op so
+    /// the mob hovers in place for screenshots. Always false in play.
+    hold: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1979,6 +2019,11 @@ fn mob_move_axis(world: &World, mob: &mut Mob, axis: usize) -> bool {
 /// grounded and blocked, then gravity/drag after the move (the ordering
 /// that keeps the 0.42 jump apex at 1.2522 blocks - same as the player).
 fn mob_tick(world: &World, mob: &mut Mob) {
+    if mob.hold {
+        mob.vel = [0.0, 0.0, 0.0];
+        mob.on_ground = true;
+        return;
+    }
     let speed = match mob.state {
         MobState::Wander => MOB_WALK_PER_TICK,
         MobState::Follow => MOB_FOLLOW_PER_TICK,
@@ -2346,6 +2391,11 @@ fn update_mobs(
         }
         if m.swing_timer > 0.0 {
             m.swing_timer = (m.swing_timer - dt).max(0.0);
+        }
+        if m.hold {
+            // Debug hold (VOXEL_SUMMON captures): age only — no AI,
+            // flight steering, burning or attacks.
+            continue;
         }
         let dx = player_pos[0] - m.pos[0];
         let dz = player_pos[2] - m.pos[2];
@@ -2777,6 +2827,7 @@ fn try_spawn_mob(
             swing_timer: 0.0,
         size: mob_default_size(kind),
         effect_timer: 0.0,
+        hold: false,
     })
 }
 
@@ -2846,6 +2897,7 @@ fn make_mob(kind: EntityKind, pos: [f32; 3], yaw: f32) -> Mob {
         swing_timer: 0.0,
         size: mob_default_size(kind),
         effect_timer: 0.0,
+        hold: false,
     }
 }
 
@@ -2911,6 +2963,7 @@ fn try_spawn_hostile(
             swing_timer: 0.0,
         size: mob_default_size(kind),
         effect_timer: 0.0,
+        hold: false,
     })
 }
 
@@ -3648,6 +3701,39 @@ fn engine_yaw_matrix(yaw_deg: f32) -> Mat4 {
 /// rotation X→Y→Z about the pivot, model→engine `(x, 24−y, −z)/16`, body
 /// yaw, then the feet position), plus a part-space `offset` (the crouch
 /// translations).
+/// Held item a mob displays in its right hand (beta.5.6): jar species
+/// gear — skeleton-family bows, wither-skeleton stone sword,
+/// vindicator iron axe, pillager bow (crossbow stand-in; no crossbow
+/// item exists yet), zombie-family iron swords.
+fn mob_held_item(kind: EntityKind) -> Option<Item> {
+    match kind {
+        EntityKind::Skeleton
+        | EntityKind::Stray
+        | EntityKind::Bogged
+        | EntityKind::Pillager => Some(Item::Bow),
+        EntityKind::WitherSkeleton => Some(Item::StoneSword),
+        EntityKind::Vindicator => Some(Item::IronAxe),
+        EntityKind::Zombie | EntityKind::Husk | EntityKind::Drowned => Some(Item::IronSword),
+        _ => None,
+    }
+}
+
+/// Right-arm part index in `model_for(kind)` (held-item anchor).
+fn mob_right_arm_part(kind: EntityKind) -> Option<usize> {
+    match kind {
+        EntityKind::Zombie
+        | EntityKind::Husk
+        | EntityKind::Drowned
+        | EntityKind::Skeleton
+        | EntityKind::Stray
+        | EntityKind::Bogged
+        | EntityKind::WitherSkeleton => Some(2),
+        EntityKind::Vindicator => Some(3),
+        EntityKind::Pillager => Some(4),
+        _ => None,
+    }
+}
+
 fn player_part_matrix(
     pos: [f32; 3],
     yaw_deg: f32,
@@ -3777,12 +3863,13 @@ fn clone_atlas(atlas: &voxel_skeleton::texture::AtlasImage) -> voxel_skeleton::t
 
 /// Appends one flat item icon through `m` to `sprite` (the transparent
 /// pass). With the composed atlas available this emits the vanilla
-/// `builtin/generated` slab (jar `item/generated.json` parent): the
-/// sprite's alpha silhouette extruded one texel deep — front/back
-/// faces per solid texel plus side walls along silhouette edges, so
-/// handheld tools and flat items read as thin 3D objects in hand (and
-/// in third person) instead of a flat PNG quad. Without an atlas (or
-/// for a fully transparent tile) it falls back to the single quad.
+/// `builtin/generated` cuboids: the sprite's opaque texels greedy-
+/// meshed into maximal rectangles, each a 1-texel-thick box with the
+/// sprite rect front/back and edge texels around the rim (jar
+/// `ItemModelGenerator` mechanism; beta.5.6 rework — per-texel
+/// extrusion smeared the texture, a single slab showed only two
+/// floating planes). Without an atlas (or for a fully transparent
+/// tile) it falls back to the single quad.
 fn push_flat_item(
     m: &Mat4,
     item: Item,
@@ -3830,13 +3917,6 @@ fn push_flat_item(
         return;
     }
     let half_d = 1.0f32 / 32.0; // slab thickness: one texel (1/16)
-    let at = |tx: i32, ty: i32| -> bool {
-        if !(0..16).contains(&tx) || !(0..16).contains(&ty) {
-            false
-        } else {
-            solid[ty as usize][tx as usize]
-        }
-    };
     let mut quad = |corners: [[f32; 3]; 4], uvs: [[f32; 2]; 4], shade: f32| {
         let vs: Vec<Vertex> = corners
             .iter()
@@ -3850,61 +3930,80 @@ fn push_flat_item(
             .collect();
         sprite.extend_from_slice(&[vs[0], vs[1], vs[2], vs[0], vs[2], vs[3]]);
     };
-    for ty in 0..16i32 {
-        for tx in 0..16i32 {
-            if !at(tx, ty) {
+    // Vanilla `builtin/generated` cuboids (beta.5.6 rework): the jar's
+    // ItemModelGenerator greedy-meshes the sprite's opaque texels into
+    // maximal rectangles, each a 1-texel-thick cuboid — the chunky 3D
+    // look of held tools. (Earlier per-texel extrusion smeared the
+    // sprite and showed its hollow interior; a single full-sprite slab
+    // showed only front/back planes with transparent rims.)
+    let mut covered = [[false; 16]; 16];
+    for ty in 0..16usize {
+        for tx in 0..16usize {
+            if !solid[ty][tx] || covered[ty][tx] {
                 continue;
             }
+            let mut w = 1usize;
+            while tx + w < 16 && solid[ty][tx + w] && !covered[ty][tx + w] {
+                w += 1;
+            }
+            let mut h = 1usize;
+            'grow: while ty + h < 16 {
+                for x in tx..tx + w {
+                    if !solid[ty + h][x] || covered[ty + h][x] {
+                        break 'grow;
+                    }
+                }
+                h += 1;
+            }
+            for yy in ty..ty + h {
+                for xx in tx..tx + w {
+                    covered[yy][xx] = true;
+                }
+            }
             let x0 = -0.5 + tx as f32 / 16.0;
-            let x1 = x0 + 1.0 / 16.0;
+            let x1 = x0 + w as f32 / 16.0;
             let y1 = 0.5 - ty as f32 / 16.0;
-            let y0 = y1 - 1.0 / 16.0;
-            // Per-texel UV rect, inset a quarter texel per edge so
-            // neighbouring atlas tiles never bleed in.
-            let tu0 = u0 + (tx as f32 + 0.25) / 16.0 * (u1 - u0);
-            let tu1 = u0 + (tx as f32 + 0.75) / 16.0 * (u1 - u0);
-            let tv0 = v0 + (ty as f32 + 0.25) / 16.0 * (v1 - v0);
-            let tv1 = v0 + (ty as f32 + 0.75) / 16.0 * (v1 - v0);
-            // Front (+Z) and back (−Z) faces.
+            let y0 = y1 - h as f32 / 16.0;
+            let tu0 = u0 + tx as f32 / 16.0 * (u1 - u0);
+            let tu1 = u0 + (tx + w) as f32 / 16.0 * (u1 - u0);
+            let tv0 = v0 + ty as f32 / 16.0 * (v1 - v0);
+            let tv1 = v0 + (ty + h) as f32 / 16.0 * (v1 - v0);
             quad(
                 [[x0, y1, half_d], [x1, y1, half_d], [x1, y0, half_d], [x0, y0, half_d]],
                 [[tu0, tv0], [tu1, tv0], [tu1, tv1], [tu0, tv1]],
                 1.0,
-            );
+            ); // front (+Z)
             quad(
                 [[x1, y1, -half_d], [x0, y1, -half_d], [x0, y0, -half_d], [x1, y0, -half_d]],
                 [[tu1, tv0], [tu0, tv0], [tu0, tv1], [tu1, tv1]],
                 0.8,
-            );
-            // Side walls along silhouette edges (neighbour empty).
-            if !at(tx - 1, ty) {
-                quad(
-                    [[x0, y0, -half_d], [x0, y1, -half_d], [x0, y1, half_d], [x0, y0, half_d]],
-                    [[tu0, tv1], [tu0, tv0], [tu0, tv0], [tu0, tv1]],
-                    0.7,
-                );
-            }
-            if !at(tx + 1, ty) {
-                quad(
-                    [[x1, y1, -half_d], [x1, y0, -half_d], [x1, y0, half_d], [x1, y1, half_d]],
-                    [[tu1, tv0], [tu1, tv1], [tu1, tv1], [tu1, tv0]],
-                    0.7,
-                );
-            }
-            if !at(tx, ty - 1) {
-                quad(
-                    [[x0, y1, -half_d], [x1, y1, -half_d], [x1, y1, half_d], [x0, y1, half_d]],
-                    [[tu0, tv0], [tu1, tv0], [tu1, tv0], [tu0, tv0]],
-                    0.7,
-                );
-            }
-            if !at(tx, ty + 1) {
-                quad(
-                    [[x1, y0, -half_d], [x0, y0, -half_d], [x0, y0, half_d], [x1, y0, half_d]],
-                    [[tu1, tv1], [tu0, tv1], [tu0, tv1], [tu1, tv1]],
-                    0.7,
-                );
-            }
+            ); // back (−Z, mirrored)
+            // Rim walls sampling the cuboid's edge texels.
+            let eu = 0.5 / 16.0;
+            let lu = tu0 + eu * (u1 - u0);
+            let ru = tu1 - eu * (u1 - u0);
+            let tv = tv0 + eu * (v1 - v0);
+            let bv = tv1 - eu * (v1 - v0);
+            quad(
+                [[x0, y0, -half_d], [x0, y1, -half_d], [x0, y1, half_d], [x0, y0, half_d]],
+                [[lu, tv1], [lu, tv0], [lu, tv0], [lu, tv1]],
+                0.7,
+            ); // left
+            quad(
+                [[x1, y1, -half_d], [x1, y0, -half_d], [x1, y0, half_d], [x1, y1, half_d]],
+                [[ru, tv0], [ru, tv1], [ru, tv1], [ru, tv0]],
+                0.7,
+            ); // right
+            quad(
+                [[x0, y1, -half_d], [x1, y1, -half_d], [x1, y1, half_d], [x0, y1, half_d]],
+                [[tu0, tv], [tu1, tv], [tu1, tv], [tu0, tv]],
+                0.85,
+            ); // top
+            quad(
+                [[x1, y0, -half_d], [x0, y0, -half_d], [x0, y0, half_d], [x1, y0, half_d]],
+                [[tu1, bv], [tu0, bv], [tu0, bv], [tu1, bv]],
+                0.6,
+            ); // bottom
         }
     }
 }
@@ -3971,9 +4070,9 @@ fn quick_move_stack(
         if let Some(stack) = slot {
             if stack.item == moving.item
                 && stack.durability.is_none()
-                && stack.count < voxel_skeleton::inventory::MAX_STACK
+                && stack.count < moving.item.max_stack()
             {
-                let add = (voxel_skeleton::inventory::MAX_STACK - stack.count).min(moving.count);
+                let add = (moving.item.max_stack() - stack.count).min(moving.count);
                 stack.count += add;
                 moving.count -= add;
                 moved_any = true;
@@ -4461,9 +4560,11 @@ fn build_block_models(packs: &[PathBuf]) -> HashMap<Block, ResolvedModel> {
         let block = Block::from_id(id);
         let canonical = block.canonical_name();
         let key = canonical.strip_prefix("minecraft:").unwrap_or(canonical);
-        if let Some(model) =
-            resolve_block_model(blockstates.get(key).map(|s| s.as_str()), &models)
-        {
+        if let Some(model) = resolve_block_model(
+            blockstates.get(key).map(|s| s.as_str()),
+            &models,
+            block,
+        ) {
             resolved.insert(block, model);
         }
     }
@@ -6273,15 +6374,23 @@ impl App {
             // screenshot verification of new species.
             static SUMMONED: std::sync::atomic::AtomicBool =
                 std::sync::atomic::AtomicBool::new(false);
-            if !SUMMONED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            // Gate on the boot being done + player grounded: firing on
+            // the first ticks (mid-load) drops the mob through
+            // not-yet-generated terrain (beta.5.6 capture fix).
+            if self.boot_stage >= 6
+                && self.player.on_ground
+                && !SUMMONED.swap(true, std::sync::atomic::Ordering::Relaxed)
+            {
                 if let Ok(name) = std::env::var("VOXEL_SUMMON") {
                     if let Some(kind) = mob_kind_from_command(&name) {
-                        let feet = entity_preview_feet(&self.world, &self.player);
-                        self.mobs.push(make_mob(
-                            kind,
-                            feet,
-                            self.player.yaw.to_degrees(),
-                        ));
+                        // Hover 3 blocks ahead at the player's feet
+                        // level (hold = no physics): cliff-edge spawns
+                        // otherwise drop out of frame before the shot.
+                        let mut feet = entity_preview_feet(&self.world, &self.player, 3.0);
+                        feet[1] = self.player.pos[1];
+                        let mut mob = make_mob(kind, feet, self.player.yaw.to_degrees() + 180.0);
+                        mob.hold = true;
+                        self.mobs.push(mob);
                     }
                 }
             }
@@ -7667,6 +7776,7 @@ impl App {
                                 swing_timer: 0.0,
                                 size: mob_default_size(k),
                                 effect_timer: 0.0,
+        hold: false,
                             });
                         }
                     }
@@ -11073,9 +11183,11 @@ impl App {
         // also clear on world switch.
         let tick_el = stream_t0.elapsed();
         let mut entity_preview: Vec<(EntityKind, Vec<voxel_skeleton::mesher::Vertex>, Option<Vec<voxel_skeleton::mesher::Vertex>>)> = Vec::new();
+        // Mob held-item sprites (beta.5.6), merged into the item passes.
+        let mut mob_held_sprite: Vec<voxel_skeleton::mesher::Vertex> = Vec::new();
         if self.screen().is_none() {
             if let Some(kind) = self.entity_preview {
-                let pos = entity_preview_feet(&self.world, &self.player);
+                let pos = entity_preview_feet(&self.world, &self.player, 3.0);
                 let cell = entity_light_cell(pos, mob_dims(kind, mob_default_size(kind)).0);
                 let light = [
                     self.world.light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,
@@ -11088,8 +11200,11 @@ impl App {
                         .map(|&(w, h)| (w as u16, h as u16))
                         .unwrap_or_else(|| kind.texture_size())
                 };
-                let base =
+                let mut base =
                     build_entity_layer_mesh(kind, pos, yaw_deg, light, false, real_size(false));
+                if kind == EntityKind::WitherSkeleton {
+                    scale_vertices_about_axes(&mut base, pos, [1.2, 1.2, 1.2]);
+                }
                 let wool = if kind == EntityKind::Sheep {
                     Some(build_entity_layer_mesh(
                         kind,
@@ -11125,8 +11240,21 @@ impl App {
                 let anim = AnimState {
                     walk_pos: m.anim_pos,
                     walk_speed: m.anim_speed,
-                    // Jar attackAnim progress over the 6-tick WHACK.
-                    swing: if m.swing_timer > 0.0 {
+                    // Jar attackAnim progress over the 6-tick WHACK;
+                    // skeleton/pillager instead feed the bow/crossbow
+                    // draw progress over the shot cooldown (jar
+                    // attackTime — beta.5.6 use animations).
+                    swing: if matches!(
+                        m.kind,
+                        EntityKind::Skeleton
+                            | EntityKind::Stray
+                            | EntityKind::Bogged
+                            | EntityKind::Pillager
+                    ) && m.state == MobState::Chase
+                    {
+                        let total = if m.kind == EntityKind::Pillager { 2.2 } else { 2.0 };
+                        1.0 - (m.attack_cooldown / total).clamp(0.0, 1.0)
+                    } else if m.swing_timer > 0.0 {
                         1.0 - m.swing_timer / 0.3
                     } else {
                         0.0
@@ -11175,13 +11303,66 @@ impl App {
                 } else {
                     None
                 };
-                // Slime-family visual size (hitbox comes from
-                // mob_dims; the jar model is authored at size 4).
+                // Slime-family visual size + hop squash: the jar cubes
+                // are authored 8px (0.5 block) and scaled to the
+                // 0.51·size hitbox (beta.5.6); the squash breathes with
+                // the hop cycle (walk phase), taller when stretched.
                 if matches!(m.kind, EntityKind::Slime | EntityKind::MagmaCube) {
-                    let s = m.size as f32 / 4.0;
-                    if (s - 1.0).abs() > 1e-4 {
-                        scale_vertices_about_axes(&mut base, m.pos, [s, s, s]);
-                    }
+                    let s = m.size as f32 * 1.02;
+                    let ph2 = (m.anim_pos * 0.6662 * 2.0).sin();
+                    let sy = 1.0 + 0.18 * ph2 * m.anim_speed;
+                    let sxz = 1.0 - 0.09 * ph2 * m.anim_speed;
+                    scale_vertices_about_axes(&mut base, m.pos, [s * sxz, s * sy, s * sxz]);
+                }
+                // Wither skeleton: jar layer scaling ×1.2 over the
+                // skeleton geometry (beta.5.6).
+                if m.kind == EntityKind::WitherSkeleton {
+                    scale_vertices_about_axes(&mut base, m.pos, [1.2, 1.2, 1.2]);
+                }
+                // Held item in the right hand (beta.5.6): same chain as
+                // the remote player's held pass, anchored on the mob's
+                // right-arm part (pivot + pose rotation).
+                if let (Some(held), Some(arm)) =
+                    (mob_held_item(m.kind), mob_right_arm_part(m.kind))
+                {
+                    let pivot = voxel_skeleton::entity::model_for(m.kind).parts[arm].pivot;
+                    let base_m = mat_chain(&[
+                        player_part_matrix(
+                            m.pos,
+                            yaw_deg,
+                            pivot,
+                            pose[arm],
+                            pose_offsets[arm],
+                        ),
+                        mat_rot_x(-90f32.to_radians()),
+                        mat_rot_y(180f32.to_radians()),
+                        mat_translate(1.0, 2.0, -10.0),
+                    ]);
+                    let mm = mat_mul(
+                        base_m,
+                        match held {
+                            Item::Bow => mat_chain(&[
+                                mat_translate(-1.0, -2.0, 2.5),
+                                mat_rot_x(-80f32.to_radians()),
+                                mat_rot_y(260f32.to_radians()),
+                                mat_rot_z(-40.0f32.to_radians()),
+                                mat_scale(16.0 * 0.9),
+                            ]),
+                            _ => mat_chain(&[
+                                mat_translate(0.0, 4.0, 0.5),
+                                mat_rot_y(-90f32.to_radians()),
+                                mat_rot_z(55f32.to_radians()),
+                                mat_scale(16.0 * 0.85),
+                            ]),
+                        },
+                    );
+                    push_flat_item(
+                        &mm,
+                        held,
+                        light,
+                        &mut mob_held_sprite,
+                        self.atlas_image.as_ref(),
+                    );
                 }
                 if m.death_timer > 0.0 {
                     // Jar `LivingEntityRenderer.setupRotations`: tip by
@@ -11537,12 +11718,14 @@ impl App {
                 })
                 .collect()
         };
-        let (mut item_cubes, mut item_sprites) = build_item_entity_vertices(&item_draws);
+        let (mut item_cubes, mut item_sprites) =
+            build_item_entity_vertices(&item_draws, &self.item_quads);
         // Third-person held items ride the same atlas passes.
         item_cubes.extend_from_slice(&held_cube);
         item_sprites.extend_from_slice(&held_sprite);
         item_cubes.extend_from_slice(&remote_cube);
         item_sprites.extend_from_slice(&remote_sprite);
+        item_sprites.extend_from_slice(&mob_held_sprite);
         // Particles ride the flat-item transparent pass; billboards face
         // the player look (exact in first person, approximate in third).
         {
@@ -11746,6 +11929,9 @@ impl App {
                     .unwrap_or(f32::INFINITY);
                 ((ticker_ticks + 0.5) / delay_ticks).clamp(0.0, 1.0)
             },
+            attack_target_living: self
+                .aim_mob()
+                .map_or(false, |i| self.mobs[i].health > 5.0),
             xp_level,
             xp_progress,
             fov: self.options.fov,
@@ -12520,7 +12706,7 @@ mod tests {
         let world = World::new(DEFAULT_SEED);
         // yaw 0 = +Z: 3 ahead of (8.5, *, 8.5) is (8.5, *, 11.5), column (8, 11).
         let player = Player::new([8.5, 0.0, 8.5]);
-        let feet = entity_preview_feet(&world, &player);
+        let feet = entity_preview_feet(&world, &player, 3.0);
         assert!((feet[0] - 8.5).abs() < 1e-4);
         assert!((feet[2] - 11.5).abs() < 1e-4);
         assert_eq!(feet[1], (world.height_at(8, 11) + 1) as f32);
@@ -12528,7 +12714,7 @@ mod tests {
         // yaw +90deg = +X: 3 ahead is (11.5, *, 8.5), column (11, 8).
         let mut east = Player::new([8.5, 0.0, 8.5]);
         east.yaw = std::f32::consts::FRAC_PI_2;
-        let feet = entity_preview_feet(&world, &east);
+        let feet = entity_preview_feet(&world, &east, 3.0);
         assert!((feet[0] - 11.5).abs() < 1e-4);
         assert!((feet[2] - 8.5).abs() < 1e-4);
         assert_eq!(feet[1], (world.height_at(11, 8) + 1) as f32);
@@ -14254,9 +14440,9 @@ mod tests {
 
     #[test]
     fn flat_item_extrudes_its_alpha_silhouette() {
-        // Vanilla `builtin/generated` slab (v0.35.1): solid texels get
-        // front+back faces one texel apart, silhouette edges get side
-        // walls; a transparent tile falls back to the single quad.
+        // Vanilla `builtin/generated` cuboids (beta.5.6): opaque texels
+        // greedy-meshed into maximal rectangles, each a 1-texel-thick
+        // box; a transparent tile falls back to the single quad.
         let mut atlas = voxel_skeleton::texture::generate_atlas(0);
         // Stick tile (13) at col 13, row 0: left half opaque.
         for ty in 0..16u32 {
@@ -14273,10 +14459,9 @@ mod tests {
             &mut verts,
             Some(&atlas),
         );
-        // 128 solid texels * (front+back) = 256 quads = 1536 verts,
-        // plus side walls: west border 16 + east border 16 + north 8
-        // + south 8 = 48 quads = 288 verts.
-        assert_eq!(verts.len(), 1536 + 288, "extruded slab vertex count");
+        // The 8x16 solid half greedy-meshes into ONE cuboid:
+        // front+back+4 rim walls = 6 quads = 36 verts.
+        assert_eq!(verts.len(), 36, "greedy cuboid vertex count");
         // Slab thickness: |z| == 1/32 everywhere (identity matrix).
         assert!(
             verts.iter().all(|v| (v.pos[2].abs() - 1.0 / 32.0).abs() < 1e-6),
@@ -14827,6 +15012,7 @@ mod tests {
             swing_timer: 0.0,
             size: mob_default_size(kind),
             effect_timer: 0.0,
+        hold: false,
         }
     }
 

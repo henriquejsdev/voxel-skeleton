@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the title footer and the F3
 /// debug overlay (kept in sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.5.5";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.5.6";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -1479,6 +1479,10 @@ pub struct MenuUiState<'a> {
     /// vanilla attack indicator's full state). main derives it from
     /// its attack ticker; 1.0 when never attacked.
     pub attack_progress: f32,
+    /// A living mob sits under the crosshair at full charge (jar
+    /// `Gui.renderCrosshair`: the "full" attack-indicator sprite shows
+    /// only then — beta.5.6 fix for it painting permanently).
+    pub attack_target_living: bool,
     /// Total-XP level and progress into it (0..1), derived by
     /// [`level_from_total_xp`]; drives the HUD XP bar.
     pub xp_level: u32,
@@ -2963,7 +2967,7 @@ impl GameMenu {
             let u = frame_scale.max(0.1);
             match &self.hud_sprites.attack_indicator {
                 Some([background, progress_tex, full]) => {
-                    if progress >= 1.0 {
+                    if progress >= 1.0 && state.attack_target_living {
                         let rect = Rect::from_center_size(center, Vec2::splat(16.0 * u));
                         painter.image(full.id(), rect, full_uv, Color32::WHITE);
                     } else {
@@ -3114,9 +3118,9 @@ impl GameMenu {
                     if stack.item.is_tool() {
                         paint_durability_bar(&painter, icon_rect, stack);
                     } else if stack.count > 1 {
-                        let pos = icon_rect.right_bottom() - Vec2::new(2.0, 1.0);
+                        let pos = item_count_pos(icon_rect);
                         let font =
-                            egui::FontId::proportional((icon_rect.height() * 0.5).clamp(9.0, 14.0));
+                            egui::FontId::proportional((icon_rect.height() * 0.5).clamp(7.0, 24.0));
                         painter.text(
                             pos + Vec2::new(1.0, 1.0),
                             Align2::RIGHT_BOTTOM,
@@ -10674,6 +10678,7 @@ mod tests {
             food: 20,
             air_supply: HUD_MAX_AIR,
             attack_progress: 1.0,
+            attack_target_living: false,
             xp_level: 0,
             xp_progress: 0.0,
             fov: 70,

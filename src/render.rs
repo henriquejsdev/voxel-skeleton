@@ -21,7 +21,7 @@ use wgpu::util::DeviceExt;
 use voxel_skeleton::block::{Block, Face};
 use voxel_skeleton::entity::EntityKind;
 use voxel_skeleton::inventory::Item;
-use voxel_skeleton::mesher::{MeshData, Vertex};
+use voxel_skeleton::mesher::{ItemQuad, MeshData, Vertex};
 use voxel_skeleton::raycast::RayHit;
 use voxel_skeleton::texture::{
     atlas_uv, AtlasImage, TexImage, DESTROY_STAGES, DESTROY_TILE_PX,
@@ -83,20 +83,23 @@ pub(crate) fn item_bob_offset(age: f32) -> f32 {
 }
 
 /// Builds world-space vertices for every item draw, split by pipeline:
-/// block items become a spinning mini cube sampling the *atlas* face
-/// tiles (`Block::tile(face)`, drawn with the opaque world pass on the
-/// atlas bind group — the entity-texture cache is keyed by species and
-/// has no atlas entry, so block items deliberately do NOT go through
-/// the entity-mesh path), and flat items become a vertical quad
+/// block items become their real block model (beta.5.6: the per-block
+/// `ItemQuad` cache from `mesher::block_item_quads` — slabs stay slabs,
+/// stairs stay stairs; missing/empty entries fall back to the spinning
+/// unit mini-cube sampling the atlas face tiles), drawn with the opaque
+/// world pass on the atlas bind group; flat items become a vertical quad
 /// spinning around Y sampling `Item::icon_tile()` (the same tile path
 /// the HUD uses), drawn double-sided (all pipelines here cull nothing)
 /// with the transparent pass so atlas alpha shows through. `Water`
 /// block items fall back to the flat sprite (a water cube reads wrong
-/// and water items cannot normally exist in an inventory). Glass cubes
+/// and water items cannot normally exist in an inventory). Glass items
 /// keep their shape but join the transparent list (alpha tiles).
 /// Rendering
 /// position = physics centre + bob offset; spin is a pure Y rotation.
-pub fn build_item_entity_vertices(items: &[ItemDraw]) -> (Vec<Vertex>, Vec<Vertex>) {
+pub fn build_item_entity_vertices(
+    items: &[ItemDraw],
+    block_quads: &HashMap<Block, Vec<ItemQuad>>,
+) -> (Vec<Vertex>, Vec<Vertex>) {
     // Unit-cube face corners (same table/order as mesher::FACES) with
     // per-face shade, so mini cubes shade like full blocks.
     const CUBE_FACES: [(Face, f32, [[f32; 3]; 4]); 6] = [
@@ -130,6 +133,34 @@ pub fn build_item_entity_vertices(items: &[ItemDraw]) -> (Vec<Vertex>, Vec<Verte
         };
         match draw.item {
             Item::Block(block) if block != Block::Water => {
+                // Real block model when the cache has one (beta.5.6);
+                // quads are block-centred metres, scaled to the drop
+                // size below. Empty/missing -> unit-cube fallback.
+                if let Some(quads) = block_quads.get(&block).filter(|q| !q.is_empty()) {
+                    for q in quads {
+                        let mut quad = [Vertex::default(); 4];
+                        for i in 0..4 {
+                            let local = [
+                                q.corners[i][0] * ITEM_CUBE_SIZE,
+                                q.corners[i][1] * ITEM_CUBE_SIZE,
+                                q.corners[i][2] * ITEM_CUBE_SIZE,
+                            ];
+                            quad[i] = Vertex {
+                                pos: rot(local),
+                                uv: q.uvs[i],
+                                shade: q.shade,
+                                light: draw.light,
+                            };
+                        }
+                        let tris = [quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]];
+                        if block == Block::Glass {
+                            sprites.extend_from_slice(&tris);
+                        } else {
+                            cubes.extend_from_slice(&tris);
+                        }
+                    }
+                    continue;
+                }
                 for &(face, shade, corners) in &CUBE_FACES {
                     let (u0, v0, u1, v1) = atlas_uv(block.tile(face));
                     let uvs = [[u0, v0], [u0, v1], [u1, v1], [u1, v0]];
@@ -2649,7 +2680,7 @@ mod tests {
             age: 0.0,
             light: [1.0, 1.0],
         };
-        let (cubes, sprites) = build_item_entity_vertices(std::slice::from_ref(&draw));
+        let (cubes, sprites) = build_item_entity_vertices(std::slice::from_ref(&draw), &HashMap::new());
         assert!(cubes.is_empty(), "flat apple must not build a cube");
         assert_eq!(sprites.len(), 6, "one quad = 6 vertices");
         let (u0, v0, u1, v1) = atlas_uv(Item::Apple.icon_tile());
@@ -2667,7 +2698,7 @@ mod tests {
         let age_q = std::f32::consts::FRAC_PI_2 / ITEM_SPIN_SPEED;
         assert!((item_spin_angle(age_q) - std::f32::consts::FRAC_PI_2).abs() < 1e-4);
         let rotated = ItemDraw { age: age_q, ..draw };
-        let (_, sprites2) = build_item_entity_vertices(std::slice::from_ref(&rotated));
+        let (_, sprites2) = build_item_entity_vertices(std::slice::from_ref(&rotated), &HashMap::new());
         let x_range2 = sprites2.iter().map(|v| v.pos[0]).fold(f32::MIN, f32::max)
             - sprites2.iter().map(|v| v.pos[0]).fold(f32::MAX, f32::min);
         let z_range2 = sprites2.iter().map(|v| v.pos[2]).fold(f32::MIN, f32::max)
@@ -2688,7 +2719,7 @@ mod tests {
             age: 0.0,
             light: [0.5, 0.0],
         };
-        let (cubes, sprites) = build_item_entity_vertices(std::slice::from_ref(&draw));
+        let (cubes, sprites) = build_item_entity_vertices(std::slice::from_ref(&draw), &HashMap::new());
         assert!(sprites.is_empty(), "block item must not build a sprite");
         assert_eq!(cubes.len(), 36, "6 faces x 2 triangles x 3 vertices");
         let tiles: Vec<u16> = cubes
@@ -2725,7 +2756,7 @@ mod tests {
             age: 0.0,
             light: [1.0, 1.0],
         };
-        let (cubes, sprites) = build_item_entity_vertices(std::slice::from_ref(&draw));
+        let (cubes, sprites) = build_item_entity_vertices(std::slice::from_ref(&draw), &HashMap::new());
         assert!(cubes.is_empty(), "glass must not draw opaque-solid");
         assert_eq!(sprites.len(), 36, "glass keeps cube shape on transparent pass");
     }

@@ -1,0 +1,54 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.5.6",
+    "previous_version": "1.0.0-beta.5.5",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "CF3B11A56A244ABA0254AC0B3E6F1C502488C0272105AD2763FDFACC7280294D",
+        "bytes": 31092290,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Modelos oficiais de todos os mobs (beta.5.6, extraidos do jar 1.21.11 via CFR): enderman alto (membros 2x30, cabeca em -13), warden 128px (corpo, ribcage, tendrils, bracos 8x28), bruxa (cabeca 8x10, nariz+mole, chapeu em 4 segmentos inclinados, robe), illagers (cabeca 8x10, unibrow/chapeu, robe, bracos 4x12), esqueleto de membros finos 2px, wither skeleton = esqueleto x1.2 (escala do registro de layer do jar), phantom segmentado (asas em 2 falanges, cauda em 2), slime com cubo interno+olhos+boca, magma cube em 8 camadas + inside cube, zumbi com overlays removidos.",
+        "Olhos emissivos (beta.5.6): camadas *_eyes.png do enderman e do phantom compostas sobre a base no upload (chaves nos dois layouts, jar e 26.x) — olhos roxos/ciano brilhantes como no jar.",
+        "Itens na mao dos mobs (beta.5.6): esqueleto/stray/bogged com arco, wither com espada de pedra, vindicator com machado de ferro, pillager com arco (stand-in de besta), zumbis com espada de ferro — ancorados no pulso do braco direito com pose. Animacoes de uso: puxar o arco (progresso do cooldown alimenta o dip do jar), carregar a besta (bracos abertos ±135°), machadada do vindicator (arco do swing).",
+        "Rotacoes de blockstate (beta.5.6): variantes escolhidas pelas propriedades facing/half/open do bloco (helpers de familia + sufixo do nome); rotacao x/y da geometria aplicada nos elementos resolvidos do pack (escadas/pistons de pack agora orientam certo). uvlock nao tratado (diferenca so no sentido do grao da textura).",
+        "Drops de bloco com modelo real (beta.5.6): itens de bloco no chao usam os ItemQuads do modelo do pack/fallback (laje cai como laje) em vez de cubo unitario.",
+        "Itens 2D em 3D como no jar (beta.5.6): a extrusao por-texel foi substituida pelo meshing guloso do ItemModelGenerator — cuboides maximos da silhueta com frente/verso e bordas, igual as ferramentas na mao no jar.",
+        "HUD (beta.5.6): stacks fieis ao jar (ferramentas/arco/isqueiro = 1, perola do enderman = 16, resto 64) aplicados em add/merge/clamp/salvamento; contador da hotbar na posicao vanilla (item_count_pos tambem no HUD); indicador de mira so mostra o sprite \"full\" com alvo vivo >5hp na mira (logica do Gui.k do jar), barra de progresso enquanto carrega.",
+        "Aliases de textura 26.x para witch/phantom (entity/witch/witch.png, entity/phantom/phantom.png) — packs novos carregam sem fallback tint."
+    ],
+    "mechanics_note": "Empilha beta.5.5 (ferramentas/blocos/atlas), beta.5.4 (camera), beta.5.3 (geracao), beta.5.2 (boot), beta.5.1 (gpu), beta.5 (cavernas+farlands).",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 401,
+        "bin": 184,
+        "total": 585
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites verdes (lib 401 + bin 184 em release). Capturas em mundo novo (beta56-freshworld): warden, enderman (olhos roxos), bruxa (chapeu, bracos cruzados), pillager, vindicator (machado), skeleton (membros finos+arco), wither skeleton, phantom — geometrias conferidas pelo olho."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room: geometrias/poses transcritas das classes de modelo do jar cliente 1.21.11 (CFR): EndermanModel, WardenModel, WitchModel, IllagerModel, SkeletonModel, PhantomModel, SlimeModel, MagmaCubeModel, VillagerModel. Crossed-arms do illager continua omitido (builder sem visibilidade por parte; bracos separados vencem)."
+    ],
+    "known_limitations": [
+        "Animacao de beber poco da bruxa e poses de cast do evoker nao modeladas; besta do pillager usa o item arco (sem item crossbow no roster); uvlock de blockstate nao tratado; GL nativo segue adiado; aquiferos/surface system/features/carvers/estruturas ficam pra beta.6."
+    ],
+    "roadmap": [
+        "beta.6: aquiferos, preliminary surface level, surface system, features, veios de ore, carvers; estruturas; multiplayer Java<->Rust"
+    ]
+}

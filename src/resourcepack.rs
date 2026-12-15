@@ -426,6 +426,11 @@ fn needed_texture_keys() -> HashSet<&'static str> {
     keys.insert("block/water.png");
     // Chest entity sheet, cut into block tiles 116-119 by compose_atlas.
     keys.insert("entity/chest/normal.png");
+    // Emissive eyes layers, composited over the base sheet at upload
+    // (upload_entity_textures): enderman + phantom (beta.5.6).
+    keys.insert("entity/enderman/enderman_eyes.png");
+    keys.insert("entity/phantom_eyes.png");
+    keys.insert("entity/phantom/phantom_eyes.png");
     keys.extend(GUI_BUTTON_TEXTURE_KEYS.iter().copied());
     keys.extend(HUD_TEXTURE_KEYS.iter().copied());
     keys.extend(CONTAINER_TEXTURE_KEYS.iter().copied());

@@ -145,6 +145,10 @@ impl EntityKind {
             EntityKind::Pig => &["entity/pig/pig_temperate.png"],
             EntityKind::Cow => &["entity/cow/cow_temperate.png"],
             EntityKind::Chicken => &["entity/chicken/chicken_temperate.png"],
+            // beta.5.6: 26.x moved witch/phantom into per-species
+            // folders (jar 1.21.11 has them flat at entity/*.png).
+            EntityKind::Witch => &["entity/witch/witch.png"],
+            EntityKind::Phantom => &["entity/phantom/phantom.png"],
             _ => &[],
         }
     }
@@ -482,31 +486,286 @@ fn face_rects_px(b: &EntityBox) -> [[f32; 4]; 6] {
 
 /// The literal temperate model tables for `kind` (research §3/§4/§6/§7).
 /// Cold/warm variants (§8) are intentionally not included in this slice.
-/// Player geometry stripped for the 64×32 skeleton-family sheets
-/// (beta.5.4 audit): overlay parts (hat/jacket/sleeves/pants at
-/// odd indices) dropped; left arm/leg sample their right-side
-/// regions mirrored, as the jar skeleton models do.
-fn skeleton_family_model() -> EntityModel {
+/// Jar `SkeletonModel.createBodyLayer` (`hfg.f`, beta.5.6): the
+/// humanoid base (head 8³@(0,0), body 8×12×4@(16,16)) with thin 2px
+/// arms (`texOffs(40,16)`, box 2×12×2 at (-1,-2,-1)) and legs
+/// (`texOffs(0,16)`, box 2×12×2 at (-1,0,-1)); left limbs reuse the
+/// right-side regions mirrored. 64×32 sheet, 6 parts.
+fn skeleton_model() -> EntityModel {
+    let arm = |mirror: bool| bx([-1.0, -2.0, -1.0], [2.0, 12.0, 2.0], [40, 16, 48, 30], mirror);
+    let leg = |mirror: bool| bx([-1.0, 0.0, -1.0], [2.0, 12.0, 2.0], [0, 16, 8, 30], mirror);
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, 0.0, 0.0],
+                NO_ROT,
+                vec![bx([-4.0, -8.0, -4.0], [8.0, 8.0, 8.0], [0, 0, 32, 16], false)],
+            ), // head
+            part(
+                [0.0, 0.0, 0.0],
+                NO_ROT,
+                vec![bx([-4.0, 0.0, -2.0], [8.0, 12.0, 4.0], [16, 16, 40, 32], false)],
+            ), // body
+            part([-5.0, 2.0, 0.0], NO_ROT, vec![arm(false)]), // right_arm
+            part([5.0, 2.0, 0.0], NO_ROT, vec![arm(true)]),  // left_arm
+            part([-2.0, 12.0, 0.0], NO_ROT, vec![leg(false)]), // right_leg
+            part([2.0, 12.0, 0.0], NO_ROT, vec![leg(true)]),  // left_leg
+        ],
+    }
+}
+
+/// Wither skeleton (beta.5.6): the jar registers the wither layer as
+/// the skeleton layer scaled ×1.2 (`hdp.scaling(1.2)` in the layer
+/// registry). The geometry is therefore the skeleton's verbatim; the
+/// ×1.2 lives at render scale in main.rs (box sizes double as UV
+/// layout input here, so baking the scale in would corrupt UVs).
+fn wither_skeleton_model() -> EntityModel {
+    skeleton_model()
+}
+
+/// Zombie family (beta.5.6): the jar `ZombieModel` is the humanoid
+/// geometry on the 64×64 sheet; overlay parts (hat/jacket/sleeves/
+/// pants) sample empty regions there, so strip them (even-index
+/// parts of the player model, left limbs keep their own regions).
+fn zombie_model() -> EntityModel {
     let mut model = player_model(false);
-    let parts: Vec<EntityPart> = model
+    model.parts = model
         .parts
         .drain(..)
         .enumerate()
         .filter(|(i, _)| i % 2 == 0)
         .map(|(_, p)| p)
         .collect();
-    let mut parts = parts;
-    if let Some(b) = parts.get_mut(3).and_then(|p| p.boxes.first_mut()) {
-        // left arm <- right arm region [40,16,56,32], mirrored.
-        b.uv = [40, 16, 56, 32];
-        b.mirror = true;
+    model
+}
+
+/// Enderman (beta.5.6), jar `EndermanModel.createBodyLayer` (`hee.e`,
+/// 64×32): head 8³@(0,0) at pivot (0,-13,0) with a -0.5-inflate hat
+/// box @(0,16), body 8×12×4@(32,16) at (0,-14,0), and 2×30×2 arms/
+/// legs all at texOffs(56,0) (left pair mirrored). 7 parts, flattened
+/// from the jar's head→hat nesting (same pivot).
+fn enderman_model() -> EntityModel {
+    let limb = |mirror: bool| bx([-1.0, -2.0, -1.0], [2.0, 30.0, 2.0], [56, 0, 64, 32], mirror);
+    let leg = |mirror: bool| bx([-1.0, 0.0, -1.0], [2.0, 30.0, 2.0], [56, 0, 64, 32], mirror);
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, -13.0, 0.0],
+                NO_ROT,
+                vec![bx([-4.0, -8.0, -4.0], [8.0, 8.0, 8.0], [0, 0, 32, 16], false)],
+            ), // head
+            part(
+                [0.0, -13.0, 0.0],
+                NO_ROT,
+                vec![bx_deformed(
+                    [-4.0, -8.0, -4.0],
+                    [8.0, 8.0, 8.0],
+                    [0, 16, 32, 32],
+                    -0.5,
+                )],
+            ), // hat
+            part(
+                [0.0, -14.0, 0.0],
+                NO_ROT,
+                vec![bx([-4.0, 0.0, -2.0], [8.0, 12.0, 4.0], [32, 16, 56, 32], false)],
+            ), // body
+            part([-5.0, -12.0, 0.0], NO_ROT, vec![limb(false)]), // right_arm
+            part([5.0, -12.0, 0.0], NO_ROT, vec![limb(true)]),  // left_arm
+            part([-2.0, -5.0, 0.0], NO_ROT, vec![leg(false)]),  // right_leg
+            part([2.0, -5.0, 0.0], NO_ROT, vec![leg(true)]),    // left_leg
+        ],
     }
-    if let Some(b) = parts.get_mut(5).and_then(|p| p.boxes.first_mut()) {
-        // left leg <- right leg region [0,16,16,32], mirrored.
-        b.uv = [0, 16, 16, 32];
-        b.mirror = true;
+}
+
+/// Witch (beta.5.6), jar `WitchModel.createPartDefinition` (`hft.e`,
+/// 64×128) on the villager base (`hgd.e`): head 8×10×8@(0,0), nose
+/// 2×4×2@(24,0) at (0,-2,0) with the -0.25-inflate mole, robe body
+/// 8×12×6@(16,20) + jacket 8×20×6@(0,38) inflate 0.5, crossed arms,
+/// 4×12×4 legs — plus the 4-segment hat chain (brim @(0,64) 10×2×10,
+/// then 7×4×7@(0,76), 4×4×4@(0,87), 1×2×1@(0,95) inflate 0.25, each
+/// tilted a notch more). Nested pivots/rotations flattened into
+/// world space (rotations accumulated down the chain).
+fn witch_model() -> EntityModel {
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, 0.0, 0.0],
+                NO_ROT,
+                vec![bx([-4.0, -10.0, -4.0], [8.0, 10.0, 8.0], [0, 0, 32, 18], false)],
+            ), // head
+            part(
+                [-5.0, -10.03125, -5.0],
+                NO_ROT,
+                vec![bx([0.0, 0.0, 0.0], [10.0, 2.0, 10.0], [0, 64, 40, 76], false)],
+            ), // hat (brim)
+            part(
+                [-3.25, -14.03125, -3.0],
+                [-0.05235988, 0.0, 0.02617994],
+                vec![bx([0.0, 0.0, 0.0], [7.0, 4.0, 7.0], [0, 76, 28, 87], false)],
+            ), // hat2
+            part(
+                [-1.5, -18.03125, -1.0],
+                [-0.15707976, 0.0, 0.07853982],
+                vec![bx([0.0, 0.0, 0.0], [4.0, 4.0, 4.0], [0, 87, 16, 95], false)],
+            ), // hat3
+            part(
+                [0.25, -20.03125, 1.0],
+                [-0.3665193, 0.0, 0.1832596],
+                vec![bx_deformed([0.0, 0.0, 0.0], [1.0, 2.0, 1.0], [0, 95, 4, 98], 0.25)],
+            ), // hat4
+            part(
+                [0.0, -2.0, 0.0],
+                NO_ROT,
+                vec![bx([-1.0, -1.0, -6.0], [2.0, 4.0, 2.0], [24, 0, 32, 6], false)],
+            ), // nose
+            part(
+                [0.0, -4.0, 0.0],
+                NO_ROT,
+                vec![bx_deformed([0.0, 3.0, -6.75], [1.0, 1.0, 1.0], [0, 0, 4, 2], -0.25)],
+            ), // mole
+            part(
+                [0.0, 0.0, 0.0],
+                NO_ROT,
+                vec![
+                    bx([-4.0, 0.0, -3.0], [8.0, 12.0, 6.0], [16, 20, 44, 38], false),
+                    bx_deformed([-4.0, 0.0, -3.0], [8.0, 20.0, 6.0], [0, 38, 28, 64], 0.5),
+                ],
+            ), // body + jacket
+            part(
+                [0.0, 3.0, -1.0],
+                [-0.75, 0.0, 0.0],
+                vec![
+                    bx([-8.0, -2.0, -2.0], [4.0, 8.0, 4.0], [44, 22, 60, 34], false),
+                    bx([4.0, -2.0, -2.0], [4.0, 8.0, 4.0], [44, 22, 60, 34], true),
+                    bx([-4.0, 2.0, -2.0], [8.0, 4.0, 4.0], [40, 38, 56, 46], false),
+                ],
+            ), // arms (crossed)
+            part([-2.0, 12.0, 0.0], NO_ROT, vec![bx([-2.0, 0.0, -2.0], [4.0, 12.0, 4.0], [0, 22, 16, 38], false)]), // right_leg
+            part([2.0, 12.0, 0.0], NO_ROT, vec![bx([-2.0, 0.0, -2.0], [4.0, 12.0, 4.0], [0, 22, 16, 38], true)]),  // left_leg
+        ],
     }
+}
+
+/// Illagers (beta.5.6), jar `IllagerModel.createPartDefinition`
+/// (`hep.e`, 64×64): villager-base head/body/legs with the unibrow
+/// hat box @(32,0) (8×12×8 inflate 0.45 — hidden for the vindicator,
+/// whose renderer never unhides it), nose, robe body and separate
+/// 4×12×4 arms @(40,46). The crossed-arms part is omitted: the jar
+/// swaps it against the separate arms by pose, and this builder has
+/// no per-part visibility — separate arms win (they animate).
+fn illager_model(with_hat: bool) -> EntityModel {
+    let mut parts = vec![part(
+        [0.0, 0.0, 0.0],
+        NO_ROT,
+        vec![bx([-4.0, -10.0, -4.0], [8.0, 10.0, 8.0], [0, 0, 32, 18], false)],
+    )]; // head
+    if with_hat {
+        parts.push(part(
+            [0.0, 0.0, 0.0],
+            NO_ROT,
+            vec![bx_deformed(
+                [-4.0, -10.0, -4.0],
+                [8.0, 12.0, 8.0],
+                [32, 0, 64, 20],
+                0.45,
+            )],
+        )); // hat
+    }
+    parts.push(part(
+        [0.0, -2.0, 0.0],
+        NO_ROT,
+        vec![bx([-1.0, -1.0, -6.0], [2.0, 4.0, 2.0], [24, 0, 32, 6], false)],
+    )); // nose
+    parts.push(part(
+        [0.0, 0.0, 0.0],
+        NO_ROT,
+        vec![
+            bx([-4.0, 0.0, -3.0], [8.0, 12.0, 6.0], [16, 20, 44, 38], false),
+            bx_deformed([-4.0, 0.0, -3.0], [8.0, 20.0, 6.0], [0, 38, 28, 64], 0.5),
+        ],
+    )); // body + robe
+    parts.push(part(
+        [-5.0, 2.0, 0.0],
+        NO_ROT,
+        vec![bx([-3.0, -2.0, -2.0], [4.0, 12.0, 4.0], [40, 46, 56, 62], false)],
+    )); // right_arm
+    parts.push(part(
+        [5.0, 2.0, 0.0],
+        NO_ROT,
+        vec![bx([-1.0, -2.0, -2.0], [4.0, 12.0, 4.0], [40, 46, 56, 62], true)],
+    )); // left_arm
+    parts.push(part(
+        [-2.0, 12.0, 0.0],
+        NO_ROT,
+        vec![bx([-2.0, 0.0, -2.0], [4.0, 12.0, 4.0], [0, 22, 16, 38], false)],
+    )); // right_leg
+    parts.push(part(
+        [2.0, 12.0, 0.0],
+        NO_ROT,
+        vec![bx([-2.0, 0.0, -2.0], [4.0, 12.0, 4.0], [0, 22, 16, 38], true)],
+    )); // left_leg
     EntityModel { parts }
+}
+
+/// Warden (beta.5.6), jar `WardenModel.createPartDefinition` (`hfr.a`,
+/// 128×128): nested bone(0,24)→body(0,-21)→head(0,-13) chain plus
+/// ribcage planes (9×21×0), tendril planes (16×16×0), 8×28×8 arms
+/// and 6×13×6 legs — pivots accumulated to world model space here.
+fn warden_model() -> EntityModel {
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, 3.0, 0.0],
+                NO_ROT,
+                vec![bx([-9.0, -13.0, -4.0], [18.0, 21.0, 11.0], [0, 0, 58, 32], false)],
+            ), // body
+            part(
+                [-7.0, 1.0, -4.0],
+                NO_ROT,
+                vec![bx([-2.0, -11.0, -0.1], [9.0, 21.0, 0.0], [90, 11, 108, 32], false)],
+            ), // right_ribcage
+            part(
+                [7.0, 1.0, -4.0],
+                NO_ROT,
+                vec![bx([-7.0, -11.0, -0.1], [9.0, 21.0, 0.0], [90, 11, 108, 32], true)],
+            ), // left_ribcage
+            part(
+                [0.0, -10.0, 0.0],
+                NO_ROT,
+                vec![bx([-8.0, -16.0, -5.0], [16.0, 16.0, 10.0], [0, 32, 52, 58], false)],
+            ), // head
+            part(
+                [-8.0, -22.0, 0.0],
+                NO_ROT,
+                vec![bx([-16.0, -13.0, 0.0], [16.0, 16.0, 0.0], [52, 32, 84, 48], false)],
+            ), // right_tendril
+            part(
+                [8.0, -22.0, 0.0],
+                NO_ROT,
+                vec![bx([0.0, -13.0, 0.0], [16.0, 16.0, 0.0], [58, 0, 90, 16], false)],
+            ), // left_tendril
+            part(
+                [-13.0, -10.0, 1.0],
+                NO_ROT,
+                vec![bx([-4.0, 0.0, -4.0], [8.0, 28.0, 8.0], [44, 50, 76, 86], false)],
+            ), // right_arm
+            part(
+                [13.0, -10.0, 1.0],
+                NO_ROT,
+                vec![bx([-4.0, 0.0, -4.0], [8.0, 28.0, 8.0], [0, 58, 32, 94], false)],
+            ), // left_arm
+            part(
+                [-5.9, 11.0, 0.0],
+                NO_ROT,
+                vec![bx([-3.1, 0.0, -3.0], [6.0, 13.0, 6.0], [76, 48, 100, 67], false)],
+            ), // right_leg
+            part(
+                [5.9, 11.0, 0.0],
+                NO_ROT,
+                vec![bx([-2.9, 0.0, -3.0], [6.0, 13.0, 6.0], [76, 76, 100, 95], false)],
+            ), // left_leg
+        ],
+    }
 }
 
 pub fn model_for(kind: EntityKind) -> EntityModel {
@@ -516,27 +775,22 @@ pub fn model_for(kind: EntityKind) -> EntityModel {
         EntityKind::Sheep => sheep_model(),
         EntityKind::Chicken => chicken_model(),
         EntityKind::PlayerWide => player_model(false),
-        // Humanoid-model hostiles share the player geometry with their
-        // own 64x64 textures (same UV layout family). Exact per-species
-        // proportions (wither skeleton / warden scale, illager heads,
-        // witch hat) are a later fidelity patch — see roadmap-1.0.
-        EntityKind::Zombie | EntityKind::Husk | EntityKind::Drowned => player_model(false),
-        // 64x32 sheets: player geometry minus overlay parts, left
-        // limbs sampling the right-side regions mirrored (the
-        // skeleton sheets have no second-row/overlay space).
-        EntityKind::Skeleton
-        | EntityKind::Stray
-        | EntityKind::Bogged
-        | EntityKind::WitherSkeleton
-        | EntityKind::Enderman => skeleton_family_model(),
-        EntityKind::Witch
-        | EntityKind::Pillager
-        | EntityKind::Vindicator
-        | EntityKind::Evoker
-        | EntityKind::Warden => player_model(false),
+        // beta.5.6: per-species official geometry from the 1.21.11 jar
+        // model classes (zombie = stripped humanoid, skeleton = thin
+        // limbs, wither = skeleton ×1.2, enderman/witch/illager/warden
+        // bespoke; see the model fns above).
+        EntityKind::Zombie | EntityKind::Husk | EntityKind::Drowned => zombie_model(),
+        EntityKind::Skeleton | EntityKind::Stray | EntityKind::Bogged => skeleton_model(),
+        EntityKind::WitherSkeleton => wither_skeleton_model(),
+        EntityKind::Enderman => enderman_model(),
+        EntityKind::Witch => witch_model(),
+        EntityKind::Pillager | EntityKind::Evoker => illager_model(true),
+        EntityKind::Vindicator => illager_model(false),
+        EntityKind::Warden => warden_model(),
         EntityKind::Creeper => creeper_model(),
         EntityKind::Spider | EntityKind::CaveSpider => spider_model(),
-        EntityKind::Slime | EntityKind::MagmaCube => slime_model(),
+        EntityKind::Slime => slime_model(),
+        EntityKind::MagmaCube => magma_cube_model(),
         EntityKind::Phantom => phantom_model(),
     }
 }
@@ -680,6 +934,8 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
     // Humanoid staging is 12-wide (jar order incl. overlays); the
     // skeleton-family models strip overlays to 6 parts and compact
     // at the end of their match arm below.
+    // beta.5.6: enderman/witch/illager/warden carry bespoke models and
+    // their own pose arms below (no 12-wide humanoid staging).
     let humanoid = matches!(
         kind,
         EntityKind::PlayerWide
@@ -690,12 +946,6 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
             | EntityKind::Stray
             | EntityKind::Bogged
             | EntityKind::WitherSkeleton
-            | EntityKind::Enderman
-            | EntityKind::Witch
-            | EntityKind::Pillager
-            | EntityKind::Vindicator
-            | EntityKind::Evoker
-            | EntityKind::Warden
     );
     let staging = if humanoid && model.parts.len() == 6 {
         12
@@ -720,13 +970,7 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
         | EntityKind::Drowned
         | EntityKind::Stray
         | EntityKind::Bogged
-        | EntityKind::WitherSkeleton
-        | EntityKind::Enderman
-        | EntityKind::Witch
-        | EntityKind::Pillager
-        | EntityKind::Vindicator
-        | EntityKind::Evoker
-        | EntityKind::Warden => {
+        | EntityKind::WitherSkeleton => {
             // Order: head, hat, body, jacket, right_arm, right_sleeve,
             // left_arm, left_sleeve, right_leg, right_pants, left_leg,
             // left_pants. Sequence follows jar `HumanoidModel.setupAnim`
@@ -886,6 +1130,113 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
                 return vec![pose[0], pose[2], pose[4], pose[6], pose[8], pose[10]];
             }
         }
+        EntityKind::Enderman => {
+            // Order: head, hat, body, right_arm, left_arm, right_leg,
+            // left_leg. Jar `EndermanModel.setupAnim` (`hee`): after the
+            // humanoid walk, every limb's xRot is halved and clamped to
+            // ±0.4; the hat follows the head. (Stare arm-thrust and the
+            // block-carry pose need render-state flags we don't carry;
+            // aggressive gets the small outward arm roll as a stand-in.)
+            pose[0] = head_rot;
+            pose[1] = head_rot;
+            let c04 = |v: f32| v.clamp(-0.4, 0.4);
+            pose[3][0] = c04((ph + std::f32::consts::PI).cos() * s * 0.5);
+            pose[4][0] = c04(ph.cos() * s * 0.5);
+            pose[5][0] = c04(ph.cos() * 1.4 * s * 0.5);
+            pose[6][0] = c04((ph + std::f32::consts::PI).cos() * 1.4 * s * 0.5);
+            if state.aggressive {
+                pose[3][2] = 0.08726646;
+                pose[4][2] = -0.08726646;
+            }
+        }
+        EntityKind::Witch => {
+            // Order: head, hat, hat2, hat3, hat4, nose, mole, body
+            // (+jacket boxes), arms, right_leg, left_leg. Jar
+            // `WitchModel` (`hft`): head look, legs ±1.4·speed·0.5
+            // shuffle, nose wiggle (sin/cos of age·0.01·(age%10),
+            // 4.5°/2.5°). Hat chain and mole are flattened children —
+            // they copy the head/nose pose.
+            pose[0] = head_rot;
+            for i in 1..=4 {
+                pose[i] = head_rot;
+            }
+            let l1 = state.age_ticks * 0.01 * (state.age_ticks % 10.0);
+            let wig_x = l1.sin() * 4.5 * std::f32::consts::PI / 180.0;
+            let wig_z = l1.cos() * 2.5 * std::f32::consts::PI / 180.0;
+            pose[5] = [head_rot[0] + wig_x, head_rot[1], wig_z];
+            pose[6] = pose[5];
+            pose[9][0] = ph.cos() * 1.4 * s * 0.5;
+            pose[10][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s * 0.5;
+        }
+        EntityKind::Pillager | EntityKind::Vindicator | EntityKind::Evoker => {
+            // Order: head, [hat], nose, body, right_arm, left_arm,
+            // right_leg, left_leg. Jar `IllagerModel` (`hep`, the
+            // non-celebrating branch): head look, arms ±2.0·speed·0.5,
+            // legs ±1.4·speed·0.5. Hat (when present) and nose are
+            // flattened head children and copy the head pose.
+            let nose = if model.parts.len() == 8 { 2 } else { 1 };
+            pose[0] = head_rot;
+            if nose == 2 {
+                pose[1] = head_rot;
+            }
+            pose[nose] = head_rot;
+            let (r_arm, l_arm, r_leg, l_leg) = (nose + 2, nose + 3, nose + 4, nose + 5);
+            pose[r_arm][0] = (ph + std::f32::consts::PI).cos() * 2.0 * s * 0.5;
+            pose[l_arm][0] = ph.cos() * 2.0 * s * 0.5;
+            pose[r_leg][0] = ph.cos() * 1.4 * s * 0.5;
+            pose[l_leg][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s * 0.5;
+            // Use animations (beta.5.6): `state.swing` carries the melee
+            // WHACK for vindicator/evoker, and the crossbow draw
+            // progress for the pillager (fed from the shot cooldown).
+            let t = clamp(state.swing, 0.0, 1.0);
+            if t > 0.0 {
+                if kind == EntityKind::Pillager {
+                    // Charge pose (jar `hep` pose c): both arms raised
+                    // out to the sides (zRot ±135°) as the draw completes.
+                    let k = (t * 3.0).min(1.0);
+                    pose[r_arm][2] += 2.3561945 * k;
+                    pose[l_arm][2] -= 2.3561945 * k;
+                    pose[r_arm][0] = pose[r_arm][0] * (1.0 - k) - 0.35 * k;
+                    pose[l_arm][0] = pose[l_arm][0] * (1.0 - k) - 0.35 * k;
+                } else {
+                    let arc = (t * std::f32::consts::PI).sin();
+                    pose[r_arm][0] -= arc * 2.0;
+                    pose[r_arm][1] -= arc * 0.35;
+                }
+            }
+        }
+        EntityKind::Warden => {
+            // Order: body, right_ribcage, left_ribcage, head,
+            // right_tendril, left_tendril, right_arm, left_arm,
+            // right_leg, left_leg. Jar `WardenModel` (`hfr`): walk phase
+            // ph3 = walkPos·0.8662, k2 = min(0.5, 3·speed), k6 = min(0.35,
+            // k2); legs ±cos(ph3)·k2, arms ∓0.8·(cos/sin)·k2, body
+            // pitch/roll, head sway; idle breathing sway on age·0.1;
+            // tendrils swing with anger·cos(age·2.25)·π·0.1.
+            let pi = std::f32::consts::PI;
+            let ph3 = state.walk_pos * 0.8662;
+            let k2 = (3.0 * s).min(0.5);
+            let k6 = k2.min(0.35);
+            let t = state.age_ticks * 0.1;
+            let (sin3, cos3) = ph3.sin_cos();
+            pose[3] = [
+                head_rot[0] + 0.06 * t.sin() - 1.2 * sin3 * k6,
+                head_rot[1],
+                0.06 * t.cos() + 0.3 * sin3 * k2,
+            ];
+            pose[0] = [cos3 * k6 + 0.025 * t.cos(), 0.0, 0.1 * sin3 * k2 + 0.025 * t.sin()];
+            // Ribcages ride on the body.
+            pose[1] = pose[0];
+            pose[2] = pose[0];
+            pose[8][0] = cos3 * k2;
+            pose[9][0] = (ph3 + pi).cos() * k2;
+            pose[6][0] = -0.8 * sin3 * k2;
+            pose[7][0] = -0.8 * cos3 * k2;
+            let anger = if state.aggressive { 1.0 } else { 0.15 };
+            let sway = anger * (state.age_ticks * 2.25).cos() * pi * 0.1;
+            pose[4][0] = -sway;
+            pose[5][0] = sway;
+        }
         EntityKind::Creeper => {
             // Order: head, body, right_hind, left_hind, right_front,
             // left_front. Jar `CreeperModel.setupAnim` (`hea`): rightHind
@@ -966,17 +1317,26 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
             pose[7][2] = -wing;
         }
         EntityKind::Slime | EntityKind::MagmaCube => {
-            // Two rigid cubes (outer + inner): no limb animation in the
-            // jar either (squash/stretch is a later fidelity patch).
+            // Rigid shell cubes: no part rotations in the jar either
+            // (the squash is a render-scale effect in main.rs).
         }
         EntityKind::Phantom => {
-            // Order: head, body, wing_left, wing_right. Wings flap with
-            // the walk phase (flying mobs accumulate it from flight
-            // movement in main.rs, like the chicken flap integrator).
-            pose[0] = head_rot;
-            let flap = (ph * 2.0).sin() * (0.35 + 0.65 * s);
-            pose[2][2] = flap;
-            pose[3][2] = -flap;
+            // Order: body, tail_base, tail_tip, left_wing_base,
+            // left_wing_tip, right_wing_base, right_wing_tip, head.
+            // Jar `PhantomModel.setupAnim` (`het`): wing zRot =
+            // sin(flap)·16° (tips carry the same delta on top of their
+            // base pose — flattened, so both segments get it), tail
+            // xRot = -(5+sin(2·flap)·5)°. Head keeps its base pitch
+            // (the jar applies no look rotation). `state.flap` is the
+            // shared flap-phase integrator from main.rs.
+            let flap = state.flap.sin() * 16.0 * std::f32::consts::PI / 180.0;
+            pose[3][2] = flap;
+            pose[4][2] = flap;
+            pose[5][2] = -flap;
+            pose[6][2] = -flap;
+            let tail = -(5.0 + (state.flap * 2.0).sin() * 5.0) * std::f32::consts::PI / 180.0;
+            pose[1][0] = tail;
+            pose[2][0] = tail;
         }
     }
     pose
@@ -1000,16 +1360,60 @@ pub fn player_crouch_offsets(crouch: f32) -> Vec<[f32; 3]> {
 }
 
 /// Per-part model-px translations for non-player kinds (all-zero except
-/// the sheep graze). Jar `SheepModel.setupAnim` (`hco`) adds the graze
+/// the sheep graze and the beta.5.6 flattened-head-child pivot
+/// compensation). Jar `SheepModel.setupAnim` (`hco`) adds the graze
 /// position scale × 9.0 (× ageScale, 1 for adults) to the head pivot Y
 /// (down-positive part space) — the head drop that pairs with the pitch
 /// in [`pose_at`]. Wool head shares the base head pivot/translation.
 pub fn pose_offsets_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
-    let mut offsets = vec![[0.0f32; 3]; model_for(kind).parts.len()];
+    let model = model_for(kind);
+    let mut offsets = vec![[0.0f32; 3]; model.parts.len()];
     if kind == EntityKind::Sheep && state.graze_tick > 0.0 {
         let drop = 9.0 * sheep_graze_position_scale(state.graze_tick);
         offsets[0] = [0.0, drop, 0.0];
         offsets[6] = [0.0, drop, 0.0]; // wool head, same pivot
+    }
+    // Flattened head children (beta.5.6): `pose_at` copies the head
+    // rotation onto them (witch hat chain/nose/mole, illager hat/nose,
+    // enderman hat), but the builder rotates each part around its OWN
+    // pivot — uncompensated, the witch's hat segments swing apart when
+    // she looks around. Translate each pivot along the arc the parent
+    // rotation implies: R·(pivot−parent) − (pivot−parent).
+    let head_rot = [
+        clamp(state.head_pitch, -HEAD_PITCH_LIMIT, HEAD_PITCH_LIMIT),
+        clamp(state.head_yaw, -HEAD_YAW_LIMIT, HEAD_YAW_LIMIT),
+        0.0,
+    ];
+    if head_rot[0] != 0.0 || head_rot[1] != 0.0 {
+        let mut comp = |idx: usize, parent_pivot: [f32; 3]| {
+            if let Some(part) = model.parts.get(idx) {
+                let rel = [
+                    part.pivot[0] - parent_pivot[0],
+                    part.pivot[1] - parent_pivot[1],
+                    part.pivot[2] - parent_pivot[2],
+                ];
+                let rotated = rotate_part(rel, head_rot);
+                offsets[idx] = [
+                    rotated[0] - rel[0],
+                    rotated[1] - rel[1],
+                    rotated[2] - rel[2],
+                ];
+            }
+        };
+        match kind {
+            EntityKind::Witch => {
+                for i in 1..=6 {
+                    comp(i, [0.0, 0.0, 0.0]);
+                }
+            }
+            EntityKind::Pillager | EntityKind::Evoker => {
+                comp(1, [0.0, 0.0, 0.0]);
+                comp(2, [0.0, 0.0, 0.0]);
+            }
+            EntityKind::Vindicator => comp(1, [0.0, 0.0, 0.0]),
+            EntityKind::Enderman => comp(1, [0.0, -13.0, 0.0]),
+            _ => {}
+        }
     }
     offsets
 }
@@ -1103,54 +1507,114 @@ fn spider_model() -> EntityModel {
     }
 }
 
-/// Slime / magma cube (v1.0.0-alpha.1): two rigid cubes — the full
-/// 16px outer cube and the 8px inner cube — sharing the feet pivot
-/// (model y=24). Vanilla texture layout: outer `texOffs(0,0)`, inner
-/// `texOffs(0,16)`. Size variants/squash are a later patch.
+/// Slime (beta.5.6), jar `SlimeModel` (`hfj`): outer cube 8³@(0,0)
+/// layered over the inner model (cube 6³@(0,16) + eye/mouth boxes at
+/// texOffs(32,0)/(32,4)/(32,8)), all at the feet pivot (model y=24 in
+/// our space; the jar authors the boxes at y=16..24). The size-4/2/1
+/// scaling + squash live in the renderer (main.rs).
 fn slime_model() -> EntityModel {
+    let inner = |off: [f32; 3], size: [f32; 3], uv: [u16; 4]| part([0.0, 24.0, 0.0], NO_ROT, vec![bx(off, size, uv, false)]);
     EntityModel {
         parts: vec![
             part(
                 [0.0, 24.0, 0.0],
                 NO_ROT,
-                vec![bx([-8.0, -16.0, -8.0], [16.0, 16.0, 16.0], [0, 0, 64, 32], false)],
-            ),
-            part(
-                [0.0, 24.0, 0.0],
-                NO_ROT,
-                vec![bx([-4.0, -12.0, -4.0], [8.0, 8.0, 8.0], [0, 16, 32, 32], false)],
-            ),
+                vec![bx([-4.0, -8.0, -4.0], [8.0, 8.0, 8.0], [0, 0, 32, 16], false)],
+            ), // outer cube
+            inner([-3.0, -7.0, -3.0], [6.0, 6.0, 6.0], [0, 16, 24, 28]), // inner cube
+            inner([-3.25, -6.0, -3.5], [2.0, 2.0, 2.0], [32, 0, 40, 4]), // right eye
+            inner([1.25, -6.0, -3.5], [2.0, 2.0, 2.0], [32, 4, 40, 8]),  // left eye
+            inner([0.0, -3.0, -3.5], [1.0, 1.0, 1.0], [32, 8, 36, 10]),  // mouth
         ],
     }
 }
 
-/// Phantom (v1.0.0-alpha.1): head, body and two wing parts (left at
-/// -X, right mirrored), posed by wing flap in [`pose_at`]. Approximate
-/// jar boxes — exact texOffs/phalanges polish is queued in the 1.0
-/// roadmap (the silhouette and flap read correctly at alpha.1).
+/// Magma cube (beta.5.6), jar `MagmaCubeModel.createPartDefinition`
+/// (`hfi.a`, 64×64): eight 8×1×8 shell layers (cube0 at texOffs(0,0),
+/// cube1-3 at (0,9n), cube4-7 at (32,9n-36)) stacked y=16..24 plus the
+/// 4³ inside cube @(24,40). The squash layer-spread the jar applies
+/// in setupAnim is folded into the renderer's squash scale.
+fn magma_cube_model() -> EntityModel {
+    let mut parts = Vec::with_capacity(9);
+    for n in 0..8u16 {
+        let (u, v) = if n == 0 {
+            (0, 0)
+        } else if n < 4 {
+            (0, 9 * n)
+        } else {
+            (32, 9 * n - 36)
+        };
+        parts.push(part(
+            [0.0, 24.0, 0.0],
+            NO_ROT,
+            vec![bx(
+                [-4.0, n as f32 - 8.0, -4.0],
+                [8.0, 1.0, 8.0],
+                [u, v, u + 32, v + 9],
+                false,
+            )],
+        ));
+    }
+    parts.push(part(
+        [0.0, 24.0, 0.0],
+        NO_ROT,
+        vec![bx([-2.0, -6.0, -2.0], [4.0, 4.0, 4.0], [24, 40, 40, 48], false)],
+    )); // inside cube
+    EntityModel { parts }
+}
+
+/// Phantom (beta.5.6), jar `PhantomModel.createPartDefinition`
+/// (`het.a`, 64×64): body 5×3×9@(0,8) with two-segment tail
+/// (3×2×6@(3,20) → 1×1×6@(4,29)), two-segment wings (base 6×2×9@
+/// (23,12) → tip 13×1×9@(16,24), mirrored right side) and head
+/// 7×3×5@(0,0). Jar pivots are nested under `body`; flattened to
+/// world pivots here, shifted +10y so the body rides at the same
+/// height above the entity position as the alpha.1 model did.
+/// Wing/tail base rotations (∓0.1 zRot, body -0.1 xRot, head 0.2
+/// xRot) are baked into the parts; tips carry the accumulated ±0.2.
 fn phantom_model() -> EntityModel {
     EntityModel {
         parts: vec![
             part(
-                [0.0, 10.0, -6.0],
-                NO_ROT,
-                vec![bx([-4.0, -4.0, -7.0], [8.0, 8.0, 8.0], [0, 0, 32, 16], false)],
-            ), // head
-            part(
                 [0.0, 10.0, 0.0],
-                NO_ROT,
-                vec![bx([-5.0, -3.0, -3.0], [10.0, 6.0, 14.0], [14, 0, 62, 20], false)],
+                [-0.1, 0.0, 0.0],
+                vec![bx([-3.0, -2.0, -8.0], [5.0, 3.0, 9.0], [0, 8, 28, 20], false)],
             ), // body
             part(
-                [-5.0, 10.0, 0.0],
+                [0.0, 8.0, 1.0],
                 NO_ROT,
-                vec![bx([-20.0, 0.0, -3.0], [20.0, 1.0, 8.0], [0, 17, 46, 26], false)],
-            ), // wing_left
+                vec![bx([-2.0, 0.0, 0.0], [3.0, 2.0, 6.0], [3, 20, 21, 28], false)],
+            ), // tail_base
             part(
-                [5.0, 10.0, 0.0],
+                [0.0, 8.5, 7.0],
                 NO_ROT,
-                vec![bx([0.0, 0.0, -3.0], [20.0, 1.0, 8.0], [0, 17, 46, 26], true)],
-            ), // wing_right
+                vec![bx([-1.0, 0.0, 0.0], [1.0, 1.0, 6.0], [4, 29, 18, 36], false)],
+            ), // tail_tip
+            part(
+                [2.0, 8.0, -8.0],
+                [0.0, 0.0, 0.1],
+                vec![bx([0.0, 0.0, 0.0], [6.0, 2.0, 9.0], [23, 12, 53, 23], false)],
+            ), // left_wing_base
+            part(
+                [8.0, 8.0, -8.0],
+                [0.0, 0.0, 0.2],
+                vec![bx([0.0, 0.0, 0.0], [13.0, 1.0, 9.0], [16, 24, 60, 34], false)],
+            ), // left_wing_tip
+            part(
+                [-3.0, 8.0, -8.0],
+                [0.0, 0.0, -0.1],
+                vec![bx([-6.0, 0.0, 0.0], [6.0, 2.0, 9.0], [23, 12, 53, 23], true)],
+            ), // right_wing_base
+            part(
+                [-9.0, 8.0, -8.0],
+                [0.0, 0.0, -0.2],
+                vec![bx([-13.0, 0.0, 0.0], [13.0, 1.0, 9.0], [16, 24, 60, 34], true)],
+            ), // right_wing_tip
+            part(
+                [0.0, 11.0, -7.0],
+                [0.2, 0.0, 0.0],
+                vec![bx([-4.0, -2.0, -5.0], [7.0, 3.0, 5.0], [0, 0, 24, 8], false)],
+            ), // head
         ],
     }
 }
@@ -2704,13 +3168,15 @@ mod tests {
             },
         );
         let base = -std::f32::consts::PI / 1.5;
-        assert!(approx(zombie[4][0], base), "right arm {}", zombie[4][0]);
-        assert!(approx(zombie[6][0], base), "left arm {}", zombie[6][0]);
-        assert!(approx(zombie[4][1], -0.1) && approx(zombie[6][1], 0.1));
-        assert!(approx(zombie[4][2], 0.1) && approx(zombie[6][2], -0.1));
+        // Zombie model strips overlays (beta.5.6): compacted indices
+        // (right arm = 2, left arm = 3), like the skeleton below.
+        assert!(approx(zombie[2][0], base), "right arm {}", zombie[2][0]);
+        assert!(approx(zombie[3][0], base), "left arm {}", zombie[3][0]);
+        assert!(approx(zombie[2][1], -0.1) && approx(zombie[3][1], 0.1));
+        assert!(approx(zombie[2][2], 0.1) && approx(zombie[3][2], -0.1));
         // Calm zombie: -π/2.25.
         let calm = pose_at(EntityKind::Zombie, &AnimState::default());
-        assert!(approx(calm[4][0], -std::f32::consts::PI / 2.25));
+        assert!(approx(calm[2][0], -std::f32::consts::PI / 2.25));
         // Skeleton aiming (aggressive, attackTime 0): arms level -π/2.
         let skel = pose_at(
             EntityKind::Skeleton,

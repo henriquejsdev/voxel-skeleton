@@ -259,22 +259,16 @@ impl Item {
         }
     }
 
-    /// Vanilla max stack size (comparator fullness math): tools and
-    /// the bow stack to 1 when undamaged logic is bypassed; our
-    /// durability-bearing items are exactly those, everything else 64.
+    /// Vanilla max stack size (beta.5.6 audit): tools, the bow and
+    /// flint & steel stack to 1; ender pearls (+ snowballs/eggs when
+    /// they exist) to 16; everything else 64.
     pub fn max_stack(self) -> u8 {
-        match self {
-            Item::WoodenPickaxe
-            | Item::StonePickaxe
-            | Item::WoodenAxe
-            | Item::StoneAxe
-            | Item::IronPickaxe
-            | Item::IronAxe
-            | Item::IronSword
-            | Item::WoodenSword
-            | Item::StoneSword
-            | Item::Bow => 1,
-            _ => 64,
+        if self.is_tool() || self == Item::FlintAndSteel {
+            1
+        } else if matches!(self, Item::EnderPearl) {
+            16
+        } else {
+            64
         }
     }
 
@@ -1605,13 +1599,14 @@ impl Inventory {
             }
             return remaining;
         }
+        let max_stack = item.max_stack();
         for slot in self.slots.iter_mut() {
             if remaining == 0 {
                 break;
             }
             if let Some(stack) = slot {
-                if stack.item == item && stack.durability.is_none() && stack.count < MAX_STACK {
-                    let space = u32::from(MAX_STACK - stack.count);
+                if stack.item == item && stack.durability.is_none() && stack.count < max_stack {
+                    let space = u32::from(max_stack - stack.count);
                     let added = space.min(remaining);
                     stack.count += added as u8;
                     remaining -= added;
@@ -1623,7 +1618,7 @@ impl Inventory {
                 break;
             }
             if slot.is_none() {
-                let added = u32::from(MAX_STACK).min(remaining);
+                let added = u32::from(max_stack).min(remaining);
                 *slot = Some(ItemStack::new(item, added as u8));
                 remaining -= added;
             }
@@ -1741,7 +1736,7 @@ impl Inventory {
                 } else {
                     Some(ItemStack {
                         item,
-                        count: count.min(MAX_STACK),
+                        count: count.min(item.max_stack()),
                         durability: None,
                     })
                 }

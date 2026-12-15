@@ -264,31 +264,211 @@ fn parse_element(value: &Value, vars: &HashMap<String, String>) -> Option<ModelE
     Some(ModelElement { from, to, faces })
 }
 
-/// Picks the model referenced by a blockstate's `variants`: the `""` key
-/// wins, otherwise the lexicographically smallest key. A variant value
-/// that is a list uses its first entry (vanilla random entries differ
-/// only by blockstate rotation/mirroring).
-fn blockstate_model_key(blockstate: &Value) -> Option<String> {
+/// Facing/half/open properties encoded by a `Block` variant (beta.5.6),
+/// for matching blockstate variant keys. Facing comes from the family
+/// helpers or the name's last token; half/open from the name shape.
+/// `None` = the block does not encode the property (variant keys for it
+/// then match as wildcards).
+fn block_variant_props(block: Block) -> (Option<&'static str>, Option<&'static str>, Option<bool>) {
+    fn dir_name(v: [i32; 3]) -> Option<&'static str> {
+        match v {
+            [0, 0, -1] => Some("north"),
+            [0, 0, 1] => Some("south"),
+            [-1, 0, 0] => Some("west"),
+            [1, 0, 0] => Some("east"),
+            [0, 1, 0] => Some("up"),
+            [0, -1, 0] => Some("down"),
+            _ => None,
+        }
+    }
+    let facing = block
+        .piston_facing()
+        .or_else(|| block.repeater_facing())
+        .or_else(|| block.comparator_facing())
+        .or_else(|| block.chest_facing())
+        .or_else(|| block.bed_facing())
+        .and_then(dir_name)
+        .or_else(|| match block.name().rsplit('_').next() {
+            Some(t @ ("north" | "south" | "east" | "west" | "up" | "down")) => Some(t),
+            _ => None,
+        });
+    let name = block.name();
+    let half = if name.ends_with("_top") {
+        Some("top")
+    } else if name.contains("_lower") {
+        Some("lower")
+    } else if name.contains("_upper") {
+        Some("upper")
+    } else if name.ends_with("_slab") || name.ends_with("_trapdoor") {
+        Some("bottom")
+    } else {
+        None
+    };
+    let open = if name.contains("_open") {
+        Some(true)
+    } else if name.contains("_door") || name.contains("_trapdoor") {
+        Some(false)
+    } else {
+        None
+    };
+    (facing, half, open)
+}
+
+/// The chosen blockstate variant for `block`: its model key plus the
+/// x/y rotation steps (multiples of 90°) to apply to the geometry.
+struct VariantPick {
+    model: String,
+    x_steps: u32,
+    y_steps: u32,
+}
+
+/// Picks the `variants` entry consistent with the properties `block`
+/// encodes (beta.5.6): highest number of matching encoded properties
+/// wins, ties go to the lexicographically smallest key (the historical
+/// fallback). Properties the block does not encode (`powered`, `type`,
+/// `part`, `waterlogged`, …) match as wildcards. A variant value that
+/// is a list uses its first entry.
+fn pick_block_variant(block: Block, blockstate: &Value) -> Option<VariantPick> {
     let variants = blockstate.get("variants")?.as_object()?;
     if variants.is_empty() {
         return None;
     }
-    let key = if variants.contains_key("") {
-        "".to_string()
-    } else {
-        variants.keys().min()?.clone()
-    };
-    let variant = &variants[&key];
-    let variant_obj = match variant {
+    let (facing, half, open) = block_variant_props(block);
+    let mut best: Option<(i32, String, &Value)> = None;
+    for (key, value) in variants {
+        let mut score = 0i32;
+        let mut consistent = true;
+        if !key.is_empty() {
+            for pair in key.split(',') {
+                let Some((k, v)) = pair.split_once('=') else {
+                    continue;
+                };
+                let (encoded, want): (bool, Option<&str>) = match k {
+                    "facing" => (facing.is_some(), facing),
+                    "half" => (half.is_some(), half),
+                    "open" => (
+                        open.is_some(),
+                        open.map(|b| if b { "true" } else { "false" }),
+                    ),
+                    _ => (false, None),
+                };
+                if encoded {
+                    if want != Some(v) {
+                        consistent = false;
+                        break;
+                    }
+                    score += 1;
+                }
+            }
+        }
+        if !consistent {
+            continue;
+        }
+        let better = match &best {
+            None => true,
+            Some((bs, bk, _)) => score > *bs || (score == *bs && key.as_str() < bk.as_str()),
+        };
+        if better {
+            best = Some((score, key.clone(), value));
+        }
+    }
+    let (_, _, value) = best?;
+    let obj = match value {
         Value::Array(entries) => entries.first()?,
         other => other,
     };
-    let model_ref = variant_obj.get("model")?.as_str()?;
+    let model_ref = obj.get("model")?.as_str()?;
     let normalized = normalize_ref_path(model_ref);
     if normalized.is_empty() {
-        None
-    } else {
-        Some(normalized)
+        return None;
+    }
+    let steps = |name: &str| -> u32 {
+        let deg = obj.get(name).and_then(|v| v.as_f64()).unwrap_or(0.0);
+        (((deg / 90.0).round() as i64).rem_euclid(4)) as u32
+    };
+    Some(VariantPick {
+        model: normalized,
+        x_steps: steps("x"),
+        y_steps: steps("y"),
+    })
+}
+
+fn rotate_dir_y(d: ModelDir) -> ModelDir {
+    match d {
+        ModelDir::North => ModelDir::East,
+        ModelDir::East => ModelDir::South,
+        ModelDir::South => ModelDir::West,
+        ModelDir::West => ModelDir::North,
+        ModelDir::Up => ModelDir::Up,
+        ModelDir::Down => ModelDir::Down,
+    }
+}
+
+fn rotate_dir_x(d: ModelDir) -> ModelDir {
+    match d {
+        ModelDir::North => ModelDir::Up,
+        ModelDir::Up => ModelDir::South,
+        ModelDir::South => ModelDir::Down,
+        ModelDir::Down => ModelDir::North,
+        ModelDir::East => ModelDir::East,
+        ModelDir::West => ModelDir::West,
+    }
+}
+
+/// Applies a blockstate variant rotation (90° steps about the block
+/// centre, y first then x — vanilla order) to resolved elements:
+/// corners rotate, face slots and cullfaces remap. Face UV rects ride
+/// along with their faces (the non-uvlock semantics); `uvlock`
+/// variants keep world-aligned grain in the jar — the difference is
+/// texture grain direction only (accepted for beta.5.6).
+fn rotate_elements(elements: &mut [ModelElement], x_steps: u32, y_steps: u32) {
+    fn rot_y(el: &mut ModelElement) {
+        let (f, t) = (el.from, el.to);
+        let nf = [16.0 - f[2], f[1], f[0]];
+        let nt = [16.0 - t[2], t[1], t[0]];
+        el.from = [
+            nf[0].min(nt[0]),
+            nf[1].min(nt[1]),
+            nf[2].min(nt[2]),
+        ];
+        el.to = [nf[0].max(nt[0]), nf[1].max(nt[1]), nf[2].max(nt[2])];
+        let old = el.faces.clone();
+        for (i, dir) in ModelDir::ALL.iter().enumerate() {
+            let nd = rotate_dir_y(*dir);
+            let nidx = ModelDir::ALL.iter().position(|d| *d == nd).unwrap();
+            el.faces[nidx] = old[i].clone();
+            if let Some(face) = &mut el.faces[nidx] {
+                face.cullface = face.cullface.map(rotate_dir_y);
+            }
+        }
+    }
+    fn rot_x(el: &mut ModelElement) {
+        let (f, t) = (el.from, el.to);
+        let nf = [f[0], 16.0 - f[2], f[1]];
+        let nt = [t[0], 16.0 - t[2], t[1]];
+        el.from = [
+            nf[0].min(nt[0]),
+            nf[1].min(nt[1]),
+            nf[2].min(nt[2]),
+        ];
+        el.to = [nf[0].max(nt[0]), nf[1].max(nt[1]), nf[2].max(nt[2])];
+        let old = el.faces.clone();
+        for (i, dir) in ModelDir::ALL.iter().enumerate() {
+            let nd = rotate_dir_x(*dir);
+            let nidx = ModelDir::ALL.iter().position(|d| *d == nd).unwrap();
+            el.faces[nidx] = old[i].clone();
+            if let Some(face) = &mut el.faces[nidx] {
+                face.cullface = face.cullface.map(rotate_dir_x);
+            }
+        }
+    }
+    for el in elements.iter_mut() {
+        for _ in 0..y_steps {
+            rot_y(el);
+        }
+        for _ in 0..x_steps {
+            rot_x(el);
+        }
     }
 }
 
@@ -303,9 +483,11 @@ fn blockstate_model_key(blockstate: &Value) -> Option<String> {
 pub fn resolve_block_model(
     blockstate_json: Option<&str>,
     models: &HashMap<String, String>,
+    block: Block,
 ) -> Option<ResolvedModel> {
     let blockstate: Value = serde_json::from_str(blockstate_json?).ok()?;
-    let start_key = blockstate_model_key(&blockstate)?;
+    let pick = pick_block_variant(block, &blockstate)?;
+    let start_key = pick.model;
 
     // Follow the parent chain leaf -> root, stopping at a missing/broken
     // model or a cycle.
@@ -361,7 +543,7 @@ pub fn resolve_block_model(
     // Elements come from the nearest model (leaf first) that defines a
     // non-empty `elements` array; they replace (never merge with) the
     // parent's, per vanilla semantics.
-    let elements = chain
+    let mut elements: Vec<ModelElement> = chain
         .iter()
         .find(|m| {
             m.get("elements")
@@ -376,6 +558,10 @@ pub fn resolve_block_model(
                 .unwrap_or_default()
         })
         .unwrap_or_default();
+
+    if pick.x_steps > 0 || pick.y_steps > 0 {
+        rotate_elements(&mut elements, pick.x_steps, pick.y_steps);
+    }
 
     Some(ResolvedModel { elements })
 }
@@ -1079,7 +1265,7 @@ mod tests {
             ("block/dirt", &cube_json("minecraft:block/dirt")),
             ("block/stone", &cube_json("minecraft:block/stone")),
         ]);
-        let resolved = resolve_block_model(Some(bs), &map).expect("must resolve");
+        let resolved = resolve_block_model(Some(bs), &map, Block::Stone).expect("must resolve");
         assert_eq!(resolved.elements.len(), 1);
         assert_eq!(
             resolved.elements[0].faces[2].as_ref().unwrap().texture,
@@ -1094,11 +1280,48 @@ mod tests {
             ("block/dirt", &cube_json("minecraft:block/dirt")),
             ("block/stone", &cube_json("minecraft:block/stone")),
         ]);
-        let resolved = resolve_block_model(Some(bs), &map).expect("must resolve");
+        let resolved = resolve_block_model(Some(bs), &map, Block::Stone).expect("must resolve");
         assert_eq!(
             resolved.elements[0].faces[1].as_ref().unwrap().texture,
             "block/dirt"
         );
+    }
+
+    #[test]
+    fn facing_variant_and_y_rotation_applied() {
+        // beta.5.6: stairs-style blockstate — the east variant carries
+        // y=90, rotating the north-authored geometry to face east.
+        let model = r##"{"textures":{"all":"minecraft:block/stone"},"elements":[{"from":[0,0,0],"to":[4,16,16],"faces":{"north":{"texture":"#all","uv":[0,0,4,16]},"east":{"texture":"#all","uv":[0,0,4,16]}}}]}"##;
+        let bs = r#"{"variants":{"facing=north":{"model":"block/x"},"facing=east":{"model":"block/x","y":90},"facing=south":{"model":"block/x","y":180},"facing=west":{"model":"block/x","y":270}}}"#;
+        let map = models(&[("block/x", model)]);
+        let east = resolve_block_model(Some(bs), &map, Block::OakStairsEast)
+            .expect("east variant resolves");
+        let el = &east.elements[0];
+        assert_eq!(el.from, [0.0, 0.0, 0.0]);
+        assert_eq!(el.to, [16.0, 16.0, 4.0], "west slab rotated to north slab");
+        // North face (idx 2) rotated into the East slot (idx 5) carrying
+        // a face; the old east face landed in South (idx 3).
+        assert!(el.faces[5].is_some(), "rotated north face sits at east");
+        assert!(el.faces[3].is_some(), "rotated east face sits at south");
+        assert!(el.faces[2].is_none(), "north slot vacated by rotation");
+        // North block: unrotated.
+        let north = resolve_block_model(Some(bs), &map, Block::OakStairsNorth)
+            .expect("north variant resolves");
+        assert_eq!(north.elements[0].to, [4.0, 16.0, 16.0]);
+    }
+
+    #[test]
+    fn x_rotation_faces_piston_up() {
+        // beta.5.6: piston_up variant x=90 tips the north plate upward.
+        let model = r##"{"textures":{"all":"minecraft:block/stone"},"elements":[{"from":[0,0,0],"to":[16,16,4],"faces":{"north":{"texture":"#all","uv":[0,0,16,16]},"up":{"texture":"#all","uv":[0,0,16,4]}}}]}"##;
+        let bs = r#"{"variants":{"facing=north":{"model":"block/x"},"facing=up":{"model":"block/x","x":90}}}"#;
+        let map = models(&[("block/x", model)]);
+        let up = resolve_block_model(Some(bs), &map, Block::PistonUp)
+            .expect("up variant resolves");
+        let el = &up.elements[0];
+        assert_eq!(el.from, [0.0, 12.0, 0.0]);
+        assert_eq!(el.to, [16.0, 16.0, 16.0], "north plate rotated to top plate");
+        assert!(el.faces[1].is_some(), "rotated north face sits at up");
     }
 
     #[test]
@@ -1107,7 +1330,7 @@ mod tests {
         let child = r#"{"parent":"block/cube_all","textures":{"all":"minecraft:block/dirt"}}"#;
         let bs = r#"{"variants":{"":{"model":"minecraft:block/custom"}}}"#;
         let map = models(&[("block/cube_all", &parent), ("block/custom", child)]);
-        let resolved = resolve_block_model(Some(bs), &map).expect("must resolve");
+        let resolved = resolve_block_model(Some(bs), &map, Block::Stone).expect("must resolve");
         assert_eq!(resolved.elements.len(), 1, "elements inherited from parent");
         for face in resolved.elements[0].faces.iter().flatten() {
             assert_eq!(face.texture, "block/dirt", "child texture override wins");
@@ -1120,7 +1343,7 @@ mod tests {
         let b = r#"{"parent":"block/a"}"#;
         let bs = r#"{"variants":{"":{"model":"block/a"}}}"#;
         let map = models(&[("block/a", a), ("block/b", b)]);
-        let resolved = resolve_block_model(Some(bs), &map).expect("cycle must terminate");
+        let resolved = resolve_block_model(Some(bs), &map, Block::Stone).expect("cycle must terminate");
         assert_eq!(resolved.elements.len(), 1);
         assert_eq!(
             resolved.elements[0].faces[1].as_ref().unwrap().texture,
@@ -1133,7 +1356,7 @@ mod tests {
         let model = r##"{"textures":{"all":"minecraft:block/dirt"},"elements":[{"faces":{"down":{"texture":"#all"},"north":{"texture":"#missing"}}}]}"##;
         let bs = r#"{"variants":{"":{"model":"block/x"}}}"#;
         let map = models(&[("block/x", model)]);
-        let resolved = resolve_block_model(Some(bs), &map).expect("resolve must not fail");
+        let resolved = resolve_block_model(Some(bs), &map, Block::Stone).expect("resolve must not fail");
         assert_eq!(resolved.elements[0].faces[0].as_ref().unwrap().texture, "block/dirt");
         assert_eq!(
             resolved.elements[0].faces[2].as_ref().unwrap().texture,
@@ -1150,7 +1373,7 @@ mod tests {
         let model = r##"{"textures":{"all":{"texture":"minecraft:block/glass"},"down":{"sprite":"minecraft:block/stone"}},"elements":[{"faces":{"down":{"texture":"#down"},"up":{"texture":"#all"}}}]}"##;
         let bs = r#"{"variants":{"":{"model":"block/x"}}}"#;
         let map = models(&[("block/x", model)]);
-        let resolved = resolve_block_model(Some(bs), &map).expect("must resolve");
+        let resolved = resolve_block_model(Some(bs), &map, Block::Stone).expect("must resolve");
         assert_eq!(
             resolved.elements[0].faces[0].as_ref().unwrap().texture,
             "block/stone",
@@ -1168,7 +1391,7 @@ mod tests {
         let model = cube_json("minecraft:block/dirt");
         let bs = r#"{"variants":{"":{"model":"block/x"}}}"#;
         let map = models(&[("block/x", &model)]);
-        let resolved = resolve_block_model(Some(bs), &map).expect("must resolve");
+        let resolved = resolve_block_model(Some(bs), &map, Block::Stone).expect("must resolve");
         for face in resolved.elements[0].faces.iter().flatten() {
             assert_eq!(face.uv, [0.0, 0.0, 16.0, 16.0]);
         }
@@ -1179,7 +1402,7 @@ mod tests {
         let model = r##"{"textures":{"all":"minecraft:block/dirt"},"elements":[{"faces":{"up":{"texture":"#all","rotation":45}}}]}"##;
         let bs = r#"{"variants":{"":{"model":"block/x"}}}"#;
         let map = models(&[("block/x", model)]);
-        let resolved = resolve_block_model(Some(bs), &map).expect("must resolve");
+        let resolved = resolve_block_model(Some(bs), &map, Block::Stone).expect("must resolve");
         assert_eq!(resolved.elements[0].faces[1].as_ref().unwrap().rotation, 90);
     }
 
