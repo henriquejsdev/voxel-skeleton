@@ -1,6 +1,8 @@
 pub mod block;
 pub mod climate;
 pub mod crafting;
+pub mod density;
+pub mod density_data;
 pub mod entity;
 pub mod font_ttf;
 pub mod inventory;

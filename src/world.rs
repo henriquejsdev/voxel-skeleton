@@ -236,6 +236,9 @@ pub struct World {
     /// noise JSONs, beta.1): drives `temperature_at`/`downfall_at`
     /// and, from beta.2, the full multi-noise biome source.
     climate: crate::climate::ClimateSampler,
+    /// Density fields for the final_density evaluator (beta.3):
+    /// surface height comes from the jar density graph.
+    density: crate::density::DensityFields,
     /// Cave-carve fields (v0.24 interim until the P5 density caves):
     /// two Java-exact ImprovedNoise fields from the P1 extraction.
     cave_noise_a: ImprovedNoise,
@@ -454,6 +457,7 @@ impl World {
             seed,
             noise: Noise2::new(seed),
             climate: crate::climate::ClimateSampler::from_legacy_seed(seed as i64),
+            density: crate::density::DensityFields::from_legacy_seed(seed as i64),
             cave_noise_a: ImprovedNoise::new(&mut cave_rng_a),
             cave_noise_b: ImprovedNoise::new(&mut cave_rng_b),
             chunks: FxMap::default(),
@@ -814,16 +818,12 @@ impl World {
         if self.flat {
             return 3;
         }
-        // v0.24 rescale of the legacy field onto Java heights: the fbm
-        // term (was 34 ± 10 over sea 30) now spans sea 127 ± 45, plus a
-        // mountain boost from a second, wider field so highland columns
-        // reach Java-like peaks (index ~260+ == Java Y ~200). The exact
-        // P2 density evaluator replaces this shaping later; the column
-        // range and sea level are already the Java ones.
-        let v = self.noise.fbm(x as f32 * 0.012, z as f32 * 0.012, 4);
-        let m = self.noise.fbm(x as f32 * 0.004 + 913.7, z as f32 * 0.004 + 913.7, 3);
-        let boost = ((m - 0.45).max(0.0) * 160.0) as i32;
-        (SEA_LEVEL + (v * 45.0) as i32 + boost).clamp(65, 352)
+        // Beta.3: surface from the jar `final_density` graph
+        // (sloped cheese × depth/factor + blended base noise, caves
+        // term skipped — see density.rs for the documented
+        // approximations). Index Y (0 = Java −64), clamped inside
+        // the world height.
+        self.density.surface_height(x, z).clamp(2, 383)
     }
 
     pub fn temperature_at(&self, x: i32, z: i32) -> f32 {
@@ -2588,16 +2588,37 @@ mod tests {
     #[test]
     fn cactus_columns_in_desert_area_sit_on_sand() {
         let mut w = World::new(DEFAULT_SEED);
+        // Anchor on a dense desert patch, located climate-only first
+        // (biome_at pays a full density height scan per column — far
+        // too slow over a ±4096 grid in debug). Desert rule from
+        // biome_for with the temperature_at/downfall_at remaps:
+        // temp >= 1.35 && downfall <= 0.35, early-exit once a column
+        // has >= 20 desert neighbors in its 5x5 (step-16) patch.
+        let desertish = |s: &crate::climate::ClimateParams| {
+            let temp = ((s.temperature as f32) * 1.6 + 0.85).clamp(-0.15, 1.9);
+            let down = 0.05 + 0.95 * (((s.humidity as f32) * 0.5 + 0.5).clamp(0.0, 1.0));
+            temp >= 1.35 && down <= 0.35
+        };
         let mut found: Option<(i32, i32)> = None;
         'scan: for x in (-4096..4096).step_by(16) {
             for z in (-4096..4096).step_by(16) {
-                if w.height_at(x, z) > SEA_LEVEL + 1 && w.biome_at(x, z) == Biome::Desert {
+                if !desertish(&w.climate.sample(x, z)) {
+                    continue;
+                }
+                if w.height_at(x, z) <= SEA_LEVEL + 1 {
+                    continue;
+                }
+                let neighbors = (-2..=2)
+                    .flat_map(|ox| (-2..=2).map(move |oz| (ox, oz)))
+                    .filter(|&(ox, oz)| desertish(&w.climate.sample(x + ox * 16, z + oz * 16)))
+                    .count();
+                if neighbors >= 20 {
                     found = Some((x, z));
                     break 'scan;
                 }
             }
         }
-        let (dx, dz) = found.expect("grid must contain a Desert column above beach");
+        let (dx, dz) = found.expect("grid must contain a dense Desert patch above beach");
         for cx in dx.div_euclid(16) - 1..=dx.div_euclid(16) + 1 {
             for cz in dz.div_euclid(16) - 1..=dz.div_euclid(16) + 1 {
                 w.ensure_chunk(cx, cz);

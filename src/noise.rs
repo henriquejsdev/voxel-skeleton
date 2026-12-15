@@ -72,6 +72,11 @@ impl Noise2 {
 pub trait NoiseRandom {
     fn next_double(&mut self) -> f64;
     fn next_int(&mut self, bound: i32) -> i32;
+    /// `bgr.b(count)`: draw and discard `count` longs (the jar's
+    /// skip-one-octave shortcut inside legacy `PerlinNoise`).
+    fn consume_count(&mut self, count: i32);
+    /// `bgr.e()`: draw the 128-bit positional-factory seed pair.
+    fn positional_factory(&mut self) -> crate::rng::PositionalFactory;
 }
 
 impl NoiseRandom for crate::javarandom::JavaRandom {
@@ -81,6 +86,17 @@ impl NoiseRandom for crate::javarandom::JavaRandom {
     }
     fn next_int(&mut self, bound: i32) -> i32 {
         self.next_int_bound(bound)
+    }
+    fn consume_count(&mut self, count: i32) {
+        for _ in 0..count {
+            self.next_long();
+        }
+    }
+    fn positional_factory(&mut self) -> crate::rng::PositionalFactory {
+        crate::rng::PositionalFactory {
+            lo: self.next_long() as u64,
+            hi: self.next_long() as u64,
+        }
     }
 }
 
@@ -195,7 +211,7 @@ impl ImprovedNoise {
         )
     }
 
-    fn noise_scaled(&self, x: f64, y: f64, z: f64, a: f64, b: f64) -> f64 {
+    pub(crate) fn noise_scaled(&self, x: f64, y: f64, z: f64, a: f64, b: f64) -> f64 {
         let x1 = x + self.xo;
         let y1 = y + self.yo;
         let z1 = z + self.zo;
@@ -222,7 +238,7 @@ impl ImprovedNoise {
 
 // ===== synth.PerlinNoise (octave aggregate) =====
 
-fn wrap(v: f64) -> f64 {
+pub(crate) fn wrap(v: f64) -> f64 {
     // lfloor: long-form floor of (v / 2^25 + 0.5); result = v - f * 2^25.
     let q = v / 33554432.0 + 0.5;
     let i = q as i64;
@@ -230,13 +246,10 @@ fn wrap(v: f64) -> f64 {
     v - f as f64 * 33554432.0
 }
 
-/// Skips one octave's worth of RNG consumption by constructing and
-/// discarding an `ImprovedNoise` — stream-identical to building the
-/// octave (the jar's `consumeCount(262)` shortcut is the same idea
-/// counted in raw `next()` calls; constructing is exact by
-/// construction for both RNG families we support).
-fn consume_count<R: NoiseRandom>(rng: &mut R, _count: i32) {
-    let _ = ImprovedNoise::new(rng);
+/// The jar's skip-one-octave shortcut (`fkf.a(bgr)` → `consumeCount(262)`):
+/// draw and discard 262 longs from the source stream.
+fn consume_count<R: NoiseRandom>(rng: &mut R, count: i32) {
+    rng.consume_count(count);
 }
 
 pub struct PerlinNoise {
@@ -294,6 +307,49 @@ impl PerlinNoise {
         s
     }
 
+    /// Positional-fork construction (`fkf.b(...)`, the path
+    /// `fke.NormalNoise` and modern worldgen use): one positional
+    /// factory drawn from the stream (2 longs), then each non-zero
+    /// octave forked by name `octave_<firstOctave+idx>`.
+    pub fn new_positional<R: NoiseRandom>(
+        rng: &mut R,
+        first_octave: i32,
+        amplitudes: Vec<f64>,
+    ) -> Self {
+        let k = amplitudes.len() as i32;
+        let factory = rng.positional_factory();
+        let mut levels: Vec<Option<ImprovedNoise>> = (0..k).map(|_| None).collect();
+        for (idx, amp) in amplitudes.iter().enumerate() {
+            if *amp != 0.0 {
+                let name = format!("octave_{}", first_octave + idx as i32);
+                let mut forked = factory.fork_named(&name);
+                levels[idx] = Some(ImprovedNoise::new(&mut forked));
+            }
+        }
+        let lowest_freq_input_factor = 2f64.powi(first_octave);
+        let lowest_freq_value_factor = 2f64.powi(k - 1) / (2f64.powi(k) - 1.0);
+        let mut s = Self {
+            noise_levels: levels,
+            first_octave,
+            amplitudes,
+            lowest_freq_value_factor,
+            lowest_freq_input_factor,
+            max_value: 0.0,
+        };
+        s.max_value = s.edge_value(2.0);
+        s
+    }
+
+    /// `fkf.a(int)`: octave by reversed index (`len-1-idx`), used by
+    /// `BlendedNoise.compute`'s manual octave loops.
+    pub fn octave_from_top(&self, idx: usize) -> Option<&ImprovedNoise> {
+        let len = self.noise_levels.len();
+        if idx >= len {
+            return None;
+        }
+        self.noise_levels[len - 1 - idx].as_ref()
+    }
+
     pub fn get_value(
         &self,
         x: f64,
@@ -331,11 +387,12 @@ impl PerlinNoise {
     }
 
     fn edge_value(&self, arg: f64) -> f64 {
+        // `fkf.c(double)`: sum over present octaves of amp*arg*f.
         let mut result = 0.0;
         let mut f = self.lowest_freq_value_factor;
         for (i, lvl) in self.noise_levels.iter().enumerate() {
             if lvl.is_some() {
-                result = arg + self.amplitudes[i] * arg * f;
+                result += self.amplitudes[i] * arg * f;
             }
             f /= 2.0;
         }
@@ -343,15 +400,18 @@ impl PerlinNoise {
     }
 }
 
-/// `synth.NormalNoise` (1.21.11 jar): the average of two independent
-/// legacy `PerlinNoise` fields built with the same parameters from
-/// one RNG stream. The jar's `getValue` carries the normalization
-/// constant `1.0181268882175227` (seen in bytecode, plan P1); the
-/// plain average used here differs by that factor (~2%) — marked
-/// TODO-extract for the exact placement.
+/// `fke` `NormalNoise` (1.21.11 jar, CFR-exact): two positional
+/// `PerlinNoise` fields; sampling is
+/// `(first(x,y,z) + second(x*1.0181268882175227, y*S, z*S)) * c`
+/// where `S = 1.0181268882175227` and
+/// `c = (1/6) / (0.1 * (1 + 1/(span+1)))` with `span` the index span
+/// of the non-zero amplitudes.
 pub struct NormalNoise {
     first: PerlinNoise,
     second: PerlinNoise,
+    scale: f64,
+    #[allow(dead_code)]
+    max_value: f64,
 }
 
 impl NormalNoise {
@@ -360,13 +420,34 @@ impl NormalNoise {
         first_octave: i32,
         amplitudes: Vec<f64>,
     ) -> Self {
-        let first = PerlinNoise::new_legacy(rng, first_octave, amplitudes.clone());
-        let second = PerlinNoise::new_legacy(rng, first_octave, amplitudes);
-        Self { first, second }
+        let first = PerlinNoise::new_positional(rng, first_octave, amplitudes.clone());
+        let second = PerlinNoise::new_positional(rng, first_octave, amplitudes.clone());
+        let mut lo = i32::MAX;
+        let mut hi = i32::MIN;
+        for (i, a) in amplitudes.iter().enumerate() {
+            if *a != 0.0 {
+                lo = lo.min(i as i32);
+                hi = hi.max(i as i32);
+            }
+        }
+        let scale = if hi >= lo {
+            let span = (hi - lo) as f64;
+            0.16666666666666666 / (0.1 * (1.0 + 1.0 / (span + 1.0)))
+        } else {
+            0.0
+        };
+        let max_value = (first.max_value + second.max_value) * scale;
+        Self {
+            first,
+            second,
+            scale,
+            max_value,
+        }
     }
 
     pub fn get(&self, x: f64, y: f64, z: f64) -> f64 {
-        (self.first.get(x, y, z) + self.second.get(x, y, z)) / 2.0
+        const S: f64 = 1.0181268882175227;
+        (self.first.get(x, y, z) + self.second.get(x * S, y * S, z * S)) * self.scale
     }
 }
 
@@ -478,18 +559,18 @@ mod improved_noise_vectors {
     }
 
     #[test]
-    fn perlin_zero_amplitude_skip_consumes_a_full_octave() {
+    fn perlin_zero_amplitude_skip_consumes_262_longs() {
         // firstOctave -2, amplitudes [1, 0, 1]: constructor creates
-        // temp, then i=1 (zero -> skip), i=0 (create). A manual
-        // construct-and-discard reference must land on the same
-        // stream position for the next draw.
+        // temp (kept only if index -firstOctave=2 has non-zero amp —
+        // it does), then i=1 (zero -> consumeCount(262)), i=0
+        // (create). The reference stream must land identically.
         let mut rng = JavaRandom::new(7);
         let _pn = PerlinNoise::new_legacy(&mut rng, -2, vec![1.0, 0.0, 1.0]);
         let after = rng.next_double();
         let mut reference = JavaRandom::new(7);
-        let _temp = ImprovedNoise::new(&mut reference); // temp (discarded: -first=2 >= k? kept/dropped per ctor)
-        let _skipped = ImprovedNoise::new(&mut reference); // i=1 zero amplitude
-        let _kept = ImprovedNoise::new(&mut reference); // i=0
+        let _temp = ImprovedNoise::new(&mut reference);
+        NoiseRandom::consume_count(&mut reference, 262);
+        let _kept = ImprovedNoise::new(&mut reference);
         assert_eq!(after.to_bits(), reference.next_double().to_bits());
     }
 }

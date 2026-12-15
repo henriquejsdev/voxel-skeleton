@@ -1,0 +1,52 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.3-density",
+    "previous_version": "1.0.0-beta.2-compat12111",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "71B1678359AA4BA7827605C037AE491D363D675D3F2FF531645363A362E2088F",
+        "bytes": 30825574,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Avaliador de densidade final do jar 1.21.11 (beta.3): arvore final_density/sloped_cheese/factor/jaggedness/depth/continents/erosion/ridges transcrita dos dados do mc-jar para src/density_data.rs (gerador versionado em scripts/gen_density.py); World::height_at agora resolve a superficie pela densidade (varredura + refinamento por bloco), gerando montanhas gigantes e oceano por seed. Aproximacoes documentadas em src/density.rs: blend zones identidade, interpolated identidade (amostragem direta, sem celula 4x8), termo de cavernas pulado (carve interino segue dono do subterraneo).",
+        "NormalNoise CFR-exato (fke do jar cliente 1.21.11): campos PerlinNoise posicionais por nome (octave_<firstOctave+idx> via fabrica posicional), segundo campo amostrado em x*1.0181268882175227, escala (1/6)/(0.1*(1+1/(span+1))). PerlinNoise: construtor posicional novo + caminho legado com consumeCount(262) real no skip de oitava zero.",
+        "BlendedNoise.compute CFR-exato (fkb): min/max (rangeClosed(-15,0)) e main (rangeClosed(-7,0)) legados sequenciais, malha manual de oitavas invertidas com smear, t=(main/10+1)/2, lerp entre somas/512 dividido por 128.",
+        "Forja de seeds CFR-exata: Seed128bit (evf: xor 0x6A09E667F3BCC909 + splitmix64 nos dois halves, MD5 big-endian para nomes) e Xoroshiro128PlusPlus (evq: rotl17 soma, transicao 49/21/28, guarda de estado zero), com nextInt/nextDouble/nextFloat Lemire/top-bits fieis (evr)."
+    ],
+    "mechanics_note": "Empilha beta.2 (compat 1.21.11), beta.1 (fundacoes), alpha.3 (efeitos), alpha.2 (ovos) sem regressao. O terreno passa a vir da densidade do jar; biomas/cavernas/estruturas identicos sao beta.4/beta.5.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 386,
+        "bin": 184,
+        "total": 570
+    },
+    "launcher_tests": {
+        "lib": 64,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites completas verdes (lib 386 + bin 184) apos a troca do heightmap pela densidade final — incluindo o teste de densidade (determinismo, montanhas acima do indice 220 e oceano abaixo do mar em varredura ±8192) e o teste de cactus em patch denso de deserto (ancora refeita so-clima)."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room: constantes numericas extraidas dos dados do jar 1.21.11 e do bytecode do jar cliente (descompilacao CFR para leitura); nenhum codigo Mojang copiado, nenhum asset embutido."
+    ],
+    "known_limitations": [
+        "ShiftA/ShiftB e blend_alpha/blend_offset ainda aproximados (documentados em src/density.rs e docs/worldgen-1.21.11-params.md); interpolacao de celula 4x8 do NoiseChunk nao implementada (amostragem direta por bloco).",
+        "Ranges multi-noise por bioma (dimension/overworld.json) ausentes do mc-jar — selector multi-noise completo e beta.4. GL cisalhando (adiado), F5 frontal suspenso."
+    ],
+    "roadmap": [
+        "beta.4: selector multi-noise completo (ranges do jar), cavernas/aquiferos, deep dark + lush caves, surface rules",
+        "beta.5: estruturas jigsaw; depois multiplayer Java<->Rust (LAN -> protocolo -> servidor)"
+    ]
+}

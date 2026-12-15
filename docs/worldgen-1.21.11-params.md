@@ -69,15 +69,17 @@ exato `TODO-extract`).
 
 ## TODO-extract pendente (classes não estão no mc-jar — só assets+data)
 
-- `RandomSupport$Seed128bit.convertSeed` + `Xoroshiro128PlusPlus`:
-  confirmar conversão/rotação opcode a opcode (hoje: algoritmo
-  publicado ++ + dois `nextLong` legados).
-- `NormalNoise`: divisor exato (`1.0181268882175227`) e
-  `mergeAmplitudes` se existir na 1.21.11.
+Resolvido na beta.3 por descompilação (CFR) do jar cliente 1.21.11
+real, baixado da distribuição oficial: `Seed128bit` (`evf`: xor
+`0x6A09E667F3BCC909` + splitmix nos dois halves), `Xoroshiro128PlusPlus`
+(`evq`, rotações 49/21/28), `NormalNoise` (`fke`: campos posicionais
+`octave_<n>`, segundo campo amostrado em `x*1.0181268882175227`,
+escala `(1/6)/(0.1*(1+1/(span+1)))`) e `BlendedNoise.compute` (`fkb`
+completo: 684.412, divisores 512/128, octaves invertidos).
+
 - `DensityFunctions$ShiftA/ShiftB`: eixos e escala do shift.
 - `blend_alpha/blend_offset` + spline do `offset`.
-- `BlendedNoise.compute` completo (octaves −15/−15/−7, constantes
-  684.412/8.555…/4.277…, limiares 512/128 do plano P1).
+- Interpolação de célula 4×8 do `NoiseChunk` (hoje: amostragem direta).
 - `dimension/overworld.json` (biome_source multi-noise com ranges por
   bioma): **ausente do mc-jar também** (só há `dimension_type/`) —
   ranges atuais vêm do relatório v0.6 até coletarmos o arquivo.
