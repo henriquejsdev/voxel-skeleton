@@ -22,6 +22,7 @@ fn main() {
     };
     let deadline = Instant::now() + Duration::from_secs(90);
     let mut chunks = 0usize;
+    let mut summoned = false;
     loop {
         if Instant::now() > deadline {
             println!("probe: DEADLINE (no more events)");
@@ -49,14 +50,43 @@ fn main() {
                 println!("probe: Disconnect: {msg}");
                 break;
             }
+            Ok(JavaEvent::InventoryContent { window, slots }) => {
+                let filled = slots.iter().filter(|s| s.is_some()).count();
+                println!("probe: InventoryContent window={window} slots={} filled={filled}", slots.len());
+            }
+            Ok(JavaEvent::InventorySlot { slot, item, .. }) => {
+                println!("probe: InventorySlot {slot} -> {item:?}");
+            }
+            Ok(JavaEvent::HeldSlot { slot }) => println!("probe: HeldSlot {slot}"),
+            Ok(JavaEvent::CursorItem(item)) => println!("probe: CursorItem {item:?}"),
+            Ok(JavaEvent::EntitySpawn { id, type_name, x, y, z, .. }) => {
+                println!("probe: EntitySpawn {id} {type_name} at ({x:.1}, {y:.1}, {z:.1})")
+            }
+            Ok(JavaEvent::EntityMove { id, .. }) => {
+                let _ = id;
+            }
+            Ok(JavaEvent::EntityTeleport { id, x, y, z, .. }) => {
+                println!("probe: EntityTeleport {id} -> ({x:.1}, {y:.1}, {z:.1})")
+            }
+            Ok(JavaEvent::EntityRemove(ids)) => println!("probe: EntityRemove {ids:?}"),
+            Ok(JavaEvent::ItemEntityData { id, item }) => {
+                println!("probe: ItemEntityData {id} {item:?}")
+            }
+            Ok(JavaEvent::SetHealth { health, food }) => {
+                println!("probe: SetHealth {health} food={food}")
+            }
             Err(e) => {
                 println!("probe: recv error: {e}");
                 break;
             }
         }
-        if chunks >= 9 {
+        if chunks >= 9 && !summoned {
+            summoned = true;
             println!("probe: OK ({chunks} chunks)");
-            break;
+            // Try one summon to validate entity mirroring end to end
+            // (needs cheats/op on the hosted world).
+            writer.command("/summon pig ~ ~ ~");
+            println!("probe: sent /summon pig");
         }
     }
     println!("probe: done, chunks={chunks}");

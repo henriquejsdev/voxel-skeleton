@@ -921,8 +921,8 @@ fn handle_connection(mut stream: TcpStream, shared: Arc<Shared>) -> io::Result<(
         write_varint(&mut out, 0); // dimensionType holder index (overworld first)
         write_string(&mut out, "minecraft:overworld");
         write_i64(&mut out, shared.seed as i64);
-        write_varint(&mut out, 1); // gamemode creative
-        write_varint(&mut out, -1); // previous gamemode
+        out.push(1); // gamemode creative (GameType is a single byte)
+        out.push(0xFF); // previous gamemode: -1 as byte (none)
         write_bool(&mut out, false); // isDebug
         write_bool(&mut out, false); // isFlat
         write_bool(&mut out, false); // lastDeathLocation absent

@@ -236,8 +236,44 @@ impl Wire {
     }
 }
 
+/// One non-empty item stack on the wire (vanilla item registry id).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SlotItem {
+    pub item: u32,
+    pub count: i32,
+}
+
 /// Events from the reader thread to the game loop.
 pub enum JavaEvent {
+    /// Whole-window content (window 0 = player inventory on join).
+    InventoryContent { window: i32, slots: Vec<Option<SlotItem>> },
+    /// Single-slot update.
+    InventorySlot { window: i32, slot: i32, item: Option<SlotItem> },
+    /// Server-selected hotbar slot.
+    HeldSlot { slot: i16 },
+    /// Stack on the mouse cursor.
+    CursorItem(Option<SlotItem>),
+    /// A tracked Java entity appeared (mobs; item entities arrive as
+    /// `ItemEntityData` after their spawn).
+    EntitySpawn {
+        id: i32,
+        type_name: String,
+        x: f64,
+        y: f64,
+        z: f64,
+        yaw: f32,
+        pitch: f32,
+    },
+    /// Short-delta movement (1/4096 block units).
+    EntityMove { id: i32, dx: i16, dy: i16, dz: i16, yaw: Option<f32>, pitch: Option<f32> },
+    /// Absolute entity teleport.
+    EntityTeleport { id: i32, x: f64, y: f64, z: f64, yaw: f32, pitch: f32 },
+    /// Entities left tracking range / died.
+    EntityRemove(Vec<i32>),
+    /// Item-entity metadata carried its stack.
+    ItemEntityData { id: i32, item: Option<SlotItem> },
+    /// Player health/food from the server.
+    SetHealth { health: f32, food: i32 },
     Connected,
     /// Java coordinates (y = index - 64).
     Teleport { id: i32, x: f64, y: f64, z: f64, yaw: f32, pitch: f32 },
@@ -293,6 +329,43 @@ impl JavaWriter {
     }
     pub fn tick_end(&self) {
         let _ = self.send_raw(0x0c, &[]);
+    }
+    /// Attack an entity (interact + swing).
+    pub fn attack(&self, entity_id: i32) {
+        let mut out = Vec::new();
+        write_varint(&mut out, 1); // interact type: ATTACK
+        write_varint(&mut out, entity_id);
+        let _ = self.send_raw(0x19, &out);
+        let _ = self.send_raw(0x3c, &[]);
+    }
+    /// Run a chat command (jar `aii`: the 1.21.11 chat_command packet
+    /// is just the command string).
+    pub fn command(&self, cmd: &str) {
+        let mut out = Vec::new();
+        write_string(&mut out, cmd);
+        let _ = self.send_raw(0x06, &out);
+    }
+    /// Drop the held item (all = whole stack).
+    pub fn drop_item(&self, all: bool) {
+        let mut out = Vec::new();
+        write_varint(&mut out, if all { 4 } else { 3 });
+        out.extend_from_slice(&0i64.to_be_bytes());
+        out.push(0);
+        write_varint(&mut out, 0);
+        let _ = self.send_raw(0x28, &out);
+    }
+    /// Creative inventory write (keeps the server's held slot in sync
+    /// with our selected block).
+    pub fn creative_slot(&self, slot: i16, item: u32, count: i32) {
+        let mut out = Vec::new();
+        out.extend_from_slice(&slot.to_be_bytes());
+        write_varint(&mut out, count);
+        if count > 0 {
+            write_varint(&mut out, item as i32);
+            write_varint(&mut out, 0); // added components
+            write_varint(&mut out, 0); // removed components
+        }
+        let _ = self.send_raw(0x37, &out);
     }
     pub fn accept_teleport(&self, id: i32) {
         let mut out = Vec::new();
@@ -361,7 +434,14 @@ pub fn spawn(addr: &str, name: &str, tx: mpsc::Sender<JavaEvent>) -> io::Result<
     let name = name.to_owned();
     std::thread::spawn(move || {
         if let Err(e) = session(stream, wclone, name, tx.clone(), host, port, cipher) {
-            let _ = tx.send(JavaEvent::Disconnect(format!("connection error: {e}")));
+            // EOF mid-packet is the server closing the socket (kick,
+            // world closed, protocol desync) — say so plainly.
+            let msg = if e.kind() == io::ErrorKind::UnexpectedEof {
+                "o servidor Java fechou a conexão".to_string()
+            } else {
+                format!("connection error: {e}")
+            };
+            let _ = tx.send(JavaEvent::Disconnect(msg));
         }
     });
     Ok(w)
@@ -654,8 +734,220 @@ fn session(
                 disconnect(&tx, "server requested re-configuration (unsupported)".into());
                 return Ok(());
             }
+            0x12 => {
+                // container_set_content: window, state, slots, carried.
+                let mut r = Reader::new(&payload);
+                if let Some(window) = r.varint() {
+                    let _state = r.varint();
+                    if let Some(n) = r.varint() {
+                        let mut slots = Vec::with_capacity(n.max(0) as usize);
+                        for _ in 0..n {
+                            slots.push(read_slot(&mut r));
+                        }
+                        let _ = tx.send(JavaEvent::InventoryContent { window, slots });
+                    }
+                }
+            }
+            0x14 => {
+                // container_set_slot: window byte, state, slot short, stack.
+                let mut r = Reader::new(&payload);
+                let window = r.u8().unwrap_or(0) as i32;
+                let _state = r.varint();
+                if let Some(slot) = r.i16() {
+                    let item = read_slot(&mut r);
+                    let _ = tx.send(JavaEvent::InventorySlot {
+                        window,
+                        slot: slot as i32,
+                        item,
+                    });
+                }
+            }
+            0x67 => {
+                let mut r = Reader::new(&payload);
+                if let Some(slot) = r.varint() {
+                    let _ = tx.send(JavaEvent::HeldSlot { slot: slot as i16 });
+                }
+            }
+            0x5e => {
+                let mut r = Reader::new(&payload);
+                let item = read_slot(&mut r);
+                let _ = tx.send(JavaEvent::CursorItem(item));
+            }
+            0x6a => {
+                // set_player_inventory: slots list + carried.
+                let mut r = Reader::new(&payload);
+                if let Some(n) = r.varint() {
+                    let mut slots = Vec::with_capacity(n.max(0) as usize);
+                    for _ in 0..n {
+                        slots.push(read_slot(&mut r));
+                    }
+                    let _ = tx.send(JavaEvent::InventoryContent { window: 0, slots });
+                }
+            }
+            0x66 => {
+                let mut r = Reader::new(&payload);
+                if let Some(health) = r.f32() {
+                    let food = r.varint().unwrap_or(20);
+                    let _ = tx.send(JavaEvent::SetHealth { health, food });
+                }
+            }
+            0x01 => {
+                // add_entity: id, uuid, type, pos, pitch, yaw, head yaw,
+                // data, velocity.
+                let mut r = Reader::new(&payload);
+                if let Some(id) = r.varint() {
+                    let _uuid = r.bytes(16);
+                    if let Some(type_id) = r.varint() {
+                        if let (Some(x), Some(y), Some(z), Some(pitch), Some(yaw)) =
+                            (r.f64(), r.f64(), r.f64(), r.f32(), r.f32())
+                        {
+                            let _head_yaw = r.f32();
+                            let _data = r.varint();
+                            let type_name = crate::javaproto_data::entity_type_name(type_id as u32);
+                            let _ = tx.send(JavaEvent::EntitySpawn {
+                                id,
+                                type_name,
+                                x,
+                                y,
+                                z,
+                                yaw,
+                                pitch,
+                            });
+                        }
+                    }
+                }
+            }
+            0x4b => {
+                let mut r = Reader::new(&payload);
+                let mut ids = Vec::new();
+                while let Some(id) = r.varint() {
+                    ids.push(id);
+                }
+                let _ = tx.send(JavaEvent::EntityRemove(ids));
+            }
+            0x23 => {
+                let mut r = Reader::new(&payload);
+                if let Some(id) = r.varint() {
+                    if let (Some(x), Some(y), Some(z)) = (r.f64(), r.f64(), r.f64()) {
+                        let _ = (r.f64(), r.f64(), r.f64());
+                        let yaw = r.f32().unwrap_or(0.0);
+                        let pitch = r.f32().unwrap_or(0.0);
+                        let _ = tx.send(JavaEvent::EntityTeleport { id, x, y, z, yaw, pitch });
+                    }
+                }
+            }
+            0x33 => {
+                let mut r = Reader::new(&payload);
+                if let Some(id) = r.varint() {
+                    if let (Some(dx), Some(dy), Some(dz)) = (r.i16(), r.i16(), r.i16()) {
+                        let _ = tx.send(JavaEvent::EntityMove { id, dx, dy, dz, yaw: None, pitch: None });
+                    }
+                }
+            }
+            0x34 => {
+                let mut r = Reader::new(&payload);
+                if let Some(id) = r.varint() {
+                    if let (Some(dx), Some(dy), Some(dz)) = (r.i16(), r.i16(), r.i16()) {
+                        let yaw = r.f32();
+                        let pitch = r.f32();
+                        let _ = tx.send(JavaEvent::EntityMove { id, dx, dy, dz, yaw, pitch });
+                    }
+                }
+            }
+            0x36 => {
+                let mut r = Reader::new(&payload);
+                if let Some(id) = r.varint() {
+                    let yaw = r.f32();
+                    let pitch = r.f32();
+                    let _ = tx.send(JavaEvent::EntityMove { id, dx: 0, dy: 0, dz: 0, yaw, pitch });
+                }
+            }
+            0x7b => {
+                let mut r = Reader::new(&payload);
+                if let Some(id) = r.varint() {
+                    if let (Some(x), Some(y), Some(z)) = (r.f64(), r.f64(), r.f64()) {
+                        let _ = (r.f64(), r.f64(), r.f64());
+                        let yaw = r.f32().unwrap_or(0.0);
+                        let pitch = r.f32().unwrap_or(0.0);
+                        let _ = tx.send(JavaEvent::EntityTeleport { id, x, y, z, yaw, pitch });
+                    }
+                }
+            }
+            0x61 => {
+                // set_entity_data: id + metadata entries; only the item
+                // stack (index 8) is decoded.
+                let mut r = Reader::new(&payload);
+                if let Some(id) = r.varint() {
+                    let mut item = None;
+                    loop {
+                        let Some(header) = r.u8() else { break };
+                        let index = header & 0x1f;
+                        let ty = r.varint().unwrap_or(0);
+                        if index == 8 && ty == 7 {
+                            item = read_slot(&mut r);
+                        } else if !skip_metadata_value(&mut r, ty) {
+                            break;
+                        }
+                        if header & 0x80 == 0 {
+                            break;
+                        }
+                    }
+                    if item.is_some() {
+                        let _ = tx.send(JavaEvent::ItemEntityData { id, item });
+                    }
+                }
+            }
+            0x7a => {
+                // take_item_entity: item entity id, collector, count.
+                let mut r = Reader::new(&payload);
+                if let Some(id) = r.varint() {
+                    let _ = tx.send(JavaEvent::EntityRemove(vec![id]));
+                }
+            }
             _ => {}
         }
+    }
+}
+
+/// Skip one entity-metadata value by serializer type id (jar
+/// EntityDataSerializers registry order). Only the common scalar types
+/// are needed; unknown types end the metadata parse.
+fn skip_metadata_value(r: &mut Reader, ty: i32) -> bool {
+    match ty {
+        0 => { r.bytes(1); true } // byte
+        1 => { r.varint(); true } // int
+        2 => { r.bytes(8); true } // long
+        3 => { r.bytes(4); true } // float
+        4 => { r.bytes(8); true } // double
+        5 => { r.varint(); true } // string
+        6 => { r.varint(); r.varint(); true } // component (nbt-ish: skip lenient)
+        7 => { read_slot(r); true } // item stack
+        8 => { r.bytes(1); true } // boolean
+        9 => { r.bytes(12); true } // rotation (3 floats)
+        10 => { r.varint(); true } // block pos
+        11 => { r.varint(); true } // optional block pos
+        12 => { r.varint(); true } // direction
+        13 => { r.varint(); true } // optional living entity ref
+        14 => { r.varint(); true } // block state
+        15 => { r.varint(); true } // optional block state
+        16 => { skip_nbt_tag(r); true } // particle (inline)
+        17 => { r.varint(); true } // particles
+        18 => { r.varint(); r.varint(); r.varint(); true } // villager data
+        19 => { r.varint(); true } // optional unsigned int
+        20 => { r.varint(); true } // pose
+        21 => { r.varint(); true } // cat variant
+        22 => { r.varint(); true } // cow variant
+        23 => { r.varint(); true } // wolf variant
+        24 => { r.varint(); true } // frog variant
+        25 => { r.varint(); true } // pig variant
+        26 => { r.varint(); true } // chicken variant
+        27 => { r.varint(); true } // zombie nautilus variant
+        28 => { r.varint(); true } // wolf sound variant
+        29 => { r.varint(); true } // painting variant
+        30 => { r.varint(); true } // sniffer state
+        31 => { r.bytes(3); true } // vector3 (floats)
+        32 => { r.bytes(4); true } // quaternion
+        _ => false,
     }
 }
 
@@ -699,6 +991,23 @@ fn session(
             }
         }
     }
+
+/// One slot (jar `dlt.h`): VarInt count (0 = empty), then item id and
+/// the data-component patch (added/removed counts + added NBT), which
+/// is skipped (we only need id+count).
+fn read_slot(r: &mut Reader) -> Option<SlotItem> {
+    let count = r.varint()?;
+    if count <= 0 {
+        return None;
+    }
+    let item = r.varint()? as u32;
+    let added = r.varint().unwrap_or(0);
+    let _removed = r.varint().unwrap_or(0);
+    if added > 0 {
+        skip_nbt_tag(r);
+    }
+    Some(SlotItem { item, count })
+}
 
 fn decode_block_pos(v: i64) -> (i32, i32, i32) {
     let x = ((v >> 38) as i32) << 6 >> 6;

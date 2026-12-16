@@ -2168,6 +2168,51 @@ fn attack_speed(item: Option<Item>) -> f32 {
 }
 
 /// EntityKind from its Debug name (LAN MobSpawn sync).
+/// Java mirror mob ids live above this base (`base + java entity id`).
+const JAVA_MOB_ID_BASE: u64 = 1_000_000;
+
+/// Vanilla item registry id -> our `Item` (by canonical name).
+fn java_item_to_item(id: u32) -> Option<Item> {
+    let name = voxel_skeleton::javaproto_data::item_name(id)?;
+    Item::from_canonical_name(&format!("minecraft:{name}"))
+}
+
+/// Java player-inventory window slot (container 0) -> our slot space
+/// (0..36 inventory, 36 offhand).
+fn java_inv_target(jslot: usize) -> Option<usize> {
+    match jslot {
+        36..=44 => Some(jslot - 36),   // hotbar
+        9..=35 => Some(jslot),         // main inventory
+        45 => Some(36),                // offhand
+        _ => None,
+    }
+}
+
+/// Vanilla entity type name ("zombie") -> our `EntityKind`.
+fn java_mob_kind(type_name: &str) -> Option<EntityKind> {
+    let camel: String = type_name
+        .split('_')
+        .map(|w| {
+            let mut c = w.chars();
+            match c.next() {
+                Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect();
+    mob_kind_from_name(&camel)
+}
+
+/// Our block -> vanilla item registry id (for creative slot writes).
+fn vanilla_item_id_for_block(b: Block) -> Option<u32> {
+    let canon = b.canonical_name();
+    let short = canon.strip_prefix("minecraft:").unwrap_or(canon);
+    voxel_skeleton::javaproto_data::ITEM_NAMES
+        .iter()
+        .position(|&n| n == short)
+        .map(|i| i as u32)
+}
+
 fn mob_kind_from_name(name: &str) -> Option<EntityKind> {
     Some(match name {
         "Pig" => EntityKind::Pig,
@@ -5253,6 +5298,12 @@ struct App {
     java_disc_started: bool,
     java_in_game: bool,
     java_seq: i32,
+    /// Java mirror entities: mob ids are `JAVA_MOB_ID_BASE + java id`,
+    /// item-entity spawn positions are tracked until their metadata
+    /// (item stack) arrives.
+    java_item_pos: std::collections::HashMap<i32, [f32; 3]>,
+    /// Last creative slot written to the Java server.
+    java_last_creative: Option<(i16, u32, i32)>,
     java_last_carried: i16,
     java_last_tick: Option<Instant>,
     is_lan_client: bool,
@@ -5462,6 +5513,8 @@ impl App {
             java_disc_started: false,
             java_in_game: false,
             java_seq: 0,
+            java_item_pos: std::collections::HashMap::new(),
+            java_last_creative: None,
             java_last_carried: -1,
             java_last_tick: None,
             is_lan_client: false,
@@ -7723,7 +7776,6 @@ impl App {
                         return;
                     }
                     self.java_addr = Some(addr.clone());
-                    self.world.set_external(true);
                     let (tx, rx) = std::sync::mpsc::channel();
                     let name = std::env::var("VOXEL_JAVA_NAME")
                         .ok()
@@ -7733,6 +7785,7 @@ impl App {
                         Ok(w) => {
                             self.java_writer = Some(w);
                             self.java_rx = Some(rx);
+                            self.world.set_external(true);
                         }
                         Err(e) => {
                             eprintln!("Java server connect failed: {e}");
@@ -7751,6 +7804,25 @@ impl App {
             if sel != self.java_last_carried {
                 self.java_last_carried = sel;
                 w.carried(sel);
+            }
+            // Creative inventory: keep the server's held slot equal
+            // to our selected stack so place/destroy act on it.
+            let held = self.inventory.selected_stack().and_then(|st| match st.item {
+                Item::Block(b) => Some((b, st.count as i32)),
+                _ => None,
+            });
+            let want = held.and_then(|(b, n)| {
+                vanilla_item_id_for_block(b).map(|iid| (self.inventory.selected as i16, iid, n))
+            });
+            let want = match want {
+                Some(w) => Some(w),
+                None => Some((self.inventory.selected as i16, 0, 0)),
+            };
+            if want != self.java_last_creative {
+                if let Some((slot, iid, n)) = want {
+                    w.creative_slot(slot, iid, n);
+                    self.java_last_creative = want;
+                }
             }
             let due = self
                 .java_last_tick
@@ -7835,6 +7907,129 @@ impl App {
                         menu.push_chat(text, ChatKind::Player);
                     }
                 }
+                JE::InventoryContent { window: _, slots } => {
+                    for (jslot, stack) in slots.iter().enumerate() {
+                        let count = stack.map(|si| si.count.clamp(1, 64) as u8);
+                        let item = stack.and_then(|si| java_item_to_item(si.item));
+                        match java_inv_target(jslot) {
+                            Some(t) if t < 36 => {
+                                self.inventory.slots[t] = item.map(|it| ItemStack {
+                                    item: it,
+                                    count: count.unwrap_or(1),
+                                    durability: None,
+                                });
+                            }
+                            Some(_) => {
+                                self.offhand_stack = item.map(|it| ItemStack {
+                                    item: it,
+                                    count: count.unwrap_or(1),
+                                    durability: None,
+                                });
+                            }
+                            None => {}
+                        }
+                    }
+                }
+                JE::InventorySlot { window: _, slot, item } => {
+                    let count = item.map(|si| si.count.clamp(1, 64) as u8);
+                    let mapped = item.and_then(|si| java_item_to_item(si.item));
+                    match java_inv_target(slot as usize) {
+                        Some(t) if t < 36 => {
+                            self.inventory.slots[t] = mapped.map(|it| ItemStack {
+                                item: it,
+                                count: count.unwrap_or(1),
+                                durability: None,
+                            });
+                        }
+                        Some(_) => {
+                            self.offhand_stack = mapped.map(|it| ItemStack {
+                                item: it,
+                                count: count.unwrap_or(1),
+                                durability: None,
+                            });
+                        }
+                        None => {}
+                    }
+                }
+                JE::HeldSlot { slot } => {
+                    self.inventory.selected = (slot.clamp(0, 8)) as usize;
+                }
+                JE::CursorItem(item) => {
+                    self.cursor_stack = item.and_then(|si| {
+                        java_item_to_item(si.item).map(|it| ItemStack {
+                            item: it,
+                            count: si.count.clamp(1, 64) as u8,
+                            durability: None,
+                        })
+                    });
+                }
+                JE::SetHealth { health, food } => {
+                    self.survival.health = health.clamp(0.0, 20.0);
+                    self.survival.food = food.clamp(0, 20);
+                }
+                JE::EntitySpawn { id, type_name, x, y, z, yaw, pitch: _ } => {
+                    if type_name == "item" {
+                        self.java_item_pos.insert(id, [x as f32, y as f32, z as f32]);
+                    } else if let Some(kind) = java_mob_kind(&type_name) {
+                        let mid = JAVA_MOB_ID_BASE + id as u64;
+                        if !self.mobs.iter().any(|m| m.id == mid) {
+                            let mut m = make_mob(kind, [x as f32, y as f32, z as f32], yaw);
+                            m.id = mid;
+                            m.target_yaw = yaw;
+                            self.mobs.push(m);
+                        }
+                    }
+                }
+                JE::EntityMove { id, dx, dy, dz, yaw, pitch: _ } => {
+                    let delta = [dx as f32 / 4096.0, dy as f32 / 4096.0, dz as f32 / 4096.0];
+                    if let Some(m) = self.mobs.iter_mut().find(|m| m.id == JAVA_MOB_ID_BASE + id as u64) {
+                        m.pos[0] += delta[0];
+                        m.pos[1] += delta[1];
+                        m.pos[2] += delta[2];
+                        if let Some(y) = yaw {
+                            m.yaw = y;
+                            m.target_yaw = y;
+                        }
+                    }
+                    if let Some(pos) = self.java_item_pos.get_mut(&id) {
+                        pos[0] += delta[0];
+                        pos[1] += delta[1];
+                        pos[2] += delta[2];
+                    }
+                }
+                JE::EntityTeleport { id, x, y, z, yaw, pitch: _ } => {
+                    if let Some(m) = self.mobs.iter_mut().find(|m| m.id == JAVA_MOB_ID_BASE + id as u64) {
+                        m.pos = [x as f32, y as f32, z as f32];
+                        m.yaw = yaw;
+                        m.target_yaw = yaw;
+                    }
+                    if let Some(pos) = self.java_item_pos.get_mut(&id) {
+                        *pos = [x as f32, y as f32, z as f32];
+                    }
+                }
+                JE::EntityRemove(ids) => {
+                    self.mobs.retain(|m| {
+                        if m.id < JAVA_MOB_ID_BASE {
+                            return true;
+                        }
+                        !ids.contains(&((m.id - JAVA_MOB_ID_BASE) as i32))
+                    });
+                    for id in ids {
+                        self.java_item_pos.remove(&id);
+                    }
+                }
+                JE::ItemEntityData { id, item } => {
+                    if let (Some(si), Some(pos)) = (item, self.java_item_pos.get(&id).copied()) {
+                        if let Some(it) = java_item_to_item(si.item) {
+                            let stack = ItemStack {
+                                item: it,
+                                count: si.count.clamp(1, 64) as u8,
+                                durability: None,
+                            };
+                            self.spawn_dropped_stack(stack, pos, [0.0; 3]);
+                        }
+                    }
+                }
                 JE::Disconnect(msg) => {
                     eprintln!("[Java] disconnect: {msg}");
                     let was_in_game = self.java_in_game;
@@ -7868,19 +8063,45 @@ impl App {
                 if *block == Block::Air.id() {
                     w.destroy(*x, jy, *z, 1, self.java_seq);
                 } else {
-                    w.place(
-                        *x,
-                        jy - 1,
-                        *z,
-                        1,
-                        *x as f64 + 0.5,
-                        jy as f64,
-                        *z as f64 + 0.5,
-                        self.java_seq,
-                    );
+                    // use_item_on references the CLICKED block + face;
+                    // find a solid neighbour of the placed cell.
+                    let mut click = None;
+                    for (face, (dx, dy, dz)) in [
+                        (0, (0, -1, 0)), // face 0 = down: clicked above
+                        (1, (0, 1, 0)),
+                        (2, (0, 0, -1)),
+                        (3, (0, 0, 1)),
+                        (4, (-1, 0, 0)),
+                        (5, (1, 0, 0)),
+                    ] {
+                        let (nx, ny, nz) = (*x + dx, *y + dy, *z + dz);
+                        let nb = self.world.get_block(nx, ny, nz);
+                        if nb != Block::Air && nb != Block::Water && nb != Block::Lava {
+                            click = Some((face, nx, ny - 64, nz));
+                            break;
+                        }
+                    }
+                    if let Some((face, cx, cy, cz)) = click {
+                        w.place(
+                            cx,
+                            cy,
+                            cz,
+                            face,
+                            *x as f64 + 0.5,
+                            jy as f64,
+                            *z as f64 + 0.5,
+                            self.java_seq,
+                        );
+                    }
                 }
             }
             net::NetMsg::Chat { text, .. } => w.chat(text),
+            net::NetMsg::MobHit { id, .. } => {
+                if *id >= JAVA_MOB_ID_BASE {
+                    w.attack((*id - JAVA_MOB_ID_BASE) as i32);
+                }
+            }
+            net::NetMsg::DropItem { .. } => w.drop_item(false),
             net::NetMsg::Pos { pos, yaw, pitch, .. } => {
                 w.move_pos_rot(
                     pos[0] as f64,
@@ -10575,7 +10796,7 @@ impl App {
         // `playing` deadlocked both sides ("Conectando..." forever).
         self.poll_net();
         self.net_pos_acc += dt;
-        if self.net_pos_acc >= 0.1 && self.net_writer.is_some() {
+        if self.net_pos_acc >= 0.1 && (self.net_writer.is_some() || self.java_writer.is_some()) {
             self.net_pos_acc = 0.0;
             let msg = net::NetMsg::Pos {
                 pos: self.player.pos,

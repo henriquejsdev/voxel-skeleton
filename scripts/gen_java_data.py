@@ -196,6 +196,40 @@ for rid, entries in regs:
     lines.append('    ]),')
 lines.append('];')
 lines.append('')
+# --- entity type + item registry names (protocol ids) -------------------
+CACHE_DIR = r'C:\Users\atale\AppData\Local\Temp\opencode'
+def fetch_mc(name):
+    dst = os.path.join(CACHE_DIR, 'minecraft-data-1.21.11-' + name)
+    if not os.path.exists(dst):
+        urllib.request.urlretrieve(
+            'https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.21.11/' + name, dst)
+    return json.load(open(dst, encoding='utf-8'))
+
+entities = sorted(fetch_mc('entities.json'), key=lambda e: e['id'])
+items = sorted(fetch_mc('items.json'), key=lambda e: e['id'])
+lines.append('/// Vanilla entity_type registry id -> name (protocol order).')
+lines.append('pub static ENTITY_TYPE_NAMES: &[&str] = &[')
+for e in entities:
+    lines.append(f'    "{e["name"]}",')
+lines.append('];')
+lines.append('')
+lines.append('/// Vanilla item registry id -> name (protocol order).')
+lines.append('pub static ITEM_NAMES: &[&str] = &[')
+for it in items:
+    lines.append(f'    "{it["name"]}",')
+lines.append('];')
+lines.append('')
+lines.append('pub fn entity_type_name(id: u32) -> String {')
+lines.append('    ENTITY_TYPE_NAMES')
+lines.append('        .get(id as usize)')
+lines.append('        .map(|n| n.to_string())')
+lines.append('        .unwrap_or_default()')
+lines.append('}')
+lines.append('')
+lines.append('pub fn item_name(id: u32) -> Option<&\'static str> {')
+lines.append('    ITEM_NAMES.get(id as usize).copied()')
+lines.append('}')
+lines.append('')
 lines.append('/// Tag bindings per synced registry (registry id, [(tag id,')
 lines.append('/// entry indices in the registry order above)]) for the')
 lines.append('/// configuration `update_tags` packet.')
