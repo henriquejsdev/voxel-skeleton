@@ -5257,6 +5257,8 @@ struct App {
     java_last_tick: Option<Instant>,
     is_lan_client: bool,
     lan_hosting: bool,
+    /// TCP port the LAN listener actually bound (25565 unless taken).
+    lan_port: u16,
     remote_player: Option<RemotePose>,
     net_pos_acc: f32,
     /// Client handshake deadline: a connect that never receives Hello
@@ -5464,6 +5466,7 @@ impl App {
             java_last_tick: None,
             is_lan_client: false,
             lan_hosting: false,
+            lan_port: net::LAN_PORT,
             remote_player: None,
             net_pos_acc: 0.0,
             net_connect_deadline: None,
@@ -7540,14 +7543,30 @@ impl App {
         }
         let (tx, rx) = std::sync::mpsc::channel::<NetEvent>();
         let tx2 = tx.clone();
+        // Port fallback: 25565 may already be held (voxel-server running
+        // next to the game, a second instance...) -> scan the next 15
+        // ports and announce the chosen one.
+        let mut bound = None;
+        for off in 0..16u16 {
+            let port = net::LAN_PORT.saturating_add(off);
+            if let Ok(listener) = std::net::TcpListener::bind(("0.0.0.0", port)) {
+                bound = Some((listener, port));
+                break;
+            }
+        }
+        let Some((listener, lan_port)) = bound else {
+            let pt = self.options.lang == menu::Lang::Pt;
+            self.chat_sys(
+                if pt {
+                    "LAN falhou: nenhuma porta livre".to_string()
+                } else {
+                    "LAN failed: no free port".to_string()
+                },
+            );
+            return;
+        };
+        self.lan_port = lan_port;
         std::thread::spawn(move || {
-            let listener = match std::net::TcpListener::bind(("0.0.0.0", net::LAN_PORT)) {
-                Ok(l) => l,
-                Err(e) => {
-                    let _ = tx.send(NetEvent::ConnectFailed(format!("bind: {e}")));
-                    return;
-                }
-            };
             match listener.accept() {
                 Ok((stream, _)) => {
                     let _ = net::configure_lan_stream(&stream);
@@ -7571,7 +7590,7 @@ impl App {
                 .store(1, std::sync::atomic::Ordering::Relaxed);
             let _ = net::spawn_discovery_responder(
                 self.world_name.clone(),
-                net::LAN_PORT,
+                self.lan_port,
                 self.lan_announce_players.clone(),
                 alive.clone(),
             );
@@ -7580,9 +7599,9 @@ impl App {
         let pt = self.options.lang == menu::Lang::Pt;
         self.chat_sys(
             if pt {
-                format!("LAN aberta na porta {} — aguardando jogador...", net::LAN_PORT)
+                format!("LAN aberta na porta {} — aguardando jogador...", self.lan_port)
             } else {
-                format!("LAN open on port {} — waiting for a player...", net::LAN_PORT)
+                format!("LAN open on port {} — waiting for a player...", self.lan_port)
             },
         );
     }
@@ -7688,6 +7707,22 @@ impl App {
         if self.java_writer.is_none() && self.java_rx.is_none() {
             if let Some(addr) = self.java_addr.clone() {
                 if self.boot_stage >= 6 {
+                    // "auto": resolve against the running multicast
+                    // listener instead of rebinding UDP 4445 (that
+                    // bind failed with os error 10048 when the menu
+                    // feed was already up). Wait until a host is heard.
+                    let addr = if addr == "auto" {
+                        match self.java_found.first() {
+                            Some((_, a)) => a.clone(),
+                            None => String::new(),
+                        }
+                    } else {
+                        addr
+                    };
+                    if addr.is_empty() {
+                        return;
+                    }
+                    self.java_addr = Some(addr.clone());
                     self.world.set_external(true);
                     let (tx, rx) = std::sync::mpsc::channel();
                     let name = std::env::var("VOXEL_JAVA_NAME")

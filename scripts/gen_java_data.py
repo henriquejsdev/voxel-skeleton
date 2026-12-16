@@ -145,20 +145,27 @@ for dirpath, _dirnames, filenames in os.walk(tags_root):
 
 def resolve_tag(reg_id, tag, seen):
     entries = reg_entry_ids.get(reg_id, [])
+    short = {e.split(':', 1)[-1]: i for i, e in enumerate(entries)}
+    full = {e: i for i, e in enumerate(entries)}
     out = []
     for v in all_tag_files.get(reg_id, {}).get(tag, []):
         if isinstance(v, dict):
             v = v.get('id', '')
         if v.startswith('#'):
-            if v in seen:
+            # Tag reference: recurse on the referenced tag, full id.
+            key = v[1:]
+            if ':' not in key:
+                key = 'minecraft:' + key
+            if key in seen:
                 continue
-            seen.add(v)
-            out.extend(resolve_tag(reg_id, v, seen))
+            seen.add(key)
+            out.extend(resolve_tag(reg_id, key, seen))
         else:
-            try:
-                out.append(entries.index(v))
-            except ValueError:
-                pass
+            idx = full.get(v)
+            if idx is None:
+                idx = short.get(v.split(':', 1)[-1])
+            if idx is not None:
+                out.append(idx)
     dedup = []
     for i in out:
         if i not in dedup:
@@ -172,8 +179,7 @@ for reg_id in reg_entry_ids:
     tag_list = []
     for tag in sorted(all_tag_files[reg_id]):
         vals = resolve_tag(reg_id, tag, {tag})
-        if vals:
-            tag_list.append((tag, vals))
+        tag_list.append((tag, vals))
     if tag_list:
         tag_regs.append((reg_id, tag_list))
 
