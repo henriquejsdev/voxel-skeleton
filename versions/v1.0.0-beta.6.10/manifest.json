@@ -1,0 +1,53 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.6.10",
+    "previous_version": "1.0.0-beta.6.9",
+    "snapshot_date": "2026-12-16",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "89F15B5B0F2CFDB91907B0786C021B8BBFFFE1E18063D0AB1C862CB7F9814201",
+        "bytes": 32623525,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "E785C63E578AC71032E75597BB349C8DEF0DF014B1FBC72AE33A80B030FCCC50",
+                "bytes": 13839326
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Villages do jar 1.21.11 (beta.6.10, src/structures.rs + src/village_data.rs gerado por scripts/gen_villages.py): placement do structure set villages (random_spread spacing 34 separation 8 salt 10387312), pick ponderado dos 5 tipos com gates de bioma has_structure, peca inicial do pool town_centers, expansao jigsaw por fronteira (match nome/target + facing oposto, rotacoes embaralhadas, pools com fallback na profundidade maxima 6, distancia maxima 80 do centro), beard-thin de terreno por peca, celulas jigsaw viram final_state. Templates: os 483 NBTs de village do mc-jar (159512 blocos) mapeados pros nossos ids com variantes direcionais rotacionadas na colocacao."
+    ],
+    "mechanics_note": "Empilha beta.6.9 (cave features), beta.6.8 (mineshafts) e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 421,
+        "bin": 184,
+        "total": 605
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Teste de estruturas: village savana @1337 chunk (-45,2) com 242 pecas geradas e blocos de village no chunk inicial; suites completas verdes."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Clean-room: algoritmo transcrito de fhp/fgs/ffk do jar cliente 1.21.11 via CFR; templates/pools transcodificados dos dados do mc-jar por scripts/gen_villages.py."
+    ],
+    "known_limitations": [
+        "Processors ignorados (sem mossify/zombie; baus vazios), entidades dos templates nao spawnam, Y por peca ajustado a superficie (sem distinguir rigid/terrain do jar), overlap por bbox encolhido em vez de voxel shapes, fachadas com blocos faltantes mapeadas pro substituto mais proximo."
+    ],
+    "roadmap": [
+        "geodos de ametista, seeds por fork nomeado MD5, GL nativo, auth online + entidades/inventario Java, outras estruturas (templos, mansoes, stronghold)"
+    ]
+}

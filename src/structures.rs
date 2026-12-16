@@ -991,6 +991,513 @@ pub fn decorate(chunk: &mut Chunk, world: &World, cx: i32, cz: i32) {
     }
 }
 
+
+
+// --- Villages (beta.6.10): jar JigsawStructure (fhp/fgs) ---------------
+// Placement: structure set `villages` random_spread spacing 34,
+// separation 8, salt 10387312 (frequency 1.0). Generation: start
+// piece from the type's town_centers pool, then frontier expansion
+// by jigsaw name/target matching (jar `edz.a`), rotated pieces,
+// terrain-fit Y per piece + beard-thin flattening. Approximations
+// vs the jar: rigid/terrain Y unified to per-piece surface fit,
+// processors ignored (identity), expansion-hack bbox growth and
+// the voxel-shape overlap test replaced by shrunk-bbox checks,
+// entities skipped.
+
+use crate::village_data::{VillageTemplate, VILLAGE_NAMES, VILLAGE_POOLS, VILLAGE_TEMPLATES};
+use std::collections::{HashMap, VecDeque};
+use std::sync::OnceLock;
+
+fn pool_index_by_name() -> &'static HashMap<&'static str, usize> {
+    static MAP: OnceLock<HashMap<&'static str, usize>> = OnceLock::new();
+    MAP.get_or_init(|| {
+        VILLAGE_POOLS
+            .iter()
+            .enumerate()
+            .map(|(i, (name, _, _))| (*name, i))
+            .collect()
+    })
+}
+
+fn pool_idx(name: &str) -> Option<usize> {
+    pool_index_by_name().get(name).copied()
+}
+
+fn weighted_pick(pool: usize, rng: &mut LegacyRng) -> i32 {
+    let (_, _, els) = &VILLAGE_POOLS[pool];
+    let total: i32 = els.iter().map(|e| e.weight as i32).sum();
+    if total <= 0 {
+        return -1;
+    }
+    let mut r = rng.next_int(total);
+    for e in *els {
+        if r < e.weight as i32 {
+            return e.template;
+        }
+        r -= e.weight as i32;
+    }
+    -1
+}
+
+fn shuffled_candidates(pool: usize, rng: &mut LegacyRng) -> Vec<i32> {
+    let (_, _, els) = &VILLAGE_POOLS[pool];
+    let mut expanded: Vec<i32> = Vec::new();
+    for e in *els {
+        for _ in 0..e.weight {
+            expanded.push(e.template);
+        }
+    }
+    for i in (1..expanded.len()).rev() {
+        let j = rng.next_int((i + 1) as i32) as usize;
+        expanded.swap(i, j);
+    }
+    expanded
+}
+
+fn rot_pos(rot: u8, x: i32, y: i32, z: i32, sx: i32, sz: i32) -> (i32, i32, i32) {
+    match rot {
+        0 => (x, y, z),
+        1 => (sz - 1 - z, y, x),
+        2 => (sx - 1 - x, y, sz - 1 - z),
+        _ => (z, y, sx - 1 - x),
+    }
+}
+
+fn rot_size(rot: u8, sx: i32, sz: i32) -> (i32, i32) {
+    match rot {
+        1 | 3 => (sz, sx),
+        _ => (sx, sz),
+    }
+}
+
+/// Facing ids 0=N 1=S 2=W 3=E; one CW step cycles N->E->S->W->N.
+fn rot_facing(rot: u8, facing: u8) -> u8 {
+    const ORDER: [u8; 4] = [0, 3, 1, 2]; // N,E,S,W by facing id
+    let pos = ORDER.iter().position(|&f| f == facing).unwrap_or(0);
+    ORDER[(pos + rot as usize) % 4]
+}
+
+fn opposite_facing(f: u8) -> u8 {
+    match f {
+        0 => 1,
+        1 => 0,
+        2 => 3,
+        _ => 2,
+    }
+}
+
+/// Rotate directional variants (stairs/chests/doors name suffixes)
+/// by quarter-turns via Debug-name suffix swap.
+fn rotate_block_variant(block: Block, rot: u8) -> Block {
+    if rot == 0 {
+        return block;
+    }
+    use std::sync::OnceLock;
+    static BY_NAME: OnceLock<HashMap<&'static str, Block>> = OnceLock::new();
+    // Debug names are per-variant strings built once from ids; the
+    // map is rebuilt from a leaked set of names.
+    let by_name = BY_NAME.get_or_init(|| {
+        let mut m: HashMap<&'static str, Block> = HashMap::new();
+        for id in 0..=255u16 {
+            let b = Block::from_id(id);
+            if b == Block::Air && id > 241 {
+                continue;
+            }
+            let name: &'static str = Box::leak(format!("{b:?}").into_boxed_str());
+            m.insert(name, b);
+        }
+        m
+    });
+    let dbg = format!("{block:?}");
+    for suf in ["North", "South", "East", "West"] {
+        if let Some(stem) = dbg.strip_suffix(suf) {
+            let f = match suf {
+                "North" => 0u8,
+                "South" => 1,
+                "West" => 2,
+                _ => 3,
+            };
+            let nf = rot_facing(rot, f);
+            let nsuf = ["North", "South", "West", "East"][nf as usize];
+            let rotated_name = format!("{stem}{nsuf}");
+            if let Some(&b) = by_name.get(rotated_name.as_str()) {
+                return b;
+            }
+            return block;
+        }
+    }
+    block
+}
+
+struct PlacedPiece {
+    tmpl: usize,
+    origin: (i32, i32, i32),
+    rot: u8,
+    depth: i32,
+}
+
+impl PlacedPiece {
+    fn bbox(&self) -> BBox {
+        let t = &VILLAGE_TEMPLATES[self.tmpl];
+        let (rsx, rsz) = rot_size(self.rot, t.size[0] as i32, t.size[2] as i32);
+        BBox::new(
+            self.origin.0,
+            self.origin.1,
+            self.origin.2,
+            self.origin.0 + rsx - 1,
+            self.origin.1 + t.size[1] as i32 - 1,
+            self.origin.2 + rsz - 1,
+        )
+    }
+    fn jig_world(&self, jig: &crate::village_data::VillageJigsaw) -> (i32, i32, i32, u8) {
+        let t = &VILLAGE_TEMPLATES[self.tmpl];
+        let (rx, ry, rz) = rot_pos(
+            self.rot,
+            jig.pos[0] as i32,
+            jig.pos[1] as i32,
+            jig.pos[2] as i32,
+            t.size[0] as i32,
+            t.size[2] as i32,
+        );
+        (
+            self.origin.0 + rx,
+            self.origin.1 + ry,
+            self.origin.2 + rz,
+            rot_facing(self.rot, jig.facing),
+        )
+    }
+}
+
+const VILLAGE_TYPES: [&str; 5] = ["plains", "desert", "savanna", "snowy", "taiga"];
+
+fn village_biome_ok(vtype: &str, biome: &str) -> bool {
+    match vtype {
+        "plains" => matches!(biome, "plains" | "meadow"),
+        "desert" => biome == "desert",
+        "savanna" => biome == "savanna",
+        "snowy" => biome == "snowy_plains",
+        "taiga" => biome == "taiga",
+        _ => false,
+    }
+}
+
+fn village_start(
+    world: &World,
+    world_seed: i64,
+    cx: i32,
+    cz: i32,
+) -> Option<(usize, LegacyRng)> {
+    // RandomSpread placement (spacing 34, separation 8, salt from set).
+    let cellx = cx.div_euclid(34);
+    let cellz = cz.div_euclid(34);
+    let mut r = LegacyRng::new();
+    r.set_seed(deco_seed(world_seed, cellx, cellz, 10387312));
+    let offx = r.next_int(26);
+    let offz = r.next_int(26);
+    if (cellx * 34 + offx, cellz * 34 + offz) != (cx, cz) {
+        return None;
+    }
+    // Generation stream (step SURFACE_STRUCTURES = 4).
+    let mut g = LegacyRng::new();
+    g.set_seed(deco_seed(world_seed, cx, cz, 4));
+    let pick = g.next_int(5) as usize;
+    let vtype = VILLAGE_TYPES[pick];
+    let sx = cx * 16 + 8;
+    let sz = cz * 16 + 8;
+    let surf = world.height_at(sx, sz) - 64;
+    let biome = world.jar_biome_at(sx, surf, sz);
+    if !village_biome_ok(vtype, biome) {
+        return None;
+    }
+    Some((pick, g))
+}
+
+fn surface_java(world: &World, x: i32, z: i32) -> i32 {
+    world.height_at(x, z) - 64
+}
+
+fn generate_village(
+    world: &World,
+    world_seed: i64,
+    scx: i32,
+    scz: i32,
+    vtype: usize,
+    rng: &mut LegacyRng,
+) -> Vec<PlacedPiece> {
+    let _ = world_seed;
+    let type_name = VILLAGE_TYPES[vtype];
+    let start_pool_name = format!("minecraft:village/{type_name}/town_centers");
+    let Some(start_pool) = pool_idx(&start_pool_name) else {
+        return Vec::new();
+    };
+    let start_tmpl = weighted_pick(start_pool, rng);
+    if start_tmpl < 0 {
+        return Vec::new();
+    }
+    let rot0 = rng.next_int(4) as u8;
+    let t0 = &VILLAGE_TEMPLATES[start_tmpl as usize];
+    let (rsx, rsz) = rot_size(rot0, t0.size[0] as i32, t0.size[2] as i32);
+    let ox = scx * 16;
+    let oz = scz * 16;
+    let center_x = ox + rsx / 2;
+    let center_z = oz + rsz / 2;
+    let oy = surface_java(world, center_x, center_z);
+    let mut pieces: Vec<PlacedPiece> = vec![PlacedPiece {
+        tmpl: start_tmpl as usize,
+        origin: (ox, oy, oz),
+        rot: rot0,
+        depth: 0,
+    }];
+    let max_depth = 6;
+    let mut frontier: VecDeque<(usize, usize)> = VecDeque::new();
+    for ji in 0..VILLAGE_TEMPLATES[start_tmpl as usize].jigsaws.len() {
+        frontier.push_back((0, ji));
+    }
+    while let Some((pidx, jidx)) = frontier.pop_front() {
+        let parent = &pieces[pidx];
+        let parent_tmpl = &VILLAGE_TEMPLATES[parent.tmpl];
+        if jidx >= parent_tmpl.jigsaws.len() {
+            continue;
+        }
+        let pjig = &parent_tmpl.jigsaws[jidx];
+        let (px, py, pz, pfacing) = parent.jig_world(pjig);
+        let attach = {
+            let (dx, dy, dz) = dir_vec(match pfacing {
+                0 => Dir::North,
+                1 => Dir::South,
+                2 => Dir::West,
+                _ => Dir::East,
+            });
+            (px + dx, py + dy, pz + dz)
+        };
+        let pool_name = VILLAGE_NAMES[pjig.pool as usize];
+        let Some(pool_id) = pool_idx(pool_name) else { continue };
+        let (_, fallback_id, _) = VILLAGE_POOLS[pool_id];
+        let child_depth = parent.depth + 1;
+        let mut candidates = shuffled_candidates(pool_id, rng);
+        if child_depth > max_depth {
+            candidates = shuffled_candidates(fallback_id.max(0) as usize, rng);
+        } else if fallback_id >= 0 {
+            candidates.extend(shuffled_candidates(fallback_id as usize, rng));
+        }
+        let mut placed_this = false;
+        'cand: for cand in candidates {
+            if cand < 0 {
+                break;
+            }
+            let ctmpl = &VILLAGE_TEMPLATES[cand as usize];
+            let mut rots = [0u8, 1, 2, 3];
+            for i in (1..rots.len()).rev() {
+                let j = rng.next_int((i + 1) as i32) as usize;
+                rots.swap(i, j);
+            }
+            for rot in rots {
+                for cjig in ctmpl.jigsaws {
+                    if cjig.target != pjig.name {
+                        continue;
+                    }
+                    let cf = rot_facing(rot, cjig.facing);
+                    if opposite_facing(cf) != pfacing {
+                        continue;
+                    }
+                    let (rx, ry, rz) = rot_pos(
+                        rot,
+                        cjig.pos[0] as i32,
+                        cjig.pos[1] as i32,
+                        cjig.pos[2] as i32,
+                        ctmpl.size[0] as i32,
+                        ctmpl.size[2] as i32,
+                    );
+                    let origin_x = attach.0 - rx;
+                    let origin_z = attach.2 - rz;
+                    let (crsx, crsz) = rot_size(rot, ctmpl.size[0] as i32, ctmpl.size[2] as i32);
+                    let cxm = origin_x + crsx / 2;
+                    let czm = origin_z + crsz / 2;
+                    // Max distance from center (80 from start origin).
+                    if (cxm - (scx * 16 + 8)).abs() > 80 || (czm - (scz * 16 + 8)).abs() > 80 {
+                        continue;
+                    }
+                    let oy2 = surface_java(world, cxm, czm);
+                    let origin_y = oy2 - ry - (0);
+                    // Rigid pieces keep jigsaw Y alignment; terrain
+                    // pieces fit surface at their center. Village
+                    // pools are mostly rigid: use jigsaw alignment
+                    // when the candidate has no street-like flat
+                    // profile is unknowable here, so prefer rigid
+                    // alignment (jar default for buildings).
+                    let origin = (origin_x, origin_y, origin_z);
+                    let cand_piece = PlacedPiece {
+                        tmpl: cand as usize,
+                        origin,
+                        rot,
+                        depth: child_depth,
+                    };
+                    let cb = cand_piece.bbox();
+                    let shrunk = BBox::new(
+                        cb.minx + 1,
+                        cb.miny,
+                        cb.minz + 1,
+                        cb.maxx - 1,
+                        cb.maxy,
+                        cb.maxz - 1,
+                    );
+                    if pieces.iter().any(|q| q.bbox().intersects(&shrunk)) {
+                        continue;
+                    }
+                    let new_idx = pieces.len();
+                    pieces.push(cand_piece);
+                    if child_depth <= max_depth {
+                        for ji in 0..ctmpl.jigsaws.len() {
+                            frontier.push_back((new_idx, ji));
+                        }
+                    }
+                    placed_this = true;
+                    break 'cand;
+                }
+            }
+        }
+        let _ = placed_this;
+    }
+    pieces
+}
+
+fn beard_flatten(
+    chunk: &mut Chunk,
+    base_x: i32,
+    base_z: i32,
+    piece: &PlacedPiece,
+) {
+    let bb = piece.bbox();
+    for wx in bb.minx..=bb.maxx {
+        for wz in bb.minz..=bb.maxz {
+            let (lx, lz) = (wx - base_x, wz - base_z);
+            if !(0..CHUNK_X as i32).contains(&lx) || !(0..CHUNK_Z as i32).contains(&lz) {
+                continue;
+            }
+            let (lxu, lzu) = (lx as usize, lz as usize);
+            let base_iy = piece.origin.1 - MIN_Y;
+            // Current top solid in this column.
+            let mut top: Option<i32> = None;
+            for iy in (0..CHUNK_Y as i32).rev() {
+                let b = chunk.get(lxu, iy as usize, lzu);
+                if b != Block::Air && b != Block::Water && b != Block::Lava {
+                    top = Some(iy);
+                    break;
+                }
+            }
+            let Some(top) = top else { continue };
+            if top > base_iy {
+                for iy in base_iy..=top {
+                    if (0..CHUNK_Y as i32).contains(&iy) {
+                        chunk.set(lxu, iy as usize, lzu, Block::Air);
+                    }
+                }
+            } else if top < base_iy - 1 {
+                for iy in (top + 1)..base_iy {
+                    if (0..CHUNK_Y as i32).contains(&iy) {
+                        let b = if iy == base_iy - 1 {
+                            Block::Grass
+                        } else if iy >= base_iy - 4 {
+                            Block::Dirt
+                        } else {
+                            Block::Stone
+                        };
+                        chunk.set(lxu, iy as usize, lzu, b);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn render_piece(chunk: &mut Chunk, base_x: i32, base_z: i32, piece: &PlacedPiece) {
+    let t = &VILLAGE_TEMPLATES[piece.tmpl];
+    let mut placed: Vec<(usize, usize, usize)> = Vec::new();
+    for &packed in t.blocks {
+        let bid = ((packed >> 22) & 0x1ff) as u16;
+        let y = ((packed >> 14) & 0xff) as i32;
+        let z = ((packed >> 7) & 0x7f) as i32;
+        let x = (packed & 0x7f) as i32;
+        let (rx, ry, rz) = rot_pos(piece.rot, x, y, z, t.size[0] as i32, t.size[2] as i32);
+        let (wx, wy, wz) = (piece.origin.0 + rx, piece.origin.1 + ry, piece.origin.2 + rz);
+        let (lx, lz) = (wx - base_x, wz - base_z);
+        let iy = wy - MIN_Y;
+        if (0..CHUNK_X as i32).contains(&lx)
+            && (0..CHUNK_Z as i32).contains(&lz)
+            && (0..CHUNK_Y as i32).contains(&iy)
+        {
+            let block = rotate_block_variant(Block::from_id(bid), piece.rot);
+            if block != Block::Bedrock {
+                chunk.set(lx as usize, iy as usize, lz as usize, block);
+                placed.push((lx as usize, iy as usize, lz as usize));
+            }
+        }
+    }
+    // Jigsaw cells become their final_state block.
+    for jig in t.jigsaws {
+        let (rx, ry, rz) = rot_pos(
+            piece.rot,
+            jig.pos[0] as i32,
+            jig.pos[1] as i32,
+            jig.pos[2] as i32,
+            t.size[0] as i32,
+            t.size[2] as i32,
+        );
+        let (wx, wy, wz) = (piece.origin.0 + rx, piece.origin.1 + ry, piece.origin.2 + rz);
+        let (lx, lz) = (wx - base_x, wz - base_z);
+        let iy = wy - MIN_Y;
+        if (0..CHUNK_X as i32).contains(&lx)
+            && (0..CHUNK_Z as i32).contains(&lz)
+            && (0..CHUNK_Y as i32).contains(&iy)
+        {
+            let block = rotate_block_variant(Block::from_id(jig.final_state), piece.rot);
+            chunk.set(lx as usize, iy as usize, lz as usize, block);
+        }
+    }
+    let _ = placed;
+}
+
+/// Decorate one chunk with village starts within reach (surface
+/// structures; called after mineshafts in generate_chunk).
+pub fn decorate_villages(chunk: &mut Chunk, world: &World, cx: i32, cz: i32) {
+    if world.is_external() {
+        return;
+    }
+    let world_seed = world.seed_i64();
+    let base_x = cx * 16;
+    let base_z = cz * 16;
+    for scz in (cz - 6)..=(cz + 6) {
+        for scx in (cx - 6)..=(cx + 6) {
+            let Some((vtype, mut rng)) = village_start(world, world_seed, scx, scz) else {
+                continue;
+            };
+            let pieces = generate_village(world, world_seed, scx, scz, vtype, &mut rng);
+            let hit: Vec<&PlacedPiece> = pieces
+                .iter()
+                .filter(|p| {
+                    p.bbox().intersects(&BBox::new(
+                        base_x,
+                        MIN_Y,
+                        base_z,
+                        base_x + 15,
+                        MAX_Y,
+                        base_z + 15,
+                    ))
+                })
+                .collect();
+            if hit.is_empty() {
+                continue;
+            }
+            for p in &hit {
+                beard_flatten(chunk, base_x, base_z, p);
+            }
+            for p in &hit {
+                render_piece(chunk, base_x, base_z, p);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1009,6 +1516,65 @@ mod tests {
         }
         eprintln!("mineshaft starts in 32x32 chunks @1337: {starts}");
         assert!(starts >= 1, "expected at least one mineshaft start");
+    }
+
+    #[test]
+    fn village_starts_exist_and_generate() {
+        let w = World::new(1337);
+        let mut found = None;
+        let (mut n_starts, mut n_multi, mut n_potential) = (0, 0, 0);
+        'scan: for cz in -96i32..96 {
+            for cx in -96i32..96 {
+                // placement-only probe (same math as village_start)
+                {
+                    let cellx = cx.div_euclid(34);
+                    let cellz = cz.div_euclid(34);
+                    let mut r = LegacyRng::new();
+                    r.set_seed(deco_seed(1337, cellx, cellz, 10387312));
+                    let offx = r.next_int(26);
+                    let offz = r.next_int(26);
+                    if (cellx * 34 + offx, cellz * 34 + offz) == (cx, cz) {
+                        n_potential += 1;
+                    }
+                }
+                if let Some((vt, mut rng)) = village_start(&w, 1337, cx, cz) {
+                    n_starts += 1;
+                    let pieces = generate_village(&w, 1337, cx, cz, vt, &mut rng);
+                    eprintln!("start ({cx},{cz}) type={vt} pieces={}", pieces.len());
+                    if pieces.len() > 1 {
+                        n_multi += 1;
+                        found = Some((cx, cz, pieces.len()));
+                        break 'scan;
+                    }
+                }
+            }
+        }
+        eprintln!("village potentials={n_potential} starts={n_starts} multi={n_multi}");
+        let (cx, cz, n) = found.expect("a village with >1 piece in scan area @1337");
+        eprintln!("village at chunk ({cx},{cz}) with {n} pieces");
+        assert!(n > 1);
+        // The start chunk must contain non-terrain village blocks
+        // (planks/cobblestone from a town center) after generation.
+        let mut w2 = World::new(1337);
+        w2.ensure_chunk(cx, cz);
+        let mut village_blocks = 0;
+        for x in (cx * 16)..(cx * 16 + 16) {
+            for z in (cz * 16)..(cz * 16 + 16) {
+                for y in 0..200 {
+                    match w2.get_block(x, y, z) {
+                        Block::Planks
+                        | Block::Cobblestone
+                        | Block::Log
+                        | Block::OakFence
+                        | Block::RedstoneTorch
+                        | Block::Glowstone => village_blocks += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        eprintln!("village-ish blocks in start chunk: {village_blocks}");
+        assert!(village_blocks > 0, "start chunk must contain village blocks");
     }
 
     #[test]

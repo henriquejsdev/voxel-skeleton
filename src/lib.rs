@@ -22,6 +22,7 @@ pub mod resourcepack;
 pub mod rng;
 pub mod save;
 pub mod structures;
+pub mod village_data;
 pub mod survival;
 pub mod surface;
 pub mod surface_data;
