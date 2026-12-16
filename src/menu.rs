@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the title footer and the F3
 /// debug overlay (kept in sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.6.12";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.6.14";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -8844,6 +8844,14 @@ fn block_name(lang: Lang, block: Block) -> &'static str {
         Block::MediumAmethystBud => t(lang, "Broto de ametista médio", "Medium Amethyst Bud"),
         Block::LargeAmethystBud => t(lang, "Broto de ametista grande", "Large Amethyst Bud"),
         Block::SmoothBasalt => t(lang, "Basalto liso", "Smooth Basalt"),
+        Block::ChiseledSandstone => t(lang, "Arenito talhado", "Chiseled Sandstone"),
+        Block::CutSandstone => t(lang, "Arenito cortado", "Cut Sandstone"),
+        Block::SandstoneStairsNorth => t(lang, "Escada de arenito (N)", "Sandstone Stairs"),
+        Block::SandstoneStairsSouth => t(lang, "Escada de arenito (S)", "Sandstone Stairs"),
+        Block::SandstoneStairsWest => t(lang, "Escada de arenito (O)", "Sandstone Stairs"),
+        Block::SandstoneStairsEast => t(lang, "Escada de arenito (L)", "Sandstone Stairs"),
+        Block::SandstoneSlab => t(lang, "Laje de arenito", "Sandstone Slab"),
+        Block::SandstoneSlabTop => t(lang, "Laje de arenito (topo)", "Sandstone Slab"),
         Block::Bedrock => t(lang, "Rocha-mãe", "Bedrock"),
         Block::Cobblestone => t(lang, "Pedregulho", "Cobblestone"),
         Block::CraftingTable => t(lang, "Mesa de trabalho", "Crafting Table"),
@@ -10479,13 +10487,13 @@ mod tests {
         let all = creative_palette(CreativeTab::All, "", Lang::Pt);
         assert_eq!(
             all.len(),
-            211,
-            "159 blocks + 28 tools/stick/bow + apple + 23 spawn eggs"
+            219,
+            "167 blocks + 28 tools/stick/bow + apple + 23 spawn eggs"
         );
         assert_eq!(all[0].item, Item::Block(Block::Grass));
         assert_eq!(all[0].count, 64);
         let blocks = creative_palette(CreativeTab::Blocks, "", Lang::Pt);
-        assert_eq!(blocks.len(), 159);
+        assert_eq!(blocks.len(), 167);
         let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
         assert_eq!(tools.len(), 28);
         assert_eq!(tools[0].item, Item::Stick);

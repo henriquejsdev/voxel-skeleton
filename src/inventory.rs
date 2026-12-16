@@ -329,6 +329,14 @@ impl Item {
             "minecraft:medium_amethyst_bud" => Some(Item::Block(Block::MediumAmethystBud)),
             "minecraft:large_amethyst_bud" => Some(Item::Block(Block::LargeAmethystBud)),
             "minecraft:smooth_basalt" => Some(Item::Block(Block::SmoothBasalt)),
+            "minecraft:chiseled_sandstone" => Some(Item::Block(Block::ChiseledSandstone)),
+            "minecraft:cut_sandstone" => Some(Item::Block(Block::CutSandstone)),
+            "minecraft:sandstone_stairs_north" => Some(Item::Block(Block::SandstoneStairsNorth)),
+            "minecraft:sandstone_stairs_south" => Some(Item::Block(Block::SandstoneStairsSouth)),
+            "minecraft:sandstone_stairs_west" => Some(Item::Block(Block::SandstoneStairsWest)),
+            "minecraft:sandstone_stairs_east" => Some(Item::Block(Block::SandstoneStairsEast)),
+            "minecraft:sandstone_slab" => Some(Item::Block(Block::SandstoneSlab)),
+            "minecraft:sandstone_slab_top" => Some(Item::Block(Block::SandstoneSlabTop)),
             "minecraft:deepslate_iron_ore" => Some(Item::Block(Block::DeepslateIronOre)),
             "minecraft:raw_iron_block" => Some(Item::Block(Block::RawIronBlock)),
             "minecraft:raw_copper_block" => Some(Item::Block(Block::RawCopperBlock)),
@@ -779,6 +787,12 @@ impl Item {
                 Block::Stone
                 | Block::Cobblestone
                 | Block::Sandstone
+                | Block::SandstoneStairsNorth
+                | Block::SandstoneStairsSouth
+                | Block::SandstoneStairsWest
+                | Block::SandstoneStairsEast
+                | Block::SandstoneSlab
+                | Block::SandstoneSlabTop
                 | Block::Deepslate
                 | Block::CoalOre
                 | Block::IronOre
@@ -805,6 +819,12 @@ impl Item {
                 Block::Stone
                 | Block::Cobblestone
                 | Block::Sandstone
+                | Block::SandstoneStairsNorth
+                | Block::SandstoneStairsSouth
+                | Block::SandstoneStairsWest
+                | Block::SandstoneStairsEast
+                | Block::SandstoneSlab
+                | Block::SandstoneSlabTop
                 | Block::Deepslate
                 | Block::CoalOre
                 | Block::IronOre
@@ -832,6 +852,12 @@ impl Item {
                 Block::Stone
                 | Block::Cobblestone
                 | Block::Sandstone
+                | Block::SandstoneStairsNorth
+                | Block::SandstoneStairsSouth
+                | Block::SandstoneStairsWest
+                | Block::SandstoneStairsEast
+                | Block::SandstoneSlab
+                | Block::SandstoneSlabTop
                 | Block::Deepslate
                 | Block::CoalOre
                 | Block::IronOre
@@ -1224,6 +1250,12 @@ impl Item {
                 Block::Stone
                 | Block::Cobblestone
                 | Block::Sandstone
+                | Block::SandstoneStairsNorth
+                | Block::SandstoneStairsSouth
+                | Block::SandstoneStairsWest
+                | Block::SandstoneStairsEast
+                | Block::SandstoneSlab
+                | Block::SandstoneSlabTop
                 | Block::Deepslate
                 | Block::CoalOre
                 | Block::IronOre
@@ -1481,6 +1513,14 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         Block::MediumAmethystBud => Vec::new(),
         Block::LargeAmethystBud => Vec::new(),
         Block::SmoothBasalt => vec![Item::Block(Block::SmoothBasalt)],
+        Block::ChiseledSandstone => vec![Item::Block(Block::ChiseledSandstone)],
+        Block::CutSandstone => vec![Item::Block(Block::CutSandstone)],
+        Block::SandstoneStairsNorth => vec![Item::Block(Block::SandstoneStairsNorth)],
+        Block::SandstoneStairsSouth => vec![Item::Block(Block::SandstoneStairsSouth)],
+        Block::SandstoneStairsWest => vec![Item::Block(Block::SandstoneStairsWest)],
+        Block::SandstoneStairsEast => vec![Item::Block(Block::SandstoneStairsEast)],
+        Block::SandstoneSlab => vec![Item::Block(Block::SandstoneSlab)],
+        Block::SandstoneSlabTop => vec![Item::Block(Block::SandstoneSlabTop)],
         // v0.13 batch: stone-like blocks need the correct tool (pickaxe);
         // the rest drop themselves by hand. Glowstone dust / clay balls /
         // flint from gravel and ice->water are deferred (no such items yet).
@@ -1978,7 +2018,7 @@ mod tests {
         stack(Item::Block(block), count)
     }
 
-    const ALL_BLOCKS: [Block; 25] = [
+    const ALL_BLOCKS: [Block; 31] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -1993,6 +2033,12 @@ mod tests {
         Block::Cobblestone,
         Block::CraftingTable,
         Block::Sandstone,
+        Block::SandstoneStairsNorth,
+        Block::SandstoneStairsSouth,
+        Block::SandstoneStairsWest,
+        Block::SandstoneStairsEast,
+        Block::SandstoneSlab,
+        Block::SandstoneSlabTop,
         Block::SnowyGrass,
         Block::Cactus,
         Block::Deepslate,
@@ -2034,10 +2080,16 @@ mod tests {
         Block::EmeraldOre,
     ];
 
-    const PICKAXE_BLOCKS: [Block; 12] = [
+    const PICKAXE_BLOCKS: [Block; 18] = [
         Block::Stone,
         Block::Cobblestone,
         Block::Sandstone,
+        Block::SandstoneStairsNorth,
+        Block::SandstoneStairsSouth,
+        Block::SandstoneStairsWest,
+        Block::SandstoneStairsEast,
+        Block::SandstoneSlab,
+        Block::SandstoneSlabTop,
         Block::Deepslate,
         Block::CoalOre,
         Block::IronOre,

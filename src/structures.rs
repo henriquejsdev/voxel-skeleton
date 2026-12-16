@@ -35,6 +35,9 @@ impl LegacyRng {
     fn next_float(&mut self) -> f32 {
         self.0.next_float()
     }
+    fn next_f32(&mut self) -> f32 {
+        self.0.next_float()
+    }
     fn next_int(&mut self, bound: i32) -> i32 {
         if bound <= 0 {
             return 0;
@@ -1498,6 +1501,651 @@ pub fn decorate_villages(chunk: &mut Chunk, world: &World, cx: i32, cz: i32) {
     }
 }
 
+
+
+// --- Single-template / code-piece structures (beta.6.13) ---------------
+// Desert pyramid (fhj), swamp hut (fii), igloo (fhn templates),
+// shipwreck (fie templates), buried treasure (fhh$a). Jungle temple
+// deferred to the next slice.
+
+fn spread_potential(seed: i64, cx: i32, cz: i32, spacing: i32, separation: i32, salt: i32) -> bool {
+    let cellx = cx.div_euclid(spacing);
+    let cellz = cz.div_euclid(spacing);
+    let mut r = LegacyRng::new();
+    r.set_seed(deco_seed(seed, cellx, cellz, salt));
+    let bound = spacing - separation;
+    let offx = r.next_int(bound);
+    let offz = r.next_int(bound);
+    (cellx * spacing + offx, cellz * spacing + offz) == (cx, cz)
+}
+
+fn surface_at(world: &World, x: i32, z: i32) -> i32 {
+    world.height_at(x, z) - 64
+}
+
+fn template_index(name: &str) -> Option<usize> {
+    use std::sync::OnceLock;
+    static MAP: OnceLock<HashMap<&'static str, usize>> = OnceLock::new();
+    // Template names are not stored in village_data; rebuild from
+    // the generator's ordering is impossible there, so callers pass
+    // indices resolved through TEMPLATE_NAMES below.
+    let _ = MAP;
+    let _ = name;
+    None
+}
+
+fn template_by_name(name: &str) -> Option<usize> {
+    crate::village_data::template_index(name)
+}
+
+// Local-frame placer for ffm-style code pieces (desert pyramid,
+// swamp hut): fills/places in piece-local coords with rotation.
+struct TemplePlacer<'a> {
+    chunk: &'a mut Chunk,
+    base_x: i32,
+    base_z: i32,
+    origin: (i32, i32, i32),
+    rot: u8,
+    size: (i32, i32),
+}
+
+impl<'a> TemplePlacer<'a> {
+    fn to_world(&self, lx: i32, ly: i32, lz: i32) -> (i32, i32, i32) {
+        let (rx, ry, rz) = rot_pos(self.rot, lx, ly, lz, self.size.0, self.size.1);
+        (self.origin.0 + rx, self.origin.1 + ry, self.origin.2 + rz)
+    }
+    fn get_l(&self, lx: i32, ly: i32, lz: i32) -> Block {
+        let (wx, wy, wz) = self.to_world(lx, ly, lz);
+        let (gx, gz) = (wx - self.base_x, wz - self.base_z);
+        let iy = wy - MIN_Y;
+        if (0..CHUNK_X as i32).contains(&gx)
+            && (0..CHUNK_Z as i32).contains(&gz)
+            && (0..CHUNK_Y as i32).contains(&iy)
+        {
+            self.chunk.get(gx as usize, iy as usize, gz as usize)
+        } else {
+            Block::Air
+        }
+    }
+    fn set_l(&mut self, lx: i32, ly: i32, lz: i32, block: Block) {
+        let (wx, wy, wz) = self.to_world(lx, ly, lz);
+        let (gx, gz) = (wx - self.base_x, wz - self.base_z);
+        let iy = wy - MIN_Y;
+        if (0..CHUNK_X as i32).contains(&gx)
+            && (0..CHUNK_Z as i32).contains(&gz)
+            && (0..CHUNK_Y as i32).contains(&iy)
+        {
+            let cur = self.chunk.get(gx as usize, iy as usize, gz as usize);
+            if cur != Block::Bedrock {
+                let b = rotate_block_variant(block, self.rot);
+                self.chunk.set(gx as usize, iy as usize, gz as usize, b);
+            }
+        }
+    }
+    /// Jar `fillWithOutline`-style: border cells get `shell`, rest `inner`.
+    fn fill(
+        &mut self,
+        x1: i32, y1: i32, z1: i32,
+        x2: i32, y2: i32, z2: i32,
+        shell: Block,
+        inner: Block,
+    ) {
+        for x in x1..=x2 {
+            for y in y1..=y2 {
+                for z in z1..=z2 {
+                    let border = x == x1 || x == x2 || y == y1 || y == y2 || z == z1 || z == z2;
+                    self.set_l(x, y, z, if border { shell } else { inner });
+                }
+            }
+        }
+    }
+    /// Jar `b(...)` downward pillar: from (x,y,z) scan down to the
+    /// first solid, then fill up to y with `block`.
+    fn pillar_down(&mut self, x: i32, y: i32, z: i32, block: Block) {
+        let mut yy = y;
+        while yy > MIN_Y + 1 {
+            let b = self.get_l(x, yy - 1, z);
+            if !matches!(b, Block::Air | Block::Water | Block::Lava) {
+                break;
+            }
+            yy -= 1;
+        }
+        let mut cy = yy;
+        while cy <= y {
+            self.set_l(x, cy, z, block);
+            cy += 1;
+        }
+    }
+}
+
+fn desert_pyramid(
+    chunk: &mut Chunk,
+    world: &World,
+    rng: &mut LegacyRng,
+    world_seed: i64,
+    scx: i32,
+    scz: i32,
+    base_x: i32,
+    base_z: i32,
+) {
+    let rot = rng.next_int(4) as u8;
+    let (ox, oz) = (scx * 16, scz * 16);
+    let center_x = ox + 10;
+    let center_z = oz + 10;
+    let oy = surface_at(world, center_x, center_z);
+    let mut p = TemplePlacer {
+        chunk,
+        base_x,
+        base_z,
+        origin: (ox, oy, oz),
+        rot,
+        size: (21, 21),
+    };
+    let ss = Block::Sandstone;
+    let air = Block::Air;
+    let cut = Block::CutSandstone;
+    let chis = Block::ChiseledSandstone;
+    let ot = Block::OrangeTerracotta;
+    let bt = Block::Terracotta;
+    let slab = Block::SandstoneSlab;
+    // fhj postProcess transcription (local frame, a=21 wide, c=21 deep).
+    p.fill(0, -4, 0, 20, 0, 20, ss, ss);
+    for i in 1..=9 {
+        p.fill(i, i, i, 20 - i, i, 20 - i, ss, ss);
+        p.fill(i + 1, i, i + 1, 19 - i, i, 19 - i, air, air);
+    }
+    for x in 0..21 {
+        for z in 0..21 {
+            p.pillar_down(x, -5, z, ss);
+        }
+    }
+    let stair_n = Block::SandstoneStairsNorth;
+    let stair_s = Block::SandstoneStairsSouth;
+    let stair_e = Block::SandstoneStairsEast;
+    let stair_w = Block::SandstoneStairsWest;
+    p.fill(0, 0, 0, 4, 9, 4, ss, air);
+    p.fill(1, 10, 1, 3, 10, 3, ss, ss);
+    p.set_l(2, 10, 0, stair_n);
+    p.set_l(2, 10, 4, stair_s);
+    p.set_l(0, 10, 2, stair_e);
+    p.set_l(4, 10, 2, stair_w);
+    p.fill(16, 0, 0, 20, 9, 4, ss, air);
+    p.fill(17, 10, 1, 19, 10, 3, ss, ss);
+    p.set_l(18, 10, 0, stair_n);
+    p.set_l(18, 10, 4, stair_s);
+    p.set_l(16, 10, 2, stair_e);
+    p.set_l(20, 10, 2, stair_w);
+    p.fill(8, 0, 0, 12, 4, 4, ss, air);
+    p.fill(9, 1, 0, 11, 3, 4, air, air);
+    for (x, y) in [(9, 1), (9, 2), (9, 3), (10, 3), (11, 3), (11, 2), (11, 1)] {
+        p.set_l(x, y, 1, cut);
+    }
+    p.fill(4, 1, 1, 8, 3, 3, ss, air);
+    p.fill(4, 1, 2, 8, 2, 2, air, air);
+    p.fill(12, 1, 1, 16, 3, 3, ss, air);
+    p.fill(12, 1, 2, 16, 2, 2, air, air);
+    for (x, z) in [(8, 8), (12, 8), (8, 12), (12, 12)] {
+        p.fill(x, 1, z, x, 3, z, cut, cut);
+    }
+    p.fill(5, 4, 5, 15, 4, 15, ss, ss);
+    p.fill(9, 4, 9, 11, 4, 11, air, air);
+    p.fill(1, 1, 5, 4, 4, 11, ss, air);
+    p.fill(16, 1, 5, 19, 4, 11, ss, air);
+    p.fill(6, 7, 9, 6, 7, 11, ss, ss);
+    p.fill(14, 7, 9, 14, 7, 11, ss, ss);
+    p.fill(5, 5, 9, 5, 7, 11, cut, cut);
+    p.fill(15, 5, 9, 15, 7, 11, cut, cut);
+    for (x, y) in [(5, 5), (5, 6), (6, 6), (15, 5), (15, 6), (14, 6)] {
+        p.set_l(x, y, 10, air);
+    }
+    p.fill(2, 4, 4, 2, 6, 4, air, air);
+    p.fill(18, 4, 4, 18, 6, 4, air, air);
+    p.set_l(2, 4, 5, stair_n);
+    p.set_l(2, 3, 4, stair_n);
+    p.set_l(18, 4, 5, stair_n);
+    p.set_l(18, 3, 4, stair_n);
+    p.fill(1, 1, 3, 2, 2, 3, ss, ss);
+    p.fill(18, 1, 3, 19, 2, 3, ss, ss);
+    p.set_l(1, 1, 2, ss);
+    p.set_l(19, 1, 2, ss);
+    p.set_l(1, 2, 2, Block::SandstoneSlabTop);
+    p.set_l(19, 2, 2, Block::SandstoneSlabTop);
+    p.set_l(2, 1, 2, stair_w);
+    p.set_l(18, 1, 2, stair_e);
+    p.fill(4, 3, 5, 4, 3, 17, ss, ss);
+    p.fill(16, 3, 5, 16, 3, 17, ss, ss);
+    p.fill(3, 1, 5, 4, 2, 16, air, air);
+    p.fill(16, 1, 5, 17, 2, 16, air, air);
+    for z in (5..=17).step_by(2) {
+        p.set_l(4, 1, z, cut);
+        p.set_l(4, 2, z, chis);
+        p.set_l(16, 1, z, cut);
+        p.set_l(16, 2, z, chis);
+    }
+    for (x, z) in [(10, 7), (10, 8), (9, 9), (11, 9), (8, 10), (12, 10), (7, 10), (13, 10), (9, 11), (11, 11), (10, 12), (10, 13)] {
+        p.set_l(x, 0, z, ot);
+    }
+    p.set_l(10, 0, 10, bt);
+    for x in [0i32, 20] {
+        p.set_l(x, 2, 1, cut);
+        p.set_l(x, 2, 2, ot);
+        p.set_l(x, 2, 3, cut);
+        p.set_l(x, 3, 1, cut);
+        p.set_l(x, 3, 2, ot);
+        p.set_l(x, 3, 3, cut);
+        p.set_l(x, 4, 1, ot);
+        p.set_l(x, 4, 2, chis);
+        p.set_l(x, 4, 3, ot);
+        p.set_l(x, 5, 1, cut);
+        p.set_l(x, 5, 2, ot);
+        p.set_l(x, 5, 3, cut);
+        p.set_l(x, 6, 1, ot);
+        p.set_l(x, 6, 2, chis);
+        p.set_l(x, 6, 3, ot);
+        p.set_l(x, 7, 1, cut);
+        p.set_l(x, 7, 2, ot);
+        p.set_l(x, 7, 3, cut);
+        p.set_l(x, 8, 1, cut);
+        p.set_l(x, 8, 2, cut);
+        p.set_l(x, 8, 3, cut);
+    }
+    for x in [2i32, 18] {
+        for y in 2..=8 {
+            p.set_l(x - 1, y, 0, cut);
+            p.set_l(x, y, 0, if y % 2 == 0 { ot } else { chis });
+            p.set_l(x + 1, y, 0, cut);
+        }
+    }
+    p.fill(8, 4, 0, 12, 6, 0, cut, cut);
+    p.set_l(8, 6, 0, air);
+    p.set_l(12, 6, 0, air);
+    p.set_l(9, 5, 0, ot);
+    p.set_l(10, 5, 0, chis);
+    p.set_l(11, 5, 0, ot);
+    // Hidden chamber + trap cells (fhj lines 204-231).
+    p.fill(8, -14, 8, 12, -11, 12, cut, cut);
+    p.fill(8, -10, 8, 12, -10, 12, chis, chis);
+    p.fill(8, -9, 8, 12, -9, 12, cut, cut);
+    p.fill(8, -8, 8, 12, -1, 12, ss, ss);
+    p.fill(9, -11, 9, 11, -1, 11, air, air);
+    p.set_l(10, -11, 10, Block::Tnt);
+    p.fill(9, -13, 9, 11, -13, 11, Block::Tnt, air);
+    p.set_l(10, -11, 10, Block::StonePressurePlate);
+    let mut traps: Vec<(i32, i32, i32)> = Vec::new();
+    for &(x, y, z) in &[
+        (8, -11, 10), (8, -10, 10), (12, -11, 10), (12, -10, 10),
+        (10, -11, 8), (10, -10, 8), (10, -11, 12), (10, -10, 12),
+    ] {
+        p.set_l(x, y, z, air);
+    }
+    for (x, y, z) in [(7, -10, 10), (7, -11, 10), (13, -10, 10), (13, -11, 10), (10, -10, 7), (10, -11, 7), (10, -10, 13), (10, -11, 13)] {
+        p.set_l(x, y, z, if y == -10 { chis } else { cut });
+    }
+    // a()/b() decorative helpers around (16,-4,13) local anchor:
+    // stair cascade + sand pattern + chamber pillars (trap boxes).
+    for (x, y, z, b) in [
+        (13, -1, 17, stair_e), (14, -2, 17, stair_e), (15, -3, 17, stair_e),
+        (12, 0, 17, Block::Sand), (13, 0, 17, Block::Sand), (14, 0, 17, Block::Sand),
+        (15, 0, 17, Block::Sand), (16, 0, 17, Block::Sand),
+        (14, 1, 17, Block::Sand), (15, 1, 17, ss), (16, 1, 17, Block::Sand),
+        (15, 2, 17, Block::Sand), (16, 2, 17, ss),
+        (15, 3, 17, Block::Sand), (16, 3, 17, ss),
+        (16, 4, 17, Block::Sand),
+    ] {
+        p.set_l(x - 3, y, z - 4, b);
+    }
+    // Trap recording boxes (fhj line284-285): (14,-3,11)-(18,-1,15) and layer y=0.
+    for x in 14..=18 {
+        for y in -3..=-1 {
+            for z in 11..=15 {
+                traps.push((x, y, z));
+            }
+        }
+    }
+    for x in 14..=18 {
+        for z in 11..=15 {
+            traps.push((x, 0, z));
+        }
+    }
+    // Chest spot: random cell in the hidden chamber floor box.
+    let mut crng = LegacyRng::new();
+    crng.set_seed(deco_seed(world_seed, scx, scz, 77));
+    let chest_x = 8 + crng.next_int(5);
+    let chest_z = 8 + crng.next_int(5);
+    p.set_l(chest_x, -11, chest_z, Block::ChestSouth);
+    // Trap conversion (fhk postProcess): shuffle, first 5..8 become
+    // loot spots (chest stand-in), the rest sand.
+    let mut trng = LegacyRng::new();
+    trng.set_seed(deco_seed(world_seed, scx, scz, 78));
+    for i in (1..traps.len()).rev() {
+        let j = trng.next_int((i + 1) as i32) as usize;
+        traps.swap(i, j);
+    }
+    let mut loot_left = 5 + trng.next_int(4);
+    for (x, y, z) in traps {
+        if loot_left > 0 {
+            loot_left -= 1;
+            p.set_l(x, y, z, Block::ChestSouth);
+        } else {
+            p.set_l(x, y, z, Block::Sand);
+        }
+    }
+    let _ = (slab, world_seed);
+}
+
+fn swamp_hut(
+    chunk: &mut Chunk,
+    world: &World,
+    rng: &mut LegacyRng,
+    base_x: i32,
+    base_z: i32,
+) {
+    let rot = rng.next_int(4) as u8;
+    let ox = base_x;
+    let oz = base_z;
+    let center_x = ox + 3;
+    let center_z = oz + 4;
+    let oy = surface_at(world, center_x, center_z);
+    let mut p = TemplePlacer {
+        chunk,
+        base_x,
+        base_z,
+        origin: (ox, oy, oz),
+        rot,
+        size: (7, 9),
+    };
+    let planks = Block::SprucePlanks;
+    let log = Block::Log;
+    let fence = Block::OakFence;
+    p.fill(1, 1, 1, 5, 1, 7, planks, planks);
+    p.fill(1, 4, 2, 5, 4, 7, planks, planks);
+    p.fill(2, 1, 0, 4, 1, 0, planks, planks);
+    p.fill(2, 2, 2, 3, 3, 2, planks, planks);
+    p.fill(1, 2, 3, 1, 3, 6, planks, planks);
+    p.fill(5, 2, 3, 5, 3, 6, planks, planks);
+    p.fill(2, 2, 7, 4, 3, 7, planks, planks);
+    for (x, z) in [(1, 2), (5, 2), (1, 7), (5, 7)] {
+        p.fill(x, 0, z, x, 3, z, log, log);
+    }
+    p.set_l(2, 3, 2, fence);
+    p.set_l(3, 3, 7, fence);
+    p.set_l(1, 3, 4, Block::Air);
+    p.set_l(5, 3, 4, Block::Air);
+    p.set_l(5, 3, 5, Block::Air);
+    p.set_l(1, 3, 5, Block::Dirt);
+    p.set_l(3, 2, 6, Block::CraftingTable);
+    p.set_l(4, 2, 6, Block::Stone);
+    p.set_l(1, 2, 1, fence);
+    p.set_l(5, 2, 1, fence);
+    let sn = Block::OakStairsNorth;
+    let ss_ = Block::OakStairsSouth;
+    let se = Block::OakStairsEast;
+    let sw = Block::OakStairsWest;
+    p.fill(0, 4, 1, 6, 4, 1, sn, sn);
+    p.fill(0, 4, 2, 0, 4, 7, se, se);
+    p.fill(6, 4, 2, 6, 4, 7, sw, sw);
+    p.fill(0, 4, 8, 6, 4, 8, ss_, ss_);
+    p.set_l(0, 4, 1, Block::OakStairsWest);
+    p.set_l(6, 4, 1, Block::OakStairsEast);
+    p.set_l(0, 4, 8, Block::OakStairsSouth);
+    p.set_l(6, 4, 8, Block::OakStairsSouth);
+    for z in [2i32, 7] {
+        for x in [1i32, 5] {
+            p.pillar_down(x, -1, z, log);
+        }
+    }
+}
+
+fn buried_treasure(
+    chunk: &mut Chunk,
+    world: &World,
+    base_x: i32,
+    base_z: i32,
+    sx: i32,
+    sz: i32,
+) {
+    let getw = |chunk: &Chunk, x: i32, y: i32, z: i32| -> Block {
+        let (lx, lz) = (x - base_x, z - base_z);
+        let iy = y - MIN_Y;
+        if (0..CHUNK_X as i32).contains(&lx)
+            && (0..CHUNK_Z as i32).contains(&lz)
+            && (0..CHUNK_Y as i32).contains(&iy)
+        {
+            chunk.get(lx as usize, iy as usize, lz as usize)
+        } else {
+            Block::Air
+        }
+    };
+    let soil = |b: Block| {
+        matches!(
+            b,
+            Block::Sandstone | Block::Stone | Block::Andesite | Block::Granite | Block::Diorite
+        )
+    };
+    let mut y = surface_at(world, sx, sz);
+    while y > MIN_Y {
+        let above = getw(chunk, sx, y + 1, sz);
+        if soil(above) {
+            let center = getw(chunk, sx, y, sz);
+            let cb = if center == Block::Air || center == Block::Water || center == Block::Lava {
+                Block::Sand
+            } else {
+                center
+            };
+            for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+                let (nx, ny, nz) = (sx + dx, y + dy, sz + dz);
+                let nb = getw(chunk, nx, ny, nz);
+                let nabove = getw(chunk, nx, ny + 1, nz);
+                let target = if (nabove == Block::Air || nabove == Block::Water || nabove == Block::Lava)
+                    && dy != 1
+                {
+                    above
+                } else {
+                    cb
+                };
+                let (lx, lz) = (nx - base_x, nz - base_z);
+                let iy = ny - MIN_Y;
+                if (0..CHUNK_X as i32).contains(&lx)
+                    && (0..CHUNK_Z as i32).contains(&lz)
+                    && (0..CHUNK_Y as i32).contains(&iy)
+                    && (nb == Block::Air || nb == Block::Water || nb == Block::Lava)
+                {
+                    chunk.set(lx as usize, iy as usize, lz as usize, target);
+                }
+            }
+            let (lx, lz) = (sx - base_x, sz - base_z);
+            let iy = y - MIN_Y;
+            if (0..CHUNK_Y as i32).contains(&iy) {
+                chunk.set(lx as usize, iy as usize, lz as usize, Block::ChestSouth);
+            }
+            return;
+        }
+        y -= 1;
+    }
+}
+
+const SHIPWRECK_BEACHED: [&str; 11] = [
+    "minecraft:shipwreck/with_mast",
+    "minecraft:shipwreck/sideways_full",
+    "minecraft:shipwreck/sideways_fronthalf",
+    "minecraft:shipwreck/sideways_backhalf",
+    "minecraft:shipwreck/rightsideup_full",
+    "minecraft:shipwreck/rightsideup_fronthalf",
+    "minecraft:shipwreck/rightsideup_backhalf",
+    "minecraft:shipwreck/with_mast_degraded",
+    "minecraft:shipwreck/rightsideup_full_degraded",
+    "minecraft:shipwreck/rightsideup_fronthalf_degraded",
+    "minecraft:shipwreck/rightsideup_backhalf_degraded",
+];
+const SHIPWRECK_OCEAN: [&str; 20] = [
+    "minecraft:shipwreck/with_mast",
+    "minecraft:shipwreck/upsidedown_full",
+    "minecraft:shipwreck/upsidedown_fronthalf",
+    "minecraft:shipwreck/upsidedown_backhalf",
+    "minecraft:shipwreck/sideways_full",
+    "minecraft:shipwreck/sideways_fronthalf",
+    "minecraft:shipwreck/sideways_backhalf",
+    "minecraft:shipwreck/rightsideup_full",
+    "minecraft:shipwreck/rightsideup_fronthalf",
+    "minecraft:shipwreck/rightsideup_backhalf",
+    "minecraft:shipwreck/with_mast_degraded",
+    "minecraft:shipwreck/upsidedown_full_degraded",
+    "minecraft:shipwreck/upsidedown_fronthalf_degraded",
+    "minecraft:shipwreck/upsidedown_backhalf_degraded",
+    "minecraft:shipwreck/sideways_full_degraded",
+    "minecraft:shipwreck/sideways_fronthalf_degraded",
+    "minecraft:shipwreck/sideways_backhalf_degraded",
+    "minecraft:shipwreck/rightsideup_full_degraded",
+    "minecraft:shipwreck/rightsideup_fronthalf_degraded",
+    "minecraft:shipwreck/rightsideup_backhalf_degraded",
+];
+
+fn render_template_piece(
+    chunk: &mut Chunk,
+    world: &World,
+    base_x: i32,
+    base_z: i32,
+    tmpl_idx: usize,
+    origin: (i32, i32, i32),
+    rot: u8,
+    beard: bool,
+) {
+    let piece = PlacedPiece {
+        tmpl: tmpl_idx,
+        origin,
+        rot,
+        depth: 0,
+    };
+    if beard {
+        beard_flatten(chunk, base_x, base_z, &piece);
+    }
+    render_piece(chunk, base_x, base_z, &piece);
+    let _ = world;
+}
+
+/// Decorate one chunk with single-template/code structures
+/// (beta.6.13): desert pyramids, swamp huts, igloos, shipwrecks,
+/// buried treasures.
+pub fn decorate_temples(chunk: &mut Chunk, world: &World, cx: i32, cz: i32) {
+    if world.is_external() {
+        return;
+    }
+    let seed = world.seed_i64();
+    let base_x = cx * 16;
+    let base_z = cz * 16;
+    let surf_at = |x: i32, z: i32| surface_at(world, x, z);
+    let biome_at = |x: i32, z: i32| {
+        let y = surf_at(x, z);
+        world.jar_biome_at(x, y, z)
+    };
+
+    // Desert pyramids (32/8 salt 14357617, desert only).
+    if spread_potential(seed, cx, cz, 32, 8, 14357617) {
+        if biome_at(base_x + 10, base_z + 10) == "desert" {
+            let mut rng = LegacyRng::new();
+            rng.set_seed(deco_seed(seed, cx, cz, 4));
+            desert_pyramid(chunk, world, &mut rng, seed, cx, cz, base_x, base_z);
+        }
+    }
+    // Swamp huts (32/8 salt 14357620, swamp only).
+    if spread_potential(seed, cx, cz, 32, 8, 14357620) {
+        if biome_at(base_x + 3, base_z + 4) == "swamp" {
+            let mut rng = LegacyRng::new();
+            rng.set_seed(deco_seed(seed, cx, cz, 4));
+            swamp_hut(chunk, world, &mut rng, base_x, base_z);
+        }
+    }
+    // Igloos (32/8 salt 14357618, snowy biomes): top template on the
+    // surface (+ basement stack 50%: middles*3 + bottom below).
+    if spread_potential(seed, cx, cz, 32, 8, 14357618) {
+        let biome = biome_at(base_x + 4, base_z + 4);
+        if matches!(biome, "snowy_taiga" | "snowy_plains" | "snowy_slopes") {
+            let mut rng = LegacyRng::new();
+            rng.set_seed(deco_seed(seed, cx, cz, 4));
+            let rot = rng.next_int(4) as u8;
+            if let Some(top) = template_by_name("minecraft:igloo/top") {
+                let t = &VILLAGE_TEMPLATES[top];
+                let (rsx, rsz) = rot_size(rot, t.size[0] as i32, t.size[2] as i32);
+                let oy = surface_at(world, base_x + rsx / 2, base_z + rsz / 2);
+                render_template_piece(chunk, world, base_x, base_z, top, (base_x, oy, base_z), rot, true);
+                if rng.next_double() < 0.5 {
+                    let n = rng.next_int(8) + 4;
+                    if let (Some(mid), Some(bot)) = (
+                        template_by_name("minecraft:igloo/middle"),
+                        template_by_name("minecraft:igloo/bottom"),
+                    ) {
+                        let mh = VILLAGE_TEMPLATES[mid].size[1] as i32;
+                        for i in 0..(n - 1) {
+                            render_template_piece(
+                                chunk, world, base_x, base_z, mid,
+                                (base_x, oy - (i + 1) * mh, base_z), rot, false,
+                            );
+                        }
+                        render_template_piece(
+                            chunk, world, base_x, base_z, bot,
+                            (base_x, oy - n * mh, base_z), rot, false,
+                        );
+                    }
+                }
+            }
+        }
+    }
+    // Shipwrecks (24/4 salt 165745295): ocean vs beached by biome.
+    if spread_potential(seed, cx, cz, 24, 4, 165745295) {
+        let biome = biome_at(base_x + 8, base_z + 8);
+        let beached = matches!(biome, "beach" | "snowy_beach" | "stony_shore");
+        let ocean = matches!(
+            biome,
+            "ocean"
+                | "deep_ocean"
+                | "cold_ocean"
+                | "deep_cold_ocean"
+                | "frozen_ocean"
+                | "deep_frozen_ocean"
+                | "lukewarm_ocean"
+                | "deep_lukewarm_ocean"
+                | "warm_ocean"
+        );
+        if beached || ocean {
+            let mut rng = LegacyRng::new();
+            rng.set_seed(deco_seed(seed, cx, cz, 4));
+            let list: &[&str] = if beached { &SHIPWRECK_BEACHED } else { &SHIPWRECK_OCEAN };
+            let pick = list[rng.next_int(list.len() as i32) as usize];
+            if let Some(ti) = template_by_name(pick) {
+                let rot = rng.next_int(4) as u8;
+                let t = &VILLAGE_TEMPLATES[ti];
+                let (rsx, rsz) = rot_size(rot, t.size[0] as i32, t.size[2] as i32);
+                let corners = [
+                    surface_at(world, base_x, base_z),
+                    surface_at(world, base_x + rsx - 1, base_z),
+                    surface_at(world, base_x, base_z + rsz - 1),
+                    surface_at(world, base_x + rsx - 1, base_z + rsz - 1),
+                ];
+                let oy = if beached {
+                    *corners.iter().min().unwrap()
+                } else {
+                    corners.iter().sum::<i32>() / 4
+                } - 1;
+                render_template_piece(chunk, world, base_x, base_z, ti, (base_x, oy, base_z), rot, beached);
+            }
+        }
+    }
+    // Buried treasure (spacing 1, legacy_type_2 freq 0.01,
+    // beaches only): scan-down chest burial at chunk+9,+9.
+    {
+        let mut r = LegacyRng::new();
+        r.set_seed(deco_seed(seed, cx, cz, 10387320));
+        if r.next_f32() < 0.01 {
+            let sx = base_x + 9;
+            let sz = base_z + 9;
+            let biome = biome_at(sx, sz);
+            if matches!(biome, "beach" | "snowy_beach" | "stony_shore") {
+                buried_treasure(chunk, world, base_x, base_z, sx, sz);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1575,6 +2223,46 @@ mod tests {
         }
         eprintln!("village-ish blocks in start chunk: {village_blocks}");
         assert!(village_blocks > 0, "start chunk must contain village blocks");
+    }
+
+    #[test]
+    fn desert_pyramid_generates_at_placement() {
+        let w = World::new(1337);
+        let mut found = None;
+        'scan: for cz in -128..128 {
+            for cx in -128..128 {
+                if spread_potential(1337, cx, cz, 32, 8, 14357617) {
+                    let sx = cx * 16 + 10;
+                    let sz = cz * 16 + 10;
+                    let y = surface_at(&w, sx, sz);
+                    if w.jar_biome_at(sx, y, sz) == "desert" {
+                        found = Some((cx, cz));
+                        break 'scan;
+                    }
+                }
+            }
+        }
+        let (cx, cz) = found.expect("a desert pyramid placement in scan area");
+        let mut w2 = World::new(1337);
+        w2.ensure_chunk(cx, cz);
+        w2.ensure_chunk(cx + 1, cz);
+        w2.ensure_chunk(cx, cz + 1);
+        w2.ensure_chunk(cx + 1, cz + 1);
+        let mut sandstone = 0;
+        for x in (cx * 16)..(cx * 16 + 32) {
+            for z in (cz * 16)..(cz * 16 + 32) {
+                for y in 0..384 {
+                    if matches!(
+                        w2.get_block(x, y, z),
+                        Block::Sandstone | Block::CutSandstone | Block::ChiseledSandstone
+                    ) {
+                        sandstone += 1;
+                    }
+                }
+            }
+        }
+        eprintln!("pyramid sandstone blocks near ({cx},{cz}): {sandstone}");
+        assert!(sandstone > 200, "pyramid must build sandstone mass, got {sandstone}");
     }
 
     #[test]

@@ -15,10 +15,226 @@ use std::sync::{mpsc, Arc, Mutex};
 
 use crate::block::Block;
 use crate::javaproto::{
-    block_from_vanilla_state, offline_uuid_bytes, packet_chat, packet_keep_alive_resp,
-    packet_move_pos_rot, packet_pong, packet_player_action, packet_set_carried_item,
-    packet_use_item_on, read_packet_compressed, send_packet, write_string, write_varint, Reader,
+    block_from_vanilla_state, build_frame, offline_uuid_bytes, packet_chat,
+    packet_keep_alive_resp, packet_move_pos_rot, packet_pong, packet_player_action,
+    packet_set_carried_item, packet_use_item_on, write_string, write_varint, Reader,
 };
+
+use aes::cipher::generic_array::GenericArray;
+use aes::cipher::{BlockEncrypt, KeyInit};
+use aes::Aes128;
+use flate2::read::ZlibDecoder;
+use num_bigint::BigUint;
+
+/// AES-128-CFB8 stream state for one direction (Java
+/// `AES/CFB8/NoPadding`, key = iv = shared secret). Byte-oriented:
+/// keystream = AES(shift register), xor one byte, shift in the
+/// ciphertext byte.
+struct Cfb8 {
+    cipher: Aes128,
+    shift: [u8; 16],
+    /// Feed back the plaintext input (decrypt) or the ciphertext
+    /// output (encrypt): CFB feedback is always the ciphertext.
+    decrypt: bool,
+}
+
+impl Cfb8 {
+    fn new(secret: &[u8; 16], decrypt: bool) -> Self {
+        Self {
+            cipher: Aes128::new(GenericArray::from_slice(secret)),
+            shift: *secret,
+            decrypt,
+        }
+    }
+
+    fn apply(&mut self, data: &mut [u8]) {
+        for byte in data.iter_mut() {
+            let mut block = GenericArray::clone_from_slice(&self.shift);
+            self.cipher.encrypt_block(&mut block);
+            let inb = *byte;
+            let out = inb ^ block[0];
+            *byte = out;
+            self.shift.rotate_left(1);
+            self.shift[15] = if self.decrypt { inb } else { out };
+        }
+    }
+}
+
+/// Deterministic-enough secret source (time + address mixed through
+/// SplitMix64): the shared AES secret for one session.
+fn random_secret(port: u16) -> [u8; 16] {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0x5EED);
+    let mut state = nanos ^ ((port as u64) << 32) ^ (std::process::id() as u64).rotate_left(17);
+    let mut next = || {
+        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    };
+    let mut out = [0u8; 16];
+    out[..8].copy_from_slice(&next().to_be_bytes());
+    out[8..].copy_from_slice(&next().to_be_bytes());
+    out
+}
+
+/// DER reader for the X.509 SubjectPublicKeyInfo of the server key.
+struct Der<'a> {
+    buf: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Der<'a> {
+    fn new(buf: &'a [u8]) -> Self {
+        Self { buf, pos: 0 }
+    }
+    fn byte(&mut self) -> Option<u8> {
+        let v = *self.buf.get(self.pos)?;
+        self.pos += 1;
+        Some(v)
+    }
+    fn len(&mut self) -> Option<usize> {
+        let b = self.byte()?;
+        if b & 0x80 == 0 {
+            return Some(b as usize);
+        }
+        let n = (b & 0x7f) as usize;
+        if n > 4 {
+            return None;
+        }
+        let mut v = 0usize;
+        for _ in 0..n {
+            v = (v << 8) | self.byte()? as usize;
+        }
+        Some(v)
+    }
+    fn expect(&mut self, tag: u8) -> Option<usize> {
+        if self.byte()? != tag {
+            return None;
+        }
+        self.len()
+    }
+    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
+        let out = self.buf.get(self.pos..self.pos + n)?;
+        self.pos += n;
+        Some(out)
+    }
+}
+
+/// Parse the RSA public key (modulus, exponent) from X.509 DER.
+fn parse_rsa_public_key(der: &[u8]) -> Option<(BigUint, BigUint)> {
+    let mut d = Der::new(der);
+    d.expect(0x30)?; // SubjectPublicKeyInfo
+    let alg = d.expect(0x30)?; // AlgorithmIdentifier
+    d.take(alg)?;
+    let bitlen = d.expect(0x03)?; // BIT STRING
+    if d.byte()? != 0 {
+        return None;
+    }
+    let _ = bitlen;
+    d.expect(0x30)?; // RSAPublicKey
+    let nlen = d.expect(0x02)?;
+    let n = BigUint::from_bytes_be(d.take(nlen)?);
+    let elen = d.expect(0x02)?;
+    let e = BigUint::from_bytes_be(d.take(elen)?);
+    Some((n, e))
+}
+
+/// RSA/PKCS#1 v1.5 encryption with a small random padding source.
+fn rsa_encrypt(key_der: &[u8], msg: &[u8], rnd: &mut dyn FnMut() -> u8) -> Option<Vec<u8>> {
+    let (n, e) = parse_rsa_public_key(key_der)?;
+    let k = (n.bits() as usize + 7) / 8;
+    if k < msg.len() + 11 {
+        return None;
+    }
+    let mut block = vec![0u8; k];
+    block[1] = 2;
+    let ps_len = k - msg.len() - 3;
+    for b in block.iter_mut().take(2 + ps_len).skip(2) {
+        let mut v = rnd();
+        while v == 0 {
+            v = rnd();
+        }
+        *b = v;
+    }
+    block[2 + ps_len] = 0;
+    block[3 + ps_len..].copy_from_slice(msg);
+    let m = BigUint::from_bytes_be(&block);
+    let c = m.modpow(&e, &n);
+    let cb = c.to_bytes_be();
+    let mut out = vec![0u8; k.saturating_sub(cb.len())];
+    out.extend_from_slice(&cb);
+    Some(out)
+}
+
+/// Reader side of one connection: optional CFB8 decryption + optional
+/// zlib compression, mirroring Java's `Connection` pipeline.
+struct Wire {
+    stream: TcpStream,
+    read_cipher: Option<Cfb8>,
+    compression: Option<i32>,
+}
+
+impl Wire {
+    fn new(stream: TcpStream) -> Self {
+        Self {
+            stream,
+            read_cipher: None,
+            compression: None,
+        }
+    }
+
+    fn read_exact_dec(&mut self, buf: &mut [u8]) -> io::Result<()> {
+        self.stream.read_exact(buf)?;
+        if let Some(c) = self.read_cipher.as_mut() {
+            c.apply(buf);
+        }
+        Ok(())
+    }
+
+    fn read_packet(&mut self) -> io::Result<Option<(i32, Vec<u8>)>> {
+        let mut byte = [0u8; 1];
+        let mut len: u32 = 0;
+        let mut shift = 0;
+        loop {
+            self.read_exact_dec(&mut byte)?;
+            len |= ((byte[0] & 0x7f) as u32) << shift;
+            if byte[0] & 0x80 == 0 {
+                break;
+            }
+            shift += 7;
+            if shift > 35 || len > (1 << 24) {
+                return Ok(None);
+            }
+        }
+        if len == 0 {
+            return Ok(Some((0, Vec::new())));
+        }
+        let mut buf = vec![0u8; len as usize];
+        self.read_exact_dec(&mut buf)?;
+        let packet: Vec<u8> = match self.compression {
+            None => buf,
+            Some(_) => {
+                let mut r = Reader::new(&buf);
+                let Some(ulen) = r.varint() else { return Ok(None) };
+                if ulen == 0 {
+                    buf[r.pos..].to_vec()
+                } else {
+                    let mut dec = ZlibDecoder::new(&buf[r.pos..]);
+                    let mut out = Vec::with_capacity(ulen.max(0) as usize);
+                    dec.read_to_end(&mut out)?;
+                    out
+                }
+            }
+        };
+        let mut r = Reader::new(&packet);
+        let id = r.varint().unwrap_or(0);
+        Ok(Some((id, packet[r.pos..].to_vec())))
+    }
+}
 
 /// Events from the reader thread to the game loop.
 pub enum JavaEvent {
@@ -38,17 +254,21 @@ pub enum JavaEvent {
 pub struct JavaWriter {
     stream: Arc<Mutex<TcpStream>>,
     compression: Arc<AtomicI32>, // -1 = off, else threshold
+    cipher: Arc<Mutex<Option<Cfb8>>>,
 }
 
 impl JavaWriter {
     pub fn send_raw(&self, id: u8, payload: &[u8]) -> io::Result<()> {
         let threshold = self.compression.load(Ordering::SeqCst);
-        crate::javaproto::send_packet_maybe_compressed(
-            &self.stream,
-            threshold,
-            id,
-            payload,
-        )
+        let mut frame = build_frame(threshold, id, payload);
+        {
+            let mut c = self.cipher.lock().unwrap();
+            if let Some(cipher) = c.as_mut() {
+                cipher.apply(&mut frame);
+            }
+        }
+        let mut s = self.stream.lock().unwrap();
+        s.write_all(&frame)
     }
     pub fn move_pos_rot(&self, x: f64, y: f64, z: f64, yaw: f32, pitch: f32, on_ground: bool) {
         let _ = self.send_raw(0x1e, &packet_move_pos_rot(x, y, z, yaw, pitch, on_ground));
@@ -91,12 +311,20 @@ fn discover_lan() -> io::Result<String> {
     socket.set_read_timeout(Some(std::time::Duration::from_secs(20)))?;
     let mut buf = [0u8; 2048];
     loop {
-        let (n, _) = socket.recv_from(&mut buf)?;
+        let (n, src) = socket.recv_from(&mut buf)?;
         let s = String::from_utf8_lossy(&buf[..n]);
         if let Some(i) = s.find("[AD]") {
             if let Some(j) = s[i + 4..].find("[/AD]") {
-                let addr = s[i + 4..i + 4 + j].trim().to_string();
-                if !addr.is_empty() {
+                let ad = s[i + 4..i + 4 + j].trim().to_string();
+                if !ad.is_empty() {
+                    // Vanilla advertises only the port for the
+                    // integrated server ("[AD]55918[/AD]"): the host
+                    // is the packet source address.
+                    let addr = if ad.contains(':') {
+                        ad
+                    } else {
+                        format!("{}:{}", src.ip(), ad)
+                    };
                     return Ok(addr);
                 }
             }
@@ -116,19 +344,25 @@ pub fn spawn(addr: &str, name: &str, tx: mpsc::Sender<JavaEvent>) -> io::Result<
     };
     let mut addrs = addr.to_socket_addrs()?;
     let sa = addrs.next().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no address"))?;
+    let host = sa.ip().to_string();
+    let port = sa.port();
     let stream = TcpStream::connect_timeout(&sa, std::time::Duration::from_secs(10))?;
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(60)));
     let writer_stream = Arc::new(Mutex::new(stream.try_clone()?));
     let compression = Arc::new(AtomicI32::new(-1));
+    let cipher = Arc::new(Mutex::new(None));
     let w = JavaWriter {
         stream: writer_stream,
         compression: compression.clone(),
+        cipher: cipher.clone(),
     };
     let wclone = w.clone();
     let name = name.to_owned();
     std::thread::spawn(move || {
-        let _ = session(stream, wclone, name, tx);
+        if let Err(e) = session(stream, wclone, name, tx.clone(), host, port, cipher) {
+            let _ = tx.send(JavaEvent::Disconnect(format!("connection error: {e}")));
+        }
     });
     Ok(w)
 }
@@ -138,16 +372,20 @@ fn session(
     w: JavaWriter,
     name: String,
     tx: mpsc::Sender<JavaEvent>,
+    host: String,
+    port: u16,
+    write_cipher: Arc<Mutex<Option<Cfb8>>>,
 ) -> io::Result<()> {
     let disconnect = |tx: &mpsc::Sender<JavaEvent>, msg: String| {
         let _ = tx.send(JavaEvent::Disconnect(msg));
     };
+    let mut wire = Wire::new(stream.try_clone()?);
     // Handshake (login) + hello.
     {
         let mut out = Vec::new();
         write_varint(&mut out, crate::javaproto::PROTOCOL_VERSION);
-        write_string(&mut out, "localhost");
-        out.extend_from_slice(&25565u16.to_be_bytes());
+        write_string(&mut out, &host);
+        out.extend_from_slice(&port.to_be_bytes());
         write_varint(&mut out, 2);
         crate::javaproto::send_framed(&w.stream, 0x00, &out)?;
     }
@@ -157,37 +395,65 @@ fn session(
         out.extend_from_slice(&offline_uuid_bytes(&name));
         w.send_raw(0x00, &out)?;
     }
-    let mut compression_read: Option<i32> = None;
-    // Login: expect login_finished (0x02), maybe compression (0x03) first.
+    // Login: expect login_finished (0x02); compression (0x03) and the
+    // encryption request (0x01) can arrive first.
     let mut finished = false;
     while !finished {
-        let Some((pid, payload)) = read_packet_compressed(&mut stream, &mut compression_read)? else {
+        let Some((pid, payload)) = wire.read_packet()? else {
             disconnect(&tx, "server closed during login".into());
             return Ok(());
         };
-        if compression_read.is_some() {
-            w.compression
-                .store(compression_read.unwrap_or(-1), Ordering::SeqCst);
-        }
         match pid {
             0x03 => {
                 let mut r = Reader::new(&payload);
                 if let Some(thr) = r.varint() {
-                    compression_read = Some(thr);
+                    wire.compression = Some(thr);
                     w.compression.store(thr, Ordering::SeqCst);
                 }
             }
             0x02 => finished = true,
             0x00 => {
-                let mut r = Reader::new(&payload);
                 let text = component_text(&payload);
                 disconnect(&tx, format!("login disconnect: {text}"));
-                let _ = r;
                 return Ok(());
             }
             0x01 => {
-                disconnect(&tx, "server requested encryption (online-mode) — not supported yet".into());
-                return Ok(());
+                // Encryption request: serverId, public key, verify
+                // token, shouldAuthenticate. LAN worlds DO request
+                // encryption (key exchange only; no Mojang session
+                // check offline).
+                let mut r = Reader::new(&payload);
+                let _server_id = r.string();
+                let Some(klen) = r.varint() else { return Ok(()) };
+                let Some(key) = r.bytes(klen.max(0) as usize) else { return Ok(()) };
+                let Some(tlen) = r.varint() else { return Ok(()) };
+                let Some(token) = r.bytes(tlen.max(0) as usize) else { return Ok(()) };
+                let secret = random_secret(port);
+                let mut state = (secret[0] as u64) << 8 | secret[1] as u64;
+                let mut rnd = || {
+                    state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+                    let mut z = state;
+                    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                    ((z ^ (z >> 27)) >> 11) as u8
+                };
+                let Some(enc_secret) = rsa_encrypt(key, &secret, &mut rnd) else {
+                    disconnect(&tx, "RSA key parse failed".into());
+                    return Ok(());
+                };
+                let Some(enc_token) = rsa_encrypt(key, token, &mut rnd) else {
+                    disconnect(&tx, "RSA token encrypt failed".into());
+                    return Ok(());
+                };
+                let mut out = Vec::new();
+                write_varint(&mut out, enc_secret.len() as i32);
+                out.extend_from_slice(&enc_secret);
+                write_varint(&mut out, enc_token.len() as i32);
+                out.extend_from_slice(&enc_token);
+                // The response itself is sent in plaintext, then both
+                // directions switch to AES/CFB8.
+                w.send_raw(0x01, &out)?;
+                wire.read_cipher = Some(Cfb8::new(&secret, true));
+                *write_cipher.lock().unwrap() = Some(Cfb8::new(&secret, false));
             }
             _ => {}
         }
@@ -210,9 +476,7 @@ fn session(
     }
     let mut biome_order: Vec<String> = Vec::new();
     loop {
-        let Some((pid, payload)) =
-            read_packet_compressed(&mut stream, &mut compression_read)?
-        else {
+        let Some((pid, payload)) = wire.read_packet()? else {
             disconnect(&tx, "server closed during configuration".into());
             return Ok(());
         };
@@ -241,22 +505,25 @@ fn session(
                 }
             }
             0x0e => {
-                // select_known_packs: echo all as known.
+                // select_known_packs: entries are (namespace, id,
+                // version) triples (jar `bag`); echo every pack the
+                // server listed as known.
                 let mut r = Reader::new(&payload);
-                let mut out = Vec::new();
                 let mut packs = Vec::new();
                 if let Some(n) = r.varint() {
                     for _ in 0..n {
-                        if let (Some(id), Some(ver)) = (r.string(), r.string()) {
-                            packs.push((id, ver));
+                        match (r.string(), r.string(), r.string()) {
+                            (Some(ns), Some(id), Some(ver)) => packs.push((ns, id, ver)),
+                            _ => break,
                         }
                     }
                 }
+                let mut out = Vec::new();
                 write_varint(&mut out, packs.len() as i32);
-                for (id, ver) in &packs {
+                for (ns, id, ver) in &packs {
+                    write_string(&mut out, ns);
                     write_string(&mut out, id);
                     write_string(&mut out, ver);
-                    out.push(1);
                 }
                 w.send_raw(0x07, &out)?;
             }
@@ -279,9 +546,7 @@ fn session(
     // Play loop.
     let mut player_loaded_sent = false;
     loop {
-        let Some((pid, payload)) =
-            read_packet_compressed(&mut stream, &mut compression_read)?
-        else {
+        let Some((pid, payload)) = wire.read_packet()? else {
             disconnect(&tx, "server closed the connection".into());
             return Ok(());
         };
@@ -408,14 +673,22 @@ fn session(
         }
         let mut buf = [0u8; 2048];
         loop {
-            let Ok((n, _)) = socket.recv_from(&mut buf) else { return };
+            let Ok((n, src)) = socket.recv_from(&mut buf) else { return };
             let s = String::from_utf8_lossy(&buf[..n]);
             let Some(ai) = s.find("[AD]") else { continue };
             let Some(aj) = s[ai + 4..].find("[/AD]") else { continue };
-            let addr = s[ai + 4..ai + 4 + aj].trim().to_string();
-            if addr.is_empty() {
+            let ad = s[ai + 4..ai + 4 + aj].trim().to_string();
+            if ad.is_empty() {
                 continue;
             }
+            let addr = if ad.contains(':') {
+                ad
+            } else {
+                match src.ip() {
+                    std::net::IpAddr::V4(v4) => format!("{v4}:{ad}"),
+                    std::net::IpAddr::V6(v6) => format!("[{v6}]:{ad}"),
+                }
+            };
             let motd = s
                 .strip_prefix("[MOTD]")
                 .and_then(|r| r.split("[/MOTD]").next())

@@ -3177,6 +3177,7 @@ name = "voxel_skeleton"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
+ "aes",
  "bytemuck",
  "egui",
  "egui-wgpu",
@@ -3184,6 +3185,7 @@ dependencies = [
  "flate2",
  "image",
  "log",
+ "num-bigint",
  "serde",
  "serde_json",
  "wgpu",

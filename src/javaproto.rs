@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::block::Block;
-use crate::javaproto_data::{SYNCED_REGISTRIES, VANILLA_BLOCK_RANGES, VANILLA_STATE_BY_BLOCK_ID};
+use crate::javaproto_data::{SYNCED_REGISTRIES, SYNCED_TAGS, VANILLA_BLOCK_RANGES, VANILLA_STATE_BY_BLOCK_ID};
 use crate::world::{World, CHUNK_X, CHUNK_Y, SEA_LEVEL};
 
 pub const PROTOCOL_VERSION: i32 = 774;
@@ -45,6 +45,7 @@ mod id {
     pub const CFG_KEEP_ALIVE: u8 = 0x04;
     pub const CFG_REGISTRY_DATA: u8 = 0x07;
     pub const CFG_UPDATE_FEATURES: u8 = 0x0c;
+    pub const CFG_UPDATE_TAGS: u8 = 0x0d;
     // configuration serverbound
     pub const CFG_S_FINISH: u8 = 0x03;
     // play clientbound
@@ -563,14 +564,8 @@ pub fn send_framed(w: &Arc<Mutex<TcpStream>>, id: u8, payload: &[u8]) -> io::Res
     send_packet(w, id, payload)
 }
 
-/// Framed send honoring the negotiated compression threshold
-/// (-1 = never compress).
-pub fn send_packet_maybe_compressed(
-    w: &Arc<Mutex<TcpStream>>,
-    threshold: i32,
-    id: u8,
-    payload: &[u8],
-) -> io::Result<()> {
+/// One framed packet (compressed per the threshold, -1 = never).
+pub fn build_frame(threshold: i32, id: u8, payload: &[u8]) -> Vec<u8> {
     let mut plain = Vec::new();
     write_varint(&mut plain, id as i32);
     plain.extend_from_slice(payload);
@@ -587,14 +582,28 @@ pub fn send_packet_maybe_compressed(
     } else {
         use std::io::Write as _;
         let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
-        enc.write_all(&plain)?;
-        let comp = enc.finish()?;
+        if enc.write_all(&plain).is_err() {
+            return frame;
+        }
+        let Ok(comp) = enc.finish() else { return frame };
         let mut body = Vec::new();
         write_varint(&mut body, plain.len() as i32);
         body.extend_from_slice(&comp);
         write_varint(&mut frame, body.len() as i32);
         frame.extend_from_slice(&body);
     }
+    frame
+}
+
+/// Framed send honoring the negotiated compression threshold
+/// (-1 = never compress).
+pub fn send_packet_maybe_compressed(
+    w: &Arc<Mutex<TcpStream>>,
+    threshold: i32,
+    id: u8,
+    payload: &[u8],
+) -> io::Result<()> {
+    let frame = build_frame(threshold, id, payload);
     let mut s = w.lock().unwrap();
     s.write_all(&frame)
 }
@@ -840,6 +849,26 @@ fn handle_connection(mut stream: TcpStream, shared: Arc<Shared>) -> io::Result<(
         write_varint(&mut out, 1);
         write_string(&mut out, "minecraft:vanilla");
         send_packet(&writer, id::CFG_UPDATE_FEATURES, &out)?;
+    }
+    {
+        // update_tags (config 0x0d): registry id -> tag id -> entry
+        // indices (holder ids in the registry order just sent). The
+        // Java client rejects unbound tags (timeline/...), so every
+        // synced registry's tag files go out resolved.
+        let mut out = Vec::new();
+        write_varint(&mut out, SYNCED_TAGS.len() as i32);
+        for (reg_id, tags) in SYNCED_TAGS {
+            write_string(&mut out, reg_id);
+            write_varint(&mut out, tags.len() as i32);
+            for (tag_id, vals) in *tags {
+                write_string(&mut out, tag_id);
+                write_varint(&mut out, vals.len() as i32);
+                for v in *vals {
+                    write_varint(&mut out, *v);
+                }
+            }
+        }
+        send_packet(&writer, id::CFG_UPDATE_TAGS, &out)?;
     }
     send_packet(&writer, id::CFG_FINISH, &[])?;
     loop {
@@ -1137,7 +1166,7 @@ mod tests {
 
     #[test]
     fn vanilla_states_cover_blocks() {
-        assert_eq!(VANILLA_STATE_BY_BLOCK_ID.len(), 235);
+        assert_eq!(VANILLA_STATE_BY_BLOCK_ID.len(), 256);
         assert_eq!(vanilla_state(Block::Air), 0);
         assert_eq!(vanilla_state(Block::Stone), 1);
         assert_eq!(vanilla_state(Block::Bedrock), 85);

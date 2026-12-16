@@ -2150,6 +2150,7 @@ impl World {
         // Mineshafts (beta.6.8, jar structure step after surface):
         crate::structures::decorate(&mut chunk, self, cx, cz);
         crate::structures::decorate_villages(&mut chunk, self, cx, cz);
+        crate::structures::decorate_temples(&mut chunk, self, cx, cz);
 
         // Trees per biome (report §7.4): deterministic per world column,
         // margin 2 from the chunk border, surface checked against the

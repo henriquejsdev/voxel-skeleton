@@ -7700,8 +7700,12 @@ impl App {
                             self.java_rx = Some(rx);
                         }
                         Err(e) => {
-                            eprintln!("VOXEL_JAVA_SERVER connect failed: {e}");
+                            eprintln!("Java server connect failed: {e}");
                             self.java_addr = None;
+                            self.java_in_game = false;
+                            if let Some(menu) = &mut self.menu {
+                                menu.set_mp_status(format!("Falha ao conectar: {e}"));
+                            }
                         }
                     }
                 }

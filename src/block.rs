@@ -304,6 +304,14 @@ pub enum Block {
     MediumAmethystBud,
     LargeAmethystBud,
     SmoothBasalt,
+    ChiseledSandstone,
+    CutSandstone,
+    SandstoneStairsNorth,
+    SandstoneStairsSouth,
+    SandstoneStairsWest,
+    SandstoneStairsEast,
+    SandstoneSlab,
+    SandstoneSlabTop,
 }
 
 /// 1:1 render layer of a block (Java `BlockRenderLayer`): drives which
@@ -570,6 +578,14 @@ impl Block {
             245 => Block::MediumAmethystBud,
             246 => Block::LargeAmethystBud,
             247 => Block::SmoothBasalt,
+            248 => Block::ChiseledSandstone,
+            249 => Block::CutSandstone,
+            250 => Block::SandstoneStairsNorth,
+            251 => Block::SandstoneStairsSouth,
+            252 => Block::SandstoneStairsWest,
+            253 => Block::SandstoneStairsEast,
+            254 => Block::SandstoneSlab,
+            255 => Block::SandstoneSlabTop,
             _ => Block::Air,
         }
     }
@@ -825,6 +841,14 @@ impl Block {
             Block::MediumAmethystBud => 245,
             Block::LargeAmethystBud => 246,
             Block::SmoothBasalt => 247,
+            Block::ChiseledSandstone => 248,
+            Block::CutSandstone => 249,
+            Block::SandstoneStairsNorth => 250,
+            Block::SandstoneStairsSouth => 251,
+            Block::SandstoneStairsWest => 252,
+            Block::SandstoneStairsEast => 253,
+            Block::SandstoneSlab => 254,
+            Block::SandstoneSlabTop => 255,
         }
     }
 
@@ -1079,6 +1103,14 @@ impl Block {
             Block::MediumAmethystBud => "medium_amethyst_bud",
             Block::LargeAmethystBud => "large_amethyst_bud",
             Block::SmoothBasalt => "smooth_basalt",
+            Block::ChiseledSandstone => "chiseled_sandstone",
+            Block::CutSandstone => "cut_sandstone",
+            Block::SandstoneStairsNorth => "sandstone_stairs_north",
+            Block::SandstoneStairsSouth => "sandstone_stairs_south",
+            Block::SandstoneStairsWest => "sandstone_stairs_west",
+            Block::SandstoneStairsEast => "sandstone_stairs_east",
+            Block::SandstoneSlab => "sandstone_slab",
+            Block::SandstoneSlabTop => "sandstone_slab_top",
         }
     }
 
@@ -1327,6 +1359,14 @@ impl Block {
             Block::MediumAmethystBud => "minecraft:medium_amethyst_bud",
             Block::LargeAmethystBud => "minecraft:large_amethyst_bud",
             Block::SmoothBasalt => "minecraft:smooth_basalt",
+            Block::ChiseledSandstone => "minecraft:chiseled_sandstone",
+            Block::CutSandstone => "minecraft:cut_sandstone",
+            Block::SandstoneStairsNorth => "minecraft:sandstone_stairs_north",
+            Block::SandstoneStairsSouth => "minecraft:sandstone_stairs_south",
+            Block::SandstoneStairsWest => "minecraft:sandstone_stairs_west",
+            Block::SandstoneStairsEast => "minecraft:sandstone_stairs_east",
+            Block::SandstoneSlab => "minecraft:sandstone_slab",
+            Block::SandstoneSlabTop => "minecraft:sandstone_slab_top",
         }
     }
 
@@ -1367,13 +1407,19 @@ impl Block {
                 | Block::Lava
                 | Block::Ice
                 | Block::OakSlab
+                | Block::SandstoneSlab
                 | Block::OakSlabTop
+                | Block::SandstoneSlabTop
                 | Block::CobbleSlab
                 | Block::CobbleSlabTop
                 | Block::OakStairsNorth
+                | Block::SandstoneStairsNorth
                 | Block::OakStairsSouth
+                | Block::SandstoneStairsSouth
                 | Block::OakStairsWest
+                | Block::SandstoneStairsWest
                 | Block::OakStairsEast
+                | Block::SandstoneStairsEast
                 | Block::CobbleStairsNorth
                 | Block::CobbleStairsSouth
                 | Block::CobbleStairsWest
@@ -2170,13 +2216,19 @@ impl Block {
                     | Block::Ice
                     | Block::Leaves
                     | Block::OakSlab
+                    | Block::SandstoneSlab
                     | Block::OakSlabTop
+                    | Block::SandstoneSlabTop
                     | Block::CobbleSlab
                     | Block::CobbleSlabTop
                     | Block::OakStairsNorth
+                    | Block::SandstoneStairsNorth
                     | Block::OakStairsSouth
+                    | Block::SandstoneStairsSouth
                     | Block::OakStairsWest
+                    | Block::SandstoneStairsWest
                     | Block::OakStairsEast
+                    | Block::SandstoneStairsEast
                     | Block::CobbleStairsNorth
                     | Block::CobbleStairsSouth
                     | Block::CobbleStairsWest
@@ -2243,13 +2295,19 @@ impl Block {
                 | Block::Lava
                 | Block::Ice
                 | Block::OakSlab
+                | Block::SandstoneSlab
                 | Block::OakSlabTop
+                | Block::SandstoneSlabTop
                 | Block::CobbleSlab
                 | Block::CobbleSlabTop
                 | Block::OakStairsNorth
+                | Block::SandstoneStairsNorth
                 | Block::OakStairsSouth
+                | Block::SandstoneStairsSouth
                 | Block::OakStairsWest
+                | Block::SandstoneStairsWest
                 | Block::OakStairsEast
+                | Block::SandstoneStairsEast
                 | Block::CobbleStairsNorth
                 | Block::CobbleStairsSouth
                 | Block::CobbleStairsWest
@@ -2390,6 +2448,14 @@ impl Block {
             Block::MediumAmethystBud => 0.0,
             Block::LargeAmethystBud => 0.0,
             Block::SmoothBasalt => 1.75,
+            Block::ChiseledSandstone => 1.5,
+            Block::CutSandstone => 1.5,
+            Block::SandstoneStairsNorth => 1.5,
+            Block::SandstoneStairsSouth => 1.5,
+            Block::SandstoneStairsWest => 1.5,
+            Block::SandstoneStairsEast => 1.5,
+            Block::SandstoneSlab => 1.5,
+            Block::SandstoneSlabTop => 1.5,
             Block::Bedrock => -1.0,
             Block::Cobblestone => 2.0,
             Block::CraftingTable => 2.5,
@@ -2481,10 +2547,15 @@ impl Block {
             Block::Ice => 0.5,
             Block::Furnace => 3.5,
             Block::OakStairsNorth
+            | Block::SandstoneStairsNorth
             | Block::OakStairsSouth
+            | Block::SandstoneStairsSouth
             | Block::OakStairsWest
+            | Block::SandstoneStairsWest
             | Block::OakStairsEast
+            | Block::SandstoneStairsEast
             | Block::OakSlab
+            | Block::SandstoneSlab
             | Block::OakSlabTop => 2.0,
             Block::CobbleStairsNorth
             | Block::CobbleStairsSouth
@@ -2673,6 +2744,14 @@ impl Block {
             Block::MediumAmethystBud => 264,
             Block::LargeAmethystBud => 265,
             Block::SmoothBasalt => 266,
+            Block::ChiseledSandstone => 267,
+            Block::CutSandstone => 268,
+            Block::SandstoneStairsNorth => 22,
+            Block::SandstoneStairsSouth => 22,
+            Block::SandstoneStairsWest => 22,
+            Block::SandstoneStairsEast => 22,
+            Block::SandstoneSlab => 22,
+            Block::SandstoneSlabTop => 22,
             Block::Bedrock => 11,
             Block::Cobblestone => 12,
             Block::CraftingTable => match face {
@@ -2765,10 +2844,15 @@ impl Block {
             // Stairs/slabs reuse the parent material tiles (the pack
             // models carry the shapes; the cube fallback is full-size).
             Block::OakStairsNorth
+            | Block::SandstoneStairsNorth
             | Block::OakStairsSouth
+            | Block::SandstoneStairsSouth
             | Block::OakStairsWest
+            | Block::SandstoneStairsWest
             | Block::OakStairsEast
+            | Block::SandstoneStairsEast
             | Block::OakSlab
+            | Block::SandstoneSlab
             | Block::OakSlabTop => 4,
             Block::CobbleStairsNorth
             | Block::CobbleStairsSouth
@@ -3037,7 +3121,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 159] = [
+pub const ALL_PLACEABLE: [Block; 167] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -3198,6 +3282,14 @@ pub const ALL_PLACEABLE: [Block; 159] = [
     Block::MediumAmethystBud,
     Block::LargeAmethystBud,
     Block::SmoothBasalt,
+    Block::ChiseledSandstone,
+    Block::CutSandstone,
+    Block::SandstoneStairsNorth,
+    Block::SandstoneStairsSouth,
+    Block::SandstoneStairsWest,
+    Block::SandstoneStairsEast,
+    Block::SandstoneSlab,
+    Block::SandstoneSlabTop,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -3216,7 +3308,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 248] = [
+    const ALL: [Block; 256] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -3465,6 +3557,14 @@ mod tests {
         Block::MediumAmethystBud,
         Block::LargeAmethystBud,
         Block::SmoothBasalt,
+        Block::ChiseledSandstone,
+        Block::CutSandstone,
+        Block::SandstoneStairsNorth,
+        Block::SandstoneStairsSouth,
+        Block::SandstoneStairsWest,
+        Block::SandstoneStairsEast,
+        Block::SandstoneSlab,
+        Block::SandstoneSlabTop,
     ];
 
     #[test]
@@ -3473,8 +3573,7 @@ mod tests {
             assert_eq!(b.id(), i as u16, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(248), Block::Air);
-        assert_eq!(Block::from_id(255), Block::Air);
+        assert_eq!(Block::from_id(256), Block::Air);
     }
 
     #[test]

@@ -400,8 +400,8 @@ pub const TILE_PATHS: [Option<&'static str>; 512] = [
     Some("block/medium_amethyst_bud.png"),
     Some("block/large_amethyst_bud.png"),
     Some("block/smooth_basalt.png"),
-    None,
-    None,
+    Some("block/chiseled_sandstone.png"),
+    Some("block/cut_sandstone.png"),
     None,
     None,
     None,
@@ -2530,6 +2530,14 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
             let d = jitter(n, 8) + jitter(hash_pixel(seed, tile + 100, x, 0), 10);
             if x % 5 == 4 { rgb(48 + d, 48 + d, 54 + d, 255) } else { rgb(86 + d, 86 + d, 92 + d, 255) }
         }
+        267 => { // chiseled sandstone: carved glyph rows
+            let d = jitter(n, 8);
+            if y % 5 == 2 && x % 4 == 2 { rgb(120 + d, 108 + d, 74 + d, 255) } else { rgb(196 + d, 182 + d, 134 + d, 255) }
+        }
+        268 => { // cut sandstone: smooth bordered face
+            let d = jitter(n, 8);
+            if x <= 1 || y <= 1 || x >= 14 || y >= 14 { rgb(188 + d, 174 + d, 126 + d, 255) } else { rgb(204 + d, 190 + d, 142 + d, 255) }
+        }
         _ => [255, 0, 255, 255],
     }
 }
@@ -3699,8 +3707,8 @@ mod tests {
             Some("block/medium_amethyst_bud.png"),
             Some("block/large_amethyst_bud.png"),
             Some("block/smooth_basalt.png"),
-            None,
-            None,
+            Some("block/chiseled_sandstone.png"),
+            Some("block/cut_sandstone.png"),
             None,
             None,
             None,

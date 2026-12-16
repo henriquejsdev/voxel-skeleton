@@ -127,6 +127,55 @@ regs.append(('minecraft:cow_variant', registry_nbt(os.path.join(JAR_DATA, 'cow_v
 regs.append(('minecraft:pig_variant', registry_nbt(os.path.join(JAR_DATA, 'pig_variant'))))
 regs.append(('minecraft:chicken_variant', registry_nbt(os.path.join(JAR_DATA, 'chicken_variant'))))
 regs.append(('minecraft:zombie_nautilus_variant', registry_nbt(os.path.join(JAR_DATA, 'zombie_nautilus_variant'))))
+regs.append(('minecraft:wolf_sound_variant', registry_nbt(os.path.join(JAR_DATA, 'wolf_sound_variant'))))
+regs.append(('minecraft:timeline', registry_nbt(os.path.join(JAR_DATA, 'timeline'))))
+
+# --- tags for every synced registry (the client rejects unbound tags) ----
+reg_entry_ids = {rid: [name for name, _blob in entries] for rid, entries in regs}
+tags_root = os.path.join(JAR_DATA, 'tags')
+all_tag_files = {}
+for dirpath, _dirnames, filenames in os.walk(tags_root):
+    for fn in filenames:
+        if not fn.endswith('.json'):
+            continue
+        rel = os.path.relpath(os.path.join(dirpath, fn), tags_root).replace(os.sep, '/')[:-5]
+        reg_rel, tag_name = rel.rsplit('/', 1)
+        reg_id = 'minecraft:' + reg_rel
+        all_tag_files.setdefault(reg_id, {})[f'minecraft:{tag_name}'] = load_json(os.path.join(dirpath, fn)).get('values', [])
+
+def resolve_tag(reg_id, tag, seen):
+    entries = reg_entry_ids.get(reg_id, [])
+    out = []
+    for v in all_tag_files.get(reg_id, {}).get(tag, []):
+        if isinstance(v, dict):
+            v = v.get('id', '')
+        if v.startswith('#'):
+            if v in seen:
+                continue
+            seen.add(v)
+            out.extend(resolve_tag(reg_id, v, seen))
+        else:
+            try:
+                out.append(entries.index(v))
+            except ValueError:
+                pass
+    dedup = []
+    for i in out:
+        if i not in dedup:
+            dedup.append(i)
+    return dedup
+
+tag_regs = []
+for reg_id in reg_entry_ids:
+    if reg_id not in all_tag_files:
+        continue
+    tag_list = []
+    for tag in sorted(all_tag_files[reg_id]):
+        vals = resolve_tag(reg_id, tag, {tag})
+        if vals:
+            tag_list.append((tag, vals))
+    if tag_list:
+        tag_regs.append((reg_id, tag_list))
 
 def rust_bytes(b):
     return '&[' + ','.join(str(x) for x in b) + ']'
@@ -138,6 +187,17 @@ for rid, entries in regs:
     lines.append(f'    ("{rid}", &[')
     for name, blob in entries:
         lines.append(f'        ("{name}", {rust_bytes(blob)}),')
+    lines.append('    ]),')
+lines.append('];')
+lines.append('')
+lines.append('/// Tag bindings per synced registry (registry id, [(tag id,')
+lines.append('/// entry indices in the registry order above)]) for the')
+lines.append('/// configuration `update_tags` packet.')
+lines.append('pub static SYNCED_TAGS: &[(&str, &[(&str, &[i32])])] = &[')
+for reg_id, tag_list in tag_regs:
+    lines.append(f'    ("{reg_id}", &[')
+    for tag, vals in tag_list:
+        lines.append(f'        ("{tag}", &[{",".join(str(v) for v in vals)}]),')
     lines.append('    ]),')
 lines.append('];')
 lines.append('')

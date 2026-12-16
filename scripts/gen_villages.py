@@ -194,8 +194,12 @@ def map_palette(name, props):
     return var_id.get('Stone', 0)
 
 # --- templates ----------------------------------------------------------
-struct_dir = os.path.join(DATA, 'structure', 'village')
-tmpl_paths = sorted(glob.glob(os.path.join(struct_dir, '**', '*.nbt'), recursive=True))
+struct_dir = os.path.join(DATA, 'structure')
+tmpl_paths = sorted(
+    glob.glob(os.path.join(struct_dir, 'village', '**', '*.nbt'), recursive=True)
+    + glob.glob(os.path.join(struct_dir, 'igloo', '*.nbt'))
+    + glob.glob(os.path.join(struct_dir, 'shipwreck', '*.nbt'))
+)
 # Only templates reachable from village pools (keep all village ones; unused few)
 templates = []  # (name, size, blocks_packed, jigsaws)
 names_intern = {}
@@ -210,6 +214,34 @@ for p in tmpl_paths:
     rel = os.path.relpath(p, os.path.join(DATA, 'structure')).replace(os.sep, '/')[:-4]
     tname = 'minecraft:' + rel
     root = read_root(p)
+    if 'palette' not in root:
+        # Legacy format (igloo/shipwreck): state is a name string.
+        blks = root.get('blocks', [])
+        size = root.get('size')
+        if size is None:
+            mx = max((b['pos'][0] for b in blks), default=0) + 1
+            my = max((b['pos'][1] for b in blks), default=0) + 1
+            mz = max((b['pos'][2] for b in blks), default=0) + 1
+            size = [mx, my, mz]
+        packed = []
+        for b in blks:
+            st = b.get('state')
+            nm = st.split('[')[0] if isinstance(st, str) else ''
+            if nm in ('', 'minecraft:air', 'minecraft:cave_air', 'minecraft:void_air', 'minecraft:structure_void'):
+                pid = var_id['Air']
+            elif nm == 'minecraft:structure_block':
+                continue
+            else:
+                pid = map_palette(nm, {})
+                # facing props embedded like [facing=north]
+                m2 = re.search(r'\[([^\]]*)\]', st)
+                if m2 and pid is not None:
+                    props = dict(kv.split('=', 1) for kv in m2.group(1).split(',') if '=' in kv)
+                    pid = map_palette(nm, props)
+            x, y, z = b['pos']
+            packed.append((pid << 22) | (y << 14) | (z << 7) | x)
+        templates.append((tname, tuple(size), packed, []))
+        continue
     size = root['size']
     pal = root['palette']
     pal_ids = []
@@ -296,6 +328,15 @@ out.append('pub struct VillageTemplate {')
 out.append('    pub size: [u8; 3],')
 out.append('    pub blocks: &\'static [u32],')
 out.append('    pub jigsaws: &\'static [VillageJigsaw],')
+out.append('}')
+out.append('')
+out.append('pub static VILLAGE_TEMPLATE_NAMES: &[&str] = &[')
+for tname, _s, _p, _j in templates:
+    out.append(f'    {rust_str(tname)},')
+out.append('];')
+out.append('')
+out.append('pub fn template_index(name: &str) -> Option<usize> {')
+out.append('    VILLAGE_TEMPLATE_NAMES.iter().position(|&n| n == name)')
 out.append('}')
 out.append('')
 out.append('pub static VILLAGE_NAMES: &[&str] = &[')

@@ -24,6 +24,8 @@ egui-wgpu = "0.31"
 egui-winit = "0.31"
 log = "0.4"
 flate2 = "1"
+aes = "0.8"
+num-bigint = "0.4"
 
 [dev-dependencies]
 ab_glyph = "0.2"
