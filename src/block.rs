@@ -282,6 +282,15 @@ pub enum Block {
     DeepslateIronOre,
     RawIronBlock,
     RawCopperBlock,
+    DeepslateCoalOre,
+    DeepslateCopperOre,
+    DeepslateGoldOre,
+    DeepslateRedstoneOre,
+    DeepslateLapisOre,
+    DeepslateDiamondOre,
+    DeepslateEmeraldOre,
+    InfestedStone,
+    InfestedDeepslate,
 }
 
 /// 1:1 render layer of a block (Java `BlockRenderLayer`): drives which
@@ -526,6 +535,15 @@ impl Block {
             223 => Block::DeepslateIronOre,
             224 => Block::RawIronBlock,
             225 => Block::RawCopperBlock,
+            226 => Block::DeepslateCoalOre,
+            227 => Block::DeepslateCopperOre,
+            228 => Block::DeepslateGoldOre,
+            229 => Block::DeepslateRedstoneOre,
+            230 => Block::DeepslateLapisOre,
+            231 => Block::DeepslateDiamondOre,
+            232 => Block::DeepslateEmeraldOre,
+            233 => Block::InfestedStone,
+            234 => Block::InfestedDeepslate,
             _ => Block::Air,
         }
     }
@@ -759,6 +777,15 @@ impl Block {
             Block::DeepslateIronOre => 223,
             Block::RawIronBlock => 224,
             Block::RawCopperBlock => 225,
+            Block::DeepslateCoalOre => 226,
+            Block::DeepslateCopperOre => 227,
+            Block::DeepslateGoldOre => 228,
+            Block::DeepslateRedstoneOre => 229,
+            Block::DeepslateLapisOre => 230,
+            Block::DeepslateDiamondOre => 231,
+            Block::DeepslateEmeraldOre => 232,
+            Block::InfestedStone => 233,
+            Block::InfestedDeepslate => 234,
         }
     }
 
@@ -991,6 +1018,15 @@ impl Block {
             Block::DeepslateIronOre => "deepslate_iron_ore",
             Block::RawIronBlock => "raw_iron_block",
             Block::RawCopperBlock => "raw_copper_block",
+            Block::DeepslateCoalOre => "deepslate_coal_ore",
+            Block::DeepslateCopperOre => "deepslate_copper_ore",
+            Block::DeepslateGoldOre => "deepslate_gold_ore",
+            Block::DeepslateRedstoneOre => "deepslate_redstone_ore",
+            Block::DeepslateLapisOre => "deepslate_lapis_ore",
+            Block::DeepslateDiamondOre => "deepslate_diamond_ore",
+            Block::DeepslateEmeraldOre => "deepslate_emerald_ore",
+            Block::InfestedStone => "infested_stone",
+            Block::InfestedDeepslate => "infested_deepslate",
         }
     }
 
@@ -1217,6 +1253,15 @@ impl Block {
             Block::DeepslateIronOre => "minecraft:deepslate_iron_ore",
             Block::RawIronBlock => "minecraft:raw_iron_block",
             Block::RawCopperBlock => "minecraft:raw_copper_block",
+            Block::DeepslateCoalOre => "minecraft:deepslate_coal_ore",
+            Block::DeepslateCopperOre => "minecraft:deepslate_copper_ore",
+            Block::DeepslateGoldOre => "minecraft:deepslate_gold_ore",
+            Block::DeepslateRedstoneOre => "minecraft:deepslate_redstone_ore",
+            Block::DeepslateLapisOre => "minecraft:deepslate_lapis_ore",
+            Block::DeepslateDiamondOre => "minecraft:deepslate_diamond_ore",
+            Block::DeepslateEmeraldOre => "minecraft:deepslate_emerald_ore",
+            Block::InfestedStone => "minecraft:infested_stone",
+            Block::InfestedDeepslate => "minecraft:infested_deepslate",
         }
     }
 
@@ -2247,6 +2292,15 @@ impl Block {
             Block::DeepslateIronOre => 3.0,
             Block::RawIronBlock => 5.0,
             Block::RawCopperBlock => 5.0,
+            Block::DeepslateCoalOre => 3.0,
+            Block::DeepslateCopperOre => 3.0,
+            Block::DeepslateGoldOre => 3.0,
+            Block::DeepslateRedstoneOre => 3.0,
+            Block::DeepslateLapisOre => 3.0,
+            Block::DeepslateDiamondOre => 3.0,
+            Block::DeepslateEmeraldOre => 3.0,
+            Block::InfestedStone => 1.5,
+            Block::InfestedDeepslate => 3.0,
             Block::Bedrock => -1.0,
             Block::Cobblestone => 2.0,
             Block::CraftingTable => 2.5,
@@ -2508,6 +2562,15 @@ impl Block {
             Block::DeepslateIronOre => 242,
             Block::RawIronBlock => 243,
             Block::RawCopperBlock => 244,
+            Block::DeepslateCoalOre => 245,
+            Block::DeepslateCopperOre => 246,
+            Block::DeepslateGoldOre => 247,
+            Block::DeepslateRedstoneOre => 248,
+            Block::DeepslateLapisOre => 249,
+            Block::DeepslateDiamondOre => 250,
+            Block::DeepslateEmeraldOre => 251,
+            Block::InfestedStone => 252,
+            Block::InfestedDeepslate => 253,
             Block::Bedrock => 11,
             Block::Cobblestone => 12,
             Block::CraftingTable => match face {
@@ -2872,7 +2935,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 137] = [
+pub const ALL_PLACEABLE: [Block; 146] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -3011,6 +3074,15 @@ pub const ALL_PLACEABLE: [Block; 137] = [
     Block::DeepslateIronOre,
     Block::RawIronBlock,
     Block::RawCopperBlock,
+    Block::DeepslateCoalOre,
+    Block::DeepslateCopperOre,
+    Block::DeepslateGoldOre,
+    Block::DeepslateRedstoneOre,
+    Block::DeepslateLapisOre,
+    Block::DeepslateDiamondOre,
+    Block::DeepslateEmeraldOre,
+    Block::InfestedStone,
+    Block::InfestedDeepslate,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -3029,7 +3101,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 226] = [
+    const ALL: [Block; 235] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -3256,6 +3328,15 @@ mod tests {
         Block::DeepslateIronOre,
         Block::RawIronBlock,
         Block::RawCopperBlock,
+        Block::DeepslateCoalOre,
+        Block::DeepslateCopperOre,
+        Block::DeepslateGoldOre,
+        Block::DeepslateRedstoneOre,
+        Block::DeepslateLapisOre,
+        Block::DeepslateDiamondOre,
+        Block::DeepslateEmeraldOre,
+        Block::InfestedStone,
+        Block::InfestedDeepslate,
     ];
 
     #[test]
@@ -3264,7 +3345,7 @@ mod tests {
             assert_eq!(b.id(), i as u16, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(226), Block::Air);
+        assert_eq!(Block::from_id(235), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 

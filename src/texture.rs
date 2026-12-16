@@ -378,15 +378,15 @@ pub const TILE_PATHS: [Option<&'static str>; 512] = [
     Some("block/deepslate_iron_ore.png"),
     Some("block/raw_iron_block.png"),
     Some("block/raw_copper_block.png"),
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
+    Some("block/deepslate_coal_ore.png"),
+    Some("block/deepslate_copper_ore.png"),
+    Some("block/deepslate_gold_ore.png"),
+    Some("block/deepslate_redstone_ore.png"),
+    Some("block/deepslate_lapis_ore.png"),
+    Some("block/deepslate_diamond_ore.png"),
+    Some("block/deepslate_emerald_ore.png"),
+    Some("block/infested_stone.png"),
+    Some("block/infested_deepslate.png"),
     None,
     None,
     None,
@@ -707,6 +707,17 @@ fn stone_bg_pixel(seed: u64, tile: u32, x: u32, y: u32, n: u32) -> [u8; 4] {
 /// Ore tile: stone background with 2x2-cell speckles of the ore color
 /// (roughly one cell in four), jittered by a single shared delta so the
 /// speckle hue separation survives intact.
+/// Deepslate ore tile: dark blue-gray deepslate background with speckles.
+fn deepslate_ore_pixel(seed: u64, tile: u32, x: u32, y: u32, n: u32, ore: [i32; 3]) -> [u8; 4] {
+    let speckle = hash_pixel(seed, tile + 300, x / 2, y / 2);
+    let d = jitter(n, 8) + jitter(hash_pixel(seed, tile + 100, y, 0), 10);
+    if speckle % 4 == 0 {
+        rgb(ore[0] + d, ore[1] + d, ore[2] + d, 255)
+    } else {
+        rgb(62 + d, 64 + d, 74 + d, 255)
+    }
+}
+
 fn ore_pixel(seed: u64, tile: u32, x: u32, y: u32, n: u32, ore: [i32; 3]) -> [u8; 4] {
     let speckle = hash_pixel(seed, tile + 300, x / 2, y / 2);
     if speckle % 4 == 0 {
@@ -2452,6 +2463,15 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
             let d = jitter(cell, 14) + jitter(n, 6);
             if cell % 5 == 0 { rgb(170 + d, 96 + d, 66 + d, 255) } else { rgb(205 + d, 128 + d, 86 + d, 255) }
         }
+        245 => deepslate_ore_pixel(seed, tile, x, y, n, [20, 20, 20]),
+        246 => deepslate_ore_pixel(seed, tile, x, y, n, [185, 105, 70]),
+        247 => deepslate_ore_pixel(seed, tile, x, y, n, [250, 220, 70]),
+        248 => deepslate_ore_pixel(seed, tile, x, y, n, [230, 30, 25]),
+        249 => deepslate_ore_pixel(seed, tile, x, y, n, [45, 70, 195]),
+        250 => deepslate_ore_pixel(seed, tile, x, y, n, [90, 225, 240]),
+        251 => deepslate_ore_pixel(seed, tile, x, y, n, [45, 200, 105]),
+        252 => ore_pixel(seed, tile, x, y, n, [96, 90, 78]), // infested stone: cracked speckles
+        253 => deepslate_ore_pixel(seed, tile, x, y, n, [44, 44, 54]), // infested deepslate
         _ => [255, 0, 255, 255],
     }
 }
@@ -3599,15 +3619,15 @@ mod tests {
             Some("block/deepslate_iron_ore.png"),
             Some("block/raw_iron_block.png"),
             Some("block/raw_copper_block.png"),
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
+            Some("block/deepslate_coal_ore.png"),
+            Some("block/deepslate_copper_ore.png"),
+            Some("block/deepslate_gold_ore.png"),
+            Some("block/deepslate_redstone_ore.png"),
+            Some("block/deepslate_lapis_ore.png"),
+            Some("block/deepslate_diamond_ore.png"),
+            Some("block/deepslate_emerald_ore.png"),
+            Some("block/infested_stone.png"),
+            Some("block/infested_deepslate.png"),
             None,
             None,
             None,

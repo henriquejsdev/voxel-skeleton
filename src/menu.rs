@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the title footer and the F3
 /// debug overlay (kept in sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.6.3";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.6.4";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -8786,6 +8786,15 @@ fn block_name(lang: Lang, block: Block) -> &'static str {
         Block::DeepslateIronOre => t(lang, "Minério de ferro de ardósia", "Deepslate Iron Ore"),
         Block::RawIronBlock => t(lang, "Bloco de ferro bruto", "Raw Iron Block"),
         Block::RawCopperBlock => t(lang, "Bloco de cobre bruto", "Raw Copper Block"),
+        Block::DeepslateCoalOre => t(lang, "Minério de carvão de ardósia", "Deepslate Coal Ore"),
+        Block::DeepslateCopperOre => t(lang, "Minério de cobre de ardósia", "Deepslate Copper Ore"),
+        Block::DeepslateGoldOre => t(lang, "Minério de ouro de ardósia", "Deepslate Gold Ore"),
+        Block::DeepslateRedstoneOre => t(lang, "Minério de redstone de ardósia", "Deepslate Redstone Ore"),
+        Block::DeepslateLapisOre => t(lang, "Minério de lápis-lazúli de ardósia", "Deepslate Lapis Lazuli Ore"),
+        Block::DeepslateDiamondOre => t(lang, "Minério de diamante de ardósia", "Deepslate Diamond Ore"),
+        Block::DeepslateEmeraldOre => t(lang, "Minério de esmeralda de ardósia", "Deepslate Emerald Ore"),
+        Block::InfestedStone => t(lang, "Pedra infestada", "Infested Stone"),
+        Block::InfestedDeepslate => t(lang, "Ardósia infestada", "Infested Deepslate"),
         Block::Bedrock => t(lang, "Rocha-mãe", "Bedrock"),
         Block::Cobblestone => t(lang, "Pedregulho", "Cobblestone"),
         Block::CraftingTable => t(lang, "Mesa de trabalho", "Crafting Table"),
@@ -10421,13 +10430,13 @@ mod tests {
         let all = creative_palette(CreativeTab::All, "", Lang::Pt);
         assert_eq!(
             all.len(),
-            189,
-            "137 blocks + 28 tools/stick/bow + apple + 23 spawn eggs"
+            198,
+            "146 blocks + 28 tools/stick/bow + apple + 23 spawn eggs"
         );
         assert_eq!(all[0].item, Item::Block(Block::Grass));
         assert_eq!(all[0].count, 64);
         let blocks = creative_palette(CreativeTab::Blocks, "", Lang::Pt);
-        assert_eq!(blocks.len(), 137);
+        assert_eq!(blocks.len(), 146);
         let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
         assert_eq!(tools.len(), 28);
         assert_eq!(tools[0].item, Item::Stick);

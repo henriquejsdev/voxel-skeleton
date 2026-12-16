@@ -6,6 +6,7 @@ pub mod density;
 pub mod density_data;
 pub mod multinoise;
 pub mod entity;
+pub mod features;
 pub mod font_ttf;
 pub mod inventory;
 pub mod javarandom;

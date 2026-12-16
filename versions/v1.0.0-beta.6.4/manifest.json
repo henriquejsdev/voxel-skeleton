@@ -1,0 +1,52 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.6.4",
+    "previous_version": "1.0.0-beta.6.3",
+    "snapshot_date": "2026-12-16",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "4552FB1A7D8F8E254F24AD4179E5213C436F345827BACA56A58F0106CFCA80E0",
+        "bytes": 31146262,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Placed features do jar 1.21.11 (beta.6.4, src/features.rs transcrito de eys/eym/ezi via CFR): OreFeature em uniao de esferas com supressao de sobreposicao, providers trapezoid/uniform/very_biased_to_bottom, count/rarity, descarte por exposicao ao ar (discard), targets por tag (stone_ore_replaceables / deepslate_ore_replaceables / base_stone_overworld). Todos os placed ores do overworld: carvao, ferro (3), cobre (pequeno/grande no dripstone), ouro (buried/lower/extra no badlands), redstone (2), lapis (2), diamante (4), esmeralda (100 tries, so biomas de montanha), infestada (so montanha), e pockets de terra/gravel/granito/diorito/andesito/tufo/argila (lush).",
+        "Lagos de lava (LakeFeature eym): blob elipsoidal 16x8x16, metade fluida, metade ar de caverna, crosta de pedra na borda, validacao de rim (solido acima do nivel aborta; ar abaixo vaza). Colocacao rarity 9 subterranea (env scan + limiar de superficie) e rarity 200 de superficie; deep_dark excluido.",
+        "Nascentes (SpringFeature ezi): agua (25/chunk) e lava (20/chunk, frozen nos picos gelados) com validacao de blocos ao redor (rocks=4, holes=1).",
+        "Blocos novos (beta.6.4): deepslate coal/copper/gold/redstone/lapis/diamond/emerald ores + infested stone/deepslate (ids 226-234, tiles 245-253, drops iguais as variantes de pedra, nomes PT/EN, grupo de picareta).",
+        "O passe antigo de ores por hash (ORE_ROWS/place_ores) foi removido; features rodam depois do surface pass, antes das arvores, como no jar."
+    ],
+    "mechanics_note": "Empilha beta.6.3 (veios grandes), beta.6.2 (surface), beta.6.1 (aquiferos). RNG por (seed, chunk, feature) via hash64 — distribuicoes fieis, stream nao identica ao Java Random.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 410,
+        "bin": 184,
+        "total": 594
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites verdes (lib 410 + bin 184 em release). Fixture seed 1337 3x3 chunks: todos os ores presentes em bandas do jar (carvao 1593, ferro 694, cobre 983 c/ veios, diamante profundo 237, esmeralda 14 em chunk de montanha), deterministico entre mundos."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room: OreFeature/LakeFeature/SpringFeature transcritos de eys/eym/ezi (CFR do jar cliente 1.21.11); tabelas de placed/configured/biome features extraidas dos JSONs do mc-jar."
+    ],
+    "known_limitations": [
+        "Features clipadas ao chunk (vanilla escreve nos vizinhos carregados); stream de RNG por feature nao identica ao Java; carvers/estruturas/geodos/liquen/estalactites ainda faltam; GL nativo adiado."
+    ],
+    "roadmap": [
+        "beta.6.5: carvers; estruturas (mineshafts, villages); features restantes (geodos, liquen, dripstone, freeze de superficie)",
+        "depois: multiplayer Java<->Rust (LAN, depois servidor dedicado)"
+    ]
+}

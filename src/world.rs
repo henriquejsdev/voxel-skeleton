@@ -79,8 +79,6 @@ pub const SEA_LEVEL: i32 = 127;
 /// columns keep their shape; regenerated neighbours grow taller).
 pub const OLD_CHUNK_VOLUME: usize = 16 * 64 * 16;
 pub const DEFAULT_SEED: u64 = 1337;
-/// Global ore-density tuning knob: multiplies every row's expected tries.
-pub const ORE_DENSITY_SCALE: f64 = 1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Biome {
@@ -321,102 +319,46 @@ fn tree_hash(seed: u64, x: i32, z: i32, salt: u64) -> u64 {
 /// Generalized chunk hash for ores: same mixer, keyed by `(seed, cx, cz,
 /// salt)`. Ore call sites pass `seed ^ 0x4F52` so the domain never collides
 /// with the tree hash (which keys on world x/z under the raw seed).
-fn hash64(seed: u64, x: i32, z: i32, salt: u64) -> u64 {
+pub(crate) fn hash64(seed: u64, x: i32, z: i32, salt: u64) -> u64 {
     tree_hash(seed, x, z, salt)
 }
 
 /// Deterministic SplitMix64 stream seeded from `hash64`.
-struct SplitMixRng {
+pub(crate) struct SplitMixRng {
     state: u64,
 }
 
 impl SplitMixRng {
-    fn new(seed: u64) -> Self {
+    pub(crate) fn new(seed: u64) -> Self {
         Self { state: seed }
     }
 
-    fn next_u64(&mut self) -> u64 {
+    /// Uniform int in [0, bound) (bound > 0).
+    pub(crate) fn next_int_bound(&mut self, bound: u32) -> u32 {
+        (self.next_u64() % bound as u64) as u32
+    }
+
+    /// Uniform float in [0, 1).
+    pub(crate) fn next_f32(&mut self) -> f32 {
+        self.next_f64() as f32
+    }
+
+    pub(crate) fn next_u64(&mut self) -> u64 {
         self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
         splitmix_finalizer(self.state)
     }
 
     /// Uniform in [0, 1) with 53-bit granularity (same recipe as `Noise2`).
-    fn next_f64(&mut self) -> f64 {
+    pub(crate) fn next_f64(&mut self) -> f64 {
         ((self.next_u64() >> 11) as f64) * (1.0 / ((1u64 << 53) as f64))
     }
 }
 
-/// One row of the ore table (report §7.1): remapped Y band (inclusive),
-/// volume-corrected expected tries per chunk, vein size, air-discard
-/// chance, height shape (uniform vs triangular/trapezoid), and the
-/// mountain gate (see the emerald row).
-struct OreRow {
-    block: Block,
-    min_y: i32,
-    max_y: i32,
-    expected_tries: f64,
-    size: u32,
-    discard: f32,
-    trapezoid: bool,
-    mountain_only: bool,
-}
 
-/// The §7.1 table: remapped bands, expected tries, sizes, discards.
-/// Shapes follow the vanilla height rules behind each row (§4 of the
-/// report): trapezoid where vanilla uses trapezoid, uniform elsewhere.
-/// Three rows deviate from §7.1 expected tries after play-density review
-/// (measured on the seed-1337 3x3-chunk fixture, pre-fix totals):
-/// - Copper (both rows ×0.3, E 4.0 -> 1.2): measured 919 blocks/9 chunks
-///   = ~102/chunk against a theoretical max of 120/chunk (4×10 + 4×20),
-///   an ~85% completion rate. Cut targets ~30 blocks/chunk.
-/// - Gold extra (×0.25, E 7.8 -> 1.95): all gold rows measured 313/9
-///   chunks (~44% of the 78.3/chunk theoretical max, dominated by the
-///   extra row). Cut targets ~6-7 extra blocks/chunk.
-/// - Emerald (E 16.0 -> 2.0, mountain_only): measured 187/9 chunks
-///   = 20.8/chunk, 43% of the 48/chunk max — vanilla rarity-by-air-
-///   exposure was destroyed by triangular Y centring on the surface and
-///   discard=0 salvaging air starts. The mountain gate (column height
-///   >= EMERALD_MOUNTAIN_MIN_HEIGHT, up to 16 column picks per try) plus
-///   aborting tries whose start cell is not a host restores that rarity;
-///   band/size/discard unchanged.
-///
-/// Threshold rationale (round 2): the gate was first set at h>=44, which
-/// is UNREACHABLE — `height_at = 34 + (fbm*10) as i32` over a normalized
-/// weighted-average fbm in [-1, 1] needs fbm >= 1.0 for h>=44, and a
-/// 25M-column scan for seed 1337 found max_h=43 with count(h>=44)=0
-/// (emerald extinct world-wide). At h>=40 the gate is rare but reachable:
-/// count(h>=40) ≈ 0.70% of columns (count(h>=41) ≈ 0.14%), first found
-/// near (-2084, 1500) for seed 1337.
-/// v0.24: the old gate (h >= 40 of a 4..=56 field) becomes the same
-/// highland fraction of the 65..=352 field: at/above SEA_LEVEL + 70
-/// (index 197 == Java Y 133). Reachability is pinned by
-/// `emerald_engages_in_highland_chunk`.
+/// Test helper: highland threshold (index Y) used by the emerald
+/// engagement scan in the test module.
+#[cfg(test)]
 const EMERALD_MOUNTAIN_MIN_HEIGHT: i32 = SEA_LEVEL + 70;
-
-/// Bands remapped old-index → v0.24 index by `old * 4 + 2` (bedrock
-/// stays at the bottom, deep bands stay deep, high bands reach true
-/// Java heights); tries/sizes/discards unchanged.
-const ORE_ROWS: &[OreRow] = &[
-    OreRow { block: Block::CoalOre, min_y: 50, max_y: 202, expected_tries: 4.0, size: 17, discard: 0.5, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::CoalOre, min_y: 182, max_y: 250, expected_tries: 2.9, size: 17, discard: 0.0, trapezoid: false, mountain_only: false },
-    OreRow { block: Block::IronOre, min_y: 138, max_y: 250, expected_tries: 10.9, size: 9, discard: 0.0, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::IronOre, min_y: 34, max_y: 114, expected_tries: 2.5, size: 9, discard: 0.0, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::IronOre, min_y: 6, max_y: 130, expected_tries: 2.3, size: 4, discard: 0.0, trapezoid: false, mountain_only: false },
-    OreRow { block: Block::CopperOre, min_y: 38, max_y: 166, expected_tries: 1.2, size: 10, discard: 0.0, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::CopperOre, min_y: 38, max_y: 166, expected_tries: 1.2, size: 20, discard: 0.0, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::GoldOre, min_y: 6, max_y: 86, expected_tries: 0.8, size: 9, discard: 0.5, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::GoldOre, min_y: 6, max_y: 18, expected_tries: 0.1, size: 9, discard: 0.5, trapezoid: false, mountain_only: false },
-    OreRow { block: Block::GoldOre, min_y: 86, max_y: 226, expected_tries: 1.95, size: 9, discard: 0.0, trapezoid: false, mountain_only: false },
-    OreRow { block: Block::RedstoneOre, min_y: 6, max_y: 66, expected_tries: 0.8, size: 8, discard: 0.0, trapezoid: false, mountain_only: false },
-    OreRow { block: Block::RedstoneOre, min_y: 6, max_y: 30, expected_tries: 0.8, size: 8, discard: 0.0, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::LapisOre, min_y: 30, max_y: 86, expected_tries: 0.4, size: 7, discard: 0.0, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::LapisOre, min_y: 6, max_y: 122, expected_tries: 0.9, size: 7, discard: 1.0, trapezoid: false, mountain_only: false },
-    OreRow { block: Block::DiamondOre, min_y: 6, max_y: 70, expected_tries: 0.7, size: 4, discard: 0.5, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::DiamondOre, min_y: 6, max_y: 70, expected_tries: 0.4, size: 8, discard: 1.0, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::DiamondOre, min_y: 6, max_y: 46, expected_tries: 0.3, size: 8, discard: 0.5, trapezoid: false, mountain_only: false },
-    OreRow { block: Block::DiamondOre, min_y: 6, max_y: 70, expected_tries: 0.01, size: 12, discard: 0.7, trapezoid: true, mountain_only: false },
-    OreRow { block: Block::EmeraldOre, min_y: 38, max_y: 250, expected_tries: 2.0, size: 3, discard: 0.0, trapezoid: true, mountain_only: true },
-];
 
 fn set_leaf(chunk: &mut Chunk, x: i32, y: i32, z: i32) {
     if !(0..CHUNK_X as i32).contains(&x)
@@ -1797,125 +1739,6 @@ impl World {
         -1
     }
 
-    /// Ore pass (report §7.3): per row, fractional tries (`floor` plus a
-    /// Bernoulli remainder), then tries + random walk. The walk replaces
-    /// only Stone/Deepslate hosts, aborts on Air exposure per the row's
-    /// discard chance, is bounded by `size * 3` steps, and is clipped to
-    /// this chunk, Y 1..=62, and the row's own band (a rejected step
-    /// leaves the walker in place) — the band clip is what keeps every
-    /// placed ore inside its remapped band (see the deviation note at the
-    /// clip below). Mountain-gated rows (emerald only) additionally
-    /// require a start column with
-    /// `height_at >= EMERALD_MOUNTAIN_MIN_HEIGHT` (40; up to 16 column
-    /// picks per try, else the try is skipped) and abort the try when
-    /// its start cell is not a Stone/Deepslate host, restoring vanilla's
-    /// rarity-by-air-exposure. Fully determined by `(seed, cx, cz, row)`;
-    /// no RNG state lives on `World`.
-    fn place_ores(&self, chunk: &mut Chunk, cx: i32, cz: i32) {
-        for (idx, row) in ORE_ROWS.iter().enumerate() {
-            let mut rng = SplitMixRng::new(hash64(
-                self.seed ^ 0x4F52,
-                cx,
-                cz,
-                idx as u64 + 1,
-            ));
-            let expected = row.expected_tries * ORE_DENSITY_SCALE;
-            let whole = expected.floor();
-            let mut tries = whole as u32;
-            if rng.next_f64() < expected - whole {
-                tries += 1;
-            }
-            for _ in 0..tries {
-                let mut start_x = (rng.next_u64() % CHUNK_X as u64) as i32;
-                let mut start_z = (rng.next_u64() % CHUNK_Z as u64) as i32;
-                if row.mountain_only {
-                    // Mountain gate (emerald): the try's column must be
-                    // high ground (height_at >= 40; h>=44 would be
-                    // unreachable — see EMERALD_MOUNTAIN_MIN_HEIGHT).
-                    // Re-pick the column up to 16 picks total; if none
-                    // qualifies, skip the try.
-                    let base_x = cx.wrapping_mul(CHUNK_X as i32);
-                    let base_z = cz.wrapping_mul(CHUNK_Z as i32);
-                    let mut eligible =
-                        self.height_at(base_x + start_x, base_z + start_z) >= EMERALD_MOUNTAIN_MIN_HEIGHT;
-                    let mut picks = 1;
-                    while !eligible && picks < 16 {
-                        start_x = (rng.next_u64() % CHUNK_X as u64) as i32;
-                        start_z = (rng.next_u64() % CHUNK_Z as u64) as i32;
-                        picks += 1;
-                        eligible =
-                            self.height_at(base_x + start_x, base_z + start_z) >= EMERALD_MOUNTAIN_MIN_HEIGHT;
-                    }
-                    if !eligible {
-                        continue;
-                    }
-                }
-                let span = (row.max_y - row.min_y + 1) as f64;
-                let t = if row.trapezoid {
-                    (rng.next_f64() + rng.next_f64()) * 0.5
-                } else {
-                    rng.next_f64()
-                };
-                let start_y = (row.min_y + (t * span).floor() as i32).clamp(row.min_y, row.max_y);
-
-                if row.mountain_only {
-                    // Emerald only: a non-host start cell aborts the try
-                    // outright (no discard=0 walk salvaging air starts —
-                    // that salvage was the rarity bug).
-                    let start_block =
-                        chunk.get(start_x as usize, start_y as usize, start_z as usize);
-                    if start_block != Block::Stone && start_block != Block::Deepslate {
-                        continue;
-                    }
-                }
-
-                let (mut px, mut py, mut pz) = (start_x, start_y, start_z);
-                let mut placed: u32 = 0;
-                let mut steps: u32 = 0;
-                let max_steps = row.size * 3;
-                while placed < row.size && steps < max_steps {
-                    steps += 1;
-                    let cur = chunk.get(px as usize, py as usize, pz as usize);
-                    if cur == Block::Stone || cur == Block::Deepslate {
-                        chunk.set(px as usize, py as usize, pz as usize, row.block);
-                        placed += 1;
-                        if placed >= row.size {
-                            break;
-                        }
-                    } else if cur == Block::Air && rng.next_f64() < row.discard as f64 {
-                        break;
-                    }
-                    let (nx, ny, nz) = match rng.next_u64() % 6 {
-                        0 => (px + 1, py, pz),
-                        1 => (px - 1, py, pz),
-                        2 => (px, py + 1, pz),
-                        3 => (px, py - 1, pz),
-                        4 => (px, py, pz + 1),
-                        _ => (px, py, pz - 1),
-                    };
-                    // DEVIATION from §7.3, which clips the walk only to
-                    // the chunk and Y 1..=62: the brief's hard-band
-                    // invariant (no ore outside its remapped band, e.g.
-                    // DiamondOre always y <= 17) requires also rejecting
-                    // steps that leave the row's band. A rejected step
-                    // leaves the walker in place (counts against the
-                    // size*3 step budget), so no placement can ever land
-                    // out of band.
-                    if (0..CHUNK_X as i32).contains(&nx)
-                        && (0..CHUNK_Z as i32).contains(&nz)
-                        && (1..CHUNK_Y as i32 - 1).contains(&ny)
-                        && ny >= row.min_y
-                        && ny <= row.max_y
-                    {
-                        px = nx;
-                        py = ny;
-                        pz = nz;
-                    }
-                }
-            }
-        }
-    }
-
     fn generate_chunk(&self, cx: i32, cz: i32) -> Chunk {
         let mut chunk = Chunk::new();
         let base_x = cx.wrapping_mul(CHUNK_X as i32);
@@ -2269,9 +2092,14 @@ impl World {
         // final_density <= 0 (cheese caverns, spaghetti, noodle,
         // pillars), like the jar's single density evaluation.
 
-        // Ores after terrain, before trees: hosts Stone/Deepslate only, so
-        // trees/cacti (placed afterwards) are never overwritten by ore.
-        self.place_ores(&mut chunk, cx, cz);
+        // Placed features after terrain+surface, before trees (jar
+        // feature steps): ore veins, lava lakes, springs (beta.6.3b,
+        // `features.rs`). Hosts are stone/deepslate-family only, so
+        // trees/cacti (placed afterwards) are never overwritten.
+        crate::features::decorate(&mut chunk, self.seed, cx, cz, &col_h, &|lx, y_java, lz| {
+            let idx = lx * CHUNK_Z + lz;
+            col_cf[idx].biome_at_depth(crate::climate::depth_at(y_java, col_off[idx]))
+        });
 
         // Trees per biome (report §7.4): deterministic per world column,
         // margin 2 from the chunk border, surface checked against the
@@ -2405,7 +2233,6 @@ mod tests {
         assert_eq!(SEA_LEVEL, 127);
         assert_eq!(MIN_Y, -64);
         assert_eq!(DEFAULT_SEED, 1337);
-        assert_eq!(ORE_DENSITY_SCALE, 1.0);
     }
 
     #[test]
@@ -2644,13 +2471,23 @@ mod tests {
         matches!(
             b,
             Block::CoalOre
+                | Block::DeepslateCoalOre
                 | Block::IronOre
+                | Block::DeepslateIronOre
                 | Block::CopperOre
+                | Block::DeepslateCopperOre
                 | Block::GoldOre
+                | Block::DeepslateGoldOre
                 | Block::RedstoneOre
+                | Block::DeepslateRedstoneOre
                 | Block::LapisOre
+                | Block::DeepslateLapisOre
                 | Block::DiamondOre
+                | Block::DeepslateDiamondOre
                 | Block::EmeraldOre
+                | Block::DeepslateEmeraldOre
+                | Block::InfestedStone
+                | Block::InfestedDeepslate
         )
     }
 
@@ -2944,10 +2781,18 @@ mod tests {
                 }
                 w.ensure_chunk(x.div_euclid(16), z.div_euclid(16));
                 let b = w.get_block(x, 5, z);
+                // Beta.6.4: jar features also reach y=5 (Java -59):
+                // ore_tuff pockets, gravel/clay pockets, big-vein tuff
+                // filler, deep-dark sculk — all replace deepslate.
                 assert!(
-                    b == Block::Deepslate || is_ore_block(b),
+                    b == Block::Deepslate
+                        || b == Block::Sculk
+                        || b == Block::Tuff
+                        || b == Block::Gravel
+                        || b == Block::Clay
+                        || is_ore_block(b),
                     "y=5 below subsoil at ({x}, {z}) h={h} must be Deepslate \
-                     (or an ore replacing it), got {b:?}"
+                     (or a feature replacing it), got {b:?}"
                 );
                 saw_deepslate |= b == Block::Deepslate;
                 checked += 1;
@@ -2997,19 +2842,22 @@ mod tests {
                                 y <= col_top,
                                 "ore {b:?} above column top ({x}, {z}) y={y} top={col_top}"
                             );
-                            // v0.24 bands: unions of the remapped ORE_ROWS.
+                            // Beta.6.3b jar bands (index Y = Java + 64),
+                            // unions of the placed-feature height ranges
+                            // plus a +-4 sphere margin.
                             let in_band = match b {
-                                Block::CoalOre => (50..=250).contains(&y),
-                                Block::IronOre => (6..=250).contains(&y),
-                                Block::CopperOre => (38..=166).contains(&y),
-                                Block::GoldOre => (6..=226).contains(&y),
-                                Block::RedstoneOre => (6..=66).contains(&y),
-                                Block::LapisOre => (6..=122).contains(&y),
-                                Block::DiamondOre => (6..=70).contains(&y),
-                                Block::EmeraldOre => (38..=250).contains(&y),
+                                Block::CoalOre | Block::DeepslateCoalOre => (60..=383).contains(&y),
+                                Block::IronOre | Block::DeepslateIronOre => true,
+                                Block::CopperOre | Block::DeepslateCopperOre => (44..=180).contains(&y),
+                                Block::GoldOre | Block::DeepslateGoldOre => y <= 324,
+                                Block::RedstoneOre | Block::DeepslateRedstoneOre => y <= 83,
+                                Block::LapisOre | Block::DeepslateLapisOre => y <= 132,
+                                Block::DiamondOre | Block::DeepslateDiamondOre => y <= 84,
+                                Block::EmeraldOre | Block::DeepslateEmeraldOre => y >= 44,
+                                Block::InfestedStone | Block::InfestedDeepslate => y <= 131,
                                 _ => unreachable!(),
                             };
-                            assert!(in_band, "ore {b:?} out of remapped band at y={y} ({x}, {z})");
+                            assert!(in_band, "ore {b:?} out of jar band at y={y} ({x}, {z})");
                         }
                     }
                 }
@@ -3029,18 +2877,18 @@ mod tests {
         assert!(counts1.get(&Block::CoalOre).copied().unwrap_or(0) >= 1, "expected >=1 CoalOre");
         assert!(counts1.get(&Block::IronOre).copied().unwrap_or(0) >= 1, "expected >=1 IronOre");
 
-        // Density bounds (round-1 fix): measured post-fix on this fixture
-        // are CopperOre 250 (~27.8/chunk) and GoldOre 108 total; bounds sit
-        // ~50% above those measurements and still catch the pre-fix
-        // CopperOre 919. EmeraldOre here is bounded by the reviewer's
-        // 25 cap rather than 1.5x of its (near-zero) fixture count; it
-        // catches the pre-fix 187 while leaving the h>=40 mountain gate
-        // room to function — positive engagement in highland chunks is
-        // pinned by emerald_engages_in_highland_chunk below.
+        // Density bounds (beta.6.3b, jar placed features restored):
+        // measured on this fixture (seed 1337, 9 chunks): CopperOre 916
+        // (+67 deepslate, +big-vein copper), GoldOre 34 (+194 deep),
+        // EmeraldOre 13. Bounds sit ~50% above the measurements; the
+        // old tuned-down caps (375/162) predate the jar-faithful counts
+        // (vanilla copper places ~100/chunk here). Positive emerald
+        // engagement in highland chunks is pinned by
+        // emerald_engages_in_highland_chunk below.
         let copper = counts1.get(&Block::CopperOre).copied().unwrap_or(0);
         let gold = counts1.get(&Block::GoldOre).copied().unwrap_or(0);
         let emerald = counts1.get(&Block::EmeraldOre).copied().unwrap_or(0);
-        assert!(copper <= 375, "CopperOre density too high: {copper} > 375");
+        assert!(copper <= 1400, "CopperOre density too high: {copper} > 1400");
         assert!(gold <= 162, "GoldOre density too high: {gold} > 162");
         assert!(emerald <= 25, "EmeraldOre density too high: {emerald} > 25");
 

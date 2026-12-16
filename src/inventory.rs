@@ -307,6 +307,15 @@ impl Item {
             "minecraft:dripstone_block" => Some(Item::Block(Block::DripstoneBlock)),
             "minecraft:coal_ore" => Some(Item::Block(Block::CoalOre)),
             "minecraft:iron_ore" => Some(Item::Block(Block::IronOre)),
+            "minecraft:deepslate_coal_ore" => Some(Item::Block(Block::DeepslateCoalOre)),
+            "minecraft:deepslate_copper_ore" => Some(Item::Block(Block::DeepslateCopperOre)),
+            "minecraft:deepslate_gold_ore" => Some(Item::Block(Block::DeepslateGoldOre)),
+            "minecraft:deepslate_redstone_ore" => Some(Item::Block(Block::DeepslateRedstoneOre)),
+            "minecraft:deepslate_lapis_ore" => Some(Item::Block(Block::DeepslateLapisOre)),
+            "minecraft:deepslate_diamond_ore" => Some(Item::Block(Block::DeepslateDiamondOre)),
+            "minecraft:deepslate_emerald_ore" => Some(Item::Block(Block::DeepslateEmeraldOre)),
+            "minecraft:infested_stone" => Some(Item::Block(Block::InfestedStone)),
+            "minecraft:infested_deepslate" => Some(Item::Block(Block::InfestedDeepslate)),
             "minecraft:deepslate_iron_ore" => Some(Item::Block(Block::DeepslateIronOre)),
             "minecraft:raw_iron_block" => Some(Item::Block(Block::RawIronBlock)),
             "minecraft:raw_copper_block" => Some(Item::Block(Block::RawCopperBlock)),
@@ -700,6 +709,24 @@ impl Item {
                 Block::DeepslateIronOre
                     | Block::RawIronBlock
                     | Block::RawCopperBlock
+                | Block::DeepslateCoalOre
+                | Block::DeepslateCopperOre
+                | Block::DeepslateGoldOre
+                | Block::DeepslateRedstoneOre
+                | Block::DeepslateLapisOre
+                | Block::DeepslateDiamondOre
+                | Block::DeepslateEmeraldOre
+                | Block::InfestedStone
+                | Block::InfestedDeepslate
+                    | Block::DeepslateCoalOre
+                    | Block::DeepslateCopperOre
+                    | Block::DeepslateGoldOre
+                    | Block::DeepslateRedstoneOre
+                    | Block::DeepslateLapisOre
+                    | Block::DeepslateDiamondOre
+                    | Block::DeepslateEmeraldOre
+                    | Block::InfestedStone
+                    | Block::InfestedDeepslate
                     | Block::PackedIce
                     | Block::Ice
                     | Block::Terracotta
@@ -1027,6 +1054,15 @@ impl Item {
             Block::DeepslateIronOre
                 | Block::RawIronBlock
                 | Block::RawCopperBlock
+                | Block::DeepslateCoalOre
+                | Block::DeepslateCopperOre
+                | Block::DeepslateGoldOre
+                | Block::DeepslateRedstoneOre
+                | Block::DeepslateLapisOre
+                | Block::DeepslateDiamondOre
+                | Block::DeepslateEmeraldOre
+                | Block::InfestedStone
+                | Block::InfestedDeepslate
                 | Block::PackedIce
                 | Block::Ice
                 | Block::Terracotta
@@ -1099,6 +1135,15 @@ impl Item {
             Block::DeepslateIronOre
                 | Block::RawIronBlock
                 | Block::RawCopperBlock
+                | Block::DeepslateCoalOre
+                | Block::DeepslateCopperOre
+                | Block::DeepslateGoldOre
+                | Block::DeepslateRedstoneOre
+                | Block::DeepslateLapisOre
+                | Block::DeepslateDiamondOre
+                | Block::DeepslateEmeraldOre
+                | Block::InfestedStone
+                | Block::InfestedDeepslate
                 | Block::PackedIce
                 | Block::Ice
                 | Block::Terracotta
@@ -1296,6 +1341,13 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
                 Vec::new()
             }
         }
+        Block::DeepslateCoalOre => {
+            if correct_tool {
+                vec![Item::Coal]
+            } else {
+                Vec::new()
+            }
+        }
         Block::IronOre => {
             if correct_tool {
                 vec![Item::RawIron]
@@ -1320,7 +1372,21 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
                 Vec::new()
             }
         }
+        Block::DeepslateCopperOre => {
+            if correct_tool {
+                vec![Item::RawCopper; 3]
+            } else {
+                Vec::new()
+            }
+        }
         Block::GoldOre => {
+            if correct_tool {
+                vec![Item::RawGold]
+            } else {
+                Vec::new()
+            }
+        }
+        Block::DeepslateGoldOre => {
             if correct_tool {
                 vec![Item::RawGold]
             } else {
@@ -1335,8 +1401,22 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
                 Vec::new()
             }
         }
+        Block::DeepslateRedstoneOre => {
+            if correct_tool {
+                vec![Item::Redstone; 4]
+            } else {
+                Vec::new()
+            }
+        }
         // Fixed drop counts: LapisOre ×6.
         Block::LapisOre => {
+            if correct_tool {
+                vec![Item::Lapis; 6]
+            } else {
+                Vec::new()
+            }
+        }
+        Block::DeepslateLapisOre => {
             if correct_tool {
                 vec![Item::Lapis; 6]
             } else {
@@ -1350,6 +1430,13 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
                 Vec::new()
             }
         }
+        Block::DeepslateDiamondOre => {
+            if correct_tool {
+                vec![Item::Diamond]
+            } else {
+                Vec::new()
+            }
+        }
         Block::EmeraldOre => {
             if correct_tool {
                 vec![Item::Emerald]
@@ -1357,6 +1444,15 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
                 Vec::new()
             }
         }
+        Block::DeepslateEmeraldOre => {
+            if correct_tool {
+                vec![Item::Emerald]
+            } else {
+                Vec::new()
+            }
+        }
+        Block::InfestedStone => vec![Item::Block(Block::InfestedStone)],
+        Block::InfestedDeepslate => vec![Item::Block(Block::InfestedDeepslate)],
         // v0.13 batch: stone-like blocks need the correct tool (pickaxe);
         // the rest drop themselves by hand. Glowstone dust / clay balls /
         // flint from gravel and ice->water are deferred (no such items yet).
@@ -1573,6 +1669,8 @@ pub fn smelt_result(item: Item) -> Option<Item> {
         Item::RawCopper => Some(Item::CopperIngot),
         Item::RawGold => Some(Item::GoldIngot),
         Item::Block(Block::IronOre) => Some(Item::IronIngot),
+        Item::Block(Block::DeepslateGoldOre) => Some(Item::GoldIngot),
+        Item::Block(Block::DeepslateCopperOre) => Some(Item::CopperIngot),
         Item::Block(Block::DeepslateIronOre) => Some(Item::IronIngot),
         Item::Block(Block::CopperOre) => Some(Item::CopperIngot),
         Item::Block(Block::GoldOre) => Some(Item::GoldIngot),
