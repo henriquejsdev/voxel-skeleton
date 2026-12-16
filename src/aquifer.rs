@@ -82,6 +82,7 @@ const FADE_M: f64 = 0.92;
 
 pub struct AquiferSampler {
     factory: PositionalFactory,
+    ore_factory: PositionalFactory,
     centers: Mutex<HashMap<(i32, i32, i32), (i32, i32, i32)>>,
     statuses: Mutex<HashMap<(i32, i32, i32), FluidStatus>>,
 }
@@ -96,8 +97,10 @@ impl AquiferSampler {
         let root_factory = root.positional_factory();
         let mut named = root_factory.fork_named("aquifer");
         let factory = named.positional_factory();
+        let ore_factory = root_factory.fork_named("ore").positional_factory();
         Self {
             factory,
+            ore_factory,
             centers: Mutex::new(HashMap::new()),
             statuses: Mutex::new(HashMap::new()),
         }
@@ -370,6 +373,40 @@ impl AquiferSampler {
             Some(block)
         }
     }
+
+    /// Ore-vein override (beta.6.3, jar `eva.a`): toggle sign picks
+    /// the copper/granite vein (y 0..50) or the iron/tuff vein
+    /// (y -60..-8); ridged shape + gap + positional roll decide.
+    pub fn ore_vein_block(&self, f: &DensityFields, x: i32, y: i32, z: i32) -> Option<Block> {
+        let toggle = f.eval(&density_data::VEIN_TOGGLE, x as f64, y as f64, z as f64);
+        let (common, rare, filler, ymin, ymax) = if toggle > 0.0 {
+            (Block::CopperOre, Block::RawCopperBlock, Block::Granite, 0, 50)
+        } else {
+            (Block::DeepslateIronOre, Block::RawIronBlock, Block::Tuff, -60, -8)
+        };
+        let d_top = ymax - y;
+        let d_bot = y - ymin;
+        if d_bot < 0 || d_top < 0 {
+            return None;
+        }
+        let fade = clamped_map(d_top.min(d_bot) as f64, 0.0, 20.0, -0.2, 0.0);
+        if toggle.abs() + fade < 0.4 {
+            return None;
+        }
+        let mut rng = self.ore_factory.fork_position(x, y, z);
+        if rng.next_float() > 0.7 {
+            return None;
+        }
+        if f.eval(&density_data::VEIN_RIDGED, x as f64, y as f64, z as f64) >= 0.0 {
+            return None;
+        }
+        let thr = clamped_map(toggle.abs(), 0.4, 0.6, 0.1, 0.3);
+        let r2 = rng.next_float() as f64;
+        if r2 < thr && f.eval(&density_data::VEIN_GAP, x as f64, y as f64, z as f64) > -0.3 {
+            return Some(if (rng.next_float() as f64) < 0.02 { rare } else { common });
+        }
+        Some(filler)
+    }
 }
 
 #[cfg(test)]
@@ -385,6 +422,42 @@ mod tests {
         assert!((3 * 16..3 * 16 + 10).contains(&c1.0), "x in cell: {c1:?}");
         assert!((-2 * 12..-2 * 12 + 9).contains(&c1.1), "y in cell: {c1:?}");
         assert!((5 * 16..5 * 16 + 10).contains(&c1.2), "z in cell: {c1:?}");
+    }
+
+    #[test]
+    fn ore_veins_appear_in_both_bands() {
+        let fields = DensityFields::from_legacy_seed(1337);
+        let s = AquiferSampler::new(1337);
+        let (mut copper, mut granite, mut iron, mut tuff) = (0, 0, 0, 0);
+        // Upper band (copper/granite veins).
+        for x in (-96..96).step_by(3) {
+            for z in (-96..96).step_by(3) {
+                for y in (-7..51).step_by(3) {
+                    match s.ore_vein_block(&fields, x, y, z) {
+                        Some(Block::CopperOre) => copper += 1,
+                        Some(Block::Granite) => granite += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        // Lower band is rare (toggle/ridged gates coincide sparsely):
+        // scan a wider, finer volume.
+        for x in (-160..160).step_by(2) {
+            for z in (-160..160).step_by(2) {
+                for y in (-60..-7).step_by(2) {
+                    match s.ore_vein_block(&fields, x, y, z) {
+                        Some(Block::DeepslateIronOre) => iron += 1,
+                        Some(Block::Tuff) => tuff += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        assert!(copper > 0, "upper copper veins must appear");
+        assert!(granite > 0, "upper granite filler must appear");
+        assert!(iron > 0, "lower deepslate iron veins must appear");
+        assert!(tuff > 0, "lower tuff filler must appear");
     }
 
     #[test]

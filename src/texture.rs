@@ -375,9 +375,9 @@ pub const TILE_PATHS: [Option<&'static str>; 512] = [
     Some("block/podzol_top.png"),
     Some("block/mycelium_top.png"),
     Some("item/snowball.png"),
-    None,
-    None,
-    None,
+    Some("block/deepslate_iron_ore.png"),
+    Some("block/raw_iron_block.png"),
+    Some("block/raw_copper_block.png"),
     None,
     None,
     None,
@@ -2437,6 +2437,21 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
                 rgb(0, 0, 0, 0)
             }
         }
+        242 => { // deepslate iron ore: dark stone + orange flecks
+            let cell = hash_pixel(seed, tile + 100, x / 2, y / 2);
+            let d = jitter(n, 10);
+            if cell % 6 == 0 { rgb(216 + d, 175 + d, 145 + d, 255) } else { rgb(58 + d, 58 + d, 68 + d, 255) }
+        }
+        243 => { // raw iron block: tan metal with chips
+            let cell = hash_pixel(seed, tile + 100, x / 2, y / 2);
+            let d = jitter(cell, 14) + jitter(n, 6);
+            if cell % 5 == 0 { rgb(150 + d, 124 + d, 108 + d, 255) } else { rgb(196 + d, 172 + d, 154 + d, 255) }
+        }
+        244 => { // raw copper block: orange metal with chips
+            let cell = hash_pixel(seed, tile + 100, x / 2, y / 2);
+            let d = jitter(cell, 14) + jitter(n, 6);
+            if cell % 5 == 0 { rgb(170 + d, 96 + d, 66 + d, 255) } else { rgb(205 + d, 128 + d, 86 + d, 255) }
+        }
         _ => [255, 0, 255, 255],
     }
 }
@@ -3581,9 +3596,9 @@ mod tests {
             Some("block/podzol_top.png"),
             Some("block/mycelium_top.png"),
             Some("item/snowball.png"),
-            None,
-            None,
-            None,
+            Some("block/deepslate_iron_ore.png"),
+            Some("block/raw_iron_block.png"),
+            Some("block/raw_copper_block.png"),
             None,
             None,
             None,

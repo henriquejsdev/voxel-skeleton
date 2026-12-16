@@ -279,6 +279,9 @@ pub enum Block {
     Mud,
     Podzol,
     Mycelium,
+    DeepslateIronOre,
+    RawIronBlock,
+    RawCopperBlock,
 }
 
 /// 1:1 render layer of a block (Java `BlockRenderLayer`): drives which
@@ -520,6 +523,9 @@ impl Block {
             220 => Block::Mud,
             221 => Block::Podzol,
             222 => Block::Mycelium,
+            223 => Block::DeepslateIronOre,
+            224 => Block::RawIronBlock,
+            225 => Block::RawCopperBlock,
             _ => Block::Air,
         }
     }
@@ -750,6 +756,9 @@ impl Block {
             Block::Mud => 220,
             Block::Podzol => 221,
             Block::Mycelium => 222,
+            Block::DeepslateIronOre => 223,
+            Block::RawIronBlock => 224,
+            Block::RawCopperBlock => 225,
         }
     }
 
@@ -979,6 +988,9 @@ impl Block {
             Block::Mud => "mud",
             Block::Podzol => "podzol",
             Block::Mycelium => "mycelium",
+            Block::DeepslateIronOre => "deepslate_iron_ore",
+            Block::RawIronBlock => "raw_iron_block",
+            Block::RawCopperBlock => "raw_copper_block",
         }
     }
 
@@ -1202,6 +1214,9 @@ impl Block {
             Block::Mud => "minecraft:mud",
             Block::Podzol => "minecraft:podzol",
             Block::Mycelium => "minecraft:mycelium",
+            Block::DeepslateIronOre => "minecraft:deepslate_iron_ore",
+            Block::RawIronBlock => "minecraft:raw_iron_block",
+            Block::RawCopperBlock => "minecraft:raw_copper_block",
         }
     }
 
@@ -2229,6 +2244,9 @@ impl Block {
             Block::Mud => 0.5,
             Block::Podzol => 0.5,
             Block::Mycelium => 0.5,
+            Block::DeepslateIronOre => 3.0,
+            Block::RawIronBlock => 5.0,
+            Block::RawCopperBlock => 5.0,
             Block::Bedrock => -1.0,
             Block::Cobblestone => 2.0,
             Block::CraftingTable => 2.5,
@@ -2487,6 +2505,9 @@ impl Block {
                 Face::Bottom => 2,
                 _ => 238,
             },
+            Block::DeepslateIronOre => 242,
+            Block::RawIronBlock => 243,
+            Block::RawCopperBlock => 244,
             Block::Bedrock => 11,
             Block::Cobblestone => 12,
             Block::CraftingTable => match face {
@@ -2851,7 +2872,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 134] = [
+pub const ALL_PLACEABLE: [Block; 137] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -2987,6 +3008,9 @@ pub const ALL_PLACEABLE: [Block; 134] = [
     Block::Mud,
     Block::Podzol,
     Block::Mycelium,
+    Block::DeepslateIronOre,
+    Block::RawIronBlock,
+    Block::RawCopperBlock,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -3005,7 +3029,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 223] = [
+    const ALL: [Block; 226] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -3229,6 +3253,9 @@ mod tests {
         Block::Mud,
         Block::Podzol,
         Block::Mycelium,
+        Block::DeepslateIronOre,
+        Block::RawIronBlock,
+        Block::RawCopperBlock,
     ];
 
     #[test]
@@ -3237,7 +3264,7 @@ mod tests {
             assert_eq!(b.id(), i as u16, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(223), Block::Air);
+        assert_eq!(Block::from_id(226), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 

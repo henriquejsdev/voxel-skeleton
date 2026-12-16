@@ -230,6 +230,9 @@ for key, label in [
     ("fluid_level_floodedness", "AQUIFER_FLOODEDNESS"),
     ("fluid_level_spread", "AQUIFER_SPREAD"),
     ("lava", "AQUIFER_LAVA"),
+    ("vein_toggle", "VEIN_TOGGLE"),
+    ("vein_ridged", "VEIN_RIDGED"),
+    ("vein_gap", "VEIN_GAP"),
 ]:
     out.append(f"pub static {label}: DensityNode = " + emit(router[key]) + ";")
     out.append("")

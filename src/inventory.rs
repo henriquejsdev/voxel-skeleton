@@ -307,6 +307,9 @@ impl Item {
             "minecraft:dripstone_block" => Some(Item::Block(Block::DripstoneBlock)),
             "minecraft:coal_ore" => Some(Item::Block(Block::CoalOre)),
             "minecraft:iron_ore" => Some(Item::Block(Block::IronOre)),
+            "minecraft:deepslate_iron_ore" => Some(Item::Block(Block::DeepslateIronOre)),
+            "minecraft:raw_iron_block" => Some(Item::Block(Block::RawIronBlock)),
+            "minecraft:raw_copper_block" => Some(Item::Block(Block::RawCopperBlock)),
             "minecraft:copper_ore" => Some(Item::Block(Block::CopperOre)),
             "minecraft:gold_ore" => Some(Item::Block(Block::GoldOre)),
             "minecraft:redstone_ore" => Some(Item::Block(Block::RedstoneOre)),
@@ -694,7 +697,10 @@ impl Item {
             // Stone-variant blocks take pickaxe speeds by tier.
             let stone_variant = matches!(
                 block,
-                Block::PackedIce
+                Block::DeepslateIronOre
+                    | Block::RawIronBlock
+                    | Block::RawCopperBlock
+                    | Block::PackedIce
                     | Block::Ice
                     | Block::Terracotta
                     | Block::WhiteTerracotta
@@ -1018,7 +1024,10 @@ impl Item {
         }
         if matches!(
             block,
-            Block::PackedIce
+            Block::DeepslateIronOre
+                | Block::RawIronBlock
+                | Block::RawCopperBlock
+                | Block::PackedIce
                 | Block::Ice
                 | Block::Terracotta
                 | Block::WhiteTerracotta
@@ -1087,7 +1096,10 @@ impl Item {
         }
         if matches!(
             block,
-            Block::PackedIce
+            Block::DeepslateIronOre
+                | Block::RawIronBlock
+                | Block::RawCopperBlock
+                | Block::PackedIce
                 | Block::Ice
                 | Block::Terracotta
                 | Block::WhiteTerracotta
@@ -1291,6 +1303,15 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
                 Vec::new()
             }
         }
+        Block::DeepslateIronOre => {
+            if correct_tool {
+                vec![Item::RawIron]
+            } else {
+                Vec::new()
+            }
+        }
+        Block::RawIronBlock => vec![Item::Block(Block::RawIronBlock)],
+        Block::RawCopperBlock => vec![Item::Block(Block::RawCopperBlock)],
         // Fixed drop counts: CopperOre ×3.
         Block::CopperOre => {
             if correct_tool {
@@ -1552,6 +1573,7 @@ pub fn smelt_result(item: Item) -> Option<Item> {
         Item::RawCopper => Some(Item::CopperIngot),
         Item::RawGold => Some(Item::GoldIngot),
         Item::Block(Block::IronOre) => Some(Item::IronIngot),
+        Item::Block(Block::DeepslateIronOre) => Some(Item::IronIngot),
         Item::Block(Block::CopperOre) => Some(Item::CopperIngot),
         Item::Block(Block::GoldOre) => Some(Item::GoldIngot),
         Item::RawPorkchop => Some(Item::CookedPorkchop),

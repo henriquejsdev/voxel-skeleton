@@ -2137,6 +2137,15 @@ impl World {
                             base
                         }
                     };
+                    // Ore veins (beta.6.3, jar `eva`): replace stone/
+                    // deepslate only, after aquifer (fec chain order).
+                    let block = if block == Block::Stone || block == Block::Deepslate {
+                        self.aquifer
+                            .ore_vein_block(&self.density, wx, y - 64, wz)
+                            .unwrap_or(block)
+                    } else {
+                        block
+                    };
                     if block != Block::Air {
                         chunk.set(lx, y as usize, lz, block);
                     }

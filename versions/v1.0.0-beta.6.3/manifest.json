@@ -1,0 +1,49 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.6.3",
+    "previous_version": "1.0.0-beta.6.2",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "10E9AA53B502809B09DF409BE411A54C8FD6D8B7B6623AB75AABD90616319D5A",
+        "bytes": 31114706,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Ore veins grandes (beta.6.3, jar `eva` transcrito via CFR): veio de cobre no granito (y 0..50, cobre comum + bloco de cobre bruto raro 2%) e veio de ferro no tufo (y -60..-8, ferro de ardósia profundo + bloco de ferro bruto raro), decididos por vein_toggle/ridged/gap + roll posicional do fork \"ore\". Aplicado no fill apos o aquifero, so sobre pedra/ardosia.",
+        "Blocos novos (beta.6.3): deepslate iron ore (dropa ferro bruto), raw iron block e raw copper block (tiles procedurais + paths do pack, drops proprios, grupo de picareta)."
+    ],
+    "mechanics_note": "Empilha beta.6.2 (surface system), beta.6.1 (aquiferos) e anteriores. Noises ore_veininess/ore_vein_a/ore_vein_b/ore_gap appended no stream (ordem nao verificada).",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 405,
+        "bin": 184,
+        "total": 589
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites verdes (lib 405 + bin 184 em release). Teste de presenca: veios de cobre/granito e ferro/tufo encontrados na seed 1337 nos dois bands de y."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room: mapper de veios transcrito de eva.a + eva$a (enums de blocos dzs) do jar cliente 1.21.11 via CFR; arvores vein_* emitidas do overworld.json."
+    ],
+    "known_limitations": [
+        "Veios pequenos por feature (carvao, redstone, lapis, diamante, esmeralda, ouro) ainda sao os walks por hash antigos — features entram na beta.6.3b; carvers/estruturas/multiplayer depois; GL nativo adiado."
+    ],
+    "roadmap": [
+        "beta.6.3b: features (lagos, springs, geodos, liquen, estalactites, arvores variadas) + veios pequenos por feature",
+        "beta.6.4: carvers; estruturas (mineshafts, villages); multiplayer Java<->Rust"
+    ]
+}

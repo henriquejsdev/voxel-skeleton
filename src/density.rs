@@ -244,6 +244,10 @@ pub struct DensityFields {
     calcite_n: NormalNoise,
     gravel_n: NormalNoise,
     clay_bands_offset_n: NormalNoise,
+    ore_veininess_n: NormalNoise,
+    ore_vein_a_n: NormalNoise,
+    ore_vein_b_n: NormalNoise,
+    ore_gap_n: NormalNoise,
     /// Root positional factory (jar `eve.a`): forks by name/position
     /// for preliminary-noise, vertical gradients and clay bands.
     root_factory: crate::rng::PositionalFactory,
@@ -366,6 +370,10 @@ impl DensityFields {
         let calcite_n = NormalNoise::new(&mut rng, -9, vec![1.0, 1.0, 1.0, 1.0]);
         let gravel_n = NormalNoise::new(&mut rng, -8, vec![1.0, 1.0, 1.0, 1.0]);
         let clay_bands_offset_n = NormalNoise::new(&mut rng, -8, vec![1.0]);
+        let ore_veininess_n = NormalNoise::new(&mut rng, -8, vec![1.0]);
+        let ore_vein_a_n = NormalNoise::new(&mut rng, -7, vec![1.0]);
+        let ore_vein_b_n = NormalNoise::new(&mut rng, -7, vec![1.0]);
+        let ore_gap_n = NormalNoise::new(&mut rng, -5, vec![1.0]);
         let root_factory = {
             let mut root_rng = Xoroshiro128PlusPlus::new(seed128);
             root_rng.positional_factory()
@@ -416,6 +424,10 @@ impl DensityFields {
             calcite_n,
             gravel_n,
             clay_bands_offset_n,
+            ore_veininess_n,
+            ore_vein_a_n,
+            ore_vein_b_n,
+            ore_gap_n,
             root_factory,
             clay_table,
             interp_cache: Mutex::new(HashMap::new()),
@@ -466,6 +478,10 @@ impl DensityFields {
             "calcite" => &self.calcite_n,
             "gravel" => &self.gravel_n,
             "clay_bands_offset" => &self.clay_bands_offset_n,
+            "ore_veininess" => &self.ore_veininess_n,
+            "ore_vein_a" => &self.ore_vein_a_n,
+            "ore_vein_b" => &self.ore_vein_b_n,
+            "ore_gap" => &self.ore_gap_n,
             other => {
                 debug_assert!(false, "density graph references unknown noise field {other:?}");
                 &self.offset
