@@ -1020,6 +1020,175 @@ fn place_pointed_single(chunk: &mut Chunk, rng: &mut SplitMixRng, ox: i32, oy: i
     place_pointed_column(chunk, ox, oy, oz, dir_y, height);
 }
 
+
+// --- Amethyst geode (beta.6.11, jar `eyd` GeodeFeature) -----------------
+// Layer field is the sum of inverse-square-root distances to seed
+// points plus a positional-noise term, thresholded into filling /
+// inner / middle / outer shells; a crack branch can tunnel air
+// through the shell. Buds sprout on inner-layer cells facing the
+// cavity. Stream note: the jar's feature RNG is a JavaRandom; ours
+// is the chunk SplitMix stream (distributions match).
+
+fn geode_can_replace(b: Block) -> bool {
+    // features_cannot_replace tag (approx: our modeled members).
+    !matches!(
+        b,
+        Block::Bedrock
+            | Block::ChestNorth
+            | Block::ChestSouth
+            | Block::ChestWest
+            | Block::ChestEast
+            | Block::TrappedChestNorth
+            | Block::TrappedChestSouth
+            | Block::TrappedChestWest
+            | Block::TrappedChestEast
+    )
+}
+
+fn geode_invalid(b: Block) -> bool {
+    matches!(
+        b,
+        Block::Bedrock | Block::Water | Block::Lava | Block::Ice | Block::PackedIce
+    )
+}
+
+fn inv_sqrt(x: f64) -> f64 {
+    if x <= 0.0 {
+        return 100.0;
+    }
+    1.0 / x.sqrt()
+}
+
+fn place_geode(
+    chunk: &mut Chunk,
+    rng: &mut SplitMixRng,
+    world_seed: u64,
+    ox: i32,
+    oy: i32,
+    oz: i32,
+) {
+    // Distribution points (outer-wall offsets sampled per point,
+    // point-offset bonus per point; jar `eyd` loop).
+    let points_n = uniform_int(rng, 3, 4);
+    let mut jrng = crate::javarandom::JavaRandom::new(world_seed as i64);
+    let noise = crate::noise::NormalNoise::new(&mut jrng, -4, vec![1.0]);
+    let p12 = points_n as f64 / 6.0;
+    let t_fill = 1.0f64.sqrt().recip() * (1.0 / 1.7f64.sqrt());
+    let t_inner = 1.0 / (2.2 + p12).sqrt();
+    let t_middle = 1.0 / (3.2 + p12).sqrt();
+    let t_outer = 1.0 / (4.2 + p12).sqrt();
+    let crack_on = rng.next_f32() < 0.95;
+    let crack_thresh = 1.0 / (2.0 + rng.next_f64() / 2.0 + if points_n > 3 { p12 } else { 0.0 }).sqrt();
+    let mut pts: Vec<(i32, i32, i32, i32)> = Vec::new();
+    let mut invalid = 0;
+    for _ in 0..points_n {
+        let dx = uniform_int(rng, 4, 6);
+        let dy = uniform_int(rng, 4, 6);
+        let dz = uniform_int(rng, 4, 6);
+        let bonus = uniform_int(rng, 1, 2);
+        let (px, py, pz) = (ox + dx, oy + dy, oz + dz);
+        match get(chunk, px, py, pz) {
+            Some(b) if b == Block::Air || geode_invalid(b) => {
+                invalid += 1;
+                if invalid > 1 {
+                    return;
+                }
+            }
+            None => {
+                invalid += 1;
+                if invalid > 1 {
+                    return;
+                }
+            }
+            _ => {}
+        }
+        pts.push((px, py, pz, bonus));
+    }
+    // Crack seed points (jar roll over 4 layouts).
+    let mut crack_pts: Vec<(i32, i32, i32)> = Vec::new();
+    if crack_on {
+        let d30 = points_n * 2 + 1;
+        let roll = rng.next_int_bound(4) as i32;
+        let offs: [(i32, i32, i32); 3] = match roll {
+            0 => [(d30, 7, 0), (d30, 5, 0), (d30, 1, 0)],
+            1 => [(0, 7, d30), (0, 5, d30), (0, 1, d30)],
+            2 => [(d30, 7, d30), (d30, 5, d30), (d30, 1, d30)],
+            _ => [(0, 7, 0), (0, 5, 0), (0, 1, 0)],
+        };
+        for (dx, dy, dz) in offs {
+            crack_pts.push((ox + dx, oy + dy, oz + dz));
+        }
+    }
+    let mut placements: Vec<(i32, i32, i32)> = Vec::new();
+    for cx in (ox - 16)..=(ox + 16) {
+        for cy in (oy - 16)..=(oy + 16) {
+            for cz in (oz - 16)..=(oz + 16) {
+                let Some(cur) = get(chunk, cx, cy, cz) else { continue };
+                if !geode_can_replace(cur) {
+                    continue;
+                }
+                let nv = noise.get(cx as f64, cy as f64, cz as f64) * 0.05;
+                let mut dist = 0.0f64;
+                for &(px, py, pz, bonus) in &pts {
+                    let d2 = ((cx - px) * (cx - px) + (cy - py) * (cy - py) + (cz - pz) * (cz - pz)) as f64;
+                    dist += inv_sqrt(d2 + bonus as f64) + nv;
+                }
+                if dist < t_outer {
+                    continue;
+                }
+                if crack_on && dist < t_fill {
+                    let mut cd = 0.0f64;
+                    for &(px, py, pz) in &crack_pts {
+                        let d2 = ((cx - px) * (cx - px) + (cy - py) * (cy - py) + (cz - pz) * (cz - pz)) as f64;
+                        cd += inv_sqrt(d2 + 2.0) + nv;
+                    }
+                    if cd >= crack_thresh {
+                        set(chunk, cx, cy, cz, Block::Air);
+                        continue;
+                    }
+                }
+                if dist >= t_fill {
+                    set(chunk, cx, cy, cz, Block::Air);
+                } else if dist >= t_inner {
+                    let alternate = rng.next_f32() < 0.083;
+                    if alternate {
+                        set(chunk, cx, cy, cz, Block::BuddingAmethyst);
+                    } else {
+                        set(chunk, cx, cy, cz, Block::AmethystBlock);
+                    }
+                    if alternate && rng.next_f32() < 0.35 {
+                        placements.push((cx, cy, cz));
+                    }
+                } else if dist >= t_middle {
+                    set(chunk, cx, cy, cz, Block::Calcite);
+                } else {
+                    set(chunk, cx, cy, cz, Block::SmoothBasalt);
+                }
+            }
+        }
+    }
+    // Inner placements: buds/clusters sprouting into the cavity.
+    let bud_kinds = [
+        Block::SmallAmethystBud,
+        Block::MediumAmethystBud,
+        Block::LargeAmethystBud,
+        Block::AmethystCluster,
+    ];
+    for (x, y, z) in placements {
+        let bud = bud_kinds[rng.next_int_bound(4) as usize];
+        for (dx, dy, dz) in [(0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)] {
+            let (tx, ty, tz) = (x + dx, y + dy, z + dz);
+            match get(chunk, tx, ty, tz) {
+                Some(b) if air_like(b) => {
+                    set(chunk, tx, ty, tz, bud);
+                    break;
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 /// Decorate one freshly generated chunk (called after the surface
 /// pass, before trees, like the jar's feature steps): lava lakes,
 /// ore veins, then springs. Deterministic per (seed, chunk, feature)
@@ -1220,6 +1389,17 @@ pub fn decorate(
             place_pointed_single(chunk, &mut rng, lx, y, lz);
         }
     }
+    // Amethyst geode: rarity 24, height uniform[-58..30], all base
+    // biomes (jar placed_feature `amethyst_geode`).
+    {
+        let mut rng = next_rng(&mut feat);
+        if rng.next_int_bound(24) == 0 {
+            let lx = rng.next_int_bound(CHUNK_X as u32) as i32;
+            let lz = rng.next_int_bound(CHUNK_Z as u32) as i32;
+            let y = sample_inclusive(&mut rng, -58, 30);
+            place_geode(chunk, &mut rng, world_seed, lx, y, lz);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1289,6 +1469,38 @@ mod tests {
         // Some lava must exist in the lower blob band.
         let lava = (112..120).any(|y| (0..16).any(|x| (0..16).any(|z| chunk.get(x, y, z) == Block::Lava)));
         assert!(lava, "lake must place lava cells");
+    }
+
+    #[test]
+    fn geode_carves_layers_in_solid_rock() {
+        let mut chunk = Chunk::new();
+        for x in 0..16 {
+            for z in 0..16 {
+                for y in 0..384 {
+                    chunk.set(x, y, z, Block::Stone);
+                }
+            }
+        }
+        let mut rng = SplitMixRng::new(2024);
+        place_geode(&mut chunk, &mut rng, 1337, 8, 0, 8);
+        let (mut air, mut calcite, mut basalt, mut amethyst) = (0, 0, 0, 0);
+        for x in 0..16 {
+            for z in 0..16 {
+                for y in 0..384 {
+                    match chunk.get(x, y, z) {
+                        Block::Air => air += 1,
+                        Block::Calcite => calcite += 1,
+                        Block::SmoothBasalt => basalt += 1,
+                        Block::AmethystBlock | Block::BuddingAmethyst => amethyst += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        eprintln!("geode air={air} calcite={calcite} basalt={basalt} amethyst={amethyst}");
+        assert!(air > 10, "geode cavity must carve air, got {air}");
+        assert!(calcite > 0, "calcite middle layer must exist");
+        assert!(basalt > 0, "smooth basalt outer layer must exist");
     }
 
     #[test]

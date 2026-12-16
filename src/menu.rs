@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the title footer and the F3
 /// debug overlay (kept in sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.6.10";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.6.11";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -8837,6 +8837,13 @@ fn block_name(lang: Lang, block: Block) -> &'static str {
         Block::Cobweb => t(lang, "Teia de aranha", "Cobweb"),
         Block::GlowLichen => t(lang, "Líquen brilhante", "Glow Lichen"),
         Block::PointedDripstone => t(lang, "Dripstone pontiagudo", "Pointed Dripstone"),
+        Block::AmethystBlock => t(lang, "Bloco de ametista", "Block of Amethyst"),
+        Block::BuddingAmethyst => t(lang, "Ametista brotando", "Budding Amethyst"),
+        Block::AmethystCluster => t(lang, "Cacho de ametista", "Amethyst Cluster"),
+        Block::SmallAmethystBud => t(lang, "Broto de ametista pequeno", "Small Amethyst Bud"),
+        Block::MediumAmethystBud => t(lang, "Broto de ametista médio", "Medium Amethyst Bud"),
+        Block::LargeAmethystBud => t(lang, "Broto de ametista grande", "Large Amethyst Bud"),
+        Block::SmoothBasalt => t(lang, "Basalto liso", "Smooth Basalt"),
         Block::Bedrock => t(lang, "Rocha-mãe", "Bedrock"),
         Block::Cobblestone => t(lang, "Pedregulho", "Cobblestone"),
         Block::CraftingTable => t(lang, "Mesa de trabalho", "Crafting Table"),
@@ -10472,13 +10479,13 @@ mod tests {
         let all = creative_palette(CreativeTab::All, "", Lang::Pt);
         assert_eq!(
             all.len(),
-            204,
-            "152 blocks + 28 tools/stick/bow + apple + 23 spawn eggs"
+            211,
+            "159 blocks + 28 tools/stick/bow + apple + 23 spawn eggs"
         );
         assert_eq!(all[0].item, Item::Block(Block::Grass));
         assert_eq!(all[0].count, 64);
         let blocks = creative_palette(CreativeTab::Blocks, "", Lang::Pt);
-        assert_eq!(blocks.len(), 152);
+        assert_eq!(blocks.len(), 159);
         let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
         assert_eq!(tools.len(), 28);
         assert_eq!(tools[0].item, Item::Stick);

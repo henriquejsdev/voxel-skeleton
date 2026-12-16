@@ -322,6 +322,13 @@ impl Item {
             "minecraft:cobweb" => Some(Item::Block(Block::Cobweb)),
             "minecraft:glow_lichen" => Some(Item::Block(Block::GlowLichen)),
             "minecraft:pointed_dripstone" => Some(Item::Block(Block::PointedDripstone)),
+            "minecraft:amethyst_block" => Some(Item::Block(Block::AmethystBlock)),
+            "minecraft:budding_amethyst" => Some(Item::Block(Block::BuddingAmethyst)),
+            "minecraft:amethyst_cluster" => Some(Item::Block(Block::AmethystCluster)),
+            "minecraft:small_amethyst_bud" => Some(Item::Block(Block::SmallAmethystBud)),
+            "minecraft:medium_amethyst_bud" => Some(Item::Block(Block::MediumAmethystBud)),
+            "minecraft:large_amethyst_bud" => Some(Item::Block(Block::LargeAmethystBud)),
+            "minecraft:smooth_basalt" => Some(Item::Block(Block::SmoothBasalt)),
             "minecraft:deepslate_iron_ore" => Some(Item::Block(Block::DeepslateIronOre)),
             "minecraft:raw_iron_block" => Some(Item::Block(Block::RawIronBlock)),
             "minecraft:raw_copper_block" => Some(Item::Block(Block::RawCopperBlock)),
@@ -1467,6 +1474,13 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         Block::Cobweb => Vec::new(),
         Block::GlowLichen => Vec::new(),
         Block::PointedDripstone => vec![Item::Block(Block::PointedDripstone)],
+        Block::AmethystBlock => vec![Item::Block(Block::AmethystBlock)],
+        Block::BuddingAmethyst => vec![Item::Block(Block::BuddingAmethyst)],
+        Block::AmethystCluster => Vec::new(),
+        Block::SmallAmethystBud => Vec::new(),
+        Block::MediumAmethystBud => Vec::new(),
+        Block::LargeAmethystBud => Vec::new(),
+        Block::SmoothBasalt => vec![Item::Block(Block::SmoothBasalt)],
         // v0.13 batch: stone-like blocks need the correct tool (pickaxe);
         // the rest drop themselves by hand. Glowstone dust / clay balls /
         // flint from gravel and ice->water are deferred (no such items yet).

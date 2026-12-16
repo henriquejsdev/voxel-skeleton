@@ -297,6 +297,13 @@ pub enum Block {
     Cobweb,
     GlowLichen,
     PointedDripstone,
+    AmethystBlock,
+    BuddingAmethyst,
+    AmethystCluster,
+    SmallAmethystBud,
+    MediumAmethystBud,
+    LargeAmethystBud,
+    SmoothBasalt,
 }
 
 /// 1:1 render layer of a block (Java `BlockRenderLayer`): drives which
@@ -556,6 +563,13 @@ impl Block {
             238 => Block::Cobweb,
             239 => Block::GlowLichen,
             240 => Block::PointedDripstone,
+            241 => Block::AmethystBlock,
+            242 => Block::BuddingAmethyst,
+            243 => Block::AmethystCluster,
+            244 => Block::SmallAmethystBud,
+            245 => Block::MediumAmethystBud,
+            246 => Block::LargeAmethystBud,
+            247 => Block::SmoothBasalt,
             _ => Block::Air,
         }
     }
@@ -804,6 +818,13 @@ impl Block {
             Block::Cobweb => 238,
             Block::GlowLichen => 239,
             Block::PointedDripstone => 240,
+            Block::AmethystBlock => 241,
+            Block::BuddingAmethyst => 242,
+            Block::AmethystCluster => 243,
+            Block::SmallAmethystBud => 244,
+            Block::MediumAmethystBud => 245,
+            Block::LargeAmethystBud => 246,
+            Block::SmoothBasalt => 247,
         }
     }
 
@@ -1051,6 +1072,13 @@ impl Block {
             Block::Cobweb => "cobweb",
             Block::GlowLichen => "glow_lichen",
             Block::PointedDripstone => "pointed_dripstone",
+            Block::AmethystBlock => "amethyst_block",
+            Block::BuddingAmethyst => "budding_amethyst",
+            Block::AmethystCluster => "amethyst_cluster",
+            Block::SmallAmethystBud => "small_amethyst_bud",
+            Block::MediumAmethystBud => "medium_amethyst_bud",
+            Block::LargeAmethystBud => "large_amethyst_bud",
+            Block::SmoothBasalt => "smooth_basalt",
         }
     }
 
@@ -1292,6 +1320,13 @@ impl Block {
             Block::Cobweb => "minecraft:cobweb",
             Block::GlowLichen => "minecraft:glow_lichen",
             Block::PointedDripstone => "minecraft:pointed_dripstone",
+            Block::AmethystBlock => "minecraft:amethyst_block",
+            Block::BuddingAmethyst => "minecraft:budding_amethyst",
+            Block::AmethystCluster => "minecraft:amethyst_cluster",
+            Block::SmallAmethystBud => "minecraft:small_amethyst_bud",
+            Block::MediumAmethystBud => "minecraft:medium_amethyst_bud",
+            Block::LargeAmethystBud => "minecraft:large_amethyst_bud",
+            Block::SmoothBasalt => "minecraft:smooth_basalt",
         }
     }
 
@@ -1351,6 +1386,10 @@ impl Block {
                 | Block::Cobweb
                 | Block::GlowLichen
                 | Block::PointedDripstone
+                | Block::AmethystCluster
+                | Block::SmallAmethystBud
+                | Block::MediumAmethystBud
+                | Block::LargeAmethystBud
                 | Block::CobblestoneWall
                 | Block::OakDoorLower
                 | Block::OakDoorUpper
@@ -2344,6 +2383,13 @@ impl Block {
             Block::Cobweb => 4.0,
             Block::GlowLichen => 0.2,
             Block::PointedDripstone => 0.0,
+            Block::AmethystBlock => 1.5,
+            Block::BuddingAmethyst => 1.5,
+            Block::AmethystCluster => 0.0,
+            Block::SmallAmethystBud => 0.0,
+            Block::MediumAmethystBud => 0.0,
+            Block::LargeAmethystBud => 0.0,
+            Block::SmoothBasalt => 1.75,
             Block::Bedrock => -1.0,
             Block::Cobblestone => 2.0,
             Block::CraftingTable => 2.5,
@@ -2620,6 +2666,13 @@ impl Block {
             Block::Cobweb => 257,
             Block::GlowLichen => 258,
             Block::PointedDripstone => 259,
+            Block::AmethystBlock => 260,
+            Block::BuddingAmethyst => 261,
+            Block::AmethystCluster => 262,
+            Block::SmallAmethystBud => 263,
+            Block::MediumAmethystBud => 264,
+            Block::LargeAmethystBud => 265,
+            Block::SmoothBasalt => 266,
             Block::Bedrock => 11,
             Block::Cobblestone => 12,
             Block::CraftingTable => match face {
@@ -2984,7 +3037,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 152] = [
+pub const ALL_PLACEABLE: [Block; 159] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -3138,6 +3191,13 @@ pub const ALL_PLACEABLE: [Block; 152] = [
     Block::Cobweb,
     Block::GlowLichen,
     Block::PointedDripstone,
+    Block::AmethystBlock,
+    Block::BuddingAmethyst,
+    Block::AmethystCluster,
+    Block::SmallAmethystBud,
+    Block::MediumAmethystBud,
+    Block::LargeAmethystBud,
+    Block::SmoothBasalt,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -3156,7 +3216,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 241] = [
+    const ALL: [Block; 248] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -3398,6 +3458,13 @@ mod tests {
         Block::Cobweb,
         Block::GlowLichen,
         Block::PointedDripstone,
+        Block::AmethystBlock,
+        Block::BuddingAmethyst,
+        Block::AmethystCluster,
+        Block::SmallAmethystBud,
+        Block::MediumAmethystBud,
+        Block::LargeAmethystBud,
+        Block::SmoothBasalt,
     ];
 
     #[test]
@@ -3406,7 +3473,7 @@ mod tests {
             assert_eq!(b.id(), i as u16, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(241), Block::Air);
+        assert_eq!(Block::from_id(248), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 

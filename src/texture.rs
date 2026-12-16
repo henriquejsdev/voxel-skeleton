@@ -393,13 +393,13 @@ pub const TILE_PATHS: [Option<&'static str>; 512] = [
     Some("block/cobweb.png"),
     Some("block/glow_lichen.png"),
     Some("block/pointed_dripstone.png"),
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
+    Some("block/amethyst_block.png"),
+    Some("block/budding_amethyst.png"),
+    Some("block/amethyst_cluster.png"),
+    Some("block/small_amethyst_bud.png"),
+    Some("block/medium_amethyst_bud.png"),
+    Some("block/large_amethyst_bud.png"),
+    Some("block/smooth_basalt.png"),
     None,
     None,
     None,
@@ -2499,6 +2499,37 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
             let d = jitter(n, 8) + jitter(hash_pixel(seed, tile + 100, x, 0), 10);
             if x % 4 == 0 { rgb(96 + d, 82 + d, 66 + d, 255) } else { rgb(146 + d, 128 + d, 104 + d, 255) }
         }
+        260 => { // amethyst block: violet crystal tiles
+            let cell = hash_pixel(seed, tile + 100, x / 4, y / 4);
+            let d = jitter(cell, 16) + jitter(n, 6);
+            if x % 4 == 3 || y % 4 == 3 { rgb(120 + d, 84 + d, 168 + d, 255) } else { rgb(168 + d, 124 + d, 212 + d, 255) }
+        }
+        261 => { // budding amethyst: block with pale sprouts
+            let cell = hash_pixel(seed, tile + 100, x / 2, y / 2);
+            let d = jitter(n, 8);
+            if cell % 7 == 0 { rgb(216 + d, 180 + d, 240 + d, 255) } else { rgb(144 + d, 102 + d, 190 + d, 255) }
+        }
+        262 => { // amethyst cluster: crystal spikes on transparency
+            let spike = (x >= 3 && x <= 5 && y >= 2) || (x >= 10 && x <= 12 && y >= 5) || (y >= 12 && x >= 6 && x <= 9);
+            let d = jitter(n, 10);
+            if spike { rgb(186 + d, 140 + d, 232 + d, 255) } else { rgb(0, 0, 0, 0) }
+        }
+        263 => { // small bud: tiny crystal on transparency
+            let d = jitter(n, 8);
+            if x >= 6 && x <= 9 && y >= 8 { rgb(186 + d, 140 + d, 232 + d, 255) } else { rgb(0, 0, 0, 0) }
+        }
+        264 => { // medium bud
+            let d = jitter(n, 8);
+            if x >= 5 && x <= 10 && y >= 5 { rgb(186 + d, 140 + d, 232 + d, 255) } else { rgb(0, 0, 0, 0) }
+        }
+        265 => { // large bud
+            let d = jitter(n, 8);
+            if x >= 4 && x <= 11 && y >= 3 { rgb(186 + d, 140 + d, 232 + d, 255) } else { rgb(0, 0, 0, 0) }
+        }
+        266 => { // smooth basalt: dark gray with column streaks
+            let d = jitter(n, 8) + jitter(hash_pixel(seed, tile + 100, x, 0), 10);
+            if x % 5 == 4 { rgb(48 + d, 48 + d, 54 + d, 255) } else { rgb(86 + d, 86 + d, 92 + d, 255) }
+        }
         _ => [255, 0, 255, 255],
     }
 }
@@ -3661,13 +3692,13 @@ mod tests {
             Some("block/cobweb.png"),
             Some("block/glow_lichen.png"),
             Some("block/pointed_dripstone.png"),
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
+            Some("block/amethyst_block.png"),
+            Some("block/budding_amethyst.png"),
+            Some("block/amethyst_cluster.png"),
+            Some("block/small_amethyst_bud.png"),
+            Some("block/medium_amethyst_bud.png"),
+            Some("block/large_amethyst_bud.png"),
+            Some("block/smooth_basalt.png"),
             None,
             None,
             None,
