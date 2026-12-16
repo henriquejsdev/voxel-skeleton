@@ -5244,6 +5244,13 @@ struct App {
     /// LAN v1 (Rust<->Rust): writer to the single peer + event channel.
     net_writer: Option<std::sync::Arc<std::sync::Mutex<std::net::TcpStream>>>,
     net_rx: Option<std::sync::mpsc::Receiver<NetEvent>>,
+    /// Java-protocol client session (beta.6.6, env VOXEL_JAVA_SERVER).
+    java_writer: Option<voxel_skeleton::java_client::JavaWriter>,
+    java_rx: Option<std::sync::mpsc::Receiver<voxel_skeleton::java_client::JavaEvent>>,
+    java_addr: Option<String>,
+    java_seq: i32,
+    java_last_carried: i16,
+    java_last_tick: Option<Instant>,
     is_lan_client: bool,
     lan_hosting: bool,
     remote_player: Option<RemotePose>,
@@ -5439,6 +5446,14 @@ impl App {
             chat_open_prev: false,
             net_writer: None,
             net_rx: None,
+            java_writer: None,
+            java_rx: None,
+            java_addr: std::env::var("VOXEL_JAVA_SERVER")
+                .ok()
+                .filter(|v| !v.is_empty()),
+            java_seq: 0,
+            java_last_carried: -1,
+            java_last_tick: None,
             is_lan_client: false,
             lan_hosting: false,
             remote_player: None,
@@ -7507,6 +7522,7 @@ impl App {
                 let _ = s.write_all(&net::encode_frame(&msg));
             }
         }
+        self.java_on_net_msg(&msg);
     }
 
     /// Opens the LAN listener (one peer). The Hello goes out on accept.
@@ -7617,7 +7633,163 @@ impl App {
     /// Drains the LAN event channel: hello application (client), remote
     /// pose/blocks/chat, disconnect handling (client falls back to the
     /// ephemeral title backdrop; the host just loses its peer).
+    /// Java-protocol client (beta.6.6): lazy-connect after boot when
+    /// VOXEL_JAVA_SERVER is set, then drain wire events into the
+    /// local world/player exactly like LAN events.
+    fn poll_java(&mut self) {
+        if self.java_writer.is_none() && self.java_rx.is_none() {
+            if let Some(addr) = self.java_addr.clone() {
+                if self.boot_stage >= 6 {
+                    self.world.set_external(true);
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    let name = std::env::var("VOXEL_JAVA_NAME")
+                        .ok()
+                        .filter(|v| !v.is_empty())
+                        .unwrap_or_else(|| "VoxelPlayer".to_string());
+                    match voxel_skeleton::java_client::spawn(&addr, &name, tx) {
+                        Ok(w) => {
+                            self.java_writer = Some(w);
+                            self.java_rx = Some(rx);
+                        }
+                        Err(e) => {
+                            eprintln!("VOXEL_JAVA_SERVER connect failed: {e}");
+                            self.java_addr = None;
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(w) = &self.java_writer {
+            let sel = self.inventory.selected as i16;
+            if sel != self.java_last_carried {
+                self.java_last_carried = sel;
+                w.carried(sel);
+            }
+            let due = self
+                .java_last_tick
+                .map(|t| t.elapsed() >= Duration::from_millis(50))
+                .unwrap_or(true);
+            if due {
+                self.java_last_tick = Some(Instant::now());
+                w.tick_end();
+            }
+        }
+        let events: Vec<voxel_skeleton::java_client::JavaEvent> = match &self.java_rx {
+            Some(rx) => {
+                let mut v = Vec::new();
+                while let Ok(ev) = rx.try_recv() {
+                    v.push(ev);
+                }
+                v
+            }
+            None => return,
+        };
+        for ev in events {
+            use voxel_skeleton::java_client::JavaEvent as JE;
+            match ev {
+                JE::Connected => {
+                    if let Some(menu) = &mut self.menu {
+                        menu.push_chat(
+                            "[Java] connected".to_string(),
+                            ChatKind::System,
+                        );
+                    }
+                }
+                JE::Teleport { id, x, y, z, yaw, pitch } => {
+                    self.player.pos = [x as f32, (y + 64.0) as f32, z as f32];
+                    self.player.yaw = yaw;
+                    self.player.pitch = pitch.clamp(-89.0, 89.0);
+                    if let Some(w) = &self.java_writer {
+                        w.accept_teleport(id);
+                    }
+                }
+                JE::Chunk { cx, cz, bytes } => {
+                    if self.world.put_chunk_bytes(cx, cz, bytes) {
+                        self.remesh_dirty(cx, cz);
+                    }
+                }
+                JE::ForgetChunk { cx, cz } => {
+                    self.world.unload_chunk(cx, cz);
+                }
+                JE::BlockUpdate { x, y, z, block } => {
+                    let iy = y + 64;
+                    if (0..voxel_skeleton::world::CHUNK_Y as i32).contains(&iy) {
+                        let old = self.world.get_block(x, iy, z);
+                        if old.is_chest_like_container() && !block.is_chest_like_container() {
+                            self.world.take_chest(x, iy, z);
+                        }
+                        if old == Block::Furnace && block != Block::Furnace {
+                            self.world.take_furnace(x, iy, z);
+                        }
+                        if self.world.get_block(x, iy, z) != block
+                            && self.world.set_block(x, iy, z, block)
+                        {
+                            self.remesh_dirty(x, z);
+                            self.refresh_powered_around(x, iy, z);
+                        }
+                    }
+                }
+                JE::Chat(text) => {
+                    if let Some(menu) = &mut self.menu {
+                        menu.push_chat(text, ChatKind::Player);
+                    }
+                }
+                JE::Disconnect(msg) => {
+                    eprintln!("[Java] disconnect: {msg}");
+                    if let Some(menu) = &mut self.menu {
+                        menu.push_chat(format!("[Java] {msg}"), ChatKind::System);
+                    }
+                    self.java_writer = None;
+                    self.java_rx = None;
+                    self.java_addr = None;
+                    self.world.set_external(false);
+                }
+            }
+        }
+    }
+
+    /// Mirror LAN outbound messages onto the Java wire (beta.6.6):
+    /// block edits become dig/place packets, Pos becomes movement,
+    /// Chat becomes chat. Local edits already applied locally; the
+    /// server echo (block_update) re-applies idempotently.
+    fn java_on_net_msg(&mut self, msg: &net::NetMsg) {
+        let Some(w) = &self.java_writer else { return };
+        match msg {
+            net::NetMsg::Block { x, y, z, block } => {
+                self.java_seq = self.java_seq.wrapping_add(1);
+                let jy = *y - 64;
+                if *block == Block::Air.id() {
+                    w.destroy(*x, jy, *z, 1, self.java_seq);
+                } else {
+                    w.place(
+                        *x,
+                        jy - 1,
+                        *z,
+                        1,
+                        *x as f64 + 0.5,
+                        jy as f64,
+                        *z as f64 + 0.5,
+                        self.java_seq,
+                    );
+                }
+            }
+            net::NetMsg::Chat { text, .. } => w.chat(text),
+            net::NetMsg::Pos { pos, yaw, pitch, .. } => {
+                w.move_pos_rot(
+                    pos[0] as f64,
+                    (pos[1] - 64.0) as f64,
+                    pos[2] as f64,
+                    *yaw,
+                    *pitch,
+                    self.player.on_ground,
+                );
+            }
+            _ => {}
+        }
+    }
+
     fn poll_net(&mut self) {
+        self.poll_java();
         let events: Vec<NetEvent> = match &self.net_rx {
             Some(rx) => {
                 let mut v = Vec::new();
@@ -8566,7 +8738,7 @@ impl App {
     /// `last_successful_save` (toast); a meta-only success stamps only
     /// the clock, so a failed chunk write never toasts as saved.
     fn save_all(&mut self) -> bool {
-        if self.is_lan_client {
+        if self.is_lan_client || self.java_writer.is_some() {
             return true; // client worlds are ephemeral: never write them
         }
         let Some(dir) = self.current_world_dir.clone() else {

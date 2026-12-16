@@ -284,6 +284,10 @@ pub struct World {
     last_ensure: Option<(i32, i32, i32)>,
     /// Superflat generation (bedrock/dirt/dirt/grass everywhere).
     flat: bool,
+    /// External-chunk mode (beta.6.6 Java-protocol client): chunk
+    /// slots the code would generate stay empty; the wire fills
+    /// them via `put_chunk_bytes`.
+    external: bool,
     furnaces: FxMap<(i32, i32, i32), FurnaceState>,
     chests: FxMap<(i32, i32, i32), ChestState>,
     /// Redstone dust power per cell (v0.26; 0 = unpowered/absent).
@@ -436,6 +440,7 @@ impl World {
             dirty: FxSet::default(),
             light_dirty: FxSet::default(),
             flat: false,
+            external: false,
             furnaces: FxMap::default(),
             chests: FxMap::default(),
             dust_power: FxMap::default(),
@@ -780,6 +785,25 @@ impl World {
 
     pub fn set_flat(&mut self, flat: bool) {
         self.flat = flat;
+    }
+
+    /// External-chunk mode for Java-protocol client sessions
+    /// (beta.6.6): generation yields empty chunks; the server
+    /// stream owns the terrain.
+    pub fn set_external(&mut self, external: bool) {
+        self.external = external;
+    }
+
+    pub fn is_external(&self) -> bool {
+        self.external
+    }
+
+    /// Drops a loaded chunk (server forgot it); neighbors relight
+    /// through the light-dirty queue.
+    pub fn unload_chunk(&mut self, cx: i32, cz: i32) {
+        if self.chunks.remove(&(cx, cz)).is_some() {
+            self.light_dirty.insert((cx, cz));
+        }
     }
 
     pub fn is_flat(&self) -> bool {
@@ -1744,6 +1768,9 @@ impl World {
         let base_x = cx.wrapping_mul(CHUNK_X as i32);
         let base_z = cz.wrapping_mul(CHUNK_Z as i32);
 
+        if self.external {
+            return chunk;
+        }
         if self.flat {
             // Superflat (vanilla default layers): bedrock, dirt, dirt,
             // grass — no ores, trees or terrain variation.

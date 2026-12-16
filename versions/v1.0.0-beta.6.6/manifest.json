@@ -1,0 +1,55 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.6.6",
+    "previous_version": "1.0.0-beta.6.5",
+    "snapshot_date": "2026-12-16",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "F6EF021507C402A2745118BBDAC3D203D7373C44604FBB9647FFF831B0AD60C0",
+        "bytes": 31840078,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "5854FD75C71AF874D2B6678F6DC7E3945790E529F4046FAF1A3E93228088903F",
+                "bytes": 13067116
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Cliente Rust falando Java Edition protocol 774 — beta.6.6 (src/java_client.rs): login offline, compressao zlib pelo threshold negociado, configuration (client_information + leitura de registries + select_known_packs echo + code_of_conduct), play: login, player_position (teleport+ack), chunks decodificados (palettes single/indirect/direct, heightmaps, block entities pulados) para ids u16 do nosso mundo via put_chunk_bytes, block_update/section_blocks_update, forget_chunk, system/player chat como texto, keep_alive/ping ecoados, chunk_batch ack + player_loaded. Saida: movimento pos/rot, player_action (destruir), use_item_on (colocar), chat, carried slot, client_tick_end. Mundo externo (World::set_external): chunks nao gerados localmente; save desligado em sessao Java.",
+        "Como testar: VOXEL_JAVA_SERVER=127.0.0.1:25565 (servidor voxel-server da beta.6.5 ou Java dedicado offline) ou VOXEL_JAVA_SERVER=auto (descobre o LAN do Java por multicast 224.0.2.60:4445 — o cenario \"abre o mundo no Java, Abre para LAN, entra no voxel\"). Nome via VOXEL_JAVA_NAME (padrao VoxelPlayer)."
+    ],
+    "mechanics_note": "Empilha beta.6.5 (servidor voxel-server) e anteriores. Login offline apenas: servidores online-mode (auth Mojang + criptografia) ainda nao sao suportados.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 416,
+        "bin": 184,
+        "total": 600
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Teste de integracao in-process (lib): java_client::spawn contra voxel-server real na mesma maquina — Connected, Teleport, >=9 chunks decodificados com pedra presente, destroy/chat de saida sem erro.",
+        "Servidor verificado na beta.6.5 com cliente Python do protocolo (ALL PASS)."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (jogo; VOXEL_JAVA_SERVER=[auto|ip:porta] para entrar num Java) / cargo run --bin voxel-server",
+        "from_snapshot": "voxel-skeleton.exe + voxel-server.exe"
+    },
+    "scope_notes": [
+        "Clean-room: codecs do cliente transcritos das classes do jar cliente 1.21.11 via CFR; mapa reverso estado->bloco das ranges do minecraft-data 1.21.11."
+    ],
+    "known_limitations": [
+        "Sem auth online/criptografia (so offline-mode/LAN integrada); facings de blocos colapsam pro variante default; luz dos chunks vem do relight local; entidades/mobs do servidor Java nao aparecem; inventário do servidor nao e sincronizado (criativo local + packets); descoberta \"auto\" bloqueia ate 20s na primeira conexao."
+    ],
+    "roadmap": [
+        "proximo: menu Multiplayer com campo de endereco Java (sem env var), estruturas (mineshafts/villages), features restantes (geodos/liquen/dripstone), GL nativo; fidelidade de seeds: noises por fork nomeado MD5"
+    ]
+}

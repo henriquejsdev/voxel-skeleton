@@ -54,6 +54,14 @@ for i, v in enumerate(variants):
     lines.append(f'    {state_for(v)}, // {v}')
 lines.append('];')
 lines.append('')
+lines.append('/// Vanilla block state ranges (min, max, block name) for reverse')
+lines.append('/// mapping state id -> our nearest variant (Java client decode).')
+lines.append('pub static VANILLA_BLOCK_RANGES: &[(u32, u32, &str)] = &[')
+mc_list = json.load(open(CACHE, encoding='utf-8'))
+for b in sorted(mc_list, key=lambda b: b['minStateId']):
+    lines.append(f"    ({b['minStateId']}, {b['maxStateId']}, \"{b['name']}\"),")
+lines.append('];')
+lines.append('')
 
 # --- NBT encoder -----------------------------------------------------
 def enc_tag(v):

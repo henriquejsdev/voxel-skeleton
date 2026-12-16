@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::block::Block;
-use crate::javaproto_data::{SYNCED_REGISTRIES, VANILLA_STATE_BY_BLOCK_ID};
+use crate::javaproto_data::{SYNCED_REGISTRIES, VANILLA_BLOCK_RANGES, VANILLA_STATE_BY_BLOCK_ID};
 use crate::world::{World, CHUNK_X, CHUNK_Y, SEA_LEVEL};
 
 pub const PROTOCOL_VERSION: i32 = 774;
@@ -98,19 +98,19 @@ pub fn write_bool(out: &mut Vec<u8>, v: bool) {
     out.push(v as u8);
 }
 
-fn write_i32(out: &mut Vec<u8>, v: i32) {
+pub fn write_i32(out: &mut Vec<u8>, v: i32) {
     out.extend_from_slice(&v.to_be_bytes());
 }
 
-fn write_i64(out: &mut Vec<u8>, v: i64) {
+pub fn write_i64(out: &mut Vec<u8>, v: i64) {
     out.extend_from_slice(&v.to_be_bytes());
 }
 
-fn write_f32(out: &mut Vec<u8>, v: f32) {
+pub fn write_f32(out: &mut Vec<u8>, v: f32) {
     out.extend_from_slice(&v.to_be_bytes());
 }
 
-fn write_f64(out: &mut Vec<u8>, v: f64) {
+pub fn write_f64(out: &mut Vec<u8>, v: f64) {
     out.extend_from_slice(&v.to_be_bytes());
 }
 
@@ -158,6 +158,16 @@ impl<'a> Reader<'a> {
         self.pos += 2;
         Some(i16::from_be_bytes([b[0], b[1]]))
     }
+    pub fn i32_be(&mut self) -> Option<i32> {
+        let b = self.buf.get(self.pos..self.pos + 4)?;
+        self.pos += 4;
+        Some(i32::from_be_bytes(b.try_into().ok()?))
+    }
+    pub fn u16_be(&mut self) -> Option<u16> {
+        let b = self.buf.get(self.pos..self.pos + 2)?;
+        self.pos += 2;
+        Some(u16::from_be_bytes([b[0], b[1]]))
+    }
     pub fn i64(&mut self) -> Option<i64> {
         let b = self.buf.get(self.pos..self.pos + 8)?;
         self.pos += 8;
@@ -181,7 +191,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-fn read_packet(stream: &mut TcpStream) -> io::Result<Option<(i32, Vec<u8>)>> {
+pub fn read_packet(stream: &mut TcpStream) -> io::Result<Option<(i32, Vec<u8>)>> {
     let mut byte = [0u8; 1];
     let mut len: u32 = 0;
     let mut shift = 0;
@@ -211,7 +221,7 @@ fn read_packet(stream: &mut TcpStream) -> io::Result<Option<(i32, Vec<u8>)>> {
     Ok(Some((id, payload)))
 }
 
-fn send_packet(w: &Arc<Mutex<TcpStream>>, id: u8, payload: &[u8]) -> io::Result<()> {
+pub fn send_packet(w: &Arc<Mutex<TcpStream>>, id: u8, payload: &[u8]) -> io::Result<()> {
     let mut frame = Vec::with_capacity(payload.len() + 8);
     write_varint(&mut frame, (payload.len() + 1) as i32);
     write_varint(&mut frame, id as i32);
@@ -267,6 +277,101 @@ fn vanilla_state(b: Block) -> u32 {
         .get(b.id() as usize)
         .copied()
         .unwrap_or(1)
+}
+
+/// Reverse map: vanilla state id -> our nearest `Block` (default-state
+/// hits win; other states in a vanilla block's range map to our first
+/// variant with that canonical name — facings collapse to the default
+/// variant in this MVP).
+pub fn block_from_vanilla_state(id: u32) -> Block {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+    static MAP: OnceLock<HashMap<u32, Block>> = OnceLock::new();
+    let map = MAP.get_or_init(|| {
+        let mut m: HashMap<u32, Block> = HashMap::new();
+        for (i, &st) in VANILLA_STATE_BY_BLOCK_ID.iter().enumerate() {
+            m.entry(st).or_insert_with(|| Block::from_id(i as u16));
+        }
+        // Representative per vanilla block name: first of our variants
+        // whose canonical name matches.
+        let mut by_name: HashMap<String, Block> = HashMap::new();
+        for i in 0..VANILLA_STATE_BY_BLOCK_ID.len() {
+            let b = Block::from_id(i as u16);
+            by_name.entry(b.canonical_name().to_owned()).or_insert(b);
+        }
+        for &(lo, hi, name) in VANILLA_BLOCK_RANGES {
+            let key = format!("minecraft:{name}");
+            if let Some(&rep) = by_name.get(&key) {
+                for st in lo..=hi {
+                    m.entry(st).or_insert(rep);
+                }
+            }
+        }
+        m
+    });
+    map.get(&id).copied().unwrap_or(Block::Air)
+}
+
+/// Packed BlockPos long (Java coordinates).
+pub fn block_pos_long(x: i32, y: i32, z: i32) -> i64 {
+    (((x as i64) & 0x3ff_ffff) << 38) | (((z as i64) & 0x3ff_ffff) << 12) | ((y as i64) & 0xfff)
+}
+
+/// Serverbound play payloads (beta.6.6 client side).
+pub fn packet_move_pos_rot(x: f64, y: f64, z: f64, yaw: f32, pitch: f32, on_ground: bool) -> Vec<u8> {
+    let mut out = Vec::new();
+    write_f64(&mut out, x);
+    write_f64(&mut out, y);
+    write_f64(&mut out, z);
+    write_f32(&mut out, yaw);
+    write_f32(&mut out, pitch);
+    out.push(if on_ground { 1 } else { 0 });
+    out
+}
+
+pub fn packet_player_action(action: i32, x: i32, y: i32, z: i32, face: i32, seq: i32) -> Vec<u8> {
+    let mut out = Vec::new();
+    write_varint(&mut out, action);
+    write_i64(&mut out, block_pos_long(x, y, z));
+    out.push(face as u8);
+    write_varint(&mut out, seq);
+    out
+}
+
+pub fn packet_use_item_on(
+    hand: i32, x: i32, y: i32, z: i32, face: i32,
+    hx: f64, hy: f64, hz: f64, inside: bool, seq: i32,
+) -> Vec<u8> {
+    let mut out = Vec::new();
+    write_varint(&mut out, hand);
+    write_i64(&mut out, block_pos_long(x, y, z));
+    write_varint(&mut out, face);
+    write_f64(&mut out, hx);
+    write_f64(&mut out, hy);
+    write_f64(&mut out, hz);
+    write_bool(&mut out, inside);
+    write_varint(&mut out, seq);
+    out
+}
+
+pub fn packet_chat(text: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    write_string(&mut out, &text.chars().take(256).collect::<String>());
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    write_i64(&mut out, now);
+    write_i64(&mut out, 0); // salt
+    write_bool(&mut out, false); // signature absent
+    out.push(0); // checksum
+    write_varint(&mut out, 1); // message count
+    write_varint(&mut out, 0); // acknowledged bitset: no longs
+    out
+}
+
+pub fn packet_set_carried_item(slot: i16) -> Vec<u8> {
+    slot.to_be_bytes().to_vec()
 }
 
 fn bits_needed(max: u32) -> u32 {
@@ -439,6 +544,109 @@ struct Session {
     pitch: f32,
     sent_chunks: HashSet<(i32, i32)>,
     center: (i32, i32),
+}
+
+pub fn offline_uuid_bytes(name: &str) -> [u8; 16] {
+    offline_uuid(name)
+}
+
+pub fn packet_keep_alive_resp(v: i64) -> Vec<u8> {
+    v.to_be_bytes().to_vec()
+}
+
+pub fn packet_pong(v: i64) -> Vec<u8> {
+    v.to_be_bytes().to_vec()
+}
+
+/// Uncompressed framed send (handshake/login pre-compression).
+pub fn send_framed(w: &Arc<Mutex<TcpStream>>, id: u8, payload: &[u8]) -> io::Result<()> {
+    send_packet(w, id, payload)
+}
+
+/// Framed send honoring the negotiated compression threshold
+/// (-1 = never compress).
+pub fn send_packet_maybe_compressed(
+    w: &Arc<Mutex<TcpStream>>,
+    threshold: i32,
+    id: u8,
+    payload: &[u8],
+) -> io::Result<()> {
+    let mut plain = Vec::new();
+    write_varint(&mut plain, id as i32);
+    plain.extend_from_slice(payload);
+    let mut frame = Vec::new();
+    if threshold < 0 || (plain.len() as i32) < threshold {
+        if threshold >= 0 {
+            write_varint(&mut frame, plain.len() as i32 + 1);
+            write_varint(&mut frame, 0);
+            frame.extend_from_slice(&plain);
+        } else {
+            write_varint(&mut frame, plain.len() as i32);
+            frame.extend_from_slice(&plain);
+        }
+    } else {
+        use std::io::Write as _;
+        let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        enc.write_all(&plain)?;
+        let comp = enc.finish()?;
+        let mut body = Vec::new();
+        write_varint(&mut body, plain.len() as i32);
+        body.extend_from_slice(&comp);
+        write_varint(&mut frame, body.len() as i32);
+        frame.extend_from_slice(&body);
+    }
+    let mut s = w.lock().unwrap();
+    s.write_all(&frame)
+}
+
+/// Framed read with optional zlib compression (threshold learned
+/// from the login_compression packet by the caller).
+pub fn read_packet_compressed(
+    stream: &mut TcpStream,
+    compression: &mut Option<i32>,
+) -> io::Result<Option<(i32, Vec<u8>)>> {
+    use std::io::Read as _;
+    let mut byte = [0u8; 1];
+    let mut len: u32 = 0;
+    let mut shift = 0;
+    loop {
+        match stream.read(&mut byte) {
+            Ok(0) => return Ok(None),
+            Ok(_) => {}
+            Err(e) => return Err(e),
+        }
+        len |= ((byte[0] & 0x7f) as u32) << shift;
+        if byte[0] & 0x80 == 0 {
+            break;
+        }
+        shift += 7;
+        if shift > 35 || len > (1 << 24) {
+            return Ok(None);
+        }
+    }
+    if len == 0 {
+        return Ok(Some((0, Vec::new())));
+    }
+    let mut buf = vec![0u8; len as usize];
+    stream.read_exact(&mut buf)?;
+    let packet: Vec<u8> = match compression {
+        None => buf,
+        Some(_) => {
+            let mut r = Reader::new(&buf);
+            let Some(ulen) = r.varint() else { return Ok(None) };
+            if ulen == 0 {
+                buf[r.pos..].to_vec()
+            } else {
+                let mut dec = flate2::read::ZlibDecoder::new(&buf[r.pos..]);
+                let mut out = Vec::with_capacity(ulen.max(0) as usize);
+                dec.read_to_end(&mut out)?;
+                out
+            }
+        }
+    };
+    let mut r = Reader::new(&packet);
+    let id = r.varint().unwrap_or(0);
+    Ok(Some((id, packet[r.pos..].to_vec())))
 }
 
 fn offline_uuid(name: &str) -> [u8; 16] {
