@@ -1,0 +1,56 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.6.5",
+    "previous_version": "1.0.0-beta.6.4",
+    "snapshot_date": "2026-12-16",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "A128B40BCB5A018ADFF19B864E93452B20B57C917BAD002C88E5C8B1DAD96DE8",
+        "bytes": 31453335,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "0E11B9EAE99AF7031AF3471DBCA6F552EB98103A354D7D4D345F9257BC27025F",
+                "bytes": 12714255
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Servidor dedicado voxel-server falando Java Edition protocol 774 (1.21.11) — beta.6.5: handshake/status ping, login offline (sem criptografia/auth), sincronizacao de configuration com os registries datapack do jar (dimension_type, worldgen/biome, damage_type, painting/wolf/cat/frog/cow/pig/chicken/zombie_nautilus variants) em NBT transcrito dos JSONs do mc-jar, feature flag vanilla, play login+spawn, streaming de chunks (view distance configuravel, batch start/finished, forget de chunks distantes), movimento, quebra/posicionamento criativo com broadcast de block_update, relay de chat, keep-alive. IDs/codecs transcritos dos builders do jar cliente 1.21.11 via CFR (akk/alu/akv/abu/aco/acp/ahz/aia) + state ids vanilla do minecraft-data 1.21.11.",
+        "Um cliente Java vanilla real entra em Multiplayer -> Direct Connection -> 127.0.0.1:25565 (porta padrao; --port/--seed/--view-distance configuraveis) e ve o mundo Rust, quebra e poe blocos pedra."
+    ],
+    "mechanics_note": "Empilha beta.6.4 (features) e anteriores. O cliente Rust ainda nao fala o protocolo Java (entra so pelo LAN Rust proprio) — cliente Java-protocol e a proxima fatia.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 414,
+        "bin": 184,
+        "total": 598
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Cliente de verificacao em Python (protocolo completo): status/ping, login_finished, 11 registries/204 entradas, finish_configuration, play login, player_position, 9 chunks (3x3) decodificados com palettes validas (estados de terreno presentes), chunk_batch_finished, broadcast de block_update apos player_action — ALL PASS."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (jogo) / cargo run --bin voxel-server (servidor Java)",
+        "from_snapshot": "voxel-skeleton.exe (jogo) / voxel-server.exe (servidor p/ cliente Java vanilla)"
+    },
+    "scope_notes": [
+        "Clean-room: codecs transcritos de classes do jar cliente 1.21.11 via CFR; registries NBT gerados dos JSONs de dados do mc-jar; state ids do minecraft-data publico (derivado do registry vanilla)."
+    ],
+    "known_limitations": [
+        "Servidor: sem tags de configuration, sem inventário real (place sempre pedra), sem entidades/mobs para o cliente Java, luz do chunk toda 15, variantes direcionais dos blocos usam o estado default vanilla.",
+        "Cliente Rust ainda nao fala Java protocol (so LAN Rust); areas nao geradas demandam geracao sincrona (mundo compartilhado em memoria unica)."
+    ],
+    "roadmap": [
+        "beta.6.6: cliente Rust falando Java protocol (Multiplayer -> join voxel-server e servidores Java vanilla)",
+        "depois: estruturas (mineshafts/villages), features restantes (geodos/liquen/dripstone), GL nativo"
+    ]
+}

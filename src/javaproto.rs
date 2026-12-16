@@ -1,0 +1,950 @@
+//! Java Edition protocol server (beta.6.5): a vanilla 1.21.11
+//! (protocol 774) client can log into this process and see the
+//! Rust-generated world. Packet IDs and codecs transcribed from the
+//! 1.21.11 client jar (CFR): handshake/status/login builders
+//! (akk/alu/akv), common (abu) + configuration (aco/acp) + play
+//! (ahz/aia) packet tables, chunk/light codecs (aer/aeq/aev).
+//!
+//! Scope (MVP): offline-mode login (no encryption/auth), minimal
+//! configuration sync (datapack registries from `javaproto_data`,
+//! vanilla feature flag, no tags/select-known-packs packets), play
+//! login + position + chunk streaming around the player, creative
+//! instant break/place with block-update broadcast, movement and
+//! chat relay, keep-alives. The world is the same seeded
+//! deterministic `World` the game uses; edits apply to it live.
+//! Compression is never enabled.
+
+use std::collections::HashSet;
+use std::io::{self, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use crate::block::Block;
+use crate::javaproto_data::{SYNCED_REGISTRIES, VANILLA_STATE_BY_BLOCK_ID};
+use crate::world::{World, CHUNK_X, CHUNK_Y, SEA_LEVEL};
+
+pub const PROTOCOL_VERSION: i32 = 774;
+pub const DEFAULT_PORT: u16 = 25565;
+
+// Packet IDs (builder registration order, jar classes noted above).
+mod id {
+    // status clientbound
+    pub const STATUS_RESPONSE: u8 = 0x00;
+    pub const PONG_RESPONSE: u8 = 0x01;
+    // login clientbound
+    pub const LOGIN_DISCONNECT: u8 = 0x00;
+    pub const LOGIN_FINISHED: u8 = 0x02;
+    // login serverbound
+    pub const LOGIN_HELLO: u8 = 0x00;
+    pub const LOGIN_ACKNOWLEDGED: u8 = 0x03;
+    // configuration clientbound
+    pub const CFG_DISCONNECT: u8 = 0x02;
+    pub const CFG_FINISH: u8 = 0x03;
+    pub const CFG_KEEP_ALIVE: u8 = 0x04;
+    pub const CFG_REGISTRY_DATA: u8 = 0x07;
+    pub const CFG_UPDATE_FEATURES: u8 = 0x0c;
+    // configuration serverbound
+    pub const CFG_S_FINISH: u8 = 0x03;
+    // play clientbound
+    pub const PB_BLOCK_CHANGED_ACK: u8 = 0x04;
+    pub const PB_BLOCK_UPDATE: u8 = 0x08;
+    pub const PB_CHUNK_BATCH_FINISHED: u8 = 0x0b;
+    pub const PB_CHUNK_BATCH_START: u8 = 0x0c;
+    pub const PB_KEEP_ALIVE: u8 = 0x2b;
+    pub const PB_PING: u8 = 0x3b;
+    pub const PB_CHUNK: u8 = 0x2c;
+    pub const PB_LOGIN: u8 = 0x30;
+    pub const PB_PLAYER_INFO_UPDATE: u8 = 0x44;
+    pub const PB_PLAYER_POSITION: u8 = 0x46;
+    pub const PB_FORGET_CHUNK: u8 = 0x25;
+    pub const PB_SET_HEALTH: u8 = 0x66;
+    pub const PB_SET_HELD_SLOT: u8 = 0x67;
+    pub const PB_CACHE_CENTER: u8 = 0x5c;
+    pub const PB_CACHE_RADIUS: u8 = 0x5d;
+    pub const PB_SYSTEM_CHAT: u8 = 0x77;
+    // play serverbound
+    pub const PS_MOVE_POS: u8 = 0x1d;
+    pub const PS_MOVE_POS_ROT: u8 = 0x1e;
+    pub const PS_MOVE_ROT: u8 = 0x1f;
+    pub const PS_PLAYER_ACTION: u8 = 0x28;
+    pub const PS_CHAT: u8 = 0x08;
+    pub const PS_CHAT_COMMAND: u8 = 0x06;
+    pub const PS_SET_CARRIED_ITEM: u8 = 0x34;
+    pub const PS_USE_ITEM_ON: u8 = 0x3f;
+}
+
+// ---- wire primitives ------------------------------------------------
+
+pub fn write_varint(out: &mut Vec<u8>, v: i32) {
+    let mut x = v as u32;
+    loop {
+        if x & !0x7f == 0 {
+            out.push(x as u8);
+            break;
+        }
+        out.push(((x & 0x7f) | 0x80) as u8);
+        x >>= 7;
+    }
+}
+
+pub fn write_string(out: &mut Vec<u8>, s: &str) {
+    write_varint(out, s.len() as i32);
+    out.extend_from_slice(s.as_bytes());
+}
+
+pub fn write_bool(out: &mut Vec<u8>, v: bool) {
+    out.push(v as u8);
+}
+
+fn write_i32(out: &mut Vec<u8>, v: i32) {
+    out.extend_from_slice(&v.to_be_bytes());
+}
+
+fn write_i64(out: &mut Vec<u8>, v: i64) {
+    out.extend_from_slice(&v.to_be_bytes());
+}
+
+fn write_f32(out: &mut Vec<u8>, v: f32) {
+    out.extend_from_slice(&v.to_be_bytes());
+}
+
+fn write_f64(out: &mut Vec<u8>, v: f64) {
+    out.extend_from_slice(&v.to_be_bytes());
+}
+
+/// Cursor over one packet payload.
+pub struct Reader<'a> {
+    pub buf: &'a [u8],
+    pub pos: usize,
+}
+
+impl<'a> Reader<'a> {
+    pub fn new(buf: &'a [u8]) -> Self {
+        Self { buf, pos: 0 }
+    }
+    pub fn varint(&mut self) -> Option<i32> {
+        let mut result: u32 = 0;
+        let mut shift = 0;
+        loop {
+            let b = *self.buf.get(self.pos)?;
+            self.pos += 1;
+            result |= ((b & 0x7f) as u32) << shift;
+            if b & 0x80 == 0 {
+                break;
+            }
+            shift += 7;
+            if shift > 35 {
+                return None;
+            }
+        }
+        Some(result as i32)
+    }
+    pub fn string(&mut self) -> Option<String> {
+        let len = self.varint()? as usize;
+        let end = self.pos.checked_add(len)?;
+        let s = std::str::from_utf8(self.buf.get(self.pos..end)?).ok()?.to_owned();
+        self.pos = end;
+        Some(s)
+    }
+    pub fn u8(&mut self) -> Option<u8> {
+        let v = *self.buf.get(self.pos)?;
+        self.pos += 1;
+        Some(v)
+    }
+    pub fn i16(&mut self) -> Option<i16> {
+        let b = self.buf.get(self.pos..self.pos + 2)?;
+        self.pos += 2;
+        Some(i16::from_be_bytes([b[0], b[1]]))
+    }
+    pub fn i64(&mut self) -> Option<i64> {
+        let b = self.buf.get(self.pos..self.pos + 8)?;
+        self.pos += 8;
+        Some(i64::from_be_bytes(b.try_into().ok()?))
+    }
+    pub fn f32(&mut self) -> Option<f32> {
+        let b = self.buf.get(self.pos..self.pos + 4)?;
+        self.pos += 4;
+        Some(f32::from_be_bytes(b.try_into().ok()?))
+    }
+    pub fn f64(&mut self) -> Option<f64> {
+        let b = self.buf.get(self.pos..self.pos + 8)?;
+        self.pos += 8;
+        Some(f64::from_be_bytes(b.try_into().ok()?))
+    }
+    pub fn bytes(&mut self, n: usize) -> Option<&'a [u8]> {
+        let end = self.pos.checked_add(n)?;
+        let s = self.buf.get(self.pos..end)?;
+        self.pos = end;
+        Some(s)
+    }
+}
+
+fn read_packet(stream: &mut TcpStream) -> io::Result<Option<(i32, Vec<u8>)>> {
+    let mut byte = [0u8; 1];
+    let mut len: u32 = 0;
+    let mut shift = 0;
+    loop {
+        match stream.read(&mut byte) {
+            Ok(0) => return Ok(None),
+            Ok(_) => {}
+            Err(e) => return Err(e),
+        }
+        len |= ((byte[0] & 0x7f) as u32) << shift;
+        if byte[0] & 0x80 == 0 {
+            break;
+        }
+        shift += 7;
+        if shift > 35 || len > 1 << 24 {
+            return Ok(None);
+        }
+    }
+    if len == 0 {
+        return Ok(Some((0, Vec::new())));
+    }
+    let mut buf = vec![0u8; len as usize];
+    stream.read_exact(&mut buf)?;
+    let mut r = Reader::new(&buf);
+    let id = r.varint().unwrap_or(0);
+    let payload = buf[r.pos..].to_vec();
+    Ok(Some((id, payload)))
+}
+
+fn send_packet(w: &Arc<Mutex<TcpStream>>, id: u8, payload: &[u8]) -> io::Result<()> {
+    let mut frame = Vec::with_capacity(payload.len() + 8);
+    write_varint(&mut frame, (payload.len() + 1) as i32);
+    write_varint(&mut frame, id as i32);
+    frame.extend_from_slice(payload);
+    let mut s = w.lock().unwrap();
+    s.write_all(&frame)
+}
+
+// ---- shared state ---------------------------------------------------
+
+struct Shared {
+    world: Mutex<World>,
+    clients: Mutex<Vec<Arc<Mutex<TcpStream>>>>,
+    next_entity: AtomicI32,
+    online: AtomicUsize,
+    seed: u64,
+    view_distance: i32,
+}
+
+impl Shared {
+    fn broadcast(&self, id: u8, payload: &[u8]) {
+        let list = self.clients.lock().unwrap().clone();
+        for c in &list {
+            let _ = send_packet(c, id, payload);
+        }
+    }
+    fn spawn_pos(&self) -> (f64, f64, f64) {
+        let w = self.world.lock().unwrap();
+        let mut best = (0.5, 80.0, 0.5);
+        'scan: for r in (0..=256i32).step_by(8) {
+            for x in (-r..=r).step_by(8) {
+                for z in (-r..=r).step_by(8) {
+                    if r > 0 && x.abs() < r && z.abs() < r {
+                        continue;
+                    }
+                    let h = w.height_at(x, z);
+                    if h >= SEA_LEVEL + 1 {
+                        let jy = (h - 64 + 2) as f64;
+                        best = (x as f64 + 0.5, jy, z as f64 + 0.5);
+                        break 'scan;
+                    }
+                }
+            }
+        }
+        best
+    }
+}
+
+// ---- chunk encoding --------------------------------------------------
+
+fn vanilla_state(b: Block) -> u32 {
+    VANILLA_STATE_BY_BLOCK_ID
+        .get(b.id() as usize)
+        .copied()
+        .unwrap_or(1)
+}
+
+fn bits_needed(max: u32) -> u32 {
+    if max == 0 {
+        0
+    } else {
+        32 - max.leading_zeros()
+    }
+}
+
+fn pack_values(values: &[u32], bits: u32) -> Vec<i64> {
+    if bits == 0 {
+        return Vec::new();
+    }
+    let longs = (values.len() as u32 * bits + 63) / 64;
+    let mut out = vec![0u64; longs as usize];
+    for (i, &v) in values.iter().enumerate() {
+        let bit = i as u32 * bits;
+        let word = (bit / 64) as usize;
+        let off = bit % 64;
+        out[word] |= (v as u64) << off;
+        if off + bits > 64 {
+            out[word + 1] |= (v as u64) >> (64 - off);
+        }
+    }
+    out.into_iter().map(|x| x as i64).collect()
+}
+
+fn write_packed(out: &mut Vec<u8>, values: &[u32], bits: u32) {
+    let longs = pack_values(values, bits);
+    write_varint(out, longs.len() as i32);
+    for l in longs {
+        write_i64(out, l);
+    }
+}
+
+/// One block/biome palette container: bits byte + (single | palette+data).
+fn write_palette_container(out: &mut Vec<u8>, cells: &[u32], direct_threshold: u32) {
+    let mut palette: Vec<u32> = Vec::new();
+    let mut idxs: Vec<u32> = Vec::with_capacity(cells.len());
+    for &c in cells {
+        let ix = match palette.iter().position(|&p| p == c) {
+            Some(i) => i as u32,
+            None => {
+                palette.push(c);
+                (palette.len() - 1) as u32
+            }
+        };
+        idxs.push(ix);
+    }
+    if palette.len() == 1 {
+        out.push(0);
+        write_varint(out, palette[0] as i32);
+        return;
+    }
+    let bits = bits_needed((palette.len() - 1) as u32).max(4);
+    if bits > 8 && palette.len() as u32 > direct_threshold {
+        // Direct palette: global ids packed. Only reached with very
+        // rich sections; bits cover the largest id present.
+        let maxid = cells.iter().copied().max().unwrap_or(0);
+        let dbits = bits_needed(maxid).max(9);
+        out.push(dbits as u8);
+        write_packed(out, cells, dbits);
+        return;
+    }
+    let bits = bits.min(8);
+    out.push(bits as u8);
+    write_varint(out, palette.len() as i32);
+    for &p in &palette {
+        write_varint(out, p as i32);
+    }
+    write_packed(out, &idxs, bits);
+}
+
+fn biome_index_plains() -> i32 {
+    let biomes = SYNCED_REGISTRIES
+        .iter()
+        .find(|(id, _)| *id == "minecraft:worldgen/biome")
+        .map(|(_, e)| *e)
+        .unwrap_or(&[]);
+    biomes.iter().position(|(n, _)| *n == "plains").unwrap_or(0) as i32
+}
+
+fn encode_chunk(shared: &Shared, cx: i32, cz: i32) -> Vec<u8> {
+    let mut out = Vec::with_capacity(1 << 16);
+    write_i32(&mut out, cx);
+    write_i32(&mut out, cz);
+    let (heights, sections) = {
+        let mut w = shared.world.lock().unwrap();
+        w.ensure_chunk(cx, cz);
+        // heights (WORLD_SURFACE_WG only): top non-air/non-fluid cell + 1
+        let mut heights = [0u32; 256];
+        let mut sections: Vec<Vec<u32>> = Vec::with_capacity(24);
+        for z in 0..16 {
+            for x in 0..16 {
+                let wx = cx * 16 + x as i32;
+                let wz = cz * 16 + z as i32;
+                let mut top = 0u32;
+                for y in (0..CHUNK_Y as i32).rev() {
+                    let b = w.get_block(wx, y, wz);
+                    if b != Block::Air && b != Block::Water && b != Block::Lava {
+                        top = (y + 1) as u32;
+                        break;
+                    }
+                }
+                heights[z * 16 + x] = top;
+            }
+        }
+        for sec in 0..24u32 {
+            let mut cells = Vec::with_capacity(4096);
+            for y in 0..16u32 {
+                for z in 0..16u32 {
+                    for x in 0..16u32 {
+                        let b = w.get_block(
+                            cx * 16 + x as i32,
+                            (sec * 16 + y) as i32,
+                            cz * 16 + z as i32,
+                        );
+                        cells.push(vanilla_state(b));
+                    }
+                }
+            }
+            sections.push(cells);
+        }
+        (heights, sections)
+    };
+    // Heightmaps map {0: packed heights}: VarInt entries, UVarInt key, longs.
+    write_varint(&mut out, 1);
+    write_varint(&mut out, 0); // WORLD_SURFACE_WG ordinal
+    write_packed(&mut out, &heights, 9);
+    // Sections blob.
+    let plains = biome_index_plains();
+    let mut blob = Vec::new();
+    for cells in &sections {
+        let non_air = cells.iter().filter(|&&s| s != 0).count() as u16;
+        blob.extend_from_slice(&non_air.to_be_bytes());
+        write_palette_container(&mut blob, cells, 256);
+        // Biome container: single plains for every section.
+        blob.push(0);
+        write_varint(&mut blob, plains);
+    }
+    write_varint(&mut out, blob.len() as i32);
+    out.extend_from_slice(&blob);
+    write_varint(&mut out, 0); // block entities
+    // Light: all sky data present (0xFF), block light uniformly empty.
+    let nsec = 24u64;
+    write_varint(&mut out, 1);
+    write_i64(&mut out, ((1u64 << nsec) - 1) as i64); // sky mask
+    write_varint(&mut out, 0); // block mask
+    write_varint(&mut out, 0); // empty sky mask
+    write_varint(&mut out, 1);
+    write_i64(&mut out, ((1u64 << nsec) - 1) as i64); // empty block mask
+    write_varint(&mut out, nsec as i32);
+    let bright = [0xffu8; 2048];
+    for _ in 0..nsec {
+        out.extend_from_slice(&bright);
+    }
+    write_varint(&mut out, 0); // block light arrays
+    out
+}
+
+// ---- per-connection session ------------------------------------------
+
+struct Session {
+    name: String,
+    uuid_bytes: [u8; 16],
+    entity_id: i32,
+    pos: (f64, f64, f64),
+    yaw: f32,
+    pitch: f32,
+    sent_chunks: HashSet<(i32, i32)>,
+    center: (i32, i32),
+}
+
+fn offline_uuid(name: &str) -> [u8; 16] {
+    let mut input = Vec::with_capacity(name.len() + 16);
+    input.extend_from_slice(b"OfflinePlayer:");
+    input.extend_from_slice(name.as_bytes());
+    let mut h = crate::rng::md5(&input);
+    h[6] = (h[6] & 0x0f) | 0x30;
+    h[8] = (h[8] & 0x3f) | 0x80;
+    h
+}
+
+fn write_uuid(out: &mut Vec<u8>, u: &[u8; 16]) {
+    out.extend_from_slice(u);
+}
+
+fn write_profile(out: &mut Vec<u8>, uuid: &[u8; 16], name: &str) {
+    write_uuid(out, uuid);
+    write_string(out, name);
+    write_varint(out, 0); // properties
+}
+
+fn text_component(out: &mut Vec<u8>, text: &str) {
+    // NBT compound {"text": ...} (type byte 10, no root name).
+    out.push(10);
+    out.push(8);
+    out.extend_from_slice(&7u16.to_be_bytes());
+    out.extend_from_slice(b"text");
+    out.extend_from_slice(&(text.len() as u16).to_be_bytes());
+    out.extend_from_slice(text.as_bytes());
+    out.push(0);
+}
+
+fn decode_block_pos(v: i64) -> (i32, i32, i32) {
+    let x = ((v >> 38) as i32) << 6 >> 6;
+    let z = (((v >> 12) & 0x3ff_ffff) as i32) << 6 >> 6;
+    let y = ((v & 0xfff) as i32) << 20 >> 20;
+    (x, y, z)
+}
+
+fn face_offset(face: i32) -> (i32, i32, i32) {
+    match face {
+        0 => (0, -1, 0),
+        1 => (0, 1, 0),
+        2 => (0, 0, -1),
+        3 => (0, 0, 1),
+        4 => (-1, 0, 0),
+        _ => (1, 0, 0),
+    }
+}
+
+fn send_chunks_around(shared: &Shared, w: &Arc<Mutex<TcpStream>>, sess: &mut Session) {
+    let cxi = sess.pos.0.floor() as i32;
+    let czi = sess.pos.2.floor() as i32;
+    let (ccx, ccz) = (cxi.div_euclid(16), czi.div_euclid(16));
+    let r = shared.view_distance;
+    let mut missing: Vec<(i32, i32)> = Vec::new();
+    for cz in (ccz - r)..=(ccz + r) {
+        for cx in (ccx - r)..=(ccx + r) {
+            if !sess.sent_chunks.contains(&(cx, cz)) {
+                missing.push((cx, cz));
+            }
+        }
+    }
+    if missing.is_empty() && sess.center == (ccx, ccz) {
+        return;
+    }
+    if sess.center != (ccx, ccz) {
+        let mut p = Vec::new();
+        write_varint(&mut p, ccx);
+        write_varint(&mut p, ccz);
+        let _ = send_packet(w, id::PB_CACHE_CENTER, &p);
+        sess.center = (ccx, ccz);
+    }
+    if !missing.is_empty() {
+        let _ = send_packet(w, id::PB_CHUNK_BATCH_START, &[]);
+        for (cx, cz) in &missing {
+            let bytes = encode_chunk(shared, *cx, *cz);
+            let _ = send_packet(w, id::PB_CHUNK, &bytes);
+            sess.sent_chunks.insert((*cx, *cz));
+        }
+        let mut p = Vec::new();
+        write_f32(&mut p, 10.0);
+        let _ = send_packet(w, id::PB_CHUNK_BATCH_FINISHED, &p);
+    }
+    // Forget far chunks.
+    let far: Vec<(i32, i32)> = sess
+        .sent_chunks
+        .iter()
+        .filter(|&&(cx, cz)| (cx - ccx).abs() > r + 1 || (cz - ccz).abs() > r + 1)
+        .copied()
+        .collect();
+    for (cx, cz) in far {
+        let mut p = Vec::new();
+        write_i32(&mut p, cx);
+        write_i32(&mut p, cz);
+        let _ = send_packet(w, id::PB_FORGET_CHUNK, &p);
+        sess.sent_chunks.remove(&(cx, cz));
+    }
+}
+
+fn handle_connection(mut stream: TcpStream, shared: Arc<Shared>) -> io::Result<()> {
+    let _ = stream.set_nodelay(true);
+    let writer = Arc::new(Mutex::new(stream.try_clone()?));
+    // Handshake.
+    let Some((_, payload)) = read_packet(&mut stream)? else {
+        return Ok(());
+    };
+    let mut r = Reader::new(&payload);
+    let Some(proto) = r.varint() else { return Ok(()) };
+    let _host = r.string();
+    let _ = r.i16();
+    let next_state = r.varint().unwrap_or(0);
+
+    if next_state == 1 {
+        // Status.
+        loop {
+            let Some((pid, p)) = read_packet(&mut stream)? else { return Ok(()) };
+            match pid {
+                0 => {
+                    let online = shared.online.load(Ordering::SeqCst);
+                    let json = format!(
+                        "{{\"version\":{{\"name\":\"1.21.11\",\"protocol\":{PROTOCOL_VERSION}}},\"players\":{{\"max\":20,\"online\":{online},\"sample\":[]}},\"description\":{{\"text\":\"Voxel Skeleton (Rust) - Java protocol server\"}},\"enforcesSecureChat\":false}}"
+                    );
+                    let mut out = Vec::new();
+                    write_string(&mut out, &json);
+                    send_packet(&writer, id::STATUS_RESPONSE, &out)?;
+                }
+                1 => {
+                    let mut rr = Reader::new(&p);
+                    let v = rr.i64().unwrap_or(0);
+                    let mut out = Vec::new();
+                    write_i64(&mut out, v);
+                    send_packet(&writer, id::PONG_RESPONSE, &out)?;
+                }
+                _ => {}
+            }
+        }
+    }
+    if next_state != 2 {
+        return Ok(());
+    }
+    if proto != PROTOCOL_VERSION {
+        let mut out = Vec::new();
+        text_component(&mut out, "Unsupported protocol version: this server speaks 1.21.11 (774).");
+        let _ = send_packet(&writer, id::LOGIN_DISCONNECT, &out);
+        return Ok(());
+    }
+
+    // Login: hello (name16 + uuid).
+    let Some((pid, payload)) = read_packet(&mut stream)? else { return Ok(()) };
+    if pid != id::LOGIN_HELLO as i32 {
+        return Ok(());
+    }
+    let mut r = Reader::new(&payload);
+    let Some(name) = r.string() else { return Ok(()) };
+    let name = name.chars().take(16).collect::<String>();
+    if name.is_empty() {
+        return Ok(());
+    }
+    let uuid = offline_uuid(&name);
+    // Login finished (offline: no encryption/auth).
+    {
+        let mut out = Vec::new();
+        write_profile(&mut out, &uuid, &name);
+        send_packet(&writer, id::LOGIN_FINISHED, &out)?;
+    }
+    // Wait for login_acknowledged (ignore anything else).
+    let mut hello_ok = false;
+    while !hello_ok {
+        let Some((pid, _)) = read_packet(&mut stream)? else { return Ok(()) };
+        if pid == id::LOGIN_ACKNOWLEDGED as i32 {
+            hello_ok = true;
+        }
+    }
+
+    // Configuration sync.
+    for (reg_id, entries) in SYNCED_REGISTRIES {
+        let mut out = Vec::new();
+        write_string(&mut out, reg_id);
+        write_varint(&mut out, entries.len() as i32);
+        for (entry_id, nbt) in *entries {
+            write_string(&mut out, entry_id);
+            write_bool(&mut out, true);
+            out.extend_from_slice(nbt);
+        }
+        send_packet(&writer, id::CFG_REGISTRY_DATA, &out)?;
+    }
+    {
+        let mut out = Vec::new();
+        write_varint(&mut out, 1);
+        write_string(&mut out, "minecraft:vanilla");
+        send_packet(&writer, id::CFG_UPDATE_FEATURES, &out)?;
+    }
+    send_packet(&writer, id::CFG_FINISH, &[])?;
+    loop {
+        let Some((pid, _)) = read_packet(&mut stream)? else { return Ok(()) };
+        if pid == id::CFG_S_FINISH as i32 {
+            break;
+        }
+    }
+
+    // Play: announce self, login, spawn, chunks.
+    let entity_id = shared.next_entity.fetch_add(1, Ordering::SeqCst);
+    shared.online.fetch_add(1, Ordering::SeqCst);
+    shared.clients.lock().unwrap().push(writer.clone());
+    let spawn = shared.spawn_pos();
+    let mut sess = Session {
+        name: name.clone(),
+        uuid_bytes: uuid,
+        entity_id,
+        pos: spawn,
+        yaw: 0.0,
+        pitch: 0.0,
+        sent_chunks: HashSet::new(),
+        center: (i32::MIN, i32::MIN),
+    };
+    // player_info_update (self): ADD_PLAYER | UPDATE_GAME_MODE | UPDATE_LISTED.
+    {
+        let mut out = Vec::new();
+        write_varint(&mut out, 0b1101);
+        write_varint(&mut out, 1);
+        write_uuid(&mut out, &uuid);
+        write_string(&mut out, &name);
+        write_varint(&mut out, 0); // properties
+        write_varint(&mut out, 1); // creative
+        write_bool(&mut out, true); // listed
+        let _ = send_packet(&writer, id::PB_PLAYER_INFO_UPDATE, &out);
+    }
+    // play login.
+    {
+        let mut out = Vec::new();
+        write_i32(&mut out, entity_id);
+        write_bool(&mut out, false); // hardcore
+        write_varint(&mut out, 1);
+        write_string(&mut out, "minecraft:overworld");
+        write_varint(&mut out, 20); // maxPlayers
+        write_varint(&mut out, shared.view_distance); // chunkRadius
+        write_varint(&mut out, shared.view_distance); // simulationDistance
+        write_bool(&mut out, false); // reducedDebugInfo
+        write_bool(&mut out, true); // showDeathScreen
+        write_bool(&mut out, false); // doLimitedCrafting
+        write_varint(&mut out, 0); // dimensionType holder index (overworld first)
+        write_string(&mut out, "minecraft:overworld");
+        write_i64(&mut out, shared.seed as i64);
+        write_varint(&mut out, 1); // gamemode creative
+        write_varint(&mut out, -1); // previous gamemode
+        write_bool(&mut out, false); // isDebug
+        write_bool(&mut out, false); // isFlat
+        write_bool(&mut out, false); // lastDeathLocation absent
+        write_varint(&mut out, 0); // portalCooldown
+        write_varint(&mut out, 63); // seaLevel
+        write_bool(&mut out, false); // enforcesSecureChat
+        let _ = send_packet(&writer, id::PB_LOGIN, &out);
+    }
+    {
+        let mut out = Vec::new();
+        write_f32(&mut out, 20.0);
+        write_varint(&mut out, 20);
+        write_f32(&mut out, 20.0);
+        let _ = send_packet(&writer, id::PB_SET_HEALTH, &out);
+        let mut out = Vec::new();
+        write_varint(&mut out, 0);
+        let _ = send_packet(&writer, id::PB_SET_HELD_SLOT, &out);
+    }
+    // player position (teleport 1, absolute).
+    {
+        let mut out = Vec::new();
+        write_varint(&mut out, 1);
+        write_f64(&mut out, spawn.0);
+        write_f64(&mut out, spawn.1);
+        write_f64(&mut out, spawn.2);
+        write_f64(&mut out, 0.0);
+        write_f64(&mut out, 0.0);
+        write_f64(&mut out, 0.0);
+        write_f32(&mut out, sess.yaw);
+        write_f32(&mut out, sess.pitch);
+        write_varint(&mut out, 0);
+        let _ = send_packet(&writer, id::PB_PLAYER_POSITION, &out);
+    }
+    {
+        let mut out = Vec::new();
+        write_varint(&mut out, shared.view_distance);
+        let _ = send_packet(&writer, id::PB_CACHE_RADIUS, &out);
+    }
+    send_chunks_around(&shared, &writer, &mut sess);
+
+    // Welcome chat (also proves the channel).
+    {
+        let mut out = Vec::new();
+        text_component(&mut out, &format!("{} joined the game (Voxel Skeleton Java server)", name));
+        write_bool(&mut out, false);
+        let _ = send_packet(&writer, id::PB_SYSTEM_CHAT, &out);
+    }
+
+    // Play loop.
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
+    let mut last_recv = Instant::now();
+    let mut last_keepalive = Instant::now();
+    let mut keepalive_id: i64 = 0;
+    loop {
+        match read_packet(&mut stream) {
+            Ok(Some((pid, payload))) => {
+                last_recv = Instant::now();
+                let mut r = Reader::new(&payload);
+                match pid {
+                    x if x == id::PS_MOVE_POS as i32 => {
+                        if let (Some(x), Some(y), Some(z)) = (r.f64(), r.f64(), r.f64()) {
+                            sess.pos = (x, y, z);
+                            send_chunks_around(&shared, &writer, &mut sess);
+                        }
+                    }
+                    x if x == id::PS_MOVE_POS_ROT as i32 => {
+                        if let (Some(x), Some(y), Some(z), Some(yaw), Some(pitch)) =
+                            (r.f64(), r.f64(), r.f64(), r.f32(), r.f32())
+                        {
+                            sess.pos = (x, y, z);
+                            sess.yaw = yaw;
+                            sess.pitch = pitch;
+                            send_chunks_around(&shared, &writer, &mut sess);
+                        }
+                    }
+                    x if x == id::PS_MOVE_ROT as i32 => {
+                        if let (Some(yaw), Some(pitch)) = (r.f32(), r.f32()) {
+                            sess.yaw = yaw;
+                            sess.pitch = pitch;
+                        }
+                    }
+                    x if x == id::PS_PLAYER_ACTION as i32 => {
+                        let _action = r.varint();
+                        let pos = r.i64();
+                        let _face = r.u8();
+                        let seq = r.varint().unwrap_or(0);
+                        if let Some(pv) = pos {
+                            let (x, y, z) = decode_block_pos(pv);
+                            let iy = y + 64;
+                            if (0..CHUNK_Y as i32).contains(&iy) {
+                                let mut w = shared.world.lock().unwrap();
+                                w.set_block(x, iy, z, Block::Air);
+                                drop(w);
+                                let mut out = Vec::new();
+                                write_i64(&mut out, pv);
+                                write_varint(&mut out, vanilla_state(Block::Air) as i32);
+                                shared.broadcast(id::PB_BLOCK_UPDATE, &out);
+                                let mut out = Vec::new();
+                                write_varint(&mut out, seq);
+                                let _ = send_packet(&writer, id::PB_BLOCK_CHANGED_ACK, &out);
+                            }
+                        }
+                    }
+                    x if x == id::PS_USE_ITEM_ON as i32 => {
+                        let _hand = r.varint();
+                        let pv = r.i64();
+                        let face = r.varint().unwrap_or(1);
+                        if let Some(p) = pv {
+                            let (x, y, z) = decode_block_pos(p);
+                            let _ = r.f64();
+                            let _ = r.f64();
+                            let _ = r.f64();
+                            let _ = r.u8();
+                            let seq = r.varint().unwrap_or(0);
+                            let (dx, dy, dz) = face_offset(face);
+                            let (tx, ty, tz) = (x + dx, y + dy, z + dz);
+                            let iy = ty + 64;
+                            if (0..CHUNK_Y as i32).contains(&iy) {
+                                let mut placed = false;
+                                {
+                                    let mut w = shared.world.lock().unwrap();
+                                    if w.get_block(tx, iy, tz) == Block::Air {
+                                        w.set_block(tx, iy, tz, Block::Stone);
+                                        placed = true;
+                                    }
+                                }
+                                if placed {
+                                    let tpv: i64 = (((tx as i64) & 0x3ff_ffff) << 38)
+                                        | (((tz as i64) & 0x3ff_ffff) << 12)
+                                        | ((ty as i64) & 0xfff);
+                                    let mut out = Vec::new();
+                                    write_i64(&mut out, tpv);
+                                    write_varint(&mut out, vanilla_state(Block::Stone) as i32);
+                                    shared.broadcast(id::PB_BLOCK_UPDATE, &out);
+                                }
+                                let mut out = Vec::new();
+                                write_varint(&mut out, seq);
+                                let _ = send_packet(&writer, id::PB_BLOCK_CHANGED_ACK, &out);
+                            }
+                        }
+                    }
+                    x if x == id::PS_CHAT as i32 => {
+                        if let Some(msg) = r.string() {
+                            let line = format!("<{}> {}", sess.name, msg.chars().take(200).collect::<String>());
+                            let mut out = Vec::new();
+                            text_component(&mut out, &line);
+                            write_bool(&mut out, false);
+                            shared.broadcast(id::PB_SYSTEM_CHAT, &out);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Ok(None) => break,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                if last_keepalive.elapsed() >= Duration::from_secs(15) {
+                    keepalive_id = SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .map(|d| d.as_millis() as i64)
+                        .unwrap_or(0);
+                    let mut out = Vec::new();
+                    write_i64(&mut out, keepalive_id);
+                    if send_packet(&writer, id::PB_KEEP_ALIVE, &out).is_err() {
+                        break;
+                    }
+                    last_keepalive = Instant::now();
+                }
+                if last_recv.elapsed() > Duration::from_secs(45) {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+
+    shared.online.fetch_sub(1, Ordering::SeqCst);
+    shared
+        .clients
+        .lock()
+        .unwrap()
+        .retain(|c| !Arc::ptr_eq(c, &writer));
+    Ok(())
+}
+
+/// Blocking Java-protocol server loop (dedicated binary + game host).
+pub fn run_server(seed: u64, port: u16, view_distance: i32) -> io::Result<()> {
+    let listener = TcpListener::bind(("0.0.0.0", port))?;
+    let shared = Arc::new(Shared {
+        world: Mutex::new(World::new(seed)),
+        clients: Mutex::new(Vec::new()),
+        next_entity: AtomicI32::new(1),
+        online: AtomicUsize::new(0),
+        seed,
+        view_distance: view_distance.clamp(1, 8),
+    });
+    eprintln!(
+        "voxel-server (Java protocol {PROTOCOL_VERSION}) listening on 0.0.0.0:{port} seed={seed}"
+    );
+    for stream in listener.incoming() {
+        match stream {
+            Ok(s) => {
+                let sh = shared.clone();
+                std::thread::spawn(move || {
+                    let _ = handle_connection(s, sh);
+                });
+            }
+            Err(_) => continue,
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn varint_roundtrip() {
+        for v in [0i32, 1, 127, 128, 255, 300, -1, -64, 123456789, i32::MIN, i32::MAX] {
+            let mut buf = Vec::new();
+            write_varint(&mut buf, v);
+            let mut r = Reader::new(&buf);
+            assert_eq!(r.varint(), Some(v), "varint {v}");
+        }
+    }
+
+    #[test]
+    fn block_pos_roundtrip() {
+        for (x, y, z) in [(0, 64, 0), (-128, -59, 300), (8388607, 2047, -8388608), (-1, 0, -1)] {
+            let v: i64 = (((x as i64) & 0x3ff_ffff) << 38)
+                | (((z as i64) & 0x3ff_ffff) << 12)
+                | ((y as i64) & 0xfff);
+            assert_eq!(decode_block_pos(v), (x, y, z));
+        }
+    }
+
+    #[test]
+    fn vanilla_states_cover_blocks() {
+        assert_eq!(VANILLA_STATE_BY_BLOCK_ID.len(), 235);
+        assert_eq!(vanilla_state(Block::Air), 0);
+        assert_eq!(vanilla_state(Block::Stone), 1);
+        assert_eq!(vanilla_state(Block::Bedrock), 85);
+    }
+
+    #[test]
+    fn pack_values_literals() {
+        let longs = pack_values(&[1, 2, 3, 3], 2);
+        assert_eq!(longs.len(), 1);
+        assert_eq!(longs[0] as u64, 0b11_11_10_01);
+        // straddle: value at offset 63 with 2 bits
+        let mut vs = vec![0u32; 33];
+        vs[32] = 3; // bitpos 64 -> word1 offset0
+        let longs = pack_values(&vs, 2);
+        assert_eq!(longs.len(), 2);
+        assert_eq!(longs[1] as u64, 3);
+    }
+}

@@ -9,6 +9,8 @@ pub mod entity;
 pub mod features;
 pub mod font_ttf;
 pub mod inventory;
+pub mod javaproto;
+pub mod javaproto_data;
 pub mod javarandom;
 pub mod mesher;
 pub mod model;
