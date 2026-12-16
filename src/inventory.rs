@@ -316,6 +316,10 @@ impl Item {
             "minecraft:deepslate_emerald_ore" => Some(Item::Block(Block::DeepslateEmeraldOre)),
             "minecraft:infested_stone" => Some(Item::Block(Block::InfestedStone)),
             "minecraft:infested_deepslate" => Some(Item::Block(Block::InfestedDeepslate)),
+            "minecraft:dark_oak_planks" => Some(Item::Block(Block::DarkOakPlanks)),
+            "minecraft:dark_oak_fence" => Some(Item::Block(Block::DarkOakFence)),
+            "minecraft:rail" => Some(Item::Block(Block::Rail)),
+            "minecraft:cobweb" => Some(Item::Block(Block::Cobweb)),
             "minecraft:deepslate_iron_ore" => Some(Item::Block(Block::DeepslateIronOre)),
             "minecraft:raw_iron_block" => Some(Item::Block(Block::RawIronBlock)),
             "minecraft:raw_copper_block" => Some(Item::Block(Block::RawCopperBlock)),
@@ -867,6 +871,7 @@ impl Item {
                 | Block::OakSlab
                 | Block::OakSlabTop
                 | Block::OakFence
+                | Block::DarkOakFence
                 | Block::BirchFence
                 | Block::SpruceFence
                 | Block::OakDoorLower
@@ -920,6 +925,7 @@ impl Item {
                 | Block::OakSlab
                 | Block::OakSlabTop
                 | Block::OakFence
+                | Block::DarkOakFence
                 | Block::BirchFence
                 | Block::SpruceFence
                 | Block::OakDoorLower
@@ -973,6 +979,7 @@ impl Item {
                 | Block::OakSlab
                 | Block::OakSlabTop
                 | Block::OakFence
+                | Block::DarkOakFence
                 | Block::BirchFence
                 | Block::SpruceFence
                 | Block::OakDoorLower
@@ -1253,6 +1260,7 @@ impl Item {
                 | Block::OakSlab
                 | Block::OakSlabTop
                 | Block::OakFence
+                | Block::DarkOakFence
                 | Block::BirchFence
                 | Block::SpruceFence
                 | Block::OakDoorLower
@@ -1453,6 +1461,8 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         }
         Block::InfestedStone => vec![Item::Block(Block::InfestedStone)],
         Block::InfestedDeepslate => vec![Item::Block(Block::InfestedDeepslate)],
+        Block::Rail => vec![Item::Block(Block::Rail)],
+        Block::Cobweb => Vec::new(),
         // v0.13 batch: stone-like blocks need the correct tool (pickaxe);
         // the rest drop themselves by hand. Glowstone dust / clay balls /
         // flint from gravel and ice->water are deferred (no such items yet).
@@ -1495,6 +1505,7 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         Block::JungleLog
         | Block::JungleWood
         | Block::JunglePlanks
+        | Block::DarkOakPlanks
         | Block::JungleStairsNorth
         | Block::JungleStairsSouth
         | Block::JungleStairsWest
@@ -1533,6 +1544,7 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::OakSlab
         | Block::OakSlabTop
         | Block::OakFence
+        | Block::DarkOakFence
         | Block::BirchFence
         | Block::SpruceFence
         | Block::OakDoorLower

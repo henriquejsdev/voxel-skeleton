@@ -21,6 +21,7 @@ pub mod raycast;
 pub mod resourcepack;
 pub mod rng;
 pub mod save;
+pub mod structures;
 pub mod survival;
 pub mod surface;
 pub mod surface_data;

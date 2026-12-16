@@ -291,6 +291,10 @@ pub enum Block {
     DeepslateEmeraldOre,
     InfestedStone,
     InfestedDeepslate,
+    DarkOakPlanks,
+    DarkOakFence,
+    Rail,
+    Cobweb,
 }
 
 /// 1:1 render layer of a block (Java `BlockRenderLayer`): drives which
@@ -544,6 +548,10 @@ impl Block {
             232 => Block::DeepslateEmeraldOre,
             233 => Block::InfestedStone,
             234 => Block::InfestedDeepslate,
+            235 => Block::DarkOakPlanks,
+            236 => Block::DarkOakFence,
+            237 => Block::Rail,
+            238 => Block::Cobweb,
             _ => Block::Air,
         }
     }
@@ -786,6 +794,10 @@ impl Block {
             Block::DeepslateEmeraldOre => 232,
             Block::InfestedStone => 233,
             Block::InfestedDeepslate => 234,
+            Block::DarkOakPlanks => 235,
+            Block::DarkOakFence => 236,
+            Block::Rail => 237,
+            Block::Cobweb => 238,
         }
     }
 
@@ -1027,6 +1039,10 @@ impl Block {
             Block::DeepslateEmeraldOre => "deepslate_emerald_ore",
             Block::InfestedStone => "infested_stone",
             Block::InfestedDeepslate => "infested_deepslate",
+            Block::DarkOakPlanks => "dark_oak_planks",
+            Block::DarkOakFence => "dark_oak_fence",
+            Block::Rail => "rail",
+            Block::Cobweb => "cobweb",
         }
     }
 
@@ -1262,6 +1278,10 @@ impl Block {
             Block::DeepslateEmeraldOre => "minecraft:deepslate_emerald_ore",
             Block::InfestedStone => "minecraft:infested_stone",
             Block::InfestedDeepslate => "minecraft:infested_deepslate",
+            Block::DarkOakPlanks => "minecraft:dark_oak_planks",
+            Block::DarkOakFence => "minecraft:dark_oak_fence",
+            Block::Rail => "minecraft:rail",
+            Block::Cobweb => "minecraft:cobweb",
         }
     }
 
@@ -1316,6 +1336,9 @@ impl Block {
                 | Block::OakFence
                 | Block::BirchFence
                 | Block::SpruceFence
+                | Block::DarkOakFence
+                | Block::Rail
+                | Block::Cobweb
                 | Block::CobblestoneWall
                 | Block::OakDoorLower
                 | Block::OakDoorUpper
@@ -2083,7 +2106,8 @@ impl Block {
     pub fn is_fence_like(self) -> bool {
         matches!(
             self,
-            Block::OakFence | Block::BirchFence | Block::SpruceFence | Block::CobblestoneWall
+            Block::OakFence | Block::BirchFence | Block::SpruceFence | Block::DarkOakFence
+                | Block::CobblestoneWall
         )
     }
 
@@ -2109,6 +2133,7 @@ impl Block {
                     | Block::OakFence
                     | Block::BirchFence
                     | Block::SpruceFence
+                    | Block::DarkOakFence
                     | Block::CobblestoneWall
                 | Block::JungleSlab
                 | Block::JungleSlabTop
@@ -2301,6 +2326,10 @@ impl Block {
             Block::DeepslateEmeraldOre => 3.0,
             Block::InfestedStone => 1.5,
             Block::InfestedDeepslate => 3.0,
+            Block::DarkOakPlanks => 2.0,
+            Block::DarkOakFence => 2.0,
+            Block::Rail => 0.7,
+            Block::Cobweb => 4.0,
             Block::Bedrock => -1.0,
             Block::Cobblestone => 2.0,
             Block::CraftingTable => 2.5,
@@ -2571,6 +2600,10 @@ impl Block {
             Block::DeepslateEmeraldOre => 251,
             Block::InfestedStone => 252,
             Block::InfestedDeepslate => 253,
+            Block::DarkOakPlanks => 254,
+            Block::DarkOakFence => 255,
+            Block::Rail => 256,
+            Block::Cobweb => 257,
             Block::Bedrock => 11,
             Block::Cobblestone => 12,
             Block::CraftingTable => match face {
@@ -2935,7 +2968,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 146] = [
+pub const ALL_PLACEABLE: [Block; 150] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -3083,6 +3116,10 @@ pub const ALL_PLACEABLE: [Block; 146] = [
     Block::DeepslateEmeraldOre,
     Block::InfestedStone,
     Block::InfestedDeepslate,
+    Block::DarkOakPlanks,
+    Block::DarkOakFence,
+    Block::Rail,
+    Block::Cobweb,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -3101,7 +3138,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 235] = [
+    const ALL: [Block; 239] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -3337,6 +3374,10 @@ mod tests {
         Block::DeepslateEmeraldOre,
         Block::InfestedStone,
         Block::InfestedDeepslate,
+        Block::DarkOakPlanks,
+        Block::DarkOakFence,
+        Block::Rail,
+        Block::Cobweb,
     ];
 
     #[test]
@@ -3345,7 +3386,7 @@ mod tests {
             assert_eq!(b.id(), i as u16, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(235), Block::Air);
+        assert_eq!(Block::from_id(239), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 

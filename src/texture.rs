@@ -387,10 +387,10 @@ pub const TILE_PATHS: [Option<&'static str>; 512] = [
     Some("block/deepslate_emerald_ore.png"),
     Some("block/infested_stone.png"),
     Some("block/infested_deepslate.png"),
-    None,
-    None,
-    None,
-    None,
+    Some("block/dark_oak_planks.png"),
+    Some("block/dark_oak_fence.png"),
+    Some("block/rail.png"),
+    Some("block/cobweb.png"),
     None,
     None,
     None,
@@ -2472,6 +2472,24 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
         251 => deepslate_ore_pixel(seed, tile, x, y, n, [45, 200, 105]),
         252 => ore_pixel(seed, tile, x, y, n, [96, 90, 78]), // infested stone: cracked speckles
         253 => deepslate_ore_pixel(seed, tile, x, y, n, [44, 44, 54]), // infested deepslate
+        254 => { // dark oak planks: deep brown boards
+            let d = jitter(n, 8);
+            if y % 4 == 3 { rgb(52 + d, 36 + d, 22 + d, 255) } else { rgb(84 + d, 62 + d, 38 + d, 255) }
+        }
+        255 => { // dark oak fence: dark post on transparency
+            let d = jitter(n, 8);
+            if (6..=9).contains(&x) || (3..=12).contains(&x) && (7..=9).contains(&y) { rgb(84 + d, 62 + d, 38 + d, 255) } else { rgb(0, 0, 0, 0) }
+        }
+        256 => { // rail: steel strips + ties on transparency
+            if x % 4 == 0 { rgb(96, 78, 58, 255) }
+            else if x == 3 || x == 12 || y == 3 || y == 12 { rgb(190, 190, 190, 255) }
+            else { rgb(0, 0, 0, 0) }
+        }
+        257 => { // cobweb: white wisps on transparency
+            let d = jitter(n, 10);
+            let diag = (x + y) % 4 == 0 || (x as i32 - y as i32).abs() % 5 == 0;
+            if diag && hash_pixel(seed, tile + 7, x / 2, y / 2) % 4 != 0 { rgb(235 + d, 235 + d, 235 + d, 255) } else { rgb(0, 0, 0, 0) }
+        }
         _ => [255, 0, 255, 255],
     }
 }
@@ -3628,10 +3646,10 @@ mod tests {
             Some("block/deepslate_emerald_ore.png"),
             Some("block/infested_stone.png"),
             Some("block/infested_deepslate.png"),
-            None,
-            None,
-            None,
-            None,
+            Some("block/dark_oak_planks.png"),
+            Some("block/dark_oak_fence.png"),
+            Some("block/rail.png"),
+            Some("block/cobweb.png"),
             None,
             None,
             None,

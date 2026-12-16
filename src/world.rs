@@ -790,6 +790,18 @@ impl World {
     /// External-chunk mode for Java-protocol client sessions
     /// (beta.6.6): generation yields empty chunks; the server
     /// stream owns the terrain.
+    pub fn seed_i64(&self) -> i64 {
+        self.seed as i64
+    }
+
+    /// Density-air probe in Java coordinates (structures screening).
+    pub fn is_air_density(&self, x: i32, y: i32, z: i32) -> bool {
+        if !(-64..=319).contains(&y) {
+            return true;
+        }
+        self.density.final_density(x, y, z) <= 0.0
+    }
+
     pub fn set_external(&mut self, external: bool) {
         self.external = external;
     }
@@ -2127,6 +2139,8 @@ impl World {
             let idx = lx * CHUNK_Z + lz;
             col_cf[idx].biome_at_depth(crate::climate::depth_at(y_java, col_off[idx]))
         });
+        // Mineshafts (beta.6.8, jar structure step after surface):
+        crate::structures::decorate(&mut chunk, self, cx, cz);
 
         // Trees per biome (report §7.4): deterministic per world column,
         // margin 2 from the chunk border, surface checked against the

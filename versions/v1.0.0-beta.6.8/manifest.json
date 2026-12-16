@@ -1,0 +1,54 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.6.8",
+    "previous_version": "1.0.0-beta.6.7",
+    "snapshot_date": "2026-12-16",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "BF1D6A9A22BBFBC1A7610B6E9E7B7A8615F79C3281FC3314ED99CD782692B735",
+        "bytes": 31893479,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "E776E3A15105A6070A29FBE8E7B9F37EBC1B465C0DFA3D22F84BE71C116CB158",
+                "bytes": 13107844
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Mineshafts do jar 1.21.11 (beta.6.8, src/structures.rs transcrito de fht/fhs/fgl/fgj/fgv via CFR): placement random_spread spacing 1 salt 0 frequency 0.004 legacy_type_3 (WorldgenRandom.c), pick normal/mesa por peso com gates de bioma has_structure, sala raiz em y=50, corredores (continuacao 50% + branches laterais a cada 5, piso de tabuas, suportes de cerca com vigas, trilhos 1/3, teias, baus ocasionais 1%), cruzamentos 5x5 (altos com andares), pocos de caverna descendo; screening por densidade (peca encostando em ar e pulada); predicado de substituicao protege tabuas/cercas/bedrock.",
+        "Blocos novos: dark oak planks, dark oak fence, rail, cobweb (tiles procedurais, shapes de cerca/trilho fatiados existentes, drops proprios)."
+    ],
+    "mechanics_note": "Empilha beta.6.7 (menu Java) e anteriores. Mesa usa Y=50 (sem o ajuste de altura do jar); loot tables e spawner de corredor-aranha nao implementados (bau vazio).",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 418,
+        "bin": 184,
+        "total": 602
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Testes de estruturas: starts em 32x32 chunks @1337 >=1 (medido 1), arvore com 115 pecas, sala raiz cavada (297 celulas de ar). Mineracao de integracao nas suites completas."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe nas versoes da pasta"
+    },
+    "scope_notes": [
+        "Clean-room: algoritmo transcrito das classes do jar cliente 1.21.11 via CFR (fht/fhs*/fgl/fgj/evp/ffg/ffs); placement/biomas dos JSONs do mc-jar."
+    ],
+    "known_limitations": [
+        "Sem loot tables (baus vazios), sem spawner de aranha, ajuste de altura mesa aproximado, stream de geracao por seed de decoracao aproximada (distribuicao fiel, sequencia nao identica)."
+    ],
+    "roadmap": [
+        "villages (jigsaw), features restantes (geodos/liquen/dripstone), seeds por fork nomeado MD5, GL nativo, auth online + entidades Java"
+    ]
+}
