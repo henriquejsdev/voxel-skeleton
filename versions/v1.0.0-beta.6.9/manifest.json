@@ -1,0 +1,54 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.6.9",
+    "previous_version": "1.0.0-beta.6.8",
+    "snapshot_date": "2026-12-16",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "F863F8B798B5FC646DFE7A600AF15DFF0EC8D985C67FCE73EABC6FBCA58241DF",
+        "bytes": 31906768,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "5C7331B903ECBA3D97F733E1F0A6ADA634A3F1A61FBEE5F4EAE5E1CC35528C00",
+                "bytes": 13122022
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Micro-features de caverna do jar 1.21.11 (beta.6.9, src/features.rs): glow lichen (multiface growth eyp: count uniforme 104..157/chunk abaixo do ocean floor -13, espalha com chance 0.5 ate 20 celulas em paredes/tetos de pedra/dripstone/calcite/tufa/deepslate), dripstone clusters (exq: count 48..96 no bioma dripstone_caves, viés de borda, altura por clamp normal com desvio do centro, camada de dripstone block, colunas pointed com split piso-teto), large dripstone (eyn: count 10..48, colunas conicas floor/ceiling com curva de vento exr.a, raio 3..min(19, altura*0.33), bluntness amostrada), pointed dripstone avulso (eyt: ~192..256 x1..5 tries, altura 1 ou 2 com 20%).",
+        "Blocos novos: glow_lichen e pointed_dripstone (tiles procedurais; glow lichen sem emissao de luz ate o relight de blocos existir)."
+    ],
+    "mechanics_note": "Empilha beta.6.8 (mineshafts) e anteriores. Streams de RNG por feature via hash64 (distribuicoes fieis).",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 420,
+        "bin": 184,
+        "total": 604
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Testes sinteticos: lichen gruda/espalha em parede de bolso de caverna; cluster gera dripstone+pointed em shaft; suites completas verdes."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Clean-room: algoritmos transcritos das classes do jar cliente 1.21.11 via CFR (eyp/exq/eyn/eyt/eug/exr); configs dos JSONs do mc-jar."
+    ],
+    "known_limitations": [
+        "Formas simplificadas (lichen/pointed como cubos), sem emissao de luz do lichen, validacao de circulo do large dripstone aproximada, spread do lichen por BFS em vez de walks retas do jar."
+    ],
+    "roadmap": [
+        "villages (jigsaw + templates NBT do mc-jar), geodos de ametista, seeds por fork nomeado MD5, GL nativo, auth online + entidades Java"
+    ]
+}

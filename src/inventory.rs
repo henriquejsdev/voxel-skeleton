@@ -320,6 +320,8 @@ impl Item {
             "minecraft:dark_oak_fence" => Some(Item::Block(Block::DarkOakFence)),
             "minecraft:rail" => Some(Item::Block(Block::Rail)),
             "minecraft:cobweb" => Some(Item::Block(Block::Cobweb)),
+            "minecraft:glow_lichen" => Some(Item::Block(Block::GlowLichen)),
+            "minecraft:pointed_dripstone" => Some(Item::Block(Block::PointedDripstone)),
             "minecraft:deepslate_iron_ore" => Some(Item::Block(Block::DeepslateIronOre)),
             "minecraft:raw_iron_block" => Some(Item::Block(Block::RawIronBlock)),
             "minecraft:raw_copper_block" => Some(Item::Block(Block::RawCopperBlock)),
@@ -1463,6 +1465,8 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         Block::InfestedDeepslate => vec![Item::Block(Block::InfestedDeepslate)],
         Block::Rail => vec![Item::Block(Block::Rail)],
         Block::Cobweb => Vec::new(),
+        Block::GlowLichen => Vec::new(),
+        Block::PointedDripstone => vec![Item::Block(Block::PointedDripstone)],
         // v0.13 batch: stone-like blocks need the correct tool (pickaxe);
         // the rest drop themselves by hand. Glowstone dust / clay balls /
         // flint from gravel and ice->water are deferred (no such items yet).

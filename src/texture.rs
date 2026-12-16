@@ -391,8 +391,8 @@ pub const TILE_PATHS: [Option<&'static str>; 512] = [
     Some("block/dark_oak_fence.png"),
     Some("block/rail.png"),
     Some("block/cobweb.png"),
-    None,
-    None,
+    Some("block/glow_lichen.png"),
+    Some("block/pointed_dripstone.png"),
     None,
     None,
     None,
@@ -2490,6 +2490,15 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
             let diag = (x + y) % 4 == 0 || (x as i32 - y as i32).abs() % 5 == 0;
             if diag && hash_pixel(seed, tile + 7, x / 2, y / 2) % 4 != 0 { rgb(235 + d, 235 + d, 235 + d, 255) } else { rgb(0, 0, 0, 0) }
         }
+        258 => { // glow lichen: dark patch, luminous green flecks
+            let cell = hash_pixel(seed, tile + 100, x / 2, y / 2);
+            let d = jitter(n, 8);
+            if cell % 3 == 0 { rgb(120 + d, 220 + d, 160 + d, 255) } else { rgb(52 + d, 78 + d, 52 + d, 255) }
+        }
+        259 => { // pointed dripstone: tan stone, vertical streaks
+            let d = jitter(n, 8) + jitter(hash_pixel(seed, tile + 100, x, 0), 10);
+            if x % 4 == 0 { rgb(96 + d, 82 + d, 66 + d, 255) } else { rgb(146 + d, 128 + d, 104 + d, 255) }
+        }
         _ => [255, 0, 255, 255],
     }
 }
@@ -3650,8 +3659,8 @@ mod tests {
             Some("block/dark_oak_fence.png"),
             Some("block/rail.png"),
             Some("block/cobweb.png"),
-            None,
-            None,
+            Some("block/glow_lichen.png"),
+            Some("block/pointed_dripstone.png"),
             None,
             None,
             None,

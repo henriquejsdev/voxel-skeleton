@@ -295,6 +295,8 @@ pub enum Block {
     DarkOakFence,
     Rail,
     Cobweb,
+    GlowLichen,
+    PointedDripstone,
 }
 
 /// 1:1 render layer of a block (Java `BlockRenderLayer`): drives which
@@ -552,6 +554,8 @@ impl Block {
             236 => Block::DarkOakFence,
             237 => Block::Rail,
             238 => Block::Cobweb,
+            239 => Block::GlowLichen,
+            240 => Block::PointedDripstone,
             _ => Block::Air,
         }
     }
@@ -798,6 +802,8 @@ impl Block {
             Block::DarkOakFence => 236,
             Block::Rail => 237,
             Block::Cobweb => 238,
+            Block::GlowLichen => 239,
+            Block::PointedDripstone => 240,
         }
     }
 
@@ -1043,6 +1049,8 @@ impl Block {
             Block::DarkOakFence => "dark_oak_fence",
             Block::Rail => "rail",
             Block::Cobweb => "cobweb",
+            Block::GlowLichen => "glow_lichen",
+            Block::PointedDripstone => "pointed_dripstone",
         }
     }
 
@@ -1282,6 +1290,8 @@ impl Block {
             Block::DarkOakFence => "minecraft:dark_oak_fence",
             Block::Rail => "minecraft:rail",
             Block::Cobweb => "minecraft:cobweb",
+            Block::GlowLichen => "minecraft:glow_lichen",
+            Block::PointedDripstone => "minecraft:pointed_dripstone",
         }
     }
 
@@ -1339,6 +1349,8 @@ impl Block {
                 | Block::DarkOakFence
                 | Block::Rail
                 | Block::Cobweb
+                | Block::GlowLichen
+                | Block::PointedDripstone
                 | Block::CobblestoneWall
                 | Block::OakDoorLower
                 | Block::OakDoorUpper
@@ -2330,6 +2342,8 @@ impl Block {
             Block::DarkOakFence => 2.0,
             Block::Rail => 0.7,
             Block::Cobweb => 4.0,
+            Block::GlowLichen => 0.2,
+            Block::PointedDripstone => 0.0,
             Block::Bedrock => -1.0,
             Block::Cobblestone => 2.0,
             Block::CraftingTable => 2.5,
@@ -2604,6 +2618,8 @@ impl Block {
             Block::DarkOakFence => 255,
             Block::Rail => 256,
             Block::Cobweb => 257,
+            Block::GlowLichen => 258,
+            Block::PointedDripstone => 259,
             Block::Bedrock => 11,
             Block::Cobblestone => 12,
             Block::CraftingTable => match face {
@@ -2968,7 +2984,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 150] = [
+pub const ALL_PLACEABLE: [Block; 152] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -3120,6 +3136,8 @@ pub const ALL_PLACEABLE: [Block; 150] = [
     Block::DarkOakFence,
     Block::Rail,
     Block::Cobweb,
+    Block::GlowLichen,
+    Block::PointedDripstone,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -3138,7 +3156,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 239] = [
+    const ALL: [Block; 241] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -3378,6 +3396,8 @@ mod tests {
         Block::DarkOakFence,
         Block::Rail,
         Block::Cobweb,
+        Block::GlowLichen,
+        Block::PointedDripstone,
     ];
 
     #[test]
@@ -3386,7 +3406,7 @@ mod tests {
             assert_eq!(b.id(), i as u16, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(239), Block::Air);
+        assert_eq!(Block::from_id(241), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 

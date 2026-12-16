@@ -574,6 +574,452 @@ const SPRING_LAVA_VALID: &[Block] = &[
 ];
 const SPRING_LAVA_FROZEN_VALID: &[Block] = &[Block::SnowBlock, Block::PowderSnow, Block::PackedIce];
 
+
+// --- Cave micro-features (beta.6.9, jar eyp/exq/eyn/eyt) -------------
+
+fn air_like(b: Block) -> bool {
+    matches!(
+        b,
+        Block::Air
+            | Block::Water
+            | Block::Lava
+            | Block::Fire
+            | Block::Cobweb
+            | Block::GlowLichen
+            | Block::PointedDripstone
+            | Block::Rail
+    )
+}
+
+fn clamped_map_f(v: f64, min: f64, max: f64, out_min: f64, out_max: f64) -> f64 {
+    let t = ((v - min) / (max - min).max(f64::EPSILON)).clamp(0.0, 1.0);
+    out_min + t * (out_max - out_min)
+}
+
+fn clamp_normal_f(rng: &mut SplitMixRng, mean: f64, dev: f64, min: f64, max: f64) -> f64 {
+    let g = (rng.next_f64() + rng.next_f64() + rng.next_f64() - 1.5) * 2.0;
+    (mean + g * dev).clamp(min, max)
+}
+
+fn uniform_int(rng: &mut SplitMixRng, min: i32, max: i32) -> i32 {
+    sample_inclusive(rng, min, max)
+}
+
+fn uniform_f(rng: &mut SplitMixRng, min: f64, max_exclusive: f64) -> f64 {
+    min + rng.next_f64() * (max_exclusive - min)
+}
+
+const LICHEN_HOSTS: &[Block] = &[
+    Block::Stone,
+    Block::Andesite,
+    Block::Diorite,
+    Block::Granite,
+    Block::DripstoneBlock,
+    Block::Calcite,
+    Block::Tuff,
+    Block::Deepslate,
+];
+
+fn lichen_attachable(chunk: &Chunk, x: i32, y: i32, z: i32) -> bool {
+    let Some(b) = get(chunk, x, y, z) else { return false };
+    if !air_like(b) {
+        return false;
+    }
+    // Wall (horizontal neighbor) or ceiling (block above); never floor.
+    for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0)] {
+        if let Some(nb) = get(chunk, x + dx, y + dy, z + dz) {
+            if LICHEN_HOSTS.contains(&nb) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Jar multiface growth approximated as a spreading walk (jar walks
+/// straight lines; BFS patches read the same underground).
+fn place_lichen(chunk: &mut Chunk, rng: &mut SplitMixRng, ox: i32, oy: i32, oz: i32) {
+    let mut seen: std::collections::HashSet<(i32, i32, i32)> = std::collections::HashSet::new();
+    let mut stack: Vec<(i32, i32, i32, i32)> = Vec::new();
+    stack.push((ox, oy, oz, 0));
+    seen.insert((ox, oy, oz));
+    while let Some((x, y, z, d)) = stack.pop() {
+        if lichen_attachable(chunk, x, y, z) {
+            set(chunk, x, y, z, Block::GlowLichen);
+        }
+        if d >= 20 {
+            continue;
+        }
+        let mut dirs = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)];
+        for i in (1..dirs.len()).rev() {
+            let j = rng.next_int_bound((i + 1) as u32) as usize;
+            dirs.swap(i, j);
+        }
+        for (dx, dy, dz) in dirs {
+            if rng.next_f32() >= 0.5 {
+                continue;
+            }
+            let np = (x + dx, y + dy, z + dz);
+            if seen.insert(np) {
+                stack.push((np.0, np.1, np.2, d + 1));
+            }
+        }
+    }
+}
+
+fn cave_floor_ceil(
+    chunk: &Chunk,
+    x: i32,
+    y: i32,
+    z: i32,
+    range: i32,
+) -> (Option<i32>, Option<i32>) {
+    // Returns (floor_top_air_y, ceiling_bottom_air_y): first air-like
+    // cell above the floor solid / below the ceiling solid.
+    let air_at = |yy: i32| -> bool {
+        match get(chunk, x, yy, z) {
+            Some(b) => air_like(b),
+            None => false,
+        }
+    };
+    if !air_at(y) {
+        return (None, None);
+    }
+    let mut floor = None;
+    let mut yy = y;
+    while yy > y - range {
+        if !air_at(yy - 1) {
+            floor = Some(yy);
+            break;
+        }
+        yy -= 1;
+    }
+    let mut ceil = None;
+    let mut yy = y;
+    while yy < y + range {
+        if !air_at(yy + 1) {
+            ceil = Some(yy);
+            break;
+        }
+        yy += 1;
+    }
+    (floor, ceil)
+}
+
+fn dripstone_height(
+    rng: &mut SplitMixRng,
+    dx: i32,
+    dz: i32,
+    bias: f64,
+    max_h: i32,
+) -> i32 {
+    if rng.next_f32() as f64 > bias {
+        return 0;
+    }
+    let dist = (dx.abs() + dz.abs()) as f64;
+    let mean = clamped_map_f(dist, 0.0, 8.0, max_h as f64 / 2.0, 0.0);
+    clamp_normal_f(rng, mean, 3.0, 0.0, max_h as f64) as i32
+}
+
+fn place_dripstone_block_layer(
+    chunk: &mut Chunk,
+    x: i32,
+    mut y: i32,
+    z: i32,
+    thickness: i32,
+    up: bool,
+) {
+    for _ in 0..thickness {
+        match get(chunk, x, y, z) {
+            Some(b) if air_like(b) => set(chunk, x, y, z, Block::DripstoneBlock),
+            _ => return,
+        }
+        y += if up { 1 } else { -1 };
+    }
+}
+
+fn place_pointed_column(
+    chunk: &mut Chunk,
+    x: i32,
+    mut y: i32,
+    z: i32,
+    dir_y: i32,
+    height: i32,
+) {
+    for _ in 0..height {
+        match get(chunk, x, y, z) {
+            Some(b) if air_like(b) => set(chunk, x, y, z, Block::PointedDripstone),
+            _ => return,
+        }
+        y += dir_y;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn place_cluster_column(
+    chunk: &mut Chunk,
+    rng: &mut SplitMixRng,
+    ox: i32,
+    oy: i32,
+    oz: i32,
+    dx: i32,
+    dz: i32,
+    wetness: f64,
+    bias: f64,
+    max_h: i32,
+    cache: &mut std::collections::HashMap<(i32, i32, i32), (Option<i32>, Option<i32>)>,
+) {
+    let key = (ox, oy, oz);
+    let (floor_top, ceil_bot) = *cache
+        .entry(key)
+        .or_insert_with(|| cave_floor_ceil(chunk, ox, oy, oz, 12));
+    if floor_top.is_none() && ceil_bot.is_none() {
+        return;
+    }
+    let wet = rng.next_f32() as f64 >= wetness;
+    let mut ceil_bot = ceil_bot;
+    if wet {
+        if let Some(cy) = ceil_bot {
+            // Valid stalactite start (approx): ceiling cell solid,
+            // cell below not lava.
+            let below = get(chunk, ox, cy - 1, oz).unwrap_or(Block::Air);
+            if below != Block::Lava {
+                set(chunk, ox, cy, oz, Block::DripstoneBlock);
+                ceil_bot = Some(cy - 1);
+            }
+        }
+    }
+    let mut stalagmite_h = 0;
+    let mut stalagmite_base = 0;
+    if let Some(fy) = floor_top {
+        if rng.next_double() < bias && get(chunk, ox, fy - 1, oz) != Some(Block::Lava) {
+            let thickness = uniform_int(rng, 2, 4);
+            place_dripstone_block_layer(chunk, ox, fy, oz, thickness, true);
+            stalagmite_base = fy + thickness;
+            let max_h2 = match ceil_bot {
+                Some(cy) => max_h.min((fy - 1) - cy),
+                None => max_h,
+            };
+            stalagmite_h = dripstone_height(rng, dx, dz, bias, max_h2.max(0));
+        }
+    }
+    let mut stalactite_h = 0;
+    let mut stalactite_base = 0;
+    if let Some(cy) = ceil_bot {
+        if rng.next_double() < bias && get(chunk, ox, cy + 1, oz) != Some(Block::Lava) {
+            let thickness = uniform_int(rng, 2, 4);
+            place_dripstone_block_layer(chunk, ox, cy, oz, thickness, false);
+            stalactite_base = cy - thickness;
+            let max_h2 = match floor_top {
+                Some(fy) => max_h.min(fy - (cy + 1)),
+                None => max_h,
+            };
+            stalactite_h = dripstone_height(rng, dx, dz, bias, max_h2.max(0));
+        }
+    }
+    if let (Some(fy), Some(cy)) = (floor_top, ceil_bot) {
+        if fy - stalagmite_h <= cy + stalactite_h {
+            let lo = (fy - stalagmite_h).max(cy + 1);
+            let hi = (cy + stalactite_h).min(fy - 1);
+            if lo <= hi {
+                let split = lo + rng.next_int_bound((hi - lo + 1) as u32) as i32;
+                stalagmite_h = fy - split;
+                stalactite_h = split - cy;
+            }
+        }
+    }
+    let _wet_column = rng.next_boolean();
+    if stalagmite_h > 0 {
+        place_pointed_column(chunk, ox, stalagmite_base, oz, 1, stalagmite_h);
+    }
+    if stalactite_h > 0 {
+        place_pointed_column(chunk, ox, stalactite_base, oz, -1, stalactite_h);
+    }
+}
+
+fn place_dripstone_cluster(chunk: &mut Chunk, rng: &mut SplitMixRng, ox: i32, oy: i32, oz: i32) {
+    match get(chunk, ox, oy, oz) {
+        Some(b) if air_like(b) => {}
+        _ => return,
+    }
+    let max_h = uniform_int(rng, 3, 6);
+    let wetness = clamp_normal_f(rng, 0.1, 0.3, 0.1, 0.9);
+    let radius_x = uniform_int(rng, 2, 8);
+    let radius_z = uniform_int(rng, 2, 8);
+    let mut cache: std::collections::HashMap<(i32, i32, i32), (Option<i32>, Option<i32>)> =
+        std::collections::HashMap::new();
+    for dx in -radius_x..=radius_x {
+        for dz in -radius_z..=radius_z {
+            let edge = (radius_x - dx.abs()).min(radius_z - dz.abs());
+            let bias = clamped_map_f(edge as f64, 0.0, 3.0, 0.1, 1.0);
+            place_cluster_column(
+                chunk, rng, ox + dx, oy, oz + dz, dx, dz, wetness, bias, max_h, &mut cache,
+            );
+        }
+    }
+}
+
+fn large_column_len(dist: f64, radius: f64, bluntness: f64) -> i32 {
+    if radius <= 0.0 {
+        return 0;
+    }
+    let d = dist.max(0.3);
+    let x = d / radius * 0.384;
+    let v = 0.75 * x.powf(4.0 / 3.0) - x.powf(2.0 / 3.0) - (1.0 / 3.0) * x.ln();
+    let len = (v * bluntness).max(0.0) / 0.384 * radius;
+    len as i32
+}
+
+fn circle_air_ok(chunk: &Chunk, cx: i32, cy: i32, cz: i32, radius: i32) -> bool {
+    if radius <= 0 {
+        return true;
+    }
+    let step = 6.0 / radius as f64;
+    let mut a = 0.0f64;
+    while a < std::f64::consts::TAU {
+        let px = cx + (a.sin() * radius as f64) as i32;
+        let pz = cz + (a.cos() * radius as f64) as i32;
+        match get(chunk, px, cy, pz) {
+            Some(b) if air_like(b) => {}
+            _ => return false,
+        }
+        a += step;
+    }
+    true
+}
+
+fn place_large_column(
+    chunk: &mut Chunk,
+    rng: &mut SplitMixRng,
+    ox: i32,
+    oy: i32,
+    oz: i32,
+    radius: i32,
+    bluntness: f64,
+    stalactite: bool,
+    wind: Option<(f64, f64, i32)>, // (wx, wz, origin_y)
+) {
+    let dir_y = if stalactite { -1 } else { 1 };
+    for dx in -radius..=radius {
+        for dz in -radius..=radius {
+            let dist = ((dx * dx + dz * dz) as f64).sqrt();
+            if dist > radius as f64 {
+                continue;
+            }
+            let mut len = large_column_len(dist, radius as f64, bluntness);
+            if len <= 0 {
+                continue;
+            }
+            if rng.next_f32() < 0.2 {
+                len = (len as f64 * (0.8 + rng.next_f64() * 0.2)) as i32;
+            }
+            let mut placed_any = false;
+            for i in 0..len {
+                let yy = oy + dir_y * i;
+                let (wox, woz) = match wind {
+                    Some((wx, wz, oy0)) => {
+                        let s = (oy0 - yy) as f64;
+                        ((wx * s).floor() as i32, (wz * s).floor() as i32)
+                    }
+                    None => (0, 0),
+                };
+                let (px, pz) = (ox + dx + wox, oz + dz + woz);
+                match get(chunk, px, yy, pz) {
+                    Some(b) if air_like(b) => {
+                        let block = if i == len - 1 {
+                            Block::PointedDripstone
+                        } else {
+                            Block::DripstoneBlock
+                        };
+                        set(chunk, px, yy, pz, block);
+                        placed_any = true;
+                    }
+                    Some(b) if placed_any && is_solid(b) => break,
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+fn place_large_dripstone(chunk: &mut Chunk, rng: &mut SplitMixRng, ox: i32, oy: i32, oz: i32) {
+    match get(chunk, ox, oy, oz) {
+        Some(b) if air_like(b) => {}
+        _ => return,
+    }
+    let (floor_top, ceil_bot) = cave_floor_ceil(chunk, ox, oy, oz, 30);
+    let (Some(fy), Some(cy)) = (floor_top, ceil_bot) else { return };
+    let cave_height = cy - fy + 1;
+    if cave_height < 4 {
+        return;
+    }
+    let max_radius = (((cave_height as f32) * 0.33) as i32).clamp(3, 19);
+    let radius = uniform_int(rng, 3, max_radius);
+    let blunt_stalactite = uniform_f(rng, 0.3, 0.9);
+    let blunt_stalagmite = uniform_f(rng, 0.4, 1.0);
+    let wind_on = radius >= 4 && blunt_stalactite >= 0.6 && blunt_stalagmite >= 0.6;
+    let wind = if wind_on {
+        let speed = uniform_f(rng, 0.0, 0.3);
+        let ang = rng.next_f64() * std::f64::consts::PI;
+        Some((ang.sin() * speed, ang.cos() * speed, cy))
+    } else {
+        None
+    };
+    // Validation-lite: shrink radius until the origin circle is clear.
+    let (mut ox, mut oy, mut oz, mut r) = (ox, cy, oz, radius);
+    let mut tries = 0;
+    while r > 1 && tries < 6 && !circle_air_ok(chunk, ox, oy, oz, r) {
+        oy -= 1;
+        r /= 2;
+        tries += 1;
+    }
+    place_large_column(chunk, rng, ox, oy, oz, r, blunt_stalactite, true, wind);
+    let (mut ox2, mut oy2, mut oz2, mut r2) = (ox, fy, oz, radius);
+    let mut tries = 0;
+    while r2 > 1 && tries < 6 && !circle_air_ok(chunk, ox2, oy2, oz2, r2) {
+        oy2 += 1;
+        r2 /= 2;
+        tries += 1;
+    }
+    place_large_column(chunk, rng, ox2, oy2, oz2, r2, blunt_stalagmite, false, wind);
+}
+
+fn place_pointed_single(chunk: &mut Chunk, rng: &mut SplitMixRng, ox: i32, oy: i32, oz: i32) {
+    match get(chunk, ox, oy, oz) {
+        Some(b) if air_like(b) => {}
+        _ => return,
+    }
+    let solid_at = |yy: i32| -> bool {
+        match get(chunk, ox, yy, oz) {
+            Some(b) => !air_like(b),
+            None => false,
+        }
+    };
+    let above = solid_at(oy + 1);
+    let below = solid_at(oy - 1);
+    let dir_y = match (above, below) {
+        (true, true) => {
+            if rng.next_boolean() {
+                -1
+            } else {
+                1
+            }
+        }
+        (true, false) => -1,
+        (false, true) => 1,
+        (false, false) => return,
+    };
+    let mut height = 1;
+    if rng.next_f32() < 0.2 {
+        if let Some(b) = get(chunk, ox, oy + dir_y, oz) {
+            if air_like(b) {
+                height = 2;
+            }
+        }
+    }
+    place_pointed_column(chunk, ox, oy, oz, dir_y, height);
+}
+
 /// Decorate one freshly generated chunk (called after the surface
 /// pass, before trees, like the jar's feature steps): lava lakes,
 /// ore veins, then springs. Deterministic per (seed, chunk, feature)
@@ -715,6 +1161,65 @@ pub fn decorate(
             place_spring(chunk, lx, y, lz, Block::Lava, SPRING_LAVA_FROZEN_VALID, true, 4, 1);
         }
     }
+
+    // --- Cave micro-features (beta.6.9) ------------------------------
+    // Glow lichen: uniform count 104..157, underground (origin at
+    // least 13 below the ocean floor), all base biomes.
+    {
+        let mut rng = next_rng(&mut feat);
+        let tries = uniform_int(&mut rng, 104, 157);
+        for _ in 0..tries {
+            let lx = rng.next_int_bound(CHUNK_X as u32) as i32;
+            let lz = rng.next_int_bound(CHUNK_Z as u32) as i32;
+            let y = sample_inclusive(&mut rng, MIN_Y, 256);
+            let floor_java = col_h[lx as usize * CHUNK_Z + lz as usize] - 64;
+            if y > floor_java - 13 {
+                continue;
+            }
+            place_lichen(chunk, &mut rng, lx, y, lz);
+        }
+    }
+    // Dripstone cluster / large dripstone / pointed dripstone:
+    // dripstone_caves only.
+    {
+        let mut rng = next_rng(&mut feat);
+        let tries = uniform_int(&mut rng, 48, 96);
+        for _ in 0..tries {
+            let lx = rng.next_int_bound(CHUNK_X as u32) as i32;
+            let lz = rng.next_int_bound(CHUNK_Z as u32) as i32;
+            let y = sample_inclusive(&mut rng, MIN_Y, 256);
+            if biome_at(lx as usize, y, lz as usize) != "dripstone_caves" {
+                continue;
+            }
+            place_dripstone_cluster(chunk, &mut rng, lx, y, lz);
+        }
+    }
+    {
+        let mut rng = next_rng(&mut feat);
+        let tries = uniform_int(&mut rng, 10, 48);
+        for _ in 0..tries {
+            let lx = rng.next_int_bound(CHUNK_X as u32) as i32;
+            let lz = rng.next_int_bound(CHUNK_Z as u32) as i32;
+            let y = sample_inclusive(&mut rng, MIN_Y, 256);
+            if biome_at(lx as usize, y, lz as usize) != "dripstone_caves" {
+                continue;
+            }
+            place_large_dripstone(chunk, &mut rng, lx, y, lz);
+        }
+    }
+    {
+        let mut rng = next_rng(&mut feat);
+        let tries = uniform_int(&mut rng, 192, 256) * uniform_int(&mut rng, 1, 5);
+        for _ in 0..tries {
+            let lx = rng.next_int_bound(CHUNK_X as u32) as i32;
+            let lz = rng.next_int_bound(CHUNK_Z as u32) as i32;
+            let y = sample_inclusive(&mut rng, MIN_Y, 256);
+            if biome_at(lx as usize, y, lz as usize) != "dripstone_caves" {
+                continue;
+            }
+            place_pointed_single(chunk, &mut rng, lx, y, lz);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -784,6 +1289,78 @@ mod tests {
         // Some lava must exist in the lower blob band.
         let lava = (112..120).any(|y| (0..16).any(|x| (0..16).any(|z| chunk.get(x, y, z) == Block::Lava)));
         assert!(lava, "lake must place lava cells");
+    }
+
+    #[test]
+    fn lichen_spreads_on_cave_walls() {
+        let mut chunk = Chunk::new();
+        // Stone everything, air pocket in the middle (index space).
+        for x in 0..16 {
+            for z in 0..16 {
+                for y in 0..160 {
+                    chunk.set(x, y, z, Block::Stone);
+                }
+            }
+        }
+        for x in 5..11 {
+            for z in 5..11 {
+                for y in 104..112 {
+                    chunk.set(x, y, z, Block::Air);
+                }
+            }
+        }
+        let mut rng = SplitMixRng::new(4242);
+        place_lichen(&mut chunk, &mut rng, 7, 44, 7);
+        let mut found = 0;
+        for x in 0..16 {
+            for z in 0..16 {
+                for y in 0..160 {
+                    if chunk.get(x, y, z) == Block::GlowLichen {
+                        found += 1;
+                    }
+                }
+            }
+        }
+        assert!(found >= 1, "lichen must place on pocket walls, got {found}");
+    }
+
+    #[test]
+    fn dripstone_cluster_and_pointed_grow() {
+        let mut chunk = Chunk::new();
+        for x in 0..16 {
+            for z in 0..16 {
+                for y in 0..160 {
+                    chunk.set(x, y, z, Block::Stone);
+                }
+            }
+        }
+        // Tall air shaft: floor top at Java 36 (index 100), ceiling
+        // bottom at Java 51 (index 115).
+        for x in 2..14 {
+            for z in 2..14 {
+                for y in 100..115 {
+                    chunk.set(x, y, z, Block::Air);
+                }
+            }
+        }
+        let mut rng = SplitMixRng::new(777);
+        place_dripstone_cluster(&mut chunk, &mut rng, 8, 43, 8);
+        place_pointed_single(&mut chunk, &mut rng, 3, 49, 3);
+        let (mut drip, mut pointed) = (0, 0);
+        for x in 0..16 {
+            for z in 0..16 {
+                for y in 0..160 {
+                    match chunk.get(x, y, z) {
+                        Block::DripstoneBlock => drip += 1,
+                        Block::PointedDripstone => pointed += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        eprintln!("cluster drip={drip} pointed={pointed}");
+        assert!(drip >= 1, "cluster must place dripstone blocks");
+        assert!(pointed >= 1, "pointed column must grow");
     }
 
     #[test]

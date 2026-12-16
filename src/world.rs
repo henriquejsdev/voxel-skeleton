@@ -347,6 +347,14 @@ impl SplitMixRng {
         self.next_f64() as f32
     }
 
+    pub(crate) fn next_double(&mut self) -> f64 {
+        self.next_f64()
+    }
+
+    pub(crate) fn next_boolean(&mut self) -> bool {
+        self.next_u64() & 1 == 1
+    }
+
     pub(crate) fn next_u64(&mut self) -> u64 {
         self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
         splitmix_finalizer(self.state)
