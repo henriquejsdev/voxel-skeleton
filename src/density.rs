@@ -315,71 +315,75 @@ fn clay_bands_table(rng: &mut Xoroshiro128PlusPlus) -> [crate::block::Block; 192
 impl DensityFields {
     pub fn from_legacy_seed(seed: i64) -> Self {
         let seed128 = crate::rng::Seed128bit::from_legacy_seed(seed);
-        let mut rng = Xoroshiro128PlusPlus::new(seed128);
-        let temperature = NormalNoise::new(&mut rng, -10, vec![1.5, 0.0, 1.0, 0.0, 0.0, 0.0]);
-        let humidity = NormalNoise::new(&mut rng, -8, vec![1.0, 1.0, 0.0, 0.0, 0.0, 0.0]);
-        let continentalness = NormalNoise::new(
-            &mut rng,
+        // Beta.6.12 seed fidelity: every noise is forked by registry
+        // name from the root positional factory (jar `eve.a` ->
+        // `euz.a`: `evd.a(key.location)`), NOT drawn sequentially.
+        let root_factory = Xoroshiro128PlusPlus::new(seed128).positional_factory();
+        let mut make = |name: &str, oct: i32, amps: Vec<f64>| {
+            let mut f = root_factory.fork_named(name);
+            NormalNoise::new(&mut f, oct, amps)
+        };
+        let temperature = make("minecraft:temperature", -10, vec![1.5, 0.0, 1.0, 0.0, 0.0, 0.0]);
+        let humidity = make("minecraft:humidity", -8, vec![1.0, 1.0, 0.0, 0.0, 0.0, 0.0]);
+        let continentalness = make("minecraft:continentalness",
             -9,
             vec![1.0, 1.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0],
         );
-        let erosion = NormalNoise::new(&mut rng, -9, vec![1.0, 1.0, 0.0, 1.0, 1.0]);
-        let ridge = NormalNoise::new(&mut rng, -7, vec![1.0, 2.0, 1.0, 0.0, 0.0, 0.0]);
-        let offset = NormalNoise::new(&mut rng, -3, vec![1.0, 1.0, 1.0, 0.0]);
+        let erosion = make("minecraft:erosion", -9, vec![1.0, 1.0, 0.0, 1.0, 1.0]);
+        let ridge = make("minecraft:ridge", -7, vec![1.0, 2.0, 1.0, 0.0, 0.0, 0.0]);
+        let offset = make("minecraft:offset", -3, vec![1.0, 1.0, 1.0, 0.0]);
         // 1.21.11 mc-jar noise params for the remaining graph fields.
-        let jagged = NormalNoise::new(&mut rng, -16, vec![1.0; 16]);
-        let cave_cheese = NormalNoise::new(
-            &mut rng,
+        let jagged = make("minecraft:jagged", -16, vec![1.0; 16]);
+        let cave_cheese = make("minecraft:cave_cheese",
             -8,
             vec![0.5, 1.0, 2.0, 1.0, 2.0, 1.0, 0.0, 2.0, 0.0],
         );
-        let cave_layer = NormalNoise::new(&mut rng, -8, vec![1.0]);
+        let cave_layer = make("minecraft:cave_layer", -8, vec![1.0]);
         // Beta.5 cave noise fields (mc-jar noise/*.json params).
-        let cave_entrance = NormalNoise::new(&mut rng, -7, vec![0.4, 0.5, 1.0]);
-        let noodle = NormalNoise::new(&mut rng, -8, vec![1.0]);
-        let noodle_ridge_a = NormalNoise::new(&mut rng, -7, vec![1.0]);
-        let noodle_ridge_b = NormalNoise::new(&mut rng, -7, vec![1.0]);
-        let noodle_thickness = NormalNoise::new(&mut rng, -8, vec![1.0]);
-        let pillar = NormalNoise::new(&mut rng, -7, vec![1.0, 1.0]);
-        let pillar_rareness = NormalNoise::new(&mut rng, -8, vec![1.0]);
-        let pillar_thickness = NormalNoise::new(&mut rng, -8, vec![1.0]);
-        let spaghetti_2d = NormalNoise::new(&mut rng, -7, vec![1.0]);
-        let spaghetti_2d_elevation = NormalNoise::new(&mut rng, -8, vec![1.0]);
-        let spaghetti_2d_modulator = NormalNoise::new(&mut rng, -11, vec![1.0]);
-        let spaghetti_2d_thickness = NormalNoise::new(&mut rng, -11, vec![1.0]);
-        let spaghetti_3d_1 = NormalNoise::new(&mut rng, -7, vec![1.0]);
-        let spaghetti_3d_2 = NormalNoise::new(&mut rng, -7, vec![1.0]);
-        let spaghetti_3d_rarity = NormalNoise::new(&mut rng, -11, vec![1.0]);
-        let spaghetti_3d_thickness = NormalNoise::new(&mut rng, -8, vec![1.0]);
-        let spaghetti_roughness = NormalNoise::new(&mut rng, -5, vec![1.0]);
-        let spaghetti_roughness_modulator = NormalNoise::new(&mut rng, -8, vec![1.0]);
-        let blended = BlendedNoise::new(&mut rng);
+        let cave_entrance = make("minecraft:cave_entrance", -7, vec![0.4, 0.5, 1.0]);
+        let noodle = make("minecraft:noodle", -8, vec![1.0]);
+        let noodle_ridge_a = make("minecraft:noodle_ridge_a", -7, vec![1.0]);
+        let noodle_ridge_b = make("minecraft:noodle_ridge_b", -7, vec![1.0]);
+        let noodle_thickness = make("minecraft:noodle_thickness", -8, vec![1.0]);
+        let pillar = make("minecraft:pillar", -7, vec![1.0, 1.0]);
+        let pillar_rareness = make("minecraft:pillar_rareness", -8, vec![1.0]);
+        let pillar_thickness = make("minecraft:pillar_thickness", -8, vec![1.0]);
+        let spaghetti_2d = make("minecraft:spaghetti_2d", -7, vec![1.0]);
+        let spaghetti_2d_elevation = make("minecraft:spaghetti_2d_elevation", -8, vec![1.0]);
+        let spaghetti_2d_modulator = make("minecraft:spaghetti_2d_modulator", -11, vec![1.0]);
+        let spaghetti_2d_thickness = make("minecraft:spaghetti_2d_thickness", -11, vec![1.0]);
+        let spaghetti_3d_1 = make("minecraft:spaghetti_3d_1", -7, vec![1.0]);
+        let spaghetti_3d_2 = make("minecraft:spaghetti_3d_2", -7, vec![1.0]);
+        let spaghetti_3d_rarity = make("minecraft:spaghetti_3d_rarity", -11, vec![1.0]);
+        let spaghetti_3d_thickness = make("minecraft:spaghetti_3d_thickness", -8, vec![1.0]);
+        let spaghetti_roughness = make("minecraft:spaghetti_roughness", -5, vec![1.0]);
+        let spaghetti_roughness_modulator = make("minecraft:spaghetti_roughness_modulator", -8, vec![1.0]);
+        let blended = {
+            let mut f = root_factory.fork_named("minecraft:terrain");
+            BlendedNoise::new(&mut f)
+        };
         // beta.6.1 aquifer fields (mc-jar noise params; appended after
         // blended — stream position vs jar binding order unverified,
         // see aquifer.rs notes).
-        let aquifer_barrier = NormalNoise::new(&mut rng, -3, vec![1.0]);
-        let aquifer_floodedness = NormalNoise::new(&mut rng, -7, vec![1.0]);
-        let aquifer_lava = NormalNoise::new(&mut rng, -1, vec![1.0]);
-        let aquifer_spread = NormalNoise::new(&mut rng, -5, vec![1.0]);
-        let surface = NormalNoise::new(&mut rng, -6, vec![1.0, 1.0, 1.0]);
-        let surface_secondary = NormalNoise::new(&mut rng, -6, vec![1.0, 1.0, 0.0, 1.0]);
-        let surface_swamp = NormalNoise::new(&mut rng, -2, vec![1.0]);
-        let packed_ice_n = NormalNoise::new(&mut rng, -7, vec![1.0, 1.0, 1.0, 1.0]);
-        let ice_n = NormalNoise::new(&mut rng, -4, vec![1.0, 1.0, 1.0, 1.0]);
-        let powder_snow_n = NormalNoise::new(&mut rng, -6, vec![1.0, 1.0, 1.0, 1.0]);
-        let calcite_n = NormalNoise::new(&mut rng, -9, vec![1.0, 1.0, 1.0, 1.0]);
-        let gravel_n = NormalNoise::new(&mut rng, -8, vec![1.0, 1.0, 1.0, 1.0]);
-        let clay_bands_offset_n = NormalNoise::new(&mut rng, -8, vec![1.0]);
-        let ore_veininess_n = NormalNoise::new(&mut rng, -8, vec![1.0]);
-        let ore_vein_a_n = NormalNoise::new(&mut rng, -7, vec![1.0]);
-        let ore_vein_b_n = NormalNoise::new(&mut rng, -7, vec![1.0]);
-        let ore_gap_n = NormalNoise::new(&mut rng, -5, vec![1.0]);
-        let root_factory = {
-            let mut root_rng = Xoroshiro128PlusPlus::new(seed128);
-            root_rng.positional_factory()
-        };
+        let aquifer_barrier = make("minecraft:aquifer_barrier", -3, vec![1.0]);
+        let aquifer_floodedness = make("minecraft:aquifer_fluid_level_floodedness", -7, vec![1.0]);
+        let aquifer_lava = make("minecraft:aquifer_lava", -1, vec![1.0]);
+        let aquifer_spread = make("minecraft:aquifer_fluid_level_spread", -5, vec![1.0]);
+        let surface = make("minecraft:surface", -6, vec![1.0, 1.0, 1.0]);
+        let surface_secondary = make("minecraft:surface_secondary", -6, vec![1.0, 1.0, 0.0, 1.0]);
+        let surface_swamp = make("minecraft:surface_swamp", -2, vec![1.0]);
+        let packed_ice_n = make("minecraft:packed_ice", -7, vec![1.0, 1.0, 1.0, 1.0]);
+        let ice_n = make("minecraft:ice", -4, vec![1.0, 1.0, 1.0, 1.0]);
+        let powder_snow_n = make("minecraft:powder_snow", -6, vec![1.0, 1.0, 1.0, 1.0]);
+        let calcite_n = make("minecraft:calcite", -9, vec![1.0, 1.0, 1.0, 1.0]);
+        let gravel_n = make("minecraft:gravel", -8, vec![1.0, 1.0, 1.0, 1.0]);
+        let clay_bands_offset_n = make("minecraft:clay_bands_offset", -8, vec![1.0]);
+        let ore_veininess_n = make("minecraft:ore_veininess", -8, vec![1.0]);
+        let ore_vein_a_n = make("minecraft:ore_vein_a", -7, vec![1.0]);
+        let ore_vein_b_n = make("minecraft:ore_vein_b", -7, vec![1.0]);
+        let ore_gap_n = make("minecraft:ore_gap", -5, vec![1.0]);
         let clay_table = {
-            let mut crng = root_factory.fork_named("clay_bands");
+            let mut crng = root_factory.fork_named("minecraft:clay_bands");
             clay_bands_table(&mut crng)
         };
         Self {
@@ -854,6 +858,13 @@ impl DensityFields {
         if let Some(f) = self.vg_factories.lock().unwrap().get(name) {
             return *f;
         }
+        let full_name;
+        let name = if name.contains(':') {
+            name
+        } else {
+            full_name = format!("minecraft:{name}");
+            &full_name
+        };
         let mut named = self.root_factory.fork_named(name);
         let f = named.positional_factory();
         self.vg_factories.lock().unwrap().insert(name.to_string(), f);

@@ -1,0 +1,53 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.6.12",
+    "previous_version": "1.0.0-beta.6.11",
+    "snapshot_date": "2026-12-16",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "D2AE9A696ACE6FCF69EC535606A9AC1C0AED6836A3792B2B62C30DAFD4F52DB2",
+        "bytes": 32645934,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "11EDCD9BC3189C901667D3CCDD488BC0C189FB5834D15E0D0903E8EB1E295E67",
+                "bytes": 13860205
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Fidelidade de seeds (beta.6.12): DensityFields e ClimateSampler criam cada NormalNoise (e o BlendedNoise \"terrain\") de um Xoroshiro128PlusPlus forkado por MD5 do registry id completo (\"minecraft:temperature\", ..., \"minecraft:ore_gap\") a partir do par posicional raiz — transcrito de eve/euz/evd/evr$a do jar 1.21.11 via CFR. Os forks de aquifer/clay_bands/ore e os vertical-gradients tambem passaram a usar o id completo (antes bare names). Mesma seed do Java agora produz o mesmo campo de ruido em clima/terreno/cavernas/aquiferos/minerios."
+    ],
+    "mechanics_note": "Empilha beta.6.11 (geodos) e anteriores. Chunks ja salvos nao mudam (bytes em disco); so chunks novos nascem com o campo novo — fronteiras em mundos antigos podem mostrar costura ate regenerar.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 422,
+        "bin": 184,
+        "total": 606
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites miradas verdes apos a troca (density/climate/aquifer/surface, ores, emerald, farlands); contagens recalibradas (GoldOre 223 no fixture). Suites completas verdes no ship."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Clean-room: mecanismo de fork transcrito das classes eve/euz/evd/evr$a/evf do jar cliente 1.21.11 via CFR."
+    ],
+    "known_limitations": [
+        "Streams de features/estruturas seguem por hash64 proprio (distribuicoes fieis, sequencias nao identicas ao Java); GL nativo adiado; sem auth online."
+    ],
+    "roadmap": [
+        "GL nativo (backend OpenGL correto), auth online Microsoft + criptografia, entidades/inventario de servidores Java, outras estruturas (templos/mansoes/stronghold/bastions/end cities)"
+    ]
+}

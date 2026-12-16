@@ -63,17 +63,22 @@ impl ClimateSampler {
     /// offset (-3, [1,1,1,0]).
     pub fn from_legacy_seed(seed: i64) -> Self {
         let seed128 = Seed128bit::from_legacy_seed(seed);
-        let mut rng = Xoroshiro128PlusPlus::new(seed128);
-        let temperature = NormalNoise::new(&mut rng, -10, vec![1.5, 0.0, 1.0, 0.0, 0.0, 0.0]);
-        let humidity = NormalNoise::new(&mut rng, -8, vec![1.0, 1.0, 0.0, 0.0, 0.0, 0.0]);
-        let continentalness = NormalNoise::new(
-            &mut rng,
+        // Beta.6.12: same name-forked noises as DensityFields (jar
+        // `eve.a` -> `euz.a`), so climate and terrain agree.
+        let root_factory = Xoroshiro128PlusPlus::new(seed128).positional_factory();
+        let mut make = |name: &str, oct: i32, amps: Vec<f64>| {
+            let mut f = root_factory.fork_named(name);
+            NormalNoise::new(&mut f, oct, amps)
+        };
+        let temperature = make("minecraft:temperature", -10, vec![1.5, 0.0, 1.0, 0.0, 0.0, 0.0]);
+        let humidity = make("minecraft:humidity", -8, vec![1.0, 1.0, 0.0, 0.0, 0.0, 0.0]);
+        let continentalness = make("minecraft:continentalness",
             -9,
             vec![1.0, 1.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0],
         );
-        let erosion = NormalNoise::new(&mut rng, -9, vec![1.0, 1.0, 0.0, 1.0, 1.0]);
-        let ridge = NormalNoise::new(&mut rng, -7, vec![1.0, 2.0, 1.0, 0.0, 0.0, 0.0]);
-        let offset = NormalNoise::new(&mut rng, -3, vec![1.0, 1.0, 1.0, 0.0]);
+        let erosion = make("minecraft:erosion", -9, vec![1.0, 1.0, 0.0, 1.0, 1.0]);
+        let ridge = make("minecraft:ridge", -7, vec![1.0, 2.0, 1.0, 0.0, 0.0, 0.0]);
+        let offset = make("minecraft:offset", -3, vec![1.0, 1.0, 1.0, 0.0]);
         Self {
             temperature,
             humidity,

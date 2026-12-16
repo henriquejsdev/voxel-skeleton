@@ -95,9 +95,9 @@ impl AquiferSampler {
         let seed128 = Seed128bit::from_legacy_seed(world_seed);
         let mut root = Xoroshiro128PlusPlus::new(seed128);
         let root_factory = root.positional_factory();
-        let mut named = root_factory.fork_named("aquifer");
+        let mut named = root_factory.fork_named("minecraft:aquifer");
         let factory = named.positional_factory();
-        let ore_factory = root_factory.fork_named("ore").positional_factory();
+        let ore_factory = root_factory.fork_named("minecraft:ore").positional_factory();
         Self {
             factory,
             ore_factory,

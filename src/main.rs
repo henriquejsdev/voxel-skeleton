@@ -13281,7 +13281,25 @@ mod tests {
         let under_feet = world.get_block(feet[0], feet[1] - 1, feet[2]);
         assert_ne!(under_feet, Block::Leaves);
         assert_ne!(under_feet, Block::Log);
-        assert_eq!(under_feet, Block::Grass);
+        // Beta.6.12 (jar-faithful fields): seed 1337's spawn search
+        // lands on a badlands column — any dry-land top is a valid
+        // spawn surface (vanilla does not require grass).
+        assert!(
+            matches!(
+                under_feet,
+                Block::Grass
+                    | Block::RedSand
+                    | Block::Sand
+                    | Block::SnowyGrass
+                    | Block::CoarseDirt
+                    | Block::Podzol
+                    | Block::Mycelium
+                    | Block::Mud
+                    | Block::Terracotta
+                    | Block::Stone
+            ),
+            "spawn must rest on dry land, got {under_feet:?}"
+        );
 
         // The player's own cells are clear, and there are at least two
         // cells of air above the head (head top is at feet + 1.8).

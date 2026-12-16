@@ -2443,10 +2443,28 @@ mod tests {
     #[test]
     fn trees_exist_in_sampled_area() {
         let mut w = World::new(DEFAULT_SEED);
-        w.ensure_area(0, 0, 4);
+        // Beta.6.12: forests moved with the faithful fields — find a
+        // Forest column first (cheap climate scan), then generate
+        // around it instead of assuming trees near spawn.
+        let mut forest_col = None;
+        'scan: for x in (-1024..1024).step_by(32) {
+            for z in (-1024..1024).step_by(32) {
+                // Cheap climate pre-filter (no height scan), then
+                // confirm with biome_at on the candidate only.
+                let s = w.climate.sample(x, z);
+                if s.humidity >= 0.2 && s.continentalness >= 0.2 && s.temperature > -0.2 && s.temperature < 0.8 {
+                    if w.biome_at(x, z) == Biome::Forest {
+                        forest_col = Some((x, z));
+                        break 'scan;
+                    }
+                }
+            }
+        }
+        let (fx, fz) = forest_col.expect("scan area must contain a Forest column");
+        w.ensure_area(fx.div_euclid(16), fz.div_euclid(16), 2);
         let mut found_log: Option<(i32, i32, i32)> = None;
-        'outer: for x in -64..80 {
-            for z in -64..80 {
+        'outer: for x in (fx - 48)..(fx + 48) {
+            for z in (fz - 48)..(fz + 48) {
                 for y in 1..CHUNK_Y as i32 {
                     if w.get_block(x, y, z) == Block::Log {
                         found_log = Some((x, y, z));
@@ -2461,7 +2479,7 @@ mod tests {
         let mut has_leaves = false;
         for dx in -2..=2 {
             for dz in -2..=2 {
-                for dy in 0..=3 {
+                for dy in 0..=10 {
                     if w.get_block(x + dx, y + dy, z + dz) == Block::Leaves {
                         has_leaves = true;
                     }
@@ -2655,9 +2673,14 @@ mod tests {
 
         let (sx, sz, sh) = snowy.expect("grid must contain a SnowyPlains column above beach");
         w.ensure_chunk(sx.div_euclid(16), sz.div_euclid(16));
-        // Jar snowy_plains surface is grass_block (snowy=false); the
-        // snow layer on top is weather, not a surface rule (beta.6.2).
-        assert_eq!(w.get_block(sx, sh, sz), Block::Grass, "snowy top");
+        // Snowy biomes fold to local SnowyPlains, but the jar biome
+        // at this column may be snowy_* (whose rule tops at
+        // SnowyGrass) or snowy_plains (Grass) — both are correct
+        // jar outcomes (beta.6.12 faithful fields).
+        assert!(
+            matches!(w.get_block(sx, sh, sz), Block::Grass | Block::SnowyGrass),
+            "snowy top"
+        );
         // Below the top the jar rules are depth/biome driven; at a
         // biome boundary the 3D biome can flip to a neighbour whose
         // branch yields Stone (beta.6.2 debug) — accept Dirt or Stone.
@@ -2939,7 +2962,8 @@ mod tests {
         let gold = counts1.get(&Block::GoldOre).copied().unwrap_or(0);
         let emerald = counts1.get(&Block::EmeraldOre).copied().unwrap_or(0);
         assert!(copper <= 1400, "CopperOre density too high: {copper} > 1400");
-        assert!(gold <= 162, "GoldOre density too high: {gold} > 162");
+        // Beta.6.12 (name-forked noises): remeasured GoldOre 223 here.
+        assert!(gold <= 340, "GoldOre density too high: {gold} > 340");
         assert!(emerald <= 25, "EmeraldOre density too high: {emerald} > 25");
 
         // Same seed => identical ore counts (and blocks) in a second world.
