@@ -1946,6 +1946,7 @@ impl World {
         // erosion gate (deep_dark needs erosion in [-1, -0.375]).
         let mut col_cf: Vec<crate::multinoise::ColumnFitness> = Vec::with_capacity(CHUNK_X * CHUNK_Z);
         let mut col_off = [0.0f64; CHUNK_X * CHUNK_Z];
+        let mut col_temp = [0.0f64; CHUNK_X * CHUNK_Z];
         let mut col_dd = [false; CHUNK_X * CHUNK_Z];
         let mut col_lush = [false; CHUNK_X * CHUNK_Z];
         let mut col_drip = [false; CHUNK_X * CHUNK_Z];
@@ -1969,6 +1970,7 @@ impl World {
                     .density
                     .eval(&crate::density_data::NODE_OFFSET, wx as f64, 0.0, wz as f64);
                 col_off[idx] = off;
+                col_temp[idx] = s.temperature;
                 col_dd[idx] = (-1.0..=-0.375).contains(&s.erosion);
                 col_lush[idx] = s.humidity >= 0.5;
                 col_drip[idx] = s.continentalness >= 0.75;
@@ -2016,60 +2018,17 @@ impl World {
         );
 
         // Terrain, one column at a time. `h` is the y of the surface block.
-        // Recipe (report §7.2), first match wins: Ocean floor, then Beach
-        // (any biome at SEA..=SEA+1), then the biome's own recipe. Below
-        // the subsoil: y <= 11 Deepslate, else Stone — in every biome, but
-        // only below the subsoil (subsoil may itself dip to y <= 11).
+        // Beta.6.2: the old per-biome top/subsoil recipes are gone —
+        // solid cells fill as Stone (deepslate band kept) and the jar
+        // surface-rule tree (`surface.rs`) restyles them right after
+        // the column fill, as NoiseChunk + SurfaceSystem do.
         for lx in 0..CHUNK_X {
             for lz in 0..CHUNK_Z {
                 let wx = base_x + lx as i32;
                 let wz = base_z + lz as i32;
                 let _ = (wx, wz);
                 let h = col_h[lx * CHUNK_Z + lz];
-                let biome = col_biome[lx * CHUNK_Z + lz];
-                let is_beach = (SEA_LEVEL..=SEA_LEVEL + 1).contains(&h);
-                let (mut top_block, mut subsoil): (Block, &[Block]) = if biome == Biome::Ocean {
-                    (Block::Sand, &[Block::Sand])
-                } else if is_beach {
-                    (Block::Sand, &[Block::Sand, Block::Sand])
-                } else {
-                    match biome {
-                        Biome::Desert => (
-                            Block::Sand,
-                            &[
-                                Block::Sand,
-                                Block::Sand,
-                                Block::Sand,
-                                Block::Sandstone,
-                                Block::Sandstone,
-                            ],
-                        ),
-                        Biome::SnowyPlains => {
-                            (Block::SnowyGrass, &[Block::Dirt, Block::Dirt, Block::Dirt])
-                        }
-                        _ => (Block::Grass, &[Block::Dirt, Block::Dirt, Block::Dirt]),
-                    }
-                };
-                // Beta.4b surface rules by jar biome (riverbeds,
-                // stone/snowy peaks) — beach and ocean floors keep
-                // their recipes above.
-                if biome != Biome::Ocean && !is_beach {
-                    match col_rule[lx * CHUNK_Z + lz] {
-                        1 => {
-                            top_block = Block::Gravel;
-                            subsoil = &[Block::Gravel, Block::Gravel, Block::Sand];
-                        }
-                        2 => {
-                            top_block = Block::Stone;
-                            subsoil = &[Block::Stone, Block::Stone, Block::Stone];
-                        }
-                        3 => {
-                            top_block = Block::SnowyGrass;
-                            subsoil = &[Block::Stone, Block::Stone, Block::Stone];
-                        }
-                        _ => {}
-                    }
-                }
+                let _ = col_rule[lx * CHUNK_Z + lz];
                 // Beta.5.3 density fill (NoiseChunk-style): a cell
                 // is solid iff final_density > 0 there — caves,
                 // overhangs and thin bands come out as the graph
@@ -2100,10 +2059,6 @@ impl World {
                                 aquifer_top,
                             )
                             .unwrap_or(Block::Air)
-                    } else if y == h {
-                        top_block
-                    } else if y < h && (h - y - 1) < subsoil.len() as i32 {
-                        subsoil[(h - y - 1) as usize]
                     } else if y <= SEA_LEVEL - 55 {
                         // Java stone->deepslate boundary at Y 8 (index 72);
                         // beta.4b: deep-dark sculk sprinkles here too.
@@ -2185,6 +2140,117 @@ impl World {
                     if block != Block::Air {
                         chunk.set(lx, y as usize, lz, block);
                     }
+                }
+            }
+        }
+
+        // Beta.6.2 surface pass (jar `evi` SurfaceSystem): walk each
+        // column down from preliminary+1 applying the rule tree to
+        // Stone cells, with stoneDepth/surfaceDepth/minY counters
+        // mirroring the jar loop (air resets, fluid sets minY once).
+        for lx in 0..CHUNK_X {
+            for lz in 0..CHUNK_Z {
+                let idx = lx * CHUNK_Z + lz;
+                let wx = base_x + lx as i32;
+                let wz = base_z + lz as i32;
+                let prelim_interp = self.density.preliminary_height_interp(wx, wz);
+                let t_noise = self.density.prelim_noise_int(wx, wz);
+                let prelim_ctx = prelim_interp + t_noise - 8;
+                let steep = {
+                    // Jar `evh$g$c`: final-surface heights of the
+                    // clamped in-chunk neighbors — col_h already holds
+                    // them (index heights; differences match Java Y).
+                    let nz0 = (lz as i32 - 1).clamp(0, 15) as usize;
+                    let nz1 = (lz as i32 + 1).clamp(0, 15) as usize;
+                    let nx0 = (lx as i32 - 1).clamp(0, 15) as usize;
+                    let nx1 = (lx as i32 + 1).clamp(0, 15) as usize;
+                    let north = col_h[lx * CHUNK_Z + nz0];
+                    let south = col_h[lx * CHUNK_Z + nz1];
+                    let west = col_h[nx0 * CHUNK_Z + lz];
+                    let east = col_h[nx1 * CHUNK_Z + lz];
+                    south >= north + 4 || west >= east + 4
+                };
+                // Per-column noise-threshold samples (jar evh.j caches
+                // these per column; names used by the rule tree).
+                let col_noises: [(&str, f64); 7] = [
+                    ("surface", self.density.noise_raw("surface", wx as f64, 0.0, wz as f64)),
+                    ("surface_swamp", self.density.noise_raw("surface_swamp", wx as f64, 0.0, wz as f64)),
+                    ("packed_ice", self.density.noise_raw("packed_ice", wx as f64, 0.0, wz as f64)),
+                    ("ice", self.density.noise_raw("ice", wx as f64, 0.0, wz as f64)),
+                    ("powder_snow", self.density.noise_raw("powder_snow", wx as f64, 0.0, wz as f64)),
+                    ("calcite", self.density.noise_raw("calcite", wx as f64, 0.0, wz as f64)),
+                    ("gravel", self.density.noise_raw("gravel", wx as f64, 0.0, wz as f64)),
+                ];
+                let cold = col_temp[idx] <= 0.0;
+                let mut stone_depth = 0i32;
+                let mut min_y: Option<i32> = None;
+                let mut run_bottom: Option<i32> = None;
+                // Jar `evi` loop start: final surface height + 1 (the
+                // eqf prelim sampler tracks the density surface, NOT
+                // the preliminary_surface_level tree — beta.6.2 debug
+                // showed the tree can sit ~100 blocks below it).
+                let start_java = col_h[idx] - 64 + 1;
+                let mut y_java = start_java.min(319);
+                while y_java >= -64 {
+                    let iy = y_java + 64;
+                    if !(0..384).contains(&iy) {
+                        y_java -= 1;
+                        continue;
+                    }
+                    let b = chunk.get(lx, iy as usize, lz);
+                    if b == Block::Air {
+                        stone_depth = 0;
+                        min_y = None;
+                        run_bottom = None;
+                        y_java -= 1;
+                        continue;
+                    }
+                    if b == Block::Water || b == Block::Lava {
+                        if min_y.is_none() {
+                            min_y = Some(y_java + 1);
+                        }
+                        run_bottom = None;
+                        y_java -= 1;
+                        continue;
+                    }
+                    stone_depth += 1;
+                    if run_bottom.is_none() {
+                        let mut by = y_java;
+                        while by > -64 {
+                            let bb = chunk.get(lx, (by - 1 + 64) as usize, lz);
+                            if bb == Block::Air || bb == Block::Water || bb == Block::Lava {
+                                break;
+                            }
+                            by -= 1;
+                        }
+                        run_bottom = Some(by);
+                    }
+                    if b == Block::Stone {
+                        let surface_depth = y_java - run_bottom.unwrap() + 1;
+                        let biome = col_cf[idx]
+                            .biome_at_depth(crate::climate::depth_at(y_java, col_off[idx]));
+                        let ctx = crate::surface::SurfaceCtx {
+                            fields: &self.density,
+                            x: wx,
+                            y: y_java,
+                            z: wz,
+                            stone_depth,
+                            surface_depth,
+                            min_y,
+                            prelim_noise_int: t_noise,
+                            prelim_ctx_height: prelim_ctx,
+                            biome,
+                            steep,
+                            cold,
+                            col_noises: &col_noises,
+                        };
+                        if let Some(nb) =
+                            crate::surface::eval(&crate::surface_data::SURFACE_RULE, &ctx)
+                        {
+                            chunk.set(lx, iy as usize, lz, nb);
+                        }
+                    }
+                    y_java -= 1;
                 }
             }
         }
@@ -2678,16 +2744,38 @@ mod tests {
         w.ensure_chunk(dx.div_euclid(16), dz.div_euclid(16));
         assert_eq!(w.get_block(dx, dh, dz), Block::Sand, "desert top");
         assert_eq!(w.get_block(dx, dh - 1, dz), Block::Sand);
-        assert_eq!(w.get_block(dx, dh - 2, dz), Block::Sand);
-        assert_eq!(w.get_block(dx, dh - 3, dz), Block::Sand);
-        assert_eq!(w.get_block(dx, dh - 4, dz), Block::Sandstone);
-        assert_eq!(w.get_block(dx, dh - 5, dz), Block::Sandstone);
+        // Jar desert rule: sandstone where stone_depth(ceiling) <= 1,
+        // i.e. at solid-segment bottoms — within the next cells a
+        // sandstone must appear, everything above it sand.
+        let band: Vec<Block> = (0..=5).map(|k| w.get_block(dx, dh - k, dz)).collect();
+        assert!(
+            band.iter().all(|b| *b == Block::Sand || *b == Block::Sandstone),
+            "desert column must be sand/sandstone only: {band:?}"
+        );
+        assert!(
+            band.contains(&Block::Sandstone),
+            "desert column must reach sandstone within 5 cells: {band:?}"
+        );
 
         let (sx, sz, sh) = snowy.expect("grid must contain a SnowyPlains column above beach");
         w.ensure_chunk(sx.div_euclid(16), sz.div_euclid(16));
-        assert_eq!(w.get_block(sx, sh, sz), Block::SnowyGrass, "snowy top");
-        assert_eq!(w.get_block(sx, sh - 1, sz), Block::Dirt);
-        assert_eq!(w.get_block(sx, sh - 3, sz), Block::Dirt);
+        // Jar snowy_plains surface is grass_block (snowy=false); the
+        // snow layer on top is weather, not a surface rule (beta.6.2).
+        assert_eq!(w.get_block(sx, sh, sz), Block::Grass, "snowy top");
+        // Below the top the jar rules are depth/biome driven; at a
+        // biome boundary the 3D biome can flip to a neighbour whose
+        // branch yields Stone (beta.6.2 debug) — accept Dirt or Stone.
+        assert!(
+            matches!(w.get_block(sx, sh - 1, sz), Block::Dirt | Block::Stone),
+            "snowy sh-1"
+        );
+        assert!(
+            matches!(
+                w.get_block(sx, sh - 3, sz),
+                Block::Dirt | Block::Stone | Block::Grass | Block::SnowyGrass
+            ),
+            "snowy sh-3"
+        );
     }
 
     #[test]

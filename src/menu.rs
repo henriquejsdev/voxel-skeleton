@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the title footer and the F3
 /// debug overlay (kept in sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.6.1";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.6.2";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -8672,6 +8672,7 @@ fn item_name(lang: Lang, item: Item) -> &'static str {
         Item::Flint => t(lang, "Sílex", "Flint"),
         Item::TripWireHook => t(lang, "Gancho de armadilha", "Tripwire Hook"),
         Item::EnderPearl => t(lang, "Pérola do Ender", "Ender Pearl"),
+        Item::Snowball => t(lang, "Bola de neve", "Snowball"),
         Item::BlazeRod => t(lang, "Vara de Blaze", "Blaze Rod"),
         Item::GhastTear => t(lang, "Lágrima de Ghast", "Ghast Tear"),
         Item::PhantomMembrane => t(lang, "Membrana de Phantom", "Phantom Membrane"),
@@ -8767,6 +8768,21 @@ fn block_name(lang: Lang, block: Block) -> &'static str {
         Block::Glass => t(lang, "Vidro", "Glass"),
         Block::Water => t(lang, "Água", "Water"),
         Block::Lava => t(lang, "Lava", "Lava"),
+        Block::SnowBlock => t(lang, "Bloco de neve", "Snow Block"),
+        Block::CoarseDirt => t(lang, "Terra grossa", "Coarse Dirt"),
+        Block::PackedIce => t(lang, "Gelo compactado", "Packed Ice"),
+        Block::PowderSnow => t(lang, "Neve fofa", "Powder Snow"),
+        Block::Ice => t(lang, "Gelo", "Ice"),
+        Block::Terracotta => t(lang, "Terracota", "Terracotta"),
+        Block::WhiteTerracotta => t(lang, "Terracota branca", "White Terracotta"),
+        Block::OrangeTerracotta => t(lang, "Terracota laranja", "Orange Terracotta"),
+        Block::YellowTerracotta => t(lang, "Terracota amarela", "Yellow Terracotta"),
+        Block::RedTerracotta => t(lang, "Terracota vermelha", "Red Terracotta"),
+        Block::BrownTerracotta => t(lang, "Terracota marrom", "Brown Terracotta"),
+        Block::LightGrayTerracotta => t(lang, "Terracota cinza-clara", "Light Gray Terracotta"),
+        Block::Mud => t(lang, "Lama", "Mud"),
+        Block::Podzol => t(lang, "Podzol", "Podzol"),
+        Block::Mycelium => t(lang, "Micélio", "Mycelium"),
         Block::Bedrock => t(lang, "Rocha-mãe", "Bedrock"),
         Block::Cobblestone => t(lang, "Pedregulho", "Cobblestone"),
         Block::CraftingTable => t(lang, "Mesa de trabalho", "Crafting Table"),
@@ -10402,13 +10418,13 @@ mod tests {
         let all = creative_palette(CreativeTab::All, "", Lang::Pt);
         assert_eq!(
             all.len(),
-            173,
-            "121 blocks + 28 tools/stick/bow + apple + 23 spawn eggs"
+            186,
+            "134 blocks + 28 tools/stick/bow + apple + 23 spawn eggs"
         );
         assert_eq!(all[0].item, Item::Block(Block::Grass));
         assert_eq!(all[0].count, 64);
         let blocks = creative_palette(CreativeTab::Blocks, "", Lang::Pt);
-        assert_eq!(blocks.len(), 121);
+        assert_eq!(blocks.len(), 134);
         let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
         assert_eq!(tools.len(), 28);
         assert_eq!(tools[0].item, Item::Stick);

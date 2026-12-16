@@ -357,24 +357,24 @@ pub const TILE_PATHS: [Option<&'static str>; 512] = [
     Some("item/golden_hoe.png"),
     Some("item/diamond_hoe.png"),
     Some("block/lava_still.png"),
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
-    None,
+    Some("block/snow.png"),
+    Some("block/coarse_dirt.png"),
+    Some("block/packed_ice.png"),
+    Some("block/powder_snow.png"),
+    Some("block/ice.png"),
+    Some("block/terracotta.png"),
+    Some("block/white_terracotta.png"),
+    Some("block/orange_terracotta.png"),
+    Some("block/yellow_terracotta.png"),
+    Some("block/red_terracotta.png"),
+    Some("block/brown_terracotta.png"),
+    Some("block/light_gray_terracotta.png"),
+    Some("block/mud.png"),
+    Some("block/podzol_side.png"),
+    Some("block/mycelium_side.png"),
+    Some("block/podzol_top.png"),
+    Some("block/mycelium_top.png"),
+    Some("item/snowball.png"),
     None,
     None,
     None,
@@ -2379,6 +2379,64 @@ fn tile_pixel(seed: u64, tile: u32, x: u32, y: u32) -> [u8; 4] {
                 rgb(220 + d, 100 + d, 16 + d, 255)
             }
         }
+        // beta.6.2 surface blocks (224-240).
+        224 => { let d = jitter(n, 6); rgb(245 + d, 250 + d, 252 + d, 255) } // snow block
+        225 => { // coarse dirt: dirt with gravel pebbles
+            let cell = hash_pixel(seed, tile + 100, x / 2, y / 2);
+            let d = jitter(n, 14);
+            if cell % 6 == 0 { rgb(140 + d, 128 + d, 118 + d, 255) } else { rgb(134 + d, 96 + d, 67 + d, 255) }
+        }
+        226 => { // packed ice: pale blue with cracks
+            let d = jitter(n, 10);
+            if (x + y * 2) % 7 == 0 { rgb(160 + d, 200 + d, 235 + d, 255) } else { rgb(125 + d, 175 + d, 220 + d, 255) }
+        }
+        227 => { let d = jitter(n, 8); rgb(242 + d, 245 + d, 248 + d, 255) } // powder snow
+        228 => { // ice: blue with white cracks
+            let d = jitter(n, 12);
+            if (x * 2 + y) % 6 == 0 { rgb(225 + d, 240 + d, 250 + d, 255) } else { rgb(145 + d, 185 + d, 225 + d, 255) }
+        }
+        229..=235 => { // terracotta + tints
+            let base: [i32; 3] = match tile {
+                229 => [158, 97, 68],
+                230 => [215, 205, 198],
+                231 => [205, 110, 54],
+                232 => [220, 180, 80],
+                233 => [165, 78, 58],
+                234 => [110, 76, 56],
+                _ => [185, 185, 185],
+            };
+            let d = jitter(n, 12);
+            rgb(base[0] + d, base[1] + d, base[2] + d, 255)
+        }
+        236 => { let d = jitter(n, 12); rgb(92 + d, 70 + d, 58 + d, 255) } // mud
+        237 => { // podzol side: dirt with root streaks
+            let d = jitter(n, 14);
+            if (x + y) % 5 == 0 { rgb(100 + d, 80 + d, 52 + d, 255) } else { rgb(134 + d, 96 + d, 67 + d, 255) }
+        }
+        238 => { // mycelium side: dirt with purple wash
+            let d = jitter(n, 14);
+            if (x + y) % 5 == 0 { rgb(118 + d, 100 + d, 130 + d, 255) } else { rgb(134 + d, 96 + d, 67 + d, 255) }
+        }
+        239 => { // podzol top: rooty brown
+            let cell = hash_pixel(seed, tile + 100, x / 2, y / 2);
+            let d = jitter(cell, 16) + jitter(n, 8);
+            if cell % 4 == 0 { rgb(96 + d, 74 + d, 48 + d, 255) } else { rgb(122 + d, 96 + d, 62 + d, 255) }
+        }
+        240 => { // mycelium top: gray-purple
+            let cell = hash_pixel(seed, tile + 100, x / 2, y / 2);
+            let d = jitter(cell, 14) + jitter(n, 8);
+            if cell % 4 == 0 { rgb(132 + d, 112 + d, 138 + d, 255) } else { rgb(112 + d, 96 + d, 118 + d, 255) }
+        }
+        241 => { // snowball: white ball on transparency
+            let d = jitter(n, 6);
+            let dx = x as i32 - 8;
+            let dy = y as i32 - 8;
+            if dx * dx + dy * dy <= 30 {
+                rgb(248 + d, 250 + d, 252 + d, 255)
+            } else {
+                rgb(0, 0, 0, 0)
+            }
+        }
         _ => [255, 0, 255, 255],
     }
 }
@@ -3505,24 +3563,24 @@ mod tests {
             Some("item/golden_hoe.png"),
             Some("item/diamond_hoe.png"),
             Some("block/lava_still.png"),
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
+            Some("block/snow.png"),
+            Some("block/coarse_dirt.png"),
+            Some("block/packed_ice.png"),
+            Some("block/powder_snow.png"),
+            Some("block/ice.png"),
+            Some("block/terracotta.png"),
+            Some("block/white_terracotta.png"),
+            Some("block/orange_terracotta.png"),
+            Some("block/yellow_terracotta.png"),
+            Some("block/red_terracotta.png"),
+            Some("block/brown_terracotta.png"),
+            Some("block/light_gray_terracotta.png"),
+            Some("block/mud.png"),
+            Some("block/podzol_side.png"),
+            Some("block/mycelium_side.png"),
+            Some("block/podzol_top.png"),
+            Some("block/mycelium_top.png"),
+            Some("item/snowball.png"),
             None,
             None,
             None,

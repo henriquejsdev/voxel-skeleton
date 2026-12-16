@@ -112,9 +112,9 @@ impl AquiferSampler {
             let mut z = z0;
             while z <= z1 {
                 m = m.max(fields.preliminary_height(x, z));
-                z += 4;
+                z += 8;
             }
-            x += 4;
+            x += 8;
         }
         let v13 = (m + 8 + 12).div_euclid(12) + 1;
         v13 * 12 + 10

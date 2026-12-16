@@ -1,0 +1,51 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.6.2",
+    "previous_version": "1.0.0-beta.6.1",
+    "snapshot_date": "2026-12-15",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "06A7CCD4CCF8B170BE5315ABAC2BFC3EE6DF2F2ADF9EFB828E848CDF8D7D3B1E",
+        "bytes": 31122036,
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Surface system (beta.6.2, jar `evi`/`evh` transcritos via CFR): a arvore de regras completa do overworld.json (sequence/condition/block/bandlands com biome, stone_depth, water, y_above, steep, hole, noise_threshold, vertical_gradient, temperature, above_preliminary_surface, not) gerada pra Rust por scripts/gen_surface.py e avaliada por coluna descendo do preliminary+1 com os contadores do jar (stoneDepth, surfaceDepth, minY). Substitui as receitas de topo/subsoil por bioma.",
+        "Blocos novos (beta.6.2): snow block, coarse dirt, packed ice, powder snow, ice, terracotta + 6 tintas (branca/laranja/amarela/vermelha/marrom/cinza-clara) com a tabela de bandas clay_bands do jar (sprinkles laranja, bandas amarelo/marrom/vermelho, raras brancas com quina cinza), mud, podzol (topo/lado proprios), mycelium (topo/lado proprios) — tiles procedurais + paths do pack; item bola de neve (snow block quebra em 4).",
+        "Correcao do scan de superficie (beta.6.2): surface_height devolvia o solido mais baixo da banda de amostragem, nao o topo — colunas ficavam varios blocos abaixo da superficie real (alvo das regras e de arvores). Agora varre de cima pra baixo a partir da amostra solida.",
+        "Preliminary height interpolado (beta.6.2): bilinear das alturas de celula 16x16 do preliminary_surface_level + offset de noise (evi.a) pra condicao above_preliminary_surface; steep usa alturas finais dos vizinhos clampados a chunk como no jar."
+    ],
+    "mechanics_note": "Empilha beta.6.1 (aquiferos), beta.5.6 (modelos de mobs) e anteriores. Fields surface/surface_secondary/swamp/packed_ice/ice/powder_snow/calcite/gravel/clay_bands_offset appended apos os de aquifero no stream (ordem de binding nao verificada contra o jar).",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 404,
+        "bin": 184,
+        "total": 588
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites verdes (lib 404 + bin 184 em release). Smoke em mundo novo: superficie de grama/terra via regras na area de spawn costeira."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (com o snippet de PATH/CARGO_TARGET_DIR do README.md)",
+        "from_snapshot": "execute voxel-skeleton.exe: o pack e achado sozinho."
+    },
+    "scope_notes": [
+        "Clean-room: regras/condicoes transcritas das classes evh/evi/evh$g do jar cliente 1.21.11 via CFR; arvore emitida de data/minecraft/worldgen/noise_settings/overworld.json (Temp/mc-jar)."
+    ],
+    "known_limitations": [
+        "Temperatura da condicao temperature usa o parametro climatico (aprox. da temperatura do bioma do jar); ordem dos noises novos no stream nao conferida; geracao de chunk novo mais lenta (prelim por coluna) — otimizar depois; ore veins/features/carvers/estruturas nas fatias seguintes; GL nativo adiado."
+    ],
+    "roadmap": [
+        "beta.6.3: ore veins grandes (mapper eva ja decodificado) + features (lagos, geodos, liquen...)",
+        "beta.6.4: carvers; estruturas (mineshafts, villages); multiplayer Java<->Rust"
+    ]
+}

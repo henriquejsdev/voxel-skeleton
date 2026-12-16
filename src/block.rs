@@ -266,6 +266,19 @@ pub enum Block {
     DeepslateBricks,
     DeepslateTiles,
     Lava,
+    SnowBlock,
+    CoarseDirt,
+    PackedIce,
+    PowderSnow,
+    WhiteTerracotta,
+    OrangeTerracotta,
+    YellowTerracotta,
+    RedTerracotta,
+    BrownTerracotta,
+    LightGrayTerracotta,
+    Mud,
+    Podzol,
+    Mycelium,
 }
 
 /// 1:1 render layer of a block (Java `BlockRenderLayer`): drives which
@@ -494,6 +507,19 @@ impl Block {
             207 => Block::DeepslateBricks,
             208 => Block::DeepslateTiles,
             209 => Block::Lava,
+            210 => Block::SnowBlock,
+            211 => Block::CoarseDirt,
+            212 => Block::PackedIce,
+            213 => Block::PowderSnow,
+            214 => Block::WhiteTerracotta,
+            215 => Block::OrangeTerracotta,
+            216 => Block::YellowTerracotta,
+            217 => Block::RedTerracotta,
+            218 => Block::BrownTerracotta,
+            219 => Block::LightGrayTerracotta,
+            220 => Block::Mud,
+            221 => Block::Podzol,
+            222 => Block::Mycelium,
             _ => Block::Air,
         }
     }
@@ -711,6 +737,19 @@ impl Block {
             Block::DeepslateBricks => 207,
             Block::DeepslateTiles => 208,
             Block::Lava => 209,
+            Block::SnowBlock => 210,
+            Block::CoarseDirt => 211,
+            Block::PackedIce => 212,
+            Block::PowderSnow => 213,
+            Block::WhiteTerracotta => 214,
+            Block::OrangeTerracotta => 215,
+            Block::YellowTerracotta => 216,
+            Block::RedTerracotta => 217,
+            Block::BrownTerracotta => 218,
+            Block::LightGrayTerracotta => 219,
+            Block::Mud => 220,
+            Block::Podzol => 221,
+            Block::Mycelium => 222,
         }
     }
 
@@ -927,6 +966,19 @@ impl Block {
             Block::DeepslateBricks => "deepslate_bricks",
             Block::DeepslateTiles => "deepslate_tiles",
             Block::Lava => "lava",
+            Block::SnowBlock => "snow_block",
+            Block::CoarseDirt => "coarse_dirt",
+            Block::PackedIce => "packed_ice",
+            Block::PowderSnow => "powder_snow",
+            Block::WhiteTerracotta => "white_terracotta",
+            Block::OrangeTerracotta => "orange_terracotta",
+            Block::YellowTerracotta => "yellow_terracotta",
+            Block::RedTerracotta => "red_terracotta",
+            Block::BrownTerracotta => "brown_terracotta",
+            Block::LightGrayTerracotta => "light_gray_terracotta",
+            Block::Mud => "mud",
+            Block::Podzol => "podzol",
+            Block::Mycelium => "mycelium",
         }
     }
 
@@ -1137,6 +1189,19 @@ impl Block {
             Block::DeepslateBricks => "minecraft:deepslate_bricks",
             Block::DeepslateTiles => "minecraft:deepslate_tiles",
             Block::Lava => "minecraft:lava",
+            Block::SnowBlock => "minecraft:snow_block",
+            Block::CoarseDirt => "minecraft:coarse_dirt",
+            Block::PackedIce => "minecraft:packed_ice",
+            Block::PowderSnow => "minecraft:powder_snow",
+            Block::WhiteTerracotta => "minecraft:white_terracotta",
+            Block::OrangeTerracotta => "minecraft:orange_terracotta",
+            Block::YellowTerracotta => "minecraft:yellow_terracotta",
+            Block::RedTerracotta => "minecraft:red_terracotta",
+            Block::BrownTerracotta => "minecraft:brown_terracotta",
+            Block::LightGrayTerracotta => "minecraft:light_gray_terracotta",
+            Block::Mud => "minecraft:mud",
+            Block::Podzol => "minecraft:podzol",
+            Block::Mycelium => "minecraft:mycelium",
         }
     }
 
@@ -2150,6 +2215,20 @@ impl Block {
             Block::Glass => 0.3,
             Block::Water => 0.0,
             Block::Lava => 0.0,
+            Block::SnowBlock => 0.2,
+            Block::CoarseDirt => 0.5,
+            Block::PackedIce => 0.5,
+            Block::PowderSnow => 0.3,
+            Block::Terracotta => 1.25,
+            Block::WhiteTerracotta => 1.25,
+            Block::OrangeTerracotta => 1.25,
+            Block::YellowTerracotta => 1.25,
+            Block::RedTerracotta => 1.25,
+            Block::BrownTerracotta => 1.25,
+            Block::LightGrayTerracotta => 1.25,
+            Block::Mud => 0.5,
+            Block::Podzol => 0.5,
+            Block::Mycelium => 0.5,
             Block::Bedrock => -1.0,
             Block::Cobblestone => 2.0,
             Block::CraftingTable => 2.5,
@@ -2387,6 +2466,27 @@ impl Block {
             Block::Glass => 9,
             Block::Water => 10,
             Block::Lava => 223,
+            Block::SnowBlock => 224,
+            Block::CoarseDirt => 225,
+            Block::PackedIce => 226,
+            Block::PowderSnow => 227,
+            Block::WhiteTerracotta => 230,
+            Block::OrangeTerracotta => 231,
+            Block::YellowTerracotta => 232,
+            Block::RedTerracotta => 233,
+            Block::BrownTerracotta => 234,
+            Block::LightGrayTerracotta => 235,
+            Block::Mud => 236,
+            Block::Podzol => match face {
+                Face::Top => 239,
+                Face::Bottom => 2,
+                _ => 237,
+            },
+            Block::Mycelium => match face {
+                Face::Top => 240,
+                Face::Bottom => 2,
+                _ => 238,
+            },
             Block::Bedrock => 11,
             Block::Cobblestone => 12,
             Block::CraftingTable => match face {
@@ -2751,7 +2851,7 @@ impl Block {
 
 /// Every placeable block (all variants except Air/Water), in id order:
 /// the creative palette source list.
-pub const ALL_PLACEABLE: [Block; 121] = [
+pub const ALL_PLACEABLE: [Block; 134] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -2874,6 +2974,19 @@ pub const ALL_PLACEABLE: [Block; 121] = [
     Block::PolishedDeepslate,
     Block::DeepslateBricks,
     Block::DeepslateTiles,
+    Block::SnowBlock,
+    Block::CoarseDirt,
+    Block::PackedIce,
+    Block::PowderSnow,
+    Block::WhiteTerracotta,
+    Block::OrangeTerracotta,
+    Block::YellowTerracotta,
+    Block::RedTerracotta,
+    Block::BrownTerracotta,
+    Block::LightGrayTerracotta,
+    Block::Mud,
+    Block::Podzol,
+    Block::Mycelium,
 ];
 
 pub const HOTBAR: [Block; 9] = [
@@ -2892,7 +3005,7 @@ pub const HOTBAR: [Block; 9] = [
 mod tests {
     use super::*;
 
-    const ALL: [Block; 210] = [
+    const ALL: [Block; 223] = [
         Block::Air,
         Block::Grass,
         Block::Dirt,
@@ -3103,6 +3216,19 @@ mod tests {
         Block::DeepslateBricks,
         Block::DeepslateTiles,
         Block::Lava,
+        Block::SnowBlock,
+        Block::CoarseDirt,
+        Block::PackedIce,
+        Block::PowderSnow,
+        Block::WhiteTerracotta,
+        Block::OrangeTerracotta,
+        Block::YellowTerracotta,
+        Block::RedTerracotta,
+        Block::BrownTerracotta,
+        Block::LightGrayTerracotta,
+        Block::Mud,
+        Block::Podzol,
+        Block::Mycelium,
     ];
 
     #[test]
@@ -3111,7 +3237,7 @@ mod tests {
             assert_eq!(b.id(), i as u16, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(210), Block::Air);
+        assert_eq!(Block::from_id(223), Block::Air);
         assert_eq!(Block::from_id(255), Block::Air);
     }
 

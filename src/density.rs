@@ -234,12 +234,78 @@ pub struct DensityFields {
     aquifer_floodedness: NormalNoise,
     aquifer_lava: NormalNoise,
     aquifer_spread: NormalNoise,
+    // Surface-system fields (beta.6.2; mc-jar noise params).
+    surface: NormalNoise,
+    surface_secondary: NormalNoise,
+    surface_swamp: NormalNoise,
+    packed_ice_n: NormalNoise,
+    ice_n: NormalNoise,
+    powder_snow_n: NormalNoise,
+    calcite_n: NormalNoise,
+    gravel_n: NormalNoise,
+    clay_bands_offset_n: NormalNoise,
+    /// Root positional factory (jar `eve.a`): forks by name/position
+    /// for preliminary-noise, vertical gradients and clay bands.
+    root_factory: crate::rng::PositionalFactory,
+    /// Badlands clay-band table (`evi.a(bgr)`), 192 entries.
+    clay_table: [crate::block::Block; 192],
     /// Corner-value memo for `interpolated` nodes, keyed by
     /// (subtree address, corner x/y/z). Cleared when it grows
     /// past a bound so long sessions do not accumulate corners.
     interp_cache: Mutex<HashMap<(usize, i32, i32, i32), f64>>,
     /// Preliminary-surface memo per column (beta.6.1).
     prelim_cache: Mutex<HashMap<(i32, i32), i32>>,
+    /// Named positional factories for vertical-gradient conditions,
+    /// computed once per name (the MD5 name fork is per-condition in
+    /// the jar, not per cell; beta.6.2 perf fix).
+    vg_factories: Mutex<HashMap<String, crate::rng::PositionalFactory>>,
+}
+
+/// Badlands clay-band table (jar `evi.a(bgr)`, beta.6.2): terracotta
+/// base with orange sprinkles, yellow/brown/red bands and rare white
+/// bands edged with light gray.
+fn clay_bands_table(rng: &mut Xoroshiro128PlusPlus) -> [crate::block::Block; 192] {
+    use crate::block::Block;
+    let mut t = [Block::Terracotta; 192];
+    let mut i = 0usize;
+    while i < 192 {
+        i += rng.next_int_bound(5) as usize + 1;
+        if i < 192 {
+            t[i] = Block::OrangeTerracotta;
+        }
+        i += 1;
+    }
+    let mut band = |count_param: i32, block: Block, t: &mut [Block; 192]| {
+        let n = 6 + rng.next_int_bound(15 - 6 + 1);
+        for _ in 0..n {
+            let len = (count_param + rng.next_int_bound(3)) as usize;
+            let start = rng.next_int_bound(192) as usize;
+            for k in 0..len {
+                if start + k < 192 {
+                    t[start + k] = block;
+                }
+            }
+        }
+    };
+    band(1, Block::YellowTerracotta, &mut t);
+    band(2, Block::BrownTerracotta, &mut t);
+    band(1, Block::RedTerracotta, &mut t);
+    let whites = 9 + rng.next_int_bound(15 - 9 + 1);
+    let mut p = 0usize;
+    for _ in 0..whites {
+        if p >= 192 {
+            break;
+        }
+        t[p] = Block::WhiteTerracotta;
+        if p > 1 && rng.next_boolean() {
+            t[p - 1] = Block::LightGrayTerracotta;
+        }
+        if p + 1 < 192 && rng.next_boolean() {
+            t[p + 1] = Block::LightGrayTerracotta;
+        }
+        p += rng.next_int_bound(16) as usize + 4;
+    }
+    t
 }
 
 impl DensityFields {
@@ -291,6 +357,23 @@ impl DensityFields {
         let aquifer_floodedness = NormalNoise::new(&mut rng, -7, vec![1.0]);
         let aquifer_lava = NormalNoise::new(&mut rng, -1, vec![1.0]);
         let aquifer_spread = NormalNoise::new(&mut rng, -5, vec![1.0]);
+        let surface = NormalNoise::new(&mut rng, -6, vec![1.0, 1.0, 1.0]);
+        let surface_secondary = NormalNoise::new(&mut rng, -6, vec![1.0, 1.0, 0.0, 1.0]);
+        let surface_swamp = NormalNoise::new(&mut rng, -2, vec![1.0]);
+        let packed_ice_n = NormalNoise::new(&mut rng, -7, vec![1.0, 1.0, 1.0, 1.0]);
+        let ice_n = NormalNoise::new(&mut rng, -4, vec![1.0, 1.0, 1.0, 1.0]);
+        let powder_snow_n = NormalNoise::new(&mut rng, -6, vec![1.0, 1.0, 1.0, 1.0]);
+        let calcite_n = NormalNoise::new(&mut rng, -9, vec![1.0, 1.0, 1.0, 1.0]);
+        let gravel_n = NormalNoise::new(&mut rng, -8, vec![1.0, 1.0, 1.0, 1.0]);
+        let clay_bands_offset_n = NormalNoise::new(&mut rng, -8, vec![1.0]);
+        let root_factory = {
+            let mut root_rng = Xoroshiro128PlusPlus::new(seed128);
+            root_rng.positional_factory()
+        };
+        let clay_table = {
+            let mut crng = root_factory.fork_named("clay_bands");
+            clay_bands_table(&mut crng)
+        };
         Self {
             temperature,
             humidity,
@@ -324,8 +407,20 @@ impl DensityFields {
             aquifer_floodedness,
             aquifer_lava,
             aquifer_spread,
+            surface,
+            surface_secondary,
+            surface_swamp,
+            packed_ice_n,
+            ice_n,
+            powder_snow_n,
+            calcite_n,
+            gravel_n,
+            clay_bands_offset_n,
+            root_factory,
+            clay_table,
             interp_cache: Mutex::new(HashMap::new()),
             prelim_cache: Mutex::new(HashMap::new()),
+            vg_factories: Mutex::new(HashMap::new()),
         }
     }
 
@@ -362,6 +457,15 @@ impl DensityFields {
             "aquifer_fluid_level_floodedness" => &self.aquifer_floodedness,
             "aquifer_lava" => &self.aquifer_lava,
             "aquifer_fluid_level_spread" => &self.aquifer_spread,
+            "surface" => &self.surface,
+            "surface_secondary" => &self.surface_secondary,
+            "surface_swamp" => &self.surface_swamp,
+            "packed_ice" => &self.packed_ice_n,
+            "ice" => &self.ice_n,
+            "powder_snow" => &self.powder_snow_n,
+            "calcite" => &self.calcite_n,
+            "gravel" => &self.gravel_n,
+            "clay_bands_offset" => &self.clay_bands_offset_n,
             other => {
                 debug_assert!(false, "density graph references unknown noise field {other:?}");
                 &self.offset
@@ -690,26 +794,82 @@ impl DensityFields {
         v
     }
 
+    /// Bilinear preliminary height at 16-cell corners (`evh$g.c()`
+    /// without the noise offset; beta.6.2).
+    pub fn preliminary_height_interp(&self, x: i32, z: i32) -> i32 {
+        let cx = x >> 4;
+        let cz = z >> 4;
+        let u = (x & 15) as f64 / 16.0;
+        let v = (z & 15) as f64 / 16.0;
+        let h00 = self.preliminary_height(cx << 4, cz << 4) as f64;
+        let h10 = self.preliminary_height((cx + 1) << 4, cz << 4) as f64;
+        let h01 = self.preliminary_height(cx << 4, (cz + 1) << 4) as f64;
+        let h11 = self.preliminary_height((cx + 1) << 4, (cz + 1) << 4) as f64;
+        let top = h00 + (h10 - h00) * u;
+        let bot = h01 + (h11 - h01) * u;
+        (top + (bot - top) * v).floor() as i32
+    }
+
+    /// Preliminary-noise int `t` (`evi.a(x,z)`: surface noise scaled
+    /// plus a positional-random jitter; beta.6.2).
+    pub fn prelim_noise_int(&self, x: i32, z: i32) -> i32 {
+        let n = self.surface.get(x as f64, 0.0, z as f64);
+        let r = self.root_factory.fork_position(x, 0, z).next_double();
+        (n * 2.75 + 3.0 + r * 0.25) as i32
+    }
+
+    /// `evi.b(x,z)`: surface_secondary noise at the column.
+    pub fn surface_secondary_value(&self, x: i32, z: i32) -> f64 {
+        self.surface_secondary.get(x as f64, 0.0, z as f64)
+    }
+
+    /// Raw registry-noise sample by name (surface rules).
+    pub fn noise_raw(&self, name: &str, x: f64, y: f64, z: f64) -> f64 {
+        self.noise_field(name).get(x, y, z)
+    }
+
+    pub fn root_factory(&self) -> crate::rng::PositionalFactory {
+        self.root_factory
+    }
+
+    /// Positional factory for a named fork (`eve.a(name)` then
+    /// `.e()`), memoized per name (beta.6.2 perf).
+    pub fn named_positional_factory(&self, name: &str) -> crate::rng::PositionalFactory {
+        if let Some(f) = self.vg_factories.lock().unwrap().get(name) {
+            return *f;
+        }
+        let mut named = self.root_factory.fork_named(name);
+        let f = named.positional_factory();
+        self.vg_factories.lock().unwrap().insert(name.to_string(), f);
+        f
+    }
+
+    pub fn clay_band(&self, idx: usize) -> crate::block::Block {
+        self.clay_table[idx % 192]
+    }
+
     /// Surface height (index Y, 0 = Java −64) of a column: scan
     /// `final_density` from the top in 8-block steps to bracket the
     /// crossing, then walk up block by block inside the band.
     /// Returns 0 when even the bottom sample is air (never in
     /// practice: the density is solid deep underground).
     pub fn surface_height(&self, x: i32, z: i32) -> i32 {
-        let mut y = 383i32;
-        while y > 0 {
-            if self.final_density(x, y - 64, z) > 0.0 {
-                // Band is (y-8, y]: walk up from the band bottom to
-                // the first solid index (density>0 means solid there).
-                let mut yy = (y - 7).max(0);
-                while yy < y && self.final_density(x, yy - 64, z) <= 0.0 {
-                    yy += 1;
-                }
-                return yy;
-            }
-            y -= 8;
+        // Bracket with 8-step samples, then scan DOWN from just above
+        // the first solid sample for the highest solid index (the old
+        // walk returned the band's lowest solid — beta.6.2 debug:
+        // columns came back several blocks under the true top).
+        let mut top_sample = 383i32;
+        while top_sample > 0 && self.final_density(x, top_sample - 64, z) <= 0.0 {
+            top_sample -= 8;
         }
-        0
+        if self.final_density(x, top_sample - 64, z) <= 0.0 {
+            return 0;
+        }
+        let mut yy = (top_sample + 8).min(383);
+        while yy > top_sample && self.final_density(x, yy - 64, z) <= 0.0 {
+            yy -= 1;
+        }
+        yy
     }
 }
 

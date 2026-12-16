@@ -82,6 +82,7 @@ pub enum Item {
     TripWireHook,
     // v1.0.0-alpha.1 hostile-mob drops (tiles 153-158).
     EnderPearl,
+    Snowball,
     BlazeRod,
     GhastTear,
     PhantomMembrane,
@@ -250,6 +251,7 @@ impl Item {
             Item::Flint => "minecraft:flint",
             Item::TripWireHook => "minecraft:tripwire_hook",
             Item::EnderPearl => "minecraft:ender_pearl",
+            Item::Snowball => "minecraft:snowball",
             Item::BlazeRod => "minecraft:blaze_rod",
             Item::GhastTear => "minecraft:ghast_tear",
             Item::PhantomMembrane => "minecraft:phantom_membrane",
@@ -426,6 +428,7 @@ impl Item {
             "minecraft:flint" => Some(Item::Flint),
             "minecraft:tripwire_hook" => Some(Item::TripWireHook),
             "minecraft:ender_pearl" => Some(Item::EnderPearl),
+            "minecraft:snowball" => Some(Item::Snowball),
             "minecraft:blaze_rod" => Some(Item::BlazeRod),
             "minecraft:ghast_tear" => Some(Item::GhastTear),
             "minecraft:phantom_membrane" => Some(Item::PhantomMembrane),
@@ -510,6 +513,7 @@ impl Item {
             Item::Flint => 151,
             Item::TripWireHook => 152,
             Item::EnderPearl => 153,
+            Item::Snowball => 241,
             Item::BlazeRod => 154,
             Item::GhastTear => 155,
             Item::PhantomMembrane => 156,
@@ -674,6 +678,12 @@ impl Item {
                         | Block::Gravel
                         | Block::Clay
                         | Block::SnowyGrass
+                        | Block::CoarseDirt
+                        | Block::Mud
+                        | Block::Podzol
+                        | Block::Mycelium
+                        | Block::SnowBlock
+                        | Block::PowderSnow
                 );
                 return if shovel_block { tier_speed(self) } else { 1 };
             }
@@ -684,7 +694,16 @@ impl Item {
             // Stone-variant blocks take pickaxe speeds by tier.
             let stone_variant = matches!(
                 block,
-                Block::Granite
+                Block::PackedIce
+                    | Block::Ice
+                    | Block::Terracotta
+                    | Block::WhiteTerracotta
+                    | Block::OrangeTerracotta
+                    | Block::YellowTerracotta
+                    | Block::RedTerracotta
+                    | Block::BrownTerracotta
+                    | Block::LightGrayTerracotta
+                    | Block::Granite
                     | Block::PolishedGranite
                     | Block::Diorite
                     | Block::PolishedDiorite
@@ -979,6 +998,12 @@ impl Item {
                     | Block::Gravel
                     | Block::Clay
                     | Block::SnowyGrass
+                    | Block::CoarseDirt
+                    | Block::Mud
+                    | Block::Podzol
+                    | Block::Mycelium
+                    | Block::SnowBlock
+                    | Block::PowderSnow
             );
         }
         if matches!(
@@ -993,7 +1018,16 @@ impl Item {
         }
         if matches!(
             block,
-            Block::Granite
+            Block::PackedIce
+                | Block::Ice
+                | Block::Terracotta
+                | Block::WhiteTerracotta
+                | Block::OrangeTerracotta
+                | Block::YellowTerracotta
+                | Block::RedTerracotta
+                | Block::BrownTerracotta
+                | Block::LightGrayTerracotta
+                | Block::Granite
                 | Block::PolishedGranite
                 | Block::Diorite
                 | Block::PolishedDiorite
@@ -1033,6 +1067,12 @@ impl Item {
                     | Block::Gravel
                     | Block::Clay
                     | Block::SnowyGrass
+                    | Block::CoarseDirt
+                    | Block::Mud
+                    | Block::Podzol
+                    | Block::Mycelium
+                    | Block::SnowBlock
+                    | Block::PowderSnow
             );
         }
         if matches!(
@@ -1047,7 +1087,16 @@ impl Item {
         }
         if matches!(
             block,
-            Block::Granite
+            Block::PackedIce
+                | Block::Ice
+                | Block::Terracotta
+                | Block::WhiteTerracotta
+                | Block::OrangeTerracotta
+                | Block::YellowTerracotta
+                | Block::RedTerracotta
+                | Block::BrownTerracotta
+                | Block::LightGrayTerracotta
+                | Block::Granite
                 | Block::PolishedGranite
                 | Block::Diorite
                 | Block::PolishedDiorite
@@ -1186,7 +1235,20 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
     let correct_tool = held.is_some_and(|item| item.is_correct_tool_for(block));
     match block {
         // Fire drops nothing (beta.5.4).
-        Block::Fire | Block::Air => Vec::new(),
+        Block::Fire | Block::Air | Block::Ice | Block::PowderSnow => Vec::new(),
+        Block::SnowBlock => vec![Item::Snowball, Item::Snowball, Item::Snowball, Item::Snowball],
+        Block::CoarseDirt
+        | Block::PackedIce
+        | Block::Terracotta
+        | Block::WhiteTerracotta
+        | Block::OrangeTerracotta
+        | Block::YellowTerracotta
+        | Block::RedTerracotta
+        | Block::BrownTerracotta
+        | Block::LightGrayTerracotta
+        | Block::Mud
+        | Block::Podzol
+        | Block::Mycelium => vec![Item::Block(block)],
         Block::Grass | Block::Dirt => vec![Item::Block(Block::Dirt)],
         Block::Sand => vec![Item::Block(Block::Sand)],
         Block::Stone | Block::Cobblestone => {
