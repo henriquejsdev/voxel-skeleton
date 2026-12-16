@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the title footer and the F3
 /// debug overlay (kept in sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.6.6";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.6.7";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -1443,6 +1443,9 @@ pub enum MenuAction {
     OpenLan,
     /// Multiplayer screen: connect to a LAN host at this address.
     ConnectLan(String),
+    /// Multiplayer screen: connect to a Java-protocol server at this
+    /// address ("auto" = discover a Java LAN host by multicast).
+    ConnectJava(String),
     /// Multiplayer screen: (re)scan the local network for LAN hosts.
     LanRefresh,
     /// Creative palette pick: put this stack on the cursor (infinite
@@ -1528,6 +1531,8 @@ pub struct MenuUiState<'a> {
     pub packs: Vec<PackInfo>,
     /// Discovered LAN servers (motd, dial address) from the UDP scan.
     pub lan_servers: Vec<(String, String)>,
+    /// Java LAN hosts heard on multicast 224.0.2.60:4445 (motd, addr).
+    pub java_servers: Vec<(String, String)>,
     /// True while a discovery scan window is still open.
     pub lan_scanning: bool,
 }
@@ -4319,6 +4324,13 @@ impl GameMenu {
                         .iter()
                         .map(|(motd, addr)| (motd.clone(), addr.clone(), addr.clone()))
                         .collect();
+                    for (motd, addr) in &state.java_servers {
+                        rows.push((
+                            motd.clone(),
+                            t(lang, "Servidor LAN (Java)", "Java LAN server").to_string(),
+                            addr.clone(),
+                        ));
+                    }
                     for server in &self.mp_servers {
                         rows.push((
                             server.rsplit('@').next().unwrap_or(server).to_string(),
@@ -4478,6 +4490,30 @@ impl GameMenu {
                             {
                                 self.mp_status.clear();
                                 action = MenuAction::LanRefresh;
+                            }
+                        });
+                    });
+                    ui.add_space(6.0 * s);
+                    let (jrow_rect, _) = ui.allocate_exact_size(
+                        Vec2::new(row_w, btn_h),
+                        egui::Sense::hover(),
+                    );
+                    ui.allocate_ui_at_rect(jrow_rect, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
+                            if self
+                                .mc_button_sized(ui, t(lang, "Servidor Java", "Java Server"), can_connect, Vec2::new(w2, btn_h))
+                                .clicked()
+                            {
+                                self.mp_status = t(lang, "Conectando ao servidor Java...", "Connecting to the Java server...").to_string();
+                                action = MenuAction::ConnectJava(addr.clone());
+                            }
+                            if self
+                                .mc_button_sized(ui, t(lang, "LAN do Java (auto)", "Java LAN (auto)"), true, Vec2::new(w2, btn_h))
+                                .clicked()
+                            {
+                                self.mp_status = t(lang, "Procurando servidor Java na LAN...", "Searching for a Java LAN server...").to_string();
+                                action = MenuAction::ConnectJava("auto".to_string());
                             }
                         });
                     });
@@ -10733,6 +10769,7 @@ mod tests {
             cursor,
             packs: Vec::new(),
             lan_servers: Vec::new(),
+            java_servers: Vec::new(),
             lan_scanning: false,
         }
     }

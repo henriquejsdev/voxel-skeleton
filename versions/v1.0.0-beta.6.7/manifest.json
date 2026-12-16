@@ -1,0 +1,54 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.6.7",
+    "previous_version": "1.0.0-beta.6.6",
+    "snapshot_date": "2026-12-16",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "3C91B6ABD340967B889419C78490518A36BB3F97917CF3397924C5895000A197",
+        "bytes": 31842067,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "DD575B0A92E32C925FC49B15650909099474EF5940EF3ADA6411EB30BBD4B348",
+                "bytes": 13064131
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Tela Multijogador com cliente Java (beta.6.7): botoes \"Servidor Java\" (endereco digitado) e \"LAN do Java (auto)\" (descobre e entra), hosts Java aparecendo na lista via listener multicast 224.0.2.60:4445 (MOTD+AD). MenuAction::ConnectJava -> connect_java arma o conector; Connected prepara mundo externo limpo e entra pela tela Loading como no LAN Rust.",
+        "Empilha beta.6.6 (cliente Java-protocol via VOXEL_JAVA_SERVER, ainda suportado) e beta.6.5 (voxel-server)."
+    ],
+    "mechanics_note": "Login offline apenas; descoberta LAN escuta o multicast do Minecraft (mesma maquina do host Java incluido, dependendo do SO permitir o bind).",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 416,
+        "bin": 184,
+        "total": 600
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suites verdes (lib 416 + bin 184). Integracao cliente<->voxel-server in-process segue verde (beta.6.6)."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (Multijogador -> Servidor Java) / cargo run --bin voxel-server",
+        "from_snapshot": "voxel-skeleton.exe (Multijogador -> Servidor Java ou LAN do Java (auto))"
+    },
+    "scope_notes": [
+        "Clean-room: discovery pelo formato de ping multicast documentado do Minecraft; resto como nas fatias anteriores."
+    ],
+    "known_limitations": [
+        "Sem auth online/criptografia; facings simplificados; entidades/inventario de servidores Java nao sincronizados; nome do jogador via VOXEL_JAVA_NAME (padrao VoxelPlayer)."
+    ],
+    "roadmap": [
+        "estruturas (mineshafts primeiro, depois villages jigsaw), features restantes (geodos/liquen/dripstone), seeds por fork nomeado MD5, GL nativo"
+    ]
+}

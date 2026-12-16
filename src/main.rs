@@ -5248,6 +5248,10 @@ struct App {
     java_writer: Option<voxel_skeleton::java_client::JavaWriter>,
     java_rx: Option<std::sync::mpsc::Receiver<voxel_skeleton::java_client::JavaEvent>>,
     java_addr: Option<String>,
+    java_found: Vec<(String, String)>,
+    java_disc_rx: Option<std::sync::mpsc::Receiver<(String, String)>>,
+    java_disc_started: bool,
+    java_in_game: bool,
     java_seq: i32,
     java_last_carried: i16,
     java_last_tick: Option<Instant>,
@@ -5451,6 +5455,10 @@ impl App {
             java_addr: std::env::var("VOXEL_JAVA_SERVER")
                 .ok()
                 .filter(|v| !v.is_empty()),
+            java_found: Vec::new(),
+            java_disc_rx: None,
+            java_disc_started: false,
+            java_in_game: false,
             java_seq: 0,
             java_last_carried: -1,
             java_last_tick: None,
@@ -7630,6 +7638,26 @@ impl App {
         }
     }
 
+    /// Menu Java connect (beta.6.7): arm the lazy connector in
+    /// `poll_java` with the typed/discovered address.
+    fn connect_java(&mut self, addr: String) {
+        if self.java_writer.is_some() || self.java_rx.is_some() {
+            return;
+        }
+        self.java_addr = Some(addr);
+        if let Some(menu) = &mut self.menu {
+            let pt = self.options.lang == menu::Lang::Pt;
+            menu.set_mp_status(
+                if pt {
+                    "Conectando ao servidor Java..."
+                } else {
+                    "Connecting to the Java server..."
+                }
+                .to_string(),
+            );
+        }
+    }
+
     /// Drains the LAN event channel: hello application (client), remote
     /// pose/blocks/chat, disconnect handling (client falls back to the
     /// ephemeral title backdrop; the host just loses its peer).
@@ -7637,6 +7665,26 @@ impl App {
     /// VOXEL_JAVA_SERVER is set, then drain wire events into the
     /// local world/player exactly like LAN events.
     fn poll_java(&mut self) {
+        // Java LAN discovery feed for the multiplayer list (beta.6.7).
+        if !self.java_disc_started {
+            self.java_disc_started = true;
+            let (tx, rx) = std::sync::mpsc::channel::<(String, String)>();
+            std::thread::spawn(move || {
+                voxel_skeleton::java_client::discover_lan_forever(tx);
+            });
+            self.java_disc_rx = Some(rx);
+        }
+        if let Some(rx) = &self.java_disc_rx {
+            let mut fresh: Vec<(String, String)> = Vec::new();
+            while let Ok(pair) = rx.try_recv() {
+                fresh.push(pair);
+            }
+            for pair in fresh {
+                if !self.java_found.iter().any(|(_, a)| *a == pair.1) {
+                    self.java_found.push(pair);
+                }
+            }
+        }
         if self.java_writer.is_none() && self.java_rx.is_none() {
             if let Some(addr) = self.java_addr.clone() {
                 if self.boot_stage >= 6 {
@@ -7688,12 +7736,26 @@ impl App {
             use voxel_skeleton::java_client::JavaEvent as JE;
             match ev {
                 JE::Connected => {
+                    // Fresh external shell (mirrors the LAN Hello
+                    // entry): chunks arrive over the wire from here.
+                    self.world = World::new(self.seed);
+                    self.world.set_external(true);
+                    self.survival = Survival::new();
+                    self.inventory = Inventory::new();
+                    self.xp = 0;
+                    self.current_world_dir = None;
+                    self.item_entities.clear();
+                    self.mobs.clear();
+                    self.particles.clear();
+                    self.clear_renderer_meshes();
+                    self.loading_center = Some(player_chunk(self.player.pos));
+                    self.java_in_game = true;
                     if let Some(menu) = &mut self.menu {
-                        menu.push_chat(
-                            "[Java] connected".to_string(),
-                            ChatKind::System,
-                        );
+                        menu.clear_chat();
                     }
+                    self.chat_sys("[Java] connected".to_string());
+                    self.release_cursor();
+                    self.set_screen(Some(Screen::Loading));
                 }
                 JE::Teleport { id, x, y, z, yaw, pitch } => {
                     self.player.pos = [x as f32, (y + 64.0) as f32, z as f32];
@@ -7736,13 +7798,19 @@ impl App {
                 }
                 JE::Disconnect(msg) => {
                     eprintln!("[Java] disconnect: {msg}");
-                    if let Some(menu) = &mut self.menu {
-                        menu.push_chat(format!("[Java] {msg}"), ChatKind::System);
-                    }
+                    let was_in_game = self.java_in_game;
                     self.java_writer = None;
                     self.java_rx = None;
                     self.java_addr = None;
+                    self.java_in_game = false;
                     self.world.set_external(false);
+                    if was_in_game {
+                        self.load_ephemeral_backdrop();
+                        self.set_screen(Some(Screen::Title));
+                        self.chat_sys(format!("[Java] {msg}"));
+                    } else if let Some(menu) = &mut self.menu {
+                        menu.set_mp_status(format!("[Java] {msg}"));
+                    }
                 }
             }
         }
@@ -8278,6 +8346,9 @@ impl App {
             }
             MenuAction::ConnectLan(addr) => {
                 self.connect_lan(addr);
+            }
+            MenuAction::ConnectJava(addr) => {
+                self.connect_java(addr);
             }
             MenuAction::LanRefresh => {
                 self.lan_scan_rx = None;
@@ -12184,6 +12255,7 @@ impl App {
             cursor: self.cursor_stack.as_ref(),
             packs: self.pack_infos.clone(),
             lan_servers: self.lan_found.clone(),
+            java_servers: self.java_found.clone(),
             lan_scanning: self.lan_scan_rx.is_some(),
         };
         // F3 snapshot: built only while the overlay is open and no

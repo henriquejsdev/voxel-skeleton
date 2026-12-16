@@ -394,6 +394,39 @@ fn session(
     }
 }
 
+/// Forever LAN listener for the menu server list: every Java LAN
+    /// announcement (MOTD + advertised address) is forwarded. Exits
+    /// silently if the multicast bind is unavailable.
+    pub fn discover_lan_forever(tx: mpsc::Sender<(String, String)>) {
+        use std::net::{Ipv4Addr, UdpSocket};
+        let Ok(socket) = UdpSocket::bind("0.0.0.0:4445") else { return };
+        if socket
+            .join_multicast_v4(&Ipv4Addr::new(224, 0, 2, 60), &Ipv4Addr::UNSPECIFIED)
+            .is_err()
+        {
+            return;
+        }
+        let mut buf = [0u8; 2048];
+        loop {
+            let Ok((n, _)) = socket.recv_from(&mut buf) else { return };
+            let s = String::from_utf8_lossy(&buf[..n]);
+            let Some(ai) = s.find("[AD]") else { continue };
+            let Some(aj) = s[ai + 4..].find("[/AD]") else { continue };
+            let addr = s[ai + 4..ai + 4 + aj].trim().to_string();
+            if addr.is_empty() {
+                continue;
+            }
+            let motd = s
+                .strip_prefix("[MOTD]")
+                .and_then(|r| r.split("[/MOTD]").next())
+                .unwrap_or("Minecraft LAN")
+                .to_string();
+            if tx.send((motd, addr)).is_err() {
+                return;
+            }
+        }
+    }
+
 fn decode_block_pos(v: i64) -> (i32, i32, i32) {
     let x = ((v >> 38) as i32) << 6 >> 6;
     let z = (((v >> 12) & 0x3ff_ffff) as i32) << 6 >> 6;
