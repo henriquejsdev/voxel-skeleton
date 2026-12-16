@@ -953,7 +953,10 @@ fn handle_connection(mut stream: TcpStream, shared: Arc<Shared>) -> io::Result<(
         write_f64(&mut out, 0.0);
         write_f32(&mut out, sess.yaw);
         write_f32(&mut out, sess.pitch);
-        write_varint(&mut out, 0);
+        // Relative-flags set: a fixed 4-byte int (jar `chz.m` ->
+        // readInt), not a varint. Captured from the vanilla server:
+        // 0x46 is 61 bytes = id(1) + 6 doubles(48) + 2 floats(8) + int(4).
+        write_i32(&mut out, 0);
         let _ = send_packet(&writer, id::PB_PLAYER_POSITION, &out);
     }
     {

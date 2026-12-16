@@ -625,6 +625,13 @@ mod tests {
     fn discovery_scan_finds_loopback_responder() {
         use std::sync::atomic::{AtomicBool, AtomicU32};
         use std::sync::Arc;
+        // The responder binds the shared discovery port: skip when a
+        // real game instance on this machine already holds it.
+        let Ok(probe) = std::net::UdpSocket::bind(("0.0.0.0", LAN_DISCOVERY_PORT)) else {
+            eprintln!("discovery port busy (game running): skipping");
+            return;
+        };
+        drop(probe);
         let alive = Arc::new(AtomicBool::new(true));
         let players = Arc::new(AtomicU32::new(1));
         let handle = spawn_discovery_responder(

@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the title footer and the F3
 /// debug overlay (kept in sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.6.16";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.6.17";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
