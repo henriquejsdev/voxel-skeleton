@@ -26,3 +26,6 @@ captures/
 
 # tooling state
 .chain-forge/
+
+# python bytecode
+__pycache__/
