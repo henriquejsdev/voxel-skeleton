@@ -347,14 +347,18 @@ pub fn packet_use_item_on(
     hand: i32, x: i32, y: i32, z: i32, face: i32,
     hx: f64, hy: f64, hz: f64, inside: bool, seq: i32,
 ) -> Vec<u8> {
+    // Cursor is 3x f32 (BlockHitResult location), then insideBlock and
+    // worldBorderHit bools (1.21.11 `ake`/`fti` wire form — f64 cursor
+    // left 11 trailing bytes and the vanilla server kicked us).
     let mut out = Vec::new();
     write_varint(&mut out, hand);
     write_i64(&mut out, block_pos_long(x, y, z));
     write_varint(&mut out, face);
-    write_f64(&mut out, hx);
-    write_f64(&mut out, hy);
-    write_f64(&mut out, hz);
+    write_f32(&mut out, hx as f32);
+    write_f32(&mut out, hy as f32);
+    write_f32(&mut out, hz as f32);
     write_bool(&mut out, inside);
+    write_bool(&mut out, false); // worldBorderHit
     write_varint(&mut out, seq);
     out
 }
@@ -369,9 +373,13 @@ pub fn packet_chat(text: &str) -> Vec<u8> {
     write_i64(&mut out, now);
     write_i64(&mut out, 0); // salt
     write_bool(&mut out, false); // signature absent
-    out.push(0); // checksum
-    write_varint(&mut out, 1); // message count
-    write_varint(&mut out, 0); // acknowledged bitset: no longs
+    // Last-seen acknowledged (jar `aik` -> `yp.b`): offset varint,
+    // acknowledged BitSet of FIXED 20 bits (3 bytes), checksum varint.
+    // (Earlier variants wrote a lone varint / wrong byte order and
+    // the vanilla server kicked us on chat decode.)
+    write_varint(&mut out, 0); // offset
+    out.extend_from_slice(&[0u8; 3]); // acknowledged bitset (20 bits, empty)
+    write_varint(&mut out, 0); // checksum (0 = unchecked, yp.b.a)
     out
 }
 
@@ -708,9 +716,11 @@ fn write_profile(out: &mut Vec<u8>, uuid: &[u8; 16], name: &str) {
 
 fn text_component(out: &mut Vec<u8>, text: &str) {
     // NBT compound {"text": ...} (type byte 10, no root name).
+    // NOTE: the tag name length must be 4 ("text") — a hardcoded 7
+    // desynced the client's NBT reader ("fieldSize too long").
     out.push(10);
     out.push(8);
-    out.extend_from_slice(&7u16.to_be_bytes());
+    out.extend_from_slice(&4u16.to_be_bytes());
     out.extend_from_slice(b"text");
     out.extend_from_slice(&(text.len() as u16).to_be_bytes());
     out.extend_from_slice(text.as_bytes());
@@ -1067,10 +1077,11 @@ fn handle_connection(mut stream: TcpStream, shared: Arc<Shared>) -> io::Result<(
                         let face = r.varint().unwrap_or(1);
                         if let Some(p) = pv {
                             let (x, y, z) = decode_block_pos(p);
-                            let _ = r.f64();
-                            let _ = r.f64();
-                            let _ = r.f64();
-                            let _ = r.u8();
+                            let _ = r.f32();
+                            let _ = r.f32();
+                            let _ = r.f32();
+                            let _ = r.u8(); // insideBlock
+                            let _ = r.u8(); // worldBorderHit
                             let seq = r.varint().unwrap_or(0);
                             let (dx, dy, dz) = face_offset(face);
                             let (tx, ty, tz) = (x + dx, y + dy, z + dz);

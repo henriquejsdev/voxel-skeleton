@@ -97,6 +97,7 @@ fn main() {
             }
             Ok(JavaEvent::HeldSlot { slot }) => println!("probe: HeldSlot {slot}"),
             Ok(JavaEvent::Respawn) => println!("probe: Respawn"),
+            Ok(JavaEvent::GameMode(g)) => println!("probe: GameMode {g}"),
             Ok(JavaEvent::CursorItem(item)) => println!("probe: CursorItem {item:?}"),
             Ok(JavaEvent::EntitySpawn { id, type_name, x, y, z, .. }) => {
                 println!("probe: EntitySpawn {id} {type_name} at ({x:.1}, {y:.1}, {z:.1})")
@@ -122,9 +123,24 @@ fn main() {
         if chunks >= 9 && !summoned {
             summoned = true;
             println!("probe: OK ({chunks} chunks)");
-            // (summon disabled while diagnosing death-on-join: it got
-            // the probe kicked with a corrupted-frame disconnect.)
-            println!("probe: (summon skipped)");
+            // Live wire tests (beta.6.21): chat echo, break below spawn,
+            // place back — watch for Disconnect / BlockUpdate echoes.
+            writer.chat("probe hello");
+            println!("probe: sent chat");
+            if let Some((tx0, _ty0, tz0)) = tele {
+                let bx = tx0 as i32;
+                let bz = (tz0 as i32).div_euclid(16) * 16 + (((tz0 as i32).rem_euclid(16)) - 1).max(0);
+                let _ = bz;
+                let gx = (tx0 as i32).div_euclid(1);
+                let gz = tz0.floor() as i32;
+                writer.destroy(gx, -61, gz, 0, 1, 1);
+                writer.destroy(gx, -61, gz, 2, 1, 2);
+                println!("probe: sent destroy START at ({gx},-61,{gz})");
+                writer.place(gx, -61, gz, 1, gx as f64 + 0.5, -60.0, gz as f64 + 0.5, 3);
+                println!("probe: sent place on ({gx},-61,{gz}) face=1");
+                writer.creative_slot(0, 1, 1);
+                println!("probe: sent creative_slot (survival kick probe)");
+            }
         }
     }
     println!("probe: done, chunks={chunks}");

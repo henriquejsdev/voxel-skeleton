@@ -5297,6 +5297,13 @@ struct App {
     java_disc_rx: Option<std::sync::mpsc::Receiver<(String, String)>>,
     java_disc_started: bool,
     java_in_game: bool,
+    /// Server gamemode byte from play login (0 survival, 1 creative,
+    /// 2 adventure, 3 spectator); gates creative-slot writes.
+    java_gamemode: u8,
+    /// Cell currently being dug on the Java server (START sent).
+    java_dig_cell: Option<(i32, i32, i32)>,
+    /// Mirrored Java players by entity id (rendered like the LAN peer).
+    java_players: std::collections::HashMap<i32, RemotePose>,
     java_seq: i32,
     /// Java mirror entities: mob ids are `JAVA_MOB_ID_BASE + java id`,
     /// item-entity spawn positions are tracked until their metadata
@@ -5512,6 +5519,9 @@ impl App {
             java_disc_rx: None,
             java_disc_started: false,
             java_in_game: false,
+            java_gamemode: 0,
+            java_dig_cell: None,
+            java_players: std::collections::HashMap::new(),
             java_seq: 0,
             java_item_pos: std::collections::HashMap::new(),
             java_last_creative: None,
@@ -7815,21 +7825,29 @@ impl App {
             }
             // Creative inventory: keep the server's held slot equal
             // to our selected stack so place/destroy act on it.
-            let held = self.inventory.selected_stack().and_then(|st| match st.item {
-                Item::Block(b) => Some((b, st.count as i32)),
-                _ => None,
-            });
-            let want = held.and_then(|(b, n)| {
-                vanilla_item_id_for_block(b).map(|iid| (self.inventory.selected as i16, iid, n))
-            });
-            let want = match want {
-                Some(w) => Some(w),
-                None => Some((self.inventory.selected as i16, 0, 0)),
+            // Creative-mode slot writes ONLY in creative gamemode —
+            // in survival the server must own the inventory.
+            let held = if self.java_gamemode == 1 {
+                self.inventory.selected_stack().and_then(|st| match st.item {
+                    Item::Block(b) => Some((b, st.count as i32)),
+                    _ => None,
+                })
+            } else {
+                None
             };
-            if want != self.java_last_creative {
-                if let Some((slot, iid, n)) = want {
-                    w.creative_slot(slot, iid, n);
-                    self.java_last_creative = want;
+            if self.java_gamemode == 1 {
+                let want = held.and_then(|(b, n)| {
+                    vanilla_item_id_for_block(b).map(|iid| (self.inventory.selected as i16, iid, n))
+                });
+                let want = match want {
+                    Some(w) => Some(w),
+                    None => Some((self.inventory.selected as i16, 0, 0)),
+                };
+                if want != self.java_last_creative {
+                    if let Some((slot, iid, n)) = want {
+                        w.creative_slot(slot, iid, n);
+                        self.java_last_creative = want;
+                    }
                 }
             }
             let due = self
@@ -7866,6 +7884,8 @@ impl App {
                     self.current_world_dir = None;
                     self.item_entities.clear();
                     self.mobs.clear();
+                    self.java_players.clear();
+                    self.java_dig_cell = None;
                     self.particles.clear();
                     self.clear_renderer_meshes();
                     self.loading_center = Some(player_chunk(self.player.pos));
@@ -7888,10 +7908,12 @@ impl App {
                     // the panorama player's peak sits at panorama-spawn
                     // height, and the first grounded tick would report
                     // that whole drop as fall damage — instant death.
+                    // Wire yaw/pitch are degrees (pitch + = down);
+                    // Player stores radians (pitch + = up).
                     self.player.teleport(
                         [x as f32, (y + 64.0) as f32, z as f32],
-                        yaw,
-                        pitch.clamp(-89.0, 89.0),
+                        yaw.to_radians(),
+                        (-pitch.to_radians()).clamp(-1.55, 1.55),
                     );
                     // Keep the loading mesh center on the server's
                     // spawn, not the panorama player's chunk (the
@@ -7903,6 +7925,14 @@ impl App {
                     if let Some(w) = &self.java_writer {
                         w.accept_teleport(id);
                     }
+                }
+                JE::GameMode(g) => {
+                    self.java_gamemode = g;
+                    self.game_mode = if g == 1 {
+                        GameMode::Creative
+                    } else {
+                        GameMode::Survival
+                    };
                 }
                 JE::Respawn => {
                     // Server respawned us: leave the death screen with
@@ -8007,12 +8037,39 @@ impl App {
                     self.survival.health = health.clamp(0.0, 20.0);
                     self.survival.food = food.clamp(0, 20);
                 }
-                JE::EntitySpawn { id, type_name, x, y, z, yaw, pitch: _ } => {
+                JE::EntitySpawn { id, type_name, x, y, z, yaw, pitch } => {
                     // Wire coords are Java Y (min_y -64); local sim
                     // space is index Y — convert once at ingress.
                     let iy = (y + 64.0) as f32;
                     if type_name == "item" {
                         self.java_item_pos.insert(id, [x as f32, iy, z as f32]);
+                    } else if type_name == "player" {
+                        // Mirrored Java player (beta.6.21): rendered with
+                        // the same RemotePose path as the LAN peer.
+                        let pos = [x as f32, iy, z as f32];
+                        let yawr = yaw.to_radians();
+                        self.java_players.insert(
+                            id,
+                            RemotePose {
+                                pos,
+                                yaw: yawr,
+                                pitch: -pitch.to_radians(),
+                                walk_pos: 0.0,
+                                walk_speed: 0.0,
+                                swing: 0.0,
+                                sneaking: false,
+                                crouch: 0.0,
+                                swim: 0.0,
+                                age: 0.0,
+                                prev_pos: pos,
+                                render_pos: pos,
+                                prev_yaw: yawr,
+                                render_yaw: yawr,
+                                interp_t: 1.0,
+                                held: None,
+                                aiming_bow: false,
+                            },
+                        );
                     } else if let Some(kind) = java_mob_kind(&type_name) {
                         let mid = JAVA_MOB_ID_BASE + id as u64;
                         if !self.mobs.iter().any(|m| m.id == mid) {
@@ -8023,8 +8080,25 @@ impl App {
                         }
                     }
                 }
-                JE::EntityMove { id, dx, dy, dz, yaw, pitch: _ } => {
+                JE::EntityMove { id, dx, dy, dz, yaw, pitch } => {
                     let delta = [dx as f32 / 4096.0, dy as f32 / 4096.0, dz as f32 / 4096.0];
+                    if let Some(rp) = self.java_players.get_mut(&id) {
+                        rp.prev_pos = rp.pos;
+                        rp.pos[0] += delta[0];
+                        rp.pos[1] += delta[1];
+                        rp.pos[2] += delta[2];
+                        let horiz = delta[0].hypot(delta[2]);
+                        rp.walk_pos += horiz * 2.2;
+                        rp.walk_speed = if horiz > 0.002 { 1.0 } else { 0.0 };
+                        if let Some(y) = yaw {
+                            rp.prev_yaw = rp.yaw;
+                            rp.yaw = y.to_radians();
+                        }
+                        if let Some(p) = pitch {
+                            rp.pitch = -p.to_radians();
+                        }
+                        rp.interp_t = 0.0;
+                    }
                     if let Some(m) = self.mobs.iter_mut().find(|m| m.id == JAVA_MOB_ID_BASE + id as u64) {
                         m.pos[0] += delta[0];
                         m.pos[1] += delta[1];
@@ -8040,8 +8114,16 @@ impl App {
                         pos[2] += delta[2];
                     }
                 }
-                JE::EntityTeleport { id, x, y, z, yaw, pitch: _ } => {
+                JE::EntityTeleport { id, x, y, z, yaw, pitch } => {
                     let iy = (y + 64.0) as f32;
+                    if let Some(rp) = self.java_players.get_mut(&id) {
+                        rp.prev_pos = rp.pos;
+                        rp.pos = [x as f32, iy, z as f32];
+                        rp.prev_yaw = rp.yaw;
+                        rp.yaw = yaw.to_radians();
+                        rp.pitch = -pitch.to_radians();
+                        rp.interp_t = 0.0;
+                    }
                     if let Some(m) = self.mobs.iter_mut().find(|m| m.id == JAVA_MOB_ID_BASE + id as u64) {
                         m.pos = [x as f32, iy, z as f32];
                         m.yaw = yaw;
@@ -8058,8 +8140,9 @@ impl App {
                         }
                         !ids.contains(&((m.id - JAVA_MOB_ID_BASE) as i32))
                     });
-                    for id in ids {
-                        self.java_item_pos.remove(&id);
+                    for id in &ids {
+                        self.java_item_pos.remove(id);
+                        self.java_players.remove(id);
                     }
                 }
                 JE::ItemEntityData { id, item } => {
@@ -8108,7 +8191,18 @@ impl App {
                 self.java_seq = self.java_seq.wrapping_add(1);
                 let jy = *y - 64;
                 if *block == Block::Air.id() {
-                    w.destroy(*x, jy, *z, 1, self.java_seq);
+                    // Dig completion (beta.6.21): STOP if a START went
+                    // out via Breaking, else START+STOP (instant break).
+                    let cell = (*x, jy, *z);
+                    if self.java_dig_cell == Some(cell) {
+                        self.java_seq = self.java_seq.wrapping_add(1);
+                        w.destroy(*x, jy, *z, 2, 1, self.java_seq);
+                    } else {
+                        w.destroy(*x, jy, *z, 0, 1, self.java_seq);
+                        self.java_seq = self.java_seq.wrapping_add(1);
+                        w.destroy(*x, jy, *z, 2, 1, self.java_seq);
+                    }
+                    self.java_dig_cell = None;
                 } else {
                     // use_item_on references the CLICKED block + face;
                     // find a solid neighbour of the placed cell.
@@ -8142,7 +8236,35 @@ impl App {
                     }
                 }
             }
-            net::NetMsg::Chat { text, .. } => w.chat(text),
+            net::NetMsg::Breaking { x, y, z, stage } => {
+                // Dig start/abort mirroring (beta.6.21): first crack
+                // stage on a cell sends START, a -1 reset sends ABORT.
+                let cell = (*x, *y - 64, *z);
+                if *stage >= 0 {
+                    if self.java_dig_cell != Some(cell) {
+                        self.java_seq = self.java_seq.wrapping_add(1);
+                        w.destroy(*x, *y - 64, *z, 0, 1, self.java_seq);
+                        self.java_dig_cell = Some(cell);
+                    }
+                } else if self.java_dig_cell == Some(cell) {
+                    self.java_seq = self.java_seq.wrapping_add(1);
+                    w.destroy(*x, *y - 64, *z, 1, 1, self.java_seq);
+                    self.java_dig_cell = None;
+                }
+            }
+            net::NetMsg::Chat { text, .. } => {
+                // Local chat text is pre-formatted "<name> body"; the
+                // Java server wraps it with our name itself — send the
+                // bare body or Java shows "<<name> body>".
+                let name = std::env::var("VOXEL_JAVA_NAME")
+                    .ok()
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or_else(|| "VoxelPlayer".to_string());
+                let body = text
+                    .strip_prefix(&format!("<{name}> "))
+                    .unwrap_or(text.as_str());
+                w.chat(body);
+            }
             net::NetMsg::MobHit { id, .. } => {
                 if *id >= JAVA_MOB_ID_BASE {
                     w.attack((*id - JAVA_MOB_ID_BASE) as i32);
@@ -8150,12 +8272,14 @@ impl App {
             }
             net::NetMsg::DropItem { .. } => w.drop_item(false),
             net::NetMsg::Pos { pos, yaw, pitch, .. } => {
+                // Radians (ours) -> degrees (wire); pitch sign flips
+                // (ours +up, wire +down).
                 w.move_pos_rot(
                     pos[0] as f64,
                     (pos[1] - 64.0) as f64,
                     pos[2] as f64,
-                    *yaw,
-                    *pitch,
+                    yaw.to_degrees(),
+                    -pitch.to_degrees(),
                     self.player.on_ground,
                 );
             }
@@ -11523,6 +11647,24 @@ impl App {
                 }
                 rp.render_yaw = rp.prev_yaw + dyaw * e;
             }
+            // Mirrored Java players: same pose interpolation (walk_pos
+            // advances on move packets instead of over time).
+            for rp in self.java_players.values_mut() {
+                rp.age += dt * MOB_TICK_HZ;
+                rp.interp_t = (rp.interp_t + dt / 0.1).min(1.0);
+                let t = rp.interp_t;
+                let e = t * t * (3.0 - 2.0 * t);
+                rp.render_pos = [
+                    rp.prev_pos[0] + (rp.pos[0] - rp.prev_pos[0]) * e,
+                    rp.prev_pos[1] + (rp.pos[1] - rp.prev_pos[1]) * e,
+                    rp.prev_pos[2] + (rp.pos[2] - rp.prev_pos[2]) * e,
+                ];
+                let mut dyaw = (rp.yaw - rp.prev_yaw).rem_euclid(std::f32::consts::TAU);
+                if dyaw > std::f32::consts::PI {
+                    dyaw -= std::f32::consts::TAU;
+                }
+                rp.render_yaw = rp.prev_yaw + dyaw * e;
+            }
             self.tick_furnaces(dt);
             update_particles(&mut self.particles, dt);
             let particle_cap = self.options.particle_cap();
@@ -11976,9 +12118,15 @@ impl App {
         // item passes below alongside the local player's.
         let mut remote_cube: Vec<voxel_skeleton::mesher::Vertex> = Vec::new();
         let mut remote_sprite: Vec<voxel_skeleton::mesher::Vertex> = Vec::new();
-        // Remote LAN peer: same player geometry/texture at their last
-        // broadcast pose (animated in v0.31+).
-        if let Some(rp) = &self.remote_player {
+        // Remote LAN peer + mirrored Java players: same player
+        // geometry/texture at their last broadcast pose (v0.31+).
+        let java_peer_list: Vec<&RemotePose> = self.java_players.values().collect();
+        let render_peers: Vec<&RemotePose> = self
+            .remote_player
+            .iter()
+            .chain(java_peer_list.iter().copied())
+            .collect();
+        for rp in render_peers {
             let cell = entity_light_cell(rp.render_pos, mob_height(EntityKind::PlayerWide));
             let light = [
                 self.world.light_at(cell[0], cell[1], cell[2]) as f32 / 15.0,

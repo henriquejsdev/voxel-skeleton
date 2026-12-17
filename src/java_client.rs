@@ -280,6 +280,9 @@ pub enum JavaEvent {
     /// Server respawned us (clientbound respawn 0x50): leave the death
     /// screen; position/health follow via Teleport/SetHealth.
     Respawn,
+    /// Server gamemode from play login (0 survival, 1 creative,
+    /// 2 adventure, 3 spectator).
+    GameMode(u8),
     /// u16 LE block ids, chunk-volume sized (384*16*16).
     Chunk { cx: i32, cz: i32, bytes: Vec<u8> },
     ForgetChunk { cx: i32, cz: i32 },
@@ -312,8 +315,10 @@ impl JavaWriter {
     pub fn move_pos_rot(&self, x: f64, y: f64, z: f64, yaw: f32, pitch: f32, on_ground: bool) {
         let _ = self.send_raw(0x1e, &packet_move_pos_rot(x, y, z, yaw, pitch, on_ground));
     }
-    pub fn destroy(&self, x: i32, y: i32, z: i32, face: i32, seq: i32) {
-        let _ = self.send_raw(0x28, &packet_player_action(0, x, y, z, face, seq));
+    /// Player action (block_dig): action 0 = start destroy, 1 = abort,
+    /// 2 = stop destroy (vanilla survival dig sequence).
+    pub fn destroy(&self, x: i32, y: i32, z: i32, action: i32, face: i32, seq: i32) {
+        let _ = self.send_raw(0x28, &packet_player_action(action, x, y, z, face, seq));
     }
     pub fn place(
         &self, x: i32, y: i32, z: i32, face: i32,
@@ -666,6 +671,9 @@ fn session(
 
     // Play loop.
     let mut player_loaded_sent = false;
+    // uuid -> name from player_info_update (for player_chat rendering).
+    let mut player_names: std::collections::HashMap<[u8; 16], String> =
+        std::collections::HashMap::new();
     loop {
         let Some((pid, payload)) = wire.read_packet()? else {
             disconnect(&tx, "server closed the connection".into());
@@ -685,7 +693,98 @@ fn session(
                 }
             }
             0x30 => {
-                // play login: nothing needed (spawn arrives via position).
+                // play login: extract gamemode (0 survival, 1 creative,
+                // 2 adventure, 3 spectator). Layout: entityId i32,
+                // hardcore u8, dimensions (varint count + strings),
+                // maxPlayers/viewDist/simDist varints, 3 bools,
+                // dimensionType varint, dimensionName string,
+                // hashedSeed i64, gamemode u8, previousGamemode u8.
+                let mut r = Reader::new(&payload);
+                let _eid = r.i32_be();
+                let _hardcore = r.u8();
+                let mut gamemode: Option<u8> = None;
+                if let Some(n) = r.varint() {
+                    let mut ok = n >= 0;
+                    for _ in 0..n.max(0) {
+                        if r.string().is_none() {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    if ok {
+                        let _max = r.varint();
+                        let _vd = r.varint();
+                        let _sd = r.varint();
+                        let _rd = r.u8();
+                        let _sd2 = r.u8();
+                        let _lc = r.u8();
+                        let _dt = r.varint();
+                        let _dn = r.string();
+                        let _seed = r.i64();
+                        gamemode = r.u8();
+                    }
+                }
+                if let Some(g) = gamemode {
+                    let _ = tx.send(JavaEvent::GameMode(g));
+                }
+            }
+            0x44 => {
+                // player_info_update: action bitflags u8, entry count
+                // varint; per entry uuid + (add_player: name + props).
+                // Only the name map is kept (chat sender rendering).
+                let mut r = Reader::new(&payload);
+                if let (Some(actions), Some(n)) = (r.u8(), r.varint()) {
+                    for _ in 0..n.max(0) {
+                        let Some(uuid) = r.bytes(16) else { break };
+                        let uuid: [u8; 16] = uuid.try_into().unwrap_or([0; 16]);
+                        if actions & 0x01 != 0 {
+                            let name = r.string();
+                            if let Some(nprops) = r.varint() {
+                                for _ in 0..nprops.max(0) {
+                                    let _pn = r.string();
+                                    let _pv = r.string();
+                                    if r.u8().unwrap_or(0) != 0 {
+                                        let _sig = r.string();
+                                    }
+                                }
+                            }
+                            if let Some(name) = name {
+                                player_names.insert(uuid, name);
+                            }
+                        }
+                        if actions & 0x02 != 0 {
+                            // chat session: expiry i64, pubkey bytes
+                            // (varint len), signature bytes (varint len).
+                            let _ = r.i64();
+                            if let Some(k) = r.varint() {
+                                let _ = r.bytes(k.max(0) as usize);
+                            }
+                            if let Some(s) = r.varint() {
+                                let _ = r.bytes(s.max(0) as usize);
+                            }
+                        }
+                        if actions & 0x04 != 0 {
+                            let _ = r.varint();
+                        }
+                        if actions & 0x08 != 0 {
+                            let _ = r.u8();
+                        }
+                        if actions & 0x10 != 0 {
+                            let _ = r.varint();
+                        }
+                        if actions & 0x20 != 0 {
+                            if r.u8().unwrap_or(0) != 0 {
+                                skip_nbt_tag(&mut r);
+                            }
+                        }
+                        if actions & 0x40 != 0 {
+                            let _ = r.u8();
+                        }
+                        if actions & 0x80 != 0 {
+                            let _ = r.varint();
+                        }
+                    }
+                }
             }
             0x50 => {
                 // respawn (SpawnInfo + data-kept byte): fields unused;
@@ -766,9 +865,23 @@ fn session(
                 }
             }
             0x3f => {
-                let text = component_text(&payload);
-                if !text.is_empty() {
-                    let _ = tx.send(JavaEvent::Chat(text));
+                // player_chat: globalIndex varint, sender uuid, index
+                // varint, signature option (bool + 256B), message
+                // string, timestamp i64, salt i64, previousMessages
+                // bitset, unsignedContent option, filterType, type...
+                // We only need sender + plain message.
+                let mut r = Reader::new(&payload);
+                let _global = r.varint();
+                let uuid_b = r.bytes(16).map(|b| <[u8; 16]>::try_from(b).unwrap_or([0; 16]));
+                let _index = r.varint();
+                if r.u8().unwrap_or(0) != 0 {
+                    let _ = r.bytes(256);
+                }
+                if let Some(msg) = r.string() {
+                    let name = uuid_b
+                        .and_then(|u| player_names.get(&u).cloned())
+                        .unwrap_or_else(|| "Player".to_string());
+                    let _ = tx.send(JavaEvent::Chat(format!("<{name}> {msg}")));
                 }
             }
             0x20 => {
@@ -1232,61 +1345,95 @@ fn skip_nbt_payload(r: &mut Reader, t: u8) {
 /// plus string-form roots). Good enough for disconnect/chat lines.
 pub fn component_text(payload: &[u8]) -> String {
     let mut r = Reader::new(payload);
-    let mut out = String::new();
-    collect_component(&mut r, &mut out);
-    out.chars().take(512).collect()
+    let Some(t) = r.u8() else {
+        return String::new();
+    };
+    render_component(&mut r, t).chars().take(512).collect()
 }
 
-fn collect_component(r: &mut Reader, out: &mut String) {
-    // The component tag: type byte, then payload (no name on the wire).
-    let Some(t) = r.u8() else { return };
-    collect_payload(r, t, out, true);
-}
-
-fn collect_payload(r: &mut Reader, t: u8, out: &mut String, root: bool) {
+fn render_component(r: &mut Reader, t: u8) -> String {
     match t {
         8 => {
-            let Some(n) = r.u16_be() else { return };
-            if let Some(b) = r.bytes(n as usize) {
-                if root {
-                    out.push_str(&String::from_utf8_lossy(b));
-                }
+            let Some(n) = r.u16_be() else { return String::new() };
+            match r.bytes(n as usize) {
+                Some(b) => String::from_utf8_lossy(b).into_owned(),
+                None => String::new(),
             }
         }
         9 => {
-            if let (Some(et), Some(n)) = (r.u8(), r.i32_be()) {
-                for _ in 0..n.max(0) {
-                    collect_payload(r, et, out, true);
-                }
+            let (Some(et), Some(n)) = (r.u8(), r.i32_be()) else {
+                return String::new();
+            };
+            let mut out = String::new();
+            for _ in 0..n.max(0) {
+                out.push_str(&render_component(r, et));
             }
+            out
         }
         10 => {
+            let mut text: Option<String> = None;
+            let mut translate: Option<String> = None;
+            let mut with_args: Vec<String> = Vec::new();
+            let mut extra = String::new();
             loop {
-                let Some(nt) = r.u8() else { return };
-                if nt == 0 { return; }
-                let Some(nl) = r.u16_be() else { return };
+                let Some(nt) = r.u8() else { break };
+                if nt == 0 { break; }
+                let Some(nl) = r.u16_be() else { break };
                 let name = match r.bytes(nl as usize) {
                     Some(b) => String::from_utf8_lossy(b).into_owned(),
-                    None => return,
+                    None => break,
                 };
-                if name == "text" && nt == 8 {
-                    if let Some(n) = r.u16_be() {
-                        if let Some(b) = r.bytes(n as usize) {
-                            out.push_str(&String::from_utf8_lossy(b));
+                match (name.as_str(), nt) {
+                    ("text", 8) => text = Some(render_component(r, 8)),
+                    ("translate", 8) => translate = Some(render_component(r, 8)),
+                    ("with", 9) => {
+                        let (Some(et), Some(n)) = (r.u8(), r.i32_be()) else { break };
+                        for _ in 0..n.max(0) {
+                            with_args.push(render_component(r, et));
                         }
                     }
-                } else if name == "translate" && nt == 8 {
-                    if let Some(n) = r.u16_be() {
-                        if let Some(b) = r.bytes(n as usize) {
-                            out.push_str(&String::from_utf8_lossy(b));
+                    ("extra", 9) => {
+                        let (Some(et), Some(n)) = (r.u8(), r.i32_be()) else { break };
+                        for _ in 0..n.max(0) {
+                            extra.push_str(&render_component(r, et));
                         }
                     }
-                } else {
-                    collect_payload(r, nt, out, false);
+                    _ => skip_nbt_payload(r, nt),
                 }
             }
+            let base = match translate {
+                Some(key) => {
+                    // %s substitution (vanilla translation format is
+                    // %-style for the chat keys we care about, e.g.
+                    // chat.type.text = "<%s> %s").
+                    if key.contains("%s") {
+                        let mut out = String::new();
+                        let mut rest = key.as_str();
+                        let mut args = with_args.iter();
+                        while let Some(pos) = rest.find("%s") {
+                            out.push_str(&rest[..pos]);
+                            match args.next() {
+                                Some(a) => out.push_str(a),
+                                None => out.push_str("%s"),
+                            }
+                            rest = &rest[pos + 2..];
+                        }
+                        out.push_str(rest);
+                        out
+                    } else if !with_args.is_empty() {
+                        with_args.join(" ")
+                    } else {
+                        key
+                    }
+                }
+                None => text.unwrap_or_default(),
+            };
+            format!("{base}{extra}")
         }
-        _ => skip_nbt_payload(r, t),
+        _ => {
+            skip_nbt_payload(r, t);
+            String::new()
+        }
     }
 }
 
@@ -1336,7 +1483,7 @@ mod tests {
         assert!(chunks >= 9, "expected >=9 chunks, got {chunks}");
         assert!(stone_seen, "stone present in decoded chunks");
         // Outbound still works (destroy at origin sends without panic).
-        writer.destroy(0, 60, 0, 1, 1);
+        writer.destroy(0, 60, 0, 0, 1, 1);
         writer.chat("hello from test");
     }
 
