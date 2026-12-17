@@ -151,6 +151,37 @@ pub enum OnLaunch {
     Close,
 }
 
+/// Adapter de GPU repassado ao jogo via `VOXEL_GPU`.
+/// O jogo só entende `warp` (força o adaptador de software WARP primeiro);
+/// sem a variável ele ranqueia os adaptadores reais e usa o melhor.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum GpuMode {
+    /// Automático: GPU real primeiro (o jogo escolhe o melhor adaptador).
+    #[default]
+    Auto,
+    /// Força o WARP (renderização por software da Microsoft).
+    Warp,
+}
+
+impl GpuMode {
+    /// Valor de `VOXEL_GPU` para o jogo (`None` = não definir; o jogo usa o
+    /// ranqueamento automático de adaptadores).
+    pub fn env_value(self) -> Option<&'static str> {
+        match self {
+            GpuMode::Auto => None,
+            GpuMode::Warp => Some("warp"),
+        }
+    }
+
+    /// Todas as opções, na ordem de exibição na UI.
+    pub const ALL: [GpuMode; 2] = [GpuMode::Auto, GpuMode::Warp];
+}
+
+fn default_true() -> bool {
+    true
+}
+
 /// Configurações próprias do launcher (separadas das do jogo/perfil).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(default)]
@@ -162,6 +193,15 @@ pub struct LauncherSettings {
     /// Fica só neste arquivo local (fora do git); vazio = sem token.
     #[serde(default)]
     pub github_token: String,
+    /// Esconde da lista as versões da linha legada 0.x.
+    #[serde(default)]
+    pub hide_legacy: bool,
+    /// Mostra separadores de grupo na lista de versões.
+    #[serde(default = "default_true")]
+    pub group_versions: bool,
+    /// Adapter de GPU repassado ao jogo (`VOXEL_GPU`).
+    #[serde(default)]
+    pub gpu: GpuMode,
 }
 
 impl Default for LauncherSettings {
@@ -171,6 +211,9 @@ impl Default for LauncherSettings {
             memory_mb: MEMORY_MB_DEFAULT,
             on_launch: OnLaunch::Keep,
             github_token: String::new(),
+            hide_legacy: false,
+            group_versions: true,
+            gpu: GpuMode::Auto,
         }
     }
 }
@@ -210,6 +253,65 @@ pub fn save_launcher_settings(path: &Path, settings: &LauncherSettings) -> io::R
 pub fn delete_profile(version_dir: &Path, name: &str) -> io::Result<()> {
     let dir = profile_dir(version_dir, name).ok_or_else(|| invalid_name_error(name))?;
     fs::remove_dir_all(dir)
+}
+
+/// Arquivo (no perfil) com o nome de jogador usado no jogo/LAN/servidores.
+/// O jogo lê esse nome da env. `VOXEL_JAVA_NAME`; o launcher a define no
+/// lançamento a partir deste arquivo.
+pub const PLAYER_NAME_FILE: &str = "player-name.txt";
+/// Tamanho máximo do nome (limite de username do protocolo Java).
+pub const PLAYER_NAME_MAX: usize = 16;
+
+pub fn player_name_path(profile_dir: &Path) -> PathBuf {
+    profile_dir.join(PLAYER_NAME_FILE)
+}
+
+/// Valida e normaliza um nome de jogador: 1–16 caracteres, letras/números/_
+/// (o charset que o protocolo Java aceita sem escape). Devolve o nome
+/// aparado quando válido.
+pub fn validate_player_name(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Nome de jogador vazio.".to_string());
+    }
+    if name.chars().count() > PLAYER_NAME_MAX {
+        return Err(format!(
+            "Nome de jogador longo demais: {} caracteres (máximo {PLAYER_NAME_MAX}).",
+            name.chars().count()
+        ));
+    }
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
+        return Err(
+            "Nome de jogador inválido: use só letras, números e _ (sem espaços).".to_string(),
+        );
+    }
+    Ok(name.to_string())
+}
+
+/// Nome salvo no perfil, se houver e for válido (arquivo ausente/inválido ⇒ None).
+pub fn load_player_name(profile_dir: &Path) -> Option<String> {
+    let text = fs::read_to_string(player_name_path(profile_dir)).ok()?;
+    validate_player_name(&text).ok()
+}
+
+/// Grava o nome no perfil. Nome vazio remove o arquivo (volta ao padrão do
+/// jogo: `VoxelPlayer`). Nome inválido é erro e não altera nada.
+pub fn save_player_name(profile_dir: &Path, name: &str) -> Result<(), String> {
+    if name.trim().is_empty() {
+        return match fs::remove_file(player_name_path(profile_dir)) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("Não consegui limpar o nome do jogador: {e}")),
+        };
+    }
+    let name = validate_player_name(name)?;
+    fs::create_dir_all(profile_dir)
+        .map_err(|e| format!("Não criei {}: {e}", profile_dir.display()))?;
+    fs::write(player_name_path(profile_dir), name)
+        .map_err(|e| format!("Não gravei o nome do jogador: {e}"))
 }
 
 #[derive(Clone, Debug)]
@@ -575,6 +677,9 @@ mod tests {
             memory_mb: 8192,
             on_launch: OnLaunch::Close,
             github_token: "tok-de-teste".to_string(),
+            hide_legacy: true,
+            group_versions: false,
+            gpu: GpuMode::Warp,
         };
         save_launcher_settings(&path, &settings).expect("save launcher settings");
         let raw = std::fs::read_to_string(&path).unwrap();
@@ -616,6 +721,77 @@ mod tests {
             load_launcher_settings(&corrupt),
             LauncherSettings::default()
         );
+        cleanup(&root);
+    }
+
+    #[test]
+    fn launcher_settings_new_fields_default_and_tolerant() {
+        let d = LauncherSettings::default();
+        assert!(!d.hide_legacy);
+        assert!(d.group_versions, "separadores ligados por padrão");
+        assert_eq!(d.gpu, GpuMode::Auto);
+
+        // JSON antigo (sem os campos novos) continua carregando com os padrões.
+        let root = unique_temp("launcher-old-json");
+        let path = root.join("launcher-settings.json");
+        std::fs::write(&path, r#"{"lang":"en","memory_mb":4096,"on_launch":"keep"}"#).unwrap();
+        let loaded = load_launcher_settings(&path);
+        assert_eq!(loaded.lang, Lang::En);
+        assert_eq!(loaded.memory_mb, 4096);
+        assert!(!loaded.hide_legacy);
+        assert!(loaded.group_versions);
+        assert_eq!(loaded.gpu, GpuMode::Auto);
+
+        // Valores novos roundtripam.
+        let edited = LauncherSettings {
+            hide_legacy: true,
+            group_versions: false,
+            gpu: GpuMode::Warp,
+            ..LauncherSettings::default()
+        };
+        save_launcher_settings(&path, &edited).expect("save");
+        assert_eq!(load_launcher_settings(&path), edited);
+        cleanup(&root);
+    }
+
+    #[test]
+    fn gpu_mode_env_values() {
+        assert_eq!(GpuMode::Auto.env_value(), None);
+        assert_eq!(GpuMode::Warp.env_value(), Some("warp"));
+        assert_eq!(GpuMode::ALL, [GpuMode::Auto, GpuMode::Warp]);
+    }
+
+    #[test]
+    fn player_name_validation() {
+        assert_eq!(validate_player_name("Steve_1").unwrap(), "Steve_1");
+        assert_eq!(validate_player_name("  abc  ").unwrap(), "abc");
+        assert_eq!(validate_player_name(&"a".repeat(16)).unwrap(), "a".repeat(16));
+        assert!(validate_player_name("").is_err());
+        assert!(validate_player_name("   ").is_err());
+        assert!(validate_player_name("a b").is_err());
+        assert!(validate_player_name("joão").is_err());
+        assert!(validate_player_name("a/b").is_err());
+        assert!(validate_player_name(&"a".repeat(17)).is_err());
+    }
+
+    #[test]
+    fn player_name_roundtrip_and_clear() {
+        let root = unique_temp("player-name");
+        let profile = root.join("profiles").join("default");
+        assert_eq!(load_player_name(&profile), None);
+        save_player_name(&profile, "Notch_2").expect("save name");
+        assert_eq!(load_player_name(&profile).as_deref(), Some("Notch_2"));
+        assert_eq!(
+            std::fs::read_to_string(player_name_path(&profile)).unwrap(),
+            "Notch_2"
+        );
+        // Inválido não sobrescreve.
+        assert!(save_player_name(&profile, "nome inválido").is_err());
+        assert_eq!(load_player_name(&profile).as_deref(), Some("Notch_2"));
+        // Vazio limpa (e limpar de novo não é erro).
+        save_player_name(&profile, "").expect("clear");
+        assert_eq!(load_player_name(&profile), None);
+        save_player_name(&profile, "  ").expect("clear idempotente");
         cleanup(&root);
     }
 }

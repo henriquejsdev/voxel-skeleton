@@ -92,6 +92,34 @@ pub fn validate_skin_bytes(bytes: &[u8]) -> Result<(u32, u32), String> {
     Ok((width, height))
 }
 
+/// Classificação das dimensões de uma skin, para a UI explicar o que é
+/// aceito: layout moderno 64×64, HD quadrado múltiplo de 64, o layout
+/// **legado 64×32** (o jogo decodifica, mas as UVs do layout 64×64 ficam
+/// desalinhadas — não é aplicável pelo launcher) ou inválido.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkinDimensions {
+    /// 64×64, o layout moderno.
+    Modern,
+    /// Quadrado múltiplo de 64 acima de 64 (128×128, 256×256, …).
+    Hd(u32),
+    /// 64×32, layout legado (braços/pernas antigos, sem segunda camada).
+    Legacy64x32,
+    Invalid { width: u32, height: u32 },
+}
+
+pub fn classify_skin_dimensions(width: u32, height: u32) -> SkinDimensions {
+    if width == 64 && height == 32 {
+        return SkinDimensions::Legacy64x32;
+    }
+    if width == 64 && height == 64 {
+        return SkinDimensions::Modern;
+    }
+    if width > 64 && width % 64 == 0 && height == width {
+        return SkinDimensions::Hd(width);
+    }
+    SkinDimensions::Invalid { width, height }
+}
+
 /// Decodifica a skin para RGBA sem multiplicar (pré-visualização/detecção).
 pub fn decode_skin_rgba(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
@@ -699,6 +727,25 @@ mod tests {
         assert!(validate_skin_bytes(&png_bytes(32, 32, [0, 0, 0, 255])).is_err());
         assert!(validate_skin_bytes(b"junk").is_err());
         assert!(validate_skin_bytes(&[]).is_err());
+    }
+
+    #[test]
+    fn classify_skin_dimensions_cobre_64_e_64x32() {
+        assert_eq!(classify_skin_dimensions(64, 64), SkinDimensions::Modern);
+        assert_eq!(classify_skin_dimensions(128, 128), SkinDimensions::Hd(128));
+        assert_eq!(classify_skin_dimensions(256, 256), SkinDimensions::Hd(256));
+        assert_eq!(
+            classify_skin_dimensions(64, 32),
+            SkinDimensions::Legacy64x32,
+            "64×32 é o layout legado (não aplicável ao layout 64×64)"
+        );
+        for (w, h) in [(32, 32), (64, 16), (65, 65), (128, 64), (0, 0)] {
+            assert_eq!(
+                classify_skin_dimensions(w, h),
+                SkinDimensions::Invalid { width: w, height: h },
+                "{w}×{h}"
+            );
+        }
     }
 
     #[test]

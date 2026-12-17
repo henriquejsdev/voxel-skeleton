@@ -6,9 +6,11 @@ para as versões-snapshot do Voxel Skeleton. Ele descobre as versões em
 isolados por versão e lança o executável do jogo com o **diretório de
 trabalho (cwd) = pasta do perfil** — é isso que faz resource packs e
 mundos salvos (`saves/` sob o cwd) do perfil serem os usados naquela
-execução. As configurações **do próprio launcher** (idioma, memória,
-comportamento ao jogar) ficam separadas das do jogo: ver a seção
-"Configurações do launcher" abaixo. O launcher não escolhe mundo —
+execução. Abas: **Versões**, **Jogador** (nome in-game/LAN/servidores +
+skin), **Changelog**, **Logs** (captura de stdout/stderr por execução, no
+lugar do console do jogo) e **Configurações**. As configurações **do
+próprio launcher** (idioma, memória, comportamento ao jogar, filtros da
+lista, GPU) ficam separadas das do jogo. O launcher não escolhe mundo —
 mundos são listados pelo título do próprio jogo.
 
 Não há código do jogo embutido: o launcher só lê manifestos, perfis e
@@ -74,27 +76,49 @@ Com `cargo run` a raiz é descoberta pelos candidatos de fallback
 
 ## Telas
 
-- **Versões** (inicial): lista lateral das versões descobertas; detalhes
-  do manifesto da selecionada (nome, versão, versão anterior, data do
-  snapshot, seed padrão, caminho/tamanho do binário, SHA-256 do
-  manifesto, testes, mecânicas, limitações, escopo e roteiro quando
-  presentes). Botões **Jogar**, *Verificar integridade* (compara o
-  SHA-256 real do exe com o do manifesto), *Abrir pasta* (Explorer na
-  pasta da versão) e *Atualizar* (redescobre, preservando a seleção por
-  nome da pasta). Na mesma página fica o **seletor compacto de perfil**
-  da versão selecionada: trocar de perfil, *Abrir pasta do perfil*,
-  criar perfil por slug (input + botão) e excluir o selecionado
-  (confirmação em 2 cliques). Não há mais páginas separadas de
-  Perfis/Mundos/Opções de jogo: mundos e opções do jogo moram no
-  próprio jogo (tela de título/pausa).
+- **Versões** (inicial): lista lateral das versões descobertas, com busca,
+  agrupamento por seção (ex.: `1.0 · beta`, `1.0 · alpha`, `Legado · 0.x`)
+  e indicador de exe presente/ausente; detalhes do manifesto da
+  selecionada (nome, versão, versão anterior, data do snapshot, seed
+  padrão, caminho/tamanho do binário, SHA-256 do manifesto, testes do jogo
+  e do launcher, mecânicas, limitações, escopo e roteiro quando
+  presentes). Botões **Jogar** (desabilitado se o exe falta), *Verificar
+  integridade* (compara o SHA-256 real do exe com o do manifesto), *Abrir
+  pasta* e *Atualizar* (redescobre, preservando a seleção por nome da
+  pasta). Na mesma página fica o **seletor compacto de perfil**:
+  trocar de perfil, *Abrir pasta do perfil*, criar perfil por slug
+  (input + botão) e excluir o selecionado (confirmação em 2 cliques).
+- **Jogador**: identidade do perfil selecionado. Nome de jogador
+  (1–16 caracteres, letras/números/_ ) salvo em
+  `<perfil>/player-name.txt` e repassado ao jogo como
+  `VOXEL_JAVA_NAME` (nome exibido em LAN/servidores Java; vazio = o
+  padrão `VoxelPlayer` do jogo); modelo **Clássico (wide)** ou
+  **Linha (slim)**; skin com preview frontal 2D, seletor de arquivo PNG
+  (diálogo nativo do Windows via PowerShell, sem dependência nova),
+  aplicar/remover, caminho do arquivo atual e validação de dimensões
+  (64×64 ou HD quadrado múltiplo de 64 aplicável; 64×32 legado é
+  reconhecido mas não aplicado; inválido não altera nada), além do
+  download opcional por nome via Minotar.
+- **Changelog**: lê o que existir, nesta ordem: `CHANGELOG.md` (raiz ou
+  `docs/`), seção de changelog do `README.md` da raiz, e notas por
+  versão dos manifestos (`changelog` explícito ou `mechanics`, com data
+  e versão anterior).
+- **Logs**: substitui o console que abria junto do jogo. Cada execução
+  grava um `.txt` novo em `logs/` (raiz descoberta) com timestamp no
+  nome, capturando stdout/stderr do processo (sem janela de console).
+  A aba mostra ao vivo com auto-scroll, permite escolher execuções
+  antigas, abrir a pasta e copiar o conteúdo.
 - **Configurações do launcher** (próprias do launcher, não do jogo):
   idioma (Português/Inglês — os rótulos fixos da UI traduzem na hora;
   conteúdo de manifesto e mensagens dinâmicas de status seguem como
-  estão), RAM em MB (512–8192, passo de 512, padrão 2048; apenas
-  repassada ao jogo via `VOXEL_MEMORY_MB` — o jogo nativo **ainda não
-  aplica** limite de RAM, e a própria página avisa isso) e comportamento
-  ao iniciar o jogo (**Manter aberto** / **Minimizar** / **Fechar**
-  launcher após lançar; padrão Manter aberto). **Salvar** grava em
+  estão), lista de versões (**esconder versões legado** 0.x e
+  **separadores por linha/canal**), gráficos (**Automático (GPU real)**
+  ou **WARP (software)** — repassado como `VOXEL_GPU=warp` quando WARP),
+  RAM em MB (512–8192, passo de 512, padrão 2048; apenas repassada ao
+  jogo via `VOXEL_MEMORY_MB` — o jogo nativo **ainda não aplica** limite
+  de RAM, e a própria página avisa isso) e comportamento ao iniciar o
+  jogo (**Manter aberto** / **Minimizar** / **Fechar** launcher após
+  lançar; padrão Manter aberto). **Salvar** grava em
   `launcher-settings.json` na raiz descoberta, ao lado de `versions/`;
   sem raiz descoberta a página explica e não mostra os controles.
   O botão **Jogar** lê o `settings.json` do perfil direto do disco
@@ -107,13 +131,17 @@ Com `cargo run` a raiz é descoberta pelos candidatos de fallback
 voxel-skeleton/
   launcher.exe
   launcher-settings.json               configurações do launcher (ver abaixo)
+  logs/                                um .txt por execução (aba Logs)
+    2026-12-17_14-03-22_1.0.0-beta.6.21_default.txt
   versions/
-    <versão>/                          ex.: v0.1.0-skeleton/
+    <versão>/                          ex.: v1.0.0-beta.6.21/
       manifest.json                    lido pelo launcher (tolerante, ver abaixo)
       voxel-skeleton.exe               nome vem de binary.file no manifesto
       profiles/
         <perfil>/                      ex.: default/, meu-perfil-1/
+          player-name.txt             nome do jogador (aba Jogador; VOXEL_JAVA_NAME)
           resourcepacks/
+            skin.png                   skin aplicada (+ skin-model.txt wide/slim)
             <meu-pack>/                subpasta = um pack (ou um .zip)
               pack.mcmeta              opcional; descrição vai pro log do jogo
               assets/minecraft/textures/block/grass_block_top.png
@@ -146,7 +174,9 @@ são simplesmente ignorados. O parse do manifesto é tolerante: campos
 novos/desconhecidos são ignorados, opcionais ausentes viram valores
 vazios/`None`, e `binary.file` ausente ou vazio assume
 `voxel-skeleton.exe`. A lista é ordenada por `snapshot_date` (mais
-recente primeiro) e, no empate, por `version`.
+recente primeiro) e, no empate, por **semver de verdade** (semver 2.0:
+pré-release antes do release, identificadores numéricos comparados como
+números e não como texto — `1.0.0-beta.6.9 < 1.0.0-beta.6.21 < 1.0.0`).
 
 O `settings.json` do perfil também é tolerante: ausente, corrompido ou
 com `schema_version` diferente de 1 ⇒ volta ao padrão (`seed`,
@@ -156,10 +186,13 @@ clampados ao carregar/salvar (renderização 2–16, FOV 50–100). Ele **não
 o relê do disco a cada lançamento.
 
 `launcher-settings.json` (raiz descoberta, ao lado de `versions/`) é
-igualmente tolerante: ausente ou corrompido ⇒ padrão
-(`{"lang": "pt", "memory_mb": 2048, "on_launch": "keep"}`); `memory_mb`
-é clampado a 512–8192 na leitura e na escrita. Campos: `lang`
-(`pt`/`en`), `memory_mb`, `on_launch` (`keep`/`minimize`/`close`).
+igualmente tolerante: ausente ou corrompido ⇒ padrão; campos novos
+ausentes no JSON antigo assumem o padrão. `memory_mb` é clampado a
+512–8192 na leitura e na escrita. Campos: `lang` (`pt`/`en`),
+`memory_mb`, `on_launch` (`keep`/`minimize`/`close`), `github_token`,
+`hide_legacy` (bool, padrão `false`), `group_versions` (bool, padrão
+`true`) e `gpu` (`auto`/`warp`, padrão `auto`). Padrão completo:
+`{"lang":"pt","memory_mb":2048,"on_launch":"keep","github_token":"","hide_legacy":false,"group_versions":true,"gpu":"auto"}`.
 
 ## Lançamento → variáveis de ambiente (scrub + aviso)
 
@@ -168,7 +201,7 @@ Ao jogar, o launcher lança o exe do jogo com cwd = pasta do perfil,
 (para o jogo nunca herdar valores de outro processo/sessão):
 `VOXEL_PROFILE_DIR`, `VOXEL_WORLD`, `VOXEL_SEED`,
 `VOXEL_RENDER_DISTANCE`, `VOXEL_FOV`, `VOXEL_MEMORY_MB`,
-`VOXEL_WORLDS_DIR`. Depois aplica
+`VOXEL_WORLDS_DIR`, `VOXEL_GPU`, `VOXEL_JAVA_NAME`. Depois aplica
 as do lançamento:
 
 | Variável | Quando |
@@ -178,6 +211,13 @@ as do lançamento:
 | `VOXEL_RENDER_DISTANCE` | só se definida no perfil (clampada a 2–16) |
 | `VOXEL_FOV` | só se definida no perfil (clampada a 50–100) |
 | `VOXEL_MEMORY_MB` | sempre, a partir das Configurações do launcher (clampada a 512–8192) |
+| `VOXEL_GPU` | só quando a opção de gráficos é **WARP** (`warp`); no automático não é definida e o jogo escolhe o melhor adaptador |
+| `VOXEL_JAVA_NAME` | só se o perfil tem nome de jogador salvo (`player-name.txt`) |
+
+Do lado do jogo (`src/main.rs`), `VOXEL_GPU=warp` é a **única** variável de
+adapter suportada: ela força o WARP (software) primeiro. Sem ela o jogo
+enumera e ranqueia os adaptadores reais (discreta antes de integrada,
+Vulkan/DX12 antes de GL) e usa o primeiro que inicializa.
 
 `VOXEL_TEXTURE_DIR` fica **fora** da lista de remoção de propósito:
 passa herdada intacta para o jogo (o launcher não a possui nem a
@@ -195,12 +235,23 @@ sobrescreve) — é a env. de textura que o jogo lê (override de
 > o jogo lançado pelo launcher **sempre abre na tela de título** (nunca
 > direto num mundo) — é lá que se escolhe/cria o mundo.
 
+## Logs de execução
+
+Cada **Jogar** cria um arquivo novo em `logs/` na raiz descoberta (sem raiz:
+temp do sistema), nomeado `YYYY-MM-DD_HH-MM-SS_<versão>_<perfil>.txt` (com
+sufixo `-2`, `-3`… se duas execuções caírem no mesmo segundo). O processo do
+jogo é lançado com stdout/stderr em pipe e **sem janela de console**
+(`CREATE_NO_WINDOW`); cada linha vai para o arquivo e para a aba Logs como
+`[HH:MM:SS] [out|err] texto`. A aba colore por nível (erro/aviso/info),
+mostra ao vivo com auto-scroll, lista execuções antigas, abre a pasta e
+copia o conteúdo.
+
 ## Testes
 
 Na pasta `launcher`, com o snippet de `PATH`/`CARGO_TARGET_DIR` acima:
 
 ```powershell
-cargo test   # núcleo: 45 testes (manifest, profile, launch) + 0 no binário
+cargo test   # 97 testes (94 na lib + 3 no binário); 1 ignorado (download ao vivo)
 ```
 
 ## Escopo / não-objetivos

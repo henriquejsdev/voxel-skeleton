@@ -1,20 +1,23 @@
 //! Game launching for the launcher.
 
 use std::fs::File;
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use sha2::{Digest, Sha256};
 
+use crate::logs::{self, LogEntry, LogStream};
 use crate::manifest::VersionEntry;
-use crate::profile::{ProfileSettings, MEMORY_MB_MAX, MEMORY_MB_MIN};
+use crate::profile::{GpuMode, ProfileSettings, MEMORY_MB_MAX, MEMORY_MB_MIN};
 
-/// Especificação pura do lançamento: programa, diretório de trabalho e envs.
-/// Construir isto NUNCA executa o jogo — quem executa é `launch`.
+/// Especificação pura do lançamento: programa, argumentos, diretório de
+/// trabalho e envs. Construir isto NUNCA executa o jogo — quem executa é
+/// `launch`/`launch_logged`.
 #[derive(Debug, Clone)]
 pub struct LaunchSpec {
     pub program: PathBuf,
+    pub args: Vec<String>,
     pub cwd: PathBuf,
     pub envs: Vec<(String, String)>,
     pub remove_envs: Vec<String>,
@@ -82,14 +85,40 @@ pub fn build_launch_spec(
 
     Ok(LaunchSpec {
         program: entry.exe_path.clone(),
+        args: Vec::new(),
         cwd: profile_dir.to_path_buf(),
         envs,
         remove_envs,
     })
 }
 
+/// `build_launch_spec` + as escolhas da UI que viram env: adapter de GPU
+/// (`VOXEL_GPU`, só `warp` existe) e nome do jogador (`VOXEL_JAVA_NAME`).
+/// As duas chaves entram também em `remove_envs` para nunca herdar valor de
+/// outro processo quando a opção está no padrão.
+pub fn build_launch_spec_opts(
+    entry: &VersionEntry,
+    profile_dir: &Path,
+    settings: &ProfileSettings,
+    memory_mb: Option<u32>,
+    gpu: GpuMode,
+    player_name: Option<&str>,
+) -> Result<LaunchSpec, String> {
+    let mut spec = build_launch_spec(entry, profile_dir, settings, memory_mb)?;
+    spec.remove_envs.push("VOXEL_GPU".to_string());
+    if let Some(value) = gpu.env_value() {
+        spec.envs.push(("VOXEL_GPU".to_string(), value.to_string()));
+    }
+    spec.remove_envs.push("VOXEL_JAVA_NAME".to_string());
+    if let Some(name) = player_name.map(str::trim).filter(|name| !name.is_empty()) {
+        spec.envs.push(("VOXEL_JAVA_NAME".to_string(), name.to_string()));
+    }
+    Ok(spec)
+}
+
 pub fn launch(spec: &LaunchSpec) -> Result<std::process::Child, String> {
     let mut command = Command::new(&spec.program);
+    command.args(&spec.args);
     command.current_dir(&spec.cwd);
     for key in &spec.remove_envs {
         command.env_remove(key);
@@ -103,6 +132,119 @@ pub fn launch(spec: &LaunchSpec) -> Result<std::process::Child, String> {
                 spec.program.display()
             )
         })
+}
+
+/// Execução do jogo com a saída capturada: o processo e o canal das linhas
+/// de stdout/stderr (que também vão para o arquivo de log em disco).
+pub struct GameRun {
+    pub child: std::process::Child,
+    pub log_path: PathBuf,
+    pub log_rx: std::sync::mpsc::Receiver<LogEntry>,
+}
+
+/// Cabeçalho gravado no início de cada log de execução (determinístico,
+/// sem segredos: só programa/cwd/envs da spec).
+pub fn run_header(spec: &LaunchSpec, secs: u64) -> String {
+    let mut header = format!(
+        "=== Voxel Launcher · execução {} ===\n",
+        logs::timestamp_from_secs(secs)
+    );
+    header.push_str(&format!("programa: {}\n", spec.program.display()));
+    header.push_str(&format!("cwd: {}\n", spec.cwd.display()));
+    for (key, value) in &spec.envs {
+        header.push_str(&format!("env {key}={value}\n"));
+    }
+    header.push('\n');
+    header
+}
+
+/// Lança o jogo com stdout/stderr em pipe (sem console abrindo junto),
+/// grava cada linha em `log_path` (`[HH:MM:SS] [out|err] texto`) e devolve
+/// as linhas por canal para a aba Logs. O processo roda por conta própria.
+pub fn launch_logged(spec: &LaunchSpec, log_path: &Path) -> Result<GameRun, String> {
+    if let Some(parent) = log_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Não criei {}: {e}", parent.display()))?;
+        }
+    }
+    std::fs::write(log_path, run_header(spec, logs::now_secs()))
+        .map_err(|e| format!("Não gravei {}: {e}", log_path.display()))?;
+
+    let mut command = Command::new(&spec.program);
+    command.args(&spec.args);
+    command.current_dir(&spec.cwd);
+    for key in &spec.remove_envs {
+        command.env_remove(key);
+    }
+    command.envs(spec.envs.iter().cloned());
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    // Sem console junto do launcher: o pipe captura a saída e nenhuma janela
+    // de terminal abre para o processo do jogo.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = command.spawn().map_err(|e| {
+        format!(
+            "Não foi possível iniciar {}: {e}",
+            spec.program.display()
+        )
+    })?;
+
+    let (tx, rx) = std::sync::mpsc::channel::<LogEntry>();
+    let pipes: [(LogStream, Option<Box<dyn Read + Send>>); 2] = [
+        (
+            LogStream::Out,
+            child.stdout.take().map(|s| Box::new(s) as Box<dyn Read + Send>),
+        ),
+        (
+            LogStream::Err,
+            child.stderr.take().map(|s| Box::new(s) as Box<dyn Read + Send>),
+        ),
+    ];
+    for (stream, pipe) in pipes {
+        let Some(pipe) = pipe else { continue };
+        let tx = tx.clone();
+        let path = log_path.to_path_buf();
+        std::thread::spawn(move || {
+            let mut writer = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+                .ok();
+            for line in BufReader::new(pipe).lines() {
+                let Ok(line) = line else { break };
+                let time = logs::time_hms_from_secs(logs::now_secs());
+                if let Some(writer) = writer.as_mut() {
+                    let _ = writeln!(writer, "{}", logs::format_entry(&time, stream, &line));
+                    let _ = writer.flush();
+                }
+                if tx
+                    .send(LogEntry {
+                        time,
+                        stream,
+                        text: line,
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+    }
+    drop(tx);
+
+    Ok(GameRun {
+        child,
+        log_path: log_path.to_path_buf(),
+        log_rx: rx,
+    })
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -419,6 +561,118 @@ mod tests {
             pos_memory > pos_fov,
             "VOXEL_MEMORY_MB entra depois das envs de settings"
         );
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn opts_gpu_e_nome_viram_envs_e_remocoes() {
+        let (base, version_dir, profile_dir) = setup("opts");
+        let entry = fake_entry(&version_dir, None);
+        let cfg = settings(None, None, None);
+
+        let spec = build_launch_spec_opts(
+            &entry,
+            &profile_dir,
+            &cfg,
+            None,
+            GpuMode::Warp,
+            Some(" Steve_1 "),
+        )
+        .expect("spec válida");
+        assert_eq!(env_value(&spec, "VOXEL_GPU"), Some("warp"));
+        assert_eq!(env_value(&spec, "VOXEL_JAVA_NAME"), Some("Steve_1"));
+        assert!(spec.remove_envs.iter().any(|key| key == "VOXEL_GPU"));
+        assert!(spec.remove_envs.iter().any(|key| key == "VOXEL_JAVA_NAME"));
+
+        // Padrão: nada é definido, mas as chaves herdadas são removidas.
+        let spec =
+            build_launch_spec_opts(&entry, &profile_dir, &cfg, None, GpuMode::Auto, None)
+                .expect("spec válida");
+        assert_eq!(env_value(&spec, "VOXEL_GPU"), None);
+        assert_eq!(env_value(&spec, "VOXEL_JAVA_NAME"), None);
+        assert!(spec.remove_envs.iter().any(|key| key == "VOXEL_GPU"));
+        assert!(spec.remove_envs.iter().any(|key| key == "VOXEL_JAVA_NAME"));
+
+        // Nome em branco não vira env.
+        let spec = build_launch_spec_opts(
+            &entry,
+            &profile_dir,
+            &cfg,
+            None,
+            GpuMode::Auto,
+            Some("   "),
+        )
+        .expect("spec válida");
+        assert_eq!(env_value(&spec, "VOXEL_JAVA_NAME"), None);
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn run_header_lista_programa_cwd_e_envs() {
+        let (base, version_dir, profile_dir) = setup("header");
+        let entry = fake_entry(&version_dir, None);
+        let spec = build_launch_spec_opts(
+            &entry,
+            &profile_dir,
+            &settings(None, None, None),
+            None,
+            GpuMode::Warp,
+            Some("abc"),
+        )
+        .expect("spec válida");
+        let header = run_header(&spec, 0);
+        assert!(header.starts_with("=== Voxel Launcher · execução 1970-01-01 00:00:00 ==="));
+        assert!(header.contains(&format!("programa: {}", entry.exe_path.display())));
+        assert!(header.contains(&format!("cwd: {}", profile_dir.display())));
+        assert!(header.contains("env VOXEL_GPU=warp"));
+        assert!(header.contains("env VOXEL_JAVA_NAME=abc"));
+        assert!(header.ends_with("\n\n"));
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn launch_logged_captura_stdout_stderr_no_arquivo_e_no_canal() {
+        let base = temp_dir("logged");
+        let log_path = base.join("logs").join("run.txt");
+        let spec = LaunchSpec {
+            program: PathBuf::from("cmd.exe"),
+            args: vec![
+                "/C".to_string(),
+                "echo linha-out & echo linha-err 1>&2".to_string(),
+            ],
+            cwd: base.clone(),
+            envs: Vec::new(),
+            remove_envs: Vec::new(),
+        };
+        let mut run = launch_logged(&spec, &log_path).expect("spawn cmd");
+
+        let mut entries = Vec::new();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while std::time::Instant::now() < deadline {
+            match run
+                .log_rx
+                .recv_timeout(std::time::Duration::from_millis(200))
+            {
+                Ok(entry) => entries.push(entry),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        }
+        let _ = run.child.wait();
+
+        let text = fs::read_to_string(&log_path).expect("log gravado");
+        assert!(text.contains("=== Voxel Launcher"), "{text}");
+        assert!(text.contains("linha-out"), "{text}");
+        assert!(text.contains("linha-err"), "{text}");
+        assert!(entries
+            .iter()
+            .any(|e| e.text.contains("linha-out") && e.stream == LogStream::Out));
+        assert!(entries
+            .iter()
+            .any(|e| e.text.contains("linha-err") && e.stream == LogStream::Err));
 
         let _ = fs::remove_dir_all(&base);
     }

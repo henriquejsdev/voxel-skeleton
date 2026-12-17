@@ -1,3 +1,5 @@
+pub mod changelog;
+pub mod logs;
 pub mod manifest;
 pub mod profile;
 pub mod launch;

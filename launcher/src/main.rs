@@ -1,3 +1,11 @@
+// Release: sem janela de console junto do launcher (a saída do jogo vai
+// para a aba Logs). Em debug/teste o console fica, para `eprintln` e o
+// relatório do cargo test continuarem visíveis.
+#![cfg_attr(
+    all(windows, not(debug_assertions), not(test)),
+    windows_subsystem = "windows"
+)]
+
 mod app;
 
 use app::LauncherApp;

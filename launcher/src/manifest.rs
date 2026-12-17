@@ -27,8 +27,15 @@ pub struct Manifest {
     pub binary: BinaryInfo,
     #[serde(default)]
     pub tests: TestsInfo,
+    /// Testes do launcher, quando o snapshot os reporta (campo opcional).
+    #[serde(default)]
+    pub launcher_tests: TestsInfo,
     #[serde(default)]
     pub mechanics: Vec<String>,
+    /// Entradas de changelog explícitas do manifesto (campo opcional;
+    /// ausente ⇒ a aba Changelog cai nas `mechanics`).
+    #[serde(default)]
+    pub changelog: Vec<String>,
     #[serde(default)]
     pub scope_notes: Vec<String>,
     #[serde(default)]
@@ -45,6 +52,292 @@ pub struct VersionEntry {
     pub exe_path: PathBuf,
     pub exe_exists: bool,
     pub exe_bytes: Option<u64>,
+}
+
+// ---------------------------------------------------------------------------
+// Semver de verdade (semver 2.0.0) para ordenar/classificar versões.
+// ---------------------------------------------------------------------------
+
+/// Um identificador de pré-release: numérico (`beta.6.21` → `6`, `21`) ou
+/// alfanumérico (`beta.4b-caveblocks` → `4b-caveblocks`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PreIdent {
+    Numeric(u64),
+    Text(String),
+}
+
+impl Ord for PreIdent {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        use PreIdent::*;
+        match (self, other) {
+            (Numeric(a), Numeric(b)) => a.cmp(b),
+            // Regra do semver: identificador numérico sempre tem precedência
+            // menor que um alfanumérico.
+            (Numeric(_), Text(_)) => std::cmp::Ordering::Less,
+            (Text(_), Numeric(_)) => std::cmp::Ordering::Greater,
+            (Text(a), Text(b)) => a.cmp(b),
+        }
+    }
+}
+
+impl PartialOrd for PreIdent {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// Versão semver parseada: `major.minor.patch` + identificadores de
+/// pré-release. Build metadata (`+...`) é descartada (não ordena).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Semver {
+    pub major: u64,
+    pub minor: u64,
+    pub patch: u64,
+    pub pre: Vec<PreIdent>,
+}
+
+impl Semver {
+    pub fn is_prerelease(&self) -> bool {
+        !self.pre.is_empty()
+    }
+}
+
+impl Ord for Semver {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+        self.major
+            .cmp(&other.major)
+            .then_with(|| self.minor.cmp(&other.minor))
+            .then_with(|| self.patch.cmp(&other.patch))
+            .then_with(|| match (self.pre.is_empty(), other.pre.is_empty()) {
+                (true, true) => Ordering::Equal,
+                // Sem pré-release = release: maior que qualquer pré-release.
+                (true, false) => Ordering::Greater,
+                (false, true) => Ordering::Less,
+                (false, false) => {
+                    for (a, b) in self.pre.iter().zip(other.pre.iter()) {
+                        let cmp = a.cmp(b);
+                        if cmp != Ordering::Equal {
+                            return cmp;
+                        }
+                    }
+                    // Prefixo igual: o com menos identificadores é menor.
+                    self.pre.len().cmp(&other.pre.len())
+                }
+            })
+    }
+}
+
+impl PartialOrd for Semver {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// Parseia `[v]major[.minor[.patch]][-pre][+build]` com tolerância:
+/// aceita `v`/`V` inicial só antes de dígito, 1–3 componentes numéricos
+/// (faltantes = 0), pré-release separado por ponto e build metadata descartada.
+/// `None` para o que não começa com números válidos.
+pub fn parse_semver(input: &str) -> Option<Semver> {
+    let trimmed = input.trim();
+    let s = match trimmed.strip_prefix(['v', 'V']) {
+        Some(rest) if rest.starts_with(|c: char| c.is_ascii_digit()) => rest,
+        _ => trimmed,
+    };
+    let s = s.split('+').next().unwrap_or(s);
+    let (core, pre) = match s.split_once('-') {
+        Some((core, pre)) => (core, Some(pre)),
+        None => (s, None),
+    };
+
+    let mut nums = [0u64; 3];
+    let parts: Vec<&str> = core.split('.').collect();
+    if parts.is_empty() || parts.len() > 3 {
+        return None;
+    }
+    for (i, part) in parts.iter().enumerate() {
+        if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        nums[i] = part.parse().ok()?;
+    }
+
+    let pre = match pre {
+        Some(pre) if !pre.is_empty() => pre
+            .split('.')
+            .map(|id| {
+                if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) {
+                    match id.parse::<u64>() {
+                        Ok(n) => PreIdent::Numeric(n),
+                        Err(_) => PreIdent::Text(id.to_string()),
+                    }
+                } else {
+                    PreIdent::Text(id.to_string())
+                }
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+
+    Some(Semver {
+        major: nums[0],
+        minor: nums[1],
+        patch: nums[2],
+        pre,
+    })
+}
+
+/// Canal da versão, lido do primeiro identificador de pré-release.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum VersionChannel {
+    /// Pré-release sem nome conhecido (`0.1.0-skeleton`).
+    Other,
+    Alpha,
+    Beta,
+    Rc,
+    /// Versão final (sem pré-release).
+    Release,
+}
+
+impl VersionChannel {
+    pub fn from_pre(pre: &[PreIdent]) -> Self {
+        let Some(first) = pre.first() else {
+            return VersionChannel::Release;
+        };
+        match first {
+            PreIdent::Text(text) => {
+                let text = text.to_ascii_lowercase();
+                if text == "alpha" {
+                    VersionChannel::Alpha
+                } else if text == "beta" {
+                    VersionChannel::Beta
+                } else if text == "rc" {
+                    VersionChannel::Rc
+                } else {
+                    VersionChannel::Other
+                }
+            }
+            PreIdent::Numeric(_) => VersionChannel::Other,
+        }
+    }
+}
+
+/// Grupo de exibição da lista de versões: toda a linha 0.x colapsa em
+/// `Legacy`; 1.x+ agrupa por `major.minor` + canal (alpha/beta/rc/release).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VersionGroup {
+    Legacy,
+    Line {
+        major: u64,
+        minor: u64,
+        channel: VersionChannel,
+    },
+}
+
+impl VersionGroup {
+    pub fn of(version: &str) -> Option<VersionGroup> {
+        let semver = parse_semver(version)?;
+        if semver.major == 0 {
+            return Some(VersionGroup::Legacy);
+        }
+        Some(VersionGroup::Line {
+            major: semver.major,
+            minor: semver.minor,
+            channel: VersionChannel::from_pre(&semver.pre),
+        })
+    }
+
+    /// Chave de ordenação: grupos mais novos primeiro, legado no fim.
+    pub fn sort_key(&self) -> (u64, u64, u8) {
+        match self {
+            VersionGroup::Legacy => (0, 0, 0),
+            VersionGroup::Line {
+                major,
+                minor,
+                channel,
+            } => (*major, *minor, *channel as u8),
+        }
+    }
+}
+
+/// Versão exibida/classificada de uma entrada: a do manifesto, ou o nome da
+/// pasta quando o manifesto não traz `version`.
+pub fn entry_version(entry: &VersionEntry) -> &str {
+    match &entry.manifest.version {
+        Some(version) if !version.trim().is_empty() => version.as_str(),
+        _ => entry.dir_name.as_str(),
+    }
+}
+
+/// Entrada é "legado"? Sim para versões semver 0.x (linha antiga).
+pub fn is_legacy(entry: &VersionEntry) -> bool {
+    VersionGroup::of(entry_version(entry)) == Some(VersionGroup::Legacy)
+}
+
+/// Compara duas versões em ordem decrescente (mais nova primeiro) usando
+/// semver de verdade; versões não-parseáveis caem para comparação textual
+/// (as parseáveis sempre vêm antes) e o desempate final é estável.
+fn compare_versions_desc(a: &str, b: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    match (parse_semver(a), parse_semver(b)) {
+        (Some(x), Some(y)) => y.cmp(&x),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => b.cmp(a),
+    }
+}
+
+/// Índices das versões visíveis: aplica "esconder legado" e a busca textual
+/// (nome da pasta, versão e nome do manifesto; case-insensitive).
+pub fn filter_version_indices(
+    entries: &[VersionEntry],
+    hide_legacy: bool,
+    query: &str,
+) -> Vec<usize> {
+    let query = query.trim().to_lowercase();
+    entries
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| {
+            if hide_legacy && is_legacy(entry) {
+                return false;
+            }
+            if query.is_empty() {
+                return true;
+            }
+            let mut haystack = format!("{} {}", entry.dir_name, entry_version(entry));
+            if let Some(name) = &entry.manifest.name {
+                haystack.push(' ');
+                haystack.push_str(name);
+            }
+            haystack.to_lowercase().contains(&query)
+        })
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// Agrupa índices visíveis em seções ordenadas (linha mais nova primeiro,
+/// legado por último). Índices de versões não-parseáveis ficam num grupo
+/// `None` no fim. Preserva a ordem relativa dentro de cada grupo.
+pub fn group_version_indices(
+    entries: &[VersionEntry],
+    visible: &[usize],
+) -> Vec<(Option<VersionGroup>, Vec<usize>)> {
+    let mut groups: Vec<(Option<VersionGroup>, Vec<usize>)> = Vec::new();
+    for &index in visible {
+        let key = VersionGroup::of(entry_version(&entries[index]));
+        match groups.iter_mut().find(|(existing, _)| *existing == key) {
+            Some((_, indices)) => indices.push(index),
+            None => groups.push((key, vec![index])),
+        }
+    }
+    groups.sort_by(|(a, _), (b, _)| match (a.map(|g| g.sort_key()), b.map(|g| g.sort_key())) {
+        (Some(x), Some(y)) => y.cmp(&x),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => std::cmp::Ordering::Equal,
+    });
+    groups
 }
 
 pub fn parse_manifest(text: &str) -> Option<Manifest> {
@@ -135,13 +428,11 @@ pub fn discover_versions(root: &Path) -> Vec<VersionEntry> {
             .as_deref()
             .unwrap_or("")
             .cmp(a.manifest.snapshot_date.as_deref().unwrap_or(""))
-            .then_with(|| {
-                b.manifest
-                    .version
-                    .as_deref()
-                    .unwrap_or("")
-                    .cmp(a.manifest.version.as_deref().unwrap_or(""))
-            })
+            // Desempate por semver de verdade (numérico, pré-release antes do
+            // release) em vez de comparação lexicográfica: é o que conserta
+            // 1.0.0-beta.6.9 < ... < beta.6.21 < 1.0.0.
+            .then_with(|| compare_versions_desc(entry_version(a), entry_version(b)))
+            .then_with(|| a.dir_name.cmp(&b.dir_name))
     });
     entries
 }
@@ -393,5 +684,206 @@ mod tests {
                 assert_ne!(cands[i], cands[j], "duplicates preserved: {cands:?}");
             }
         }
+    }
+
+    // -- semver / classificação ---------------------------------------------
+
+    fn semver(s: &str) -> Semver {
+        parse_semver(s).unwrap_or_else(|| panic!("esperava semver válido: {s}"))
+    }
+
+    #[test]
+    fn parse_semver_tolerante() {
+        assert_eq!(
+            semver("v1.0.0-beta.6.21"),
+            Semver {
+                major: 1,
+                minor: 0,
+                patch: 0,
+                pre: vec![
+                    PreIdent::Text("beta".into()),
+                    PreIdent::Numeric(6),
+                    PreIdent::Numeric(21),
+                ],
+            }
+        );
+        assert_eq!(semver("0.1.0-skeleton").major, 0);
+        assert_eq!(semver("1.2").minor, 2);
+        assert_eq!(semver("1.2").patch, 0);
+        // Build metadata é descartada.
+        assert_eq!(semver("1.2.3+build.9"), semver("1.2.3"));
+        // Prefixos e lixo.
+        assert!(parse_semver("abc").is_none());
+        assert!(parse_semver("").is_none());
+        assert!(parse_semver("1.2.3.4").is_none());
+        assert!(parse_semver("v").is_none());
+        // "visual" começa com v mas não é versão: não come o v.
+        assert!(parse_semver("visual-parity").is_none());
+    }
+
+    #[test]
+    fn semver_ordering_prerelease_numeric_before_release() {
+        // A cadeia que o operador citou.
+        assert!(semver("1.0.0-beta.6.9") < semver("1.0.0-beta.6.21"));
+        assert!(semver("1.0.0-beta.6.21") < semver("1.0.0"));
+        // alpha < beta < rc < release.
+        assert!(semver("1.0.0-alpha.3") < semver("1.0.0-beta.1"));
+        assert!(semver("1.0.0-beta.99") < semver("1.0.0-rc.1"));
+        assert!(semver("1.0.0-rc.1") < semver("1.0.0"));
+        // Menos identificadores < com mais, quando é prefixo.
+        assert!(semver("1.0.0-beta") < semver("1.0.0-beta.1"));
+        // Numérico < alfanumérico no mesmo slot.
+        assert!(semver("1.0.0-beta.2") < semver("1.0.0-beta.a"));
+        // Núcleo numérico antes de qualquer pré-release.
+        assert!(semver("1.0.0") < semver("1.0.1-alpha"));
+        assert!(semver("0.35.10") < semver("1.0.0"));
+        assert_eq!(semver("v1.0.0"), semver("1.0.0"));
+    }
+
+    #[test]
+    fn version_channel_from_pre() {
+        assert_eq!(
+            VersionChannel::from_pre(&semver("1.0.0").pre),
+            VersionChannel::Release
+        );
+        for (v, ch) in [
+            ("1.0.0-alpha.1", VersionChannel::Alpha),
+            ("1.0.0-beta.6.9", VersionChannel::Beta),
+            ("1.0.0-rc.2", VersionChannel::Rc),
+            ("0.1.0-skeleton", VersionChannel::Other),
+            ("1.0.0-7", VersionChannel::Other),
+        ] {
+            assert_eq!(VersionChannel::from_pre(&semver(v).pre), ch, "{v}");
+        }
+    }
+
+    #[test]
+    fn version_group_classification() {
+        assert_eq!(VersionGroup::of("0.35.0-chest"), Some(VersionGroup::Legacy));
+        assert_eq!(VersionGroup::of("0.1.0"), Some(VersionGroup::Legacy));
+        assert_eq!(
+            VersionGroup::of("1.0.0-beta.6.21"),
+            Some(VersionGroup::Line {
+                major: 1,
+                minor: 0,
+                channel: VersionChannel::Beta
+            })
+        );
+        assert_eq!(
+            VersionGroup::of("1.1.0"),
+            Some(VersionGroup::Line {
+                major: 1,
+                minor: 1,
+                channel: VersionChannel::Release
+            })
+        );
+        assert_eq!(VersionGroup::of("sem-versao"), None);
+        // Linha 1.x ordena depois (mais nova) que legado 0.x.
+        assert!(
+            VersionGroup::Line {
+                major: 1,
+                minor: 0,
+                channel: VersionChannel::Alpha
+            }
+            .sort_key()
+                > VersionGroup::Legacy.sort_key()
+        );
+        assert!(
+            VersionGroup::Line {
+                major: 1,
+                minor: 1,
+                channel: VersionChannel::Release
+            }
+            .sort_key()
+                > VersionGroup::Line {
+                    major: 1,
+                    minor: 0,
+                    channel: VersionChannel::Beta
+                }
+                .sort_key()
+        );
+    }
+
+    #[test]
+    fn discover_versions_semver_tiebreak_fixes_beta_ordering() {
+        let tmp = TempDir::new("semver-order");
+        let root = tmp.path();
+        let date = Some("2026-12-16");
+        write_version(root, "b9", "1.0.0-beta.6.9", date, None);
+        write_version(root, "b21", "1.0.0-beta.6.21", date, None);
+        write_version(root, "b6", "1.0.0-beta.6", date, None);
+        write_version(root, "rel", "1.0.0", date, None);
+        let entries = discover_versions(root);
+        let versions: Vec<String> = entries.iter().map(|e| entry_version(e).to_string()).collect();
+        assert_eq!(
+            versions,
+            vec!["1.0.0", "1.0.0-beta.6.21", "1.0.0-beta.6.9", "1.0.0-beta.6"],
+            "release antes de pré-release; beta.6.21 antes de beta.6.9"
+        );
+    }
+
+    fn entry(dir_name: &str, version: Option<&str>, name: Option<&str>) -> VersionEntry {
+        VersionEntry {
+            dir: PathBuf::from(dir_name),
+            dir_name: dir_name.to_string(),
+            manifest: Manifest {
+                version: version.map(str::to_string),
+                name: name.map(str::to_string),
+                ..Default::default()
+            },
+            exe_path: PathBuf::from(dir_name).join("voxel-skeleton.exe"),
+            exe_exists: true,
+            exe_bytes: None,
+        }
+    }
+
+    #[test]
+    fn filter_hides_legacy_and_matches_query() {
+        let entries = vec![
+            entry("v1.0.0-beta.6.21", Some("1.0.0-beta.6.21"), Some("voxel-skeleton")),
+            entry("v0.35.0-chest", Some("0.35.0-chest"), Some("voxel-skeleton")),
+            entry("v1.0.0-alpha.1-hostiles", Some("1.0.0-alpha.1-hostiles"), Some("voxel-skeleton")),
+            entry("sem-version", None, None),
+        ];
+        // Sem filtro: tudo.
+        assert_eq!(filter_version_indices(&entries, false, ""), vec![0, 1, 2, 3]);
+        // Esconder legado: só o 0.x sai.
+        assert_eq!(filter_version_indices(&entries, true, ""), vec![0, 2, 3]);
+        // Busca textual casa versão/pasta/nome.
+        assert_eq!(filter_version_indices(&entries, false, "beta"), vec![0]);
+        assert_eq!(filter_version_indices(&entries, false, "ALPHA"), vec![2]);
+        assert_eq!(filter_version_indices(&entries, false, "sem-version"), vec![3]);
+        assert_eq!(filter_version_indices(&entries, false, "voxel"), vec![0, 1, 2]);
+        assert!(filter_version_indices(&entries, false, "nao-existe").is_empty());
+        // Busca + legado escondido combinam.
+        assert_eq!(filter_version_indices(&entries, true, "1.0.0"), vec![0, 2]);
+    }
+
+    #[test]
+    fn group_indices_orders_lines_and_collapses_legacy() {
+        let entries = vec![
+            entry("v0.34.0", Some("0.34.0"), None),
+            entry("v1.0.0-beta.6.21", Some("1.0.0-beta.6.21"), None),
+            entry("v0.35.0", Some("0.35.0"), None),
+            entry("v1.0.0-alpha.1", Some("1.0.0-alpha.1"), None),
+            entry("v1.1.0", Some("1.1.0"), None),
+            entry("sem-versao", None, None),
+        ];
+        let visible: Vec<usize> = (0..entries.len()).collect();
+        let groups = group_version_indices(&entries, &visible);
+        let keys: Vec<Option<VersionGroup>> = groups.iter().map(|(k, _)| *k).collect();
+        assert_eq!(
+            keys,
+            vec![
+                Some(VersionGroup::Line { major: 1, minor: 1, channel: VersionChannel::Release }),
+                Some(VersionGroup::Line { major: 1, minor: 0, channel: VersionChannel::Beta }),
+                Some(VersionGroup::Line { major: 1, minor: 0, channel: VersionChannel::Alpha }),
+                Some(VersionGroup::Legacy),
+                None,
+            ]
+        );
+        // Todos os 0.x num grupo só, na ordem original.
+        assert_eq!(groups[3].1, vec![0, 2]);
+        assert_eq!(groups[4].1, vec![5]);
     }
 }
