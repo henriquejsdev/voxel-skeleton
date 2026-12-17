@@ -24,12 +24,12 @@
 //! call is `Renderer::update_buffers`. egui is 0.31 (wgpu-24 aligned).
 //!
 //! Splash approach: the splash *index* is drawn once at `GameMenu`
-//! construction (time/pid mix, no rand crate); the phrase is then picked
-//! from the parallel PT/EN lists by the *current* language, so the title
-//! quick language toggle also re-languages the splash. It is painted with
-//! `epaint::TextShape::with_angle(-0.35)` (pivot at the text's top-left,
-//! compensated so the rotated block stays centered) in yellow, with a
-//! small sinusoidal font-size pulse, like the Java splash.
+//! construction (time/pid mix, no rand crate); the phrase comes from the
+//! active pack's `texts/splashes.txt` when present, else from the
+//! parallel PT/EN lists by the *current* language. It is painted exactly
+//! like Java's `SplashRenderer`: measured at the 8 px font, rotated
+//! -20 deg around the vanilla (w/2+123, 69) anchor, with the
+//! `1.8 - |sin(ms % 1000 / 1000 * 2pi) * 0.1|` scale pulse and shadow.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -72,9 +72,9 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 
 /// Optional pack-GUI button sprites (all three or none; loaded at runtime
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
-/// Human-readable build label shown in the title footer and the F3
-/// debug overlay (kept in sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.0.0-beta.6.21";
+/// Human-readable build label shown in the F3 debug overlay (kept in
+/// sync with the `versions/<v>/` ship folder).
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.0";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -103,6 +103,9 @@ pub struct GuiButtons {
     /// pack ships them, else the text logo stands.
     pub title_logo: Option<egui::TextureHandle>,
     pub title_edition: Option<egui::TextureHandle>,
+    /// `gui/title/background/panorama_overlay.png`: the vignette Java
+    /// stretches over the panorama backdrop (1x1 in the 1.21.11 jar).
+    pub panorama_overlay: Option<egui::TextureHandle>,
     /// Source size (px) of the normal sprite; hover/disabled are assumed
     /// to share it. Drives the 9-slice button background.
     pub size: Vec2,
@@ -212,16 +215,36 @@ pub fn gui_buttons_from_pack(
         title_edition: textures
             .get("gui/title/edition.png")
             .and_then(|img| load("gui/title/edition.png", img)),
+        panorama_overlay: textures
+            .get("gui/title/background/panorama_overlay.png")
+            .and_then(|img| {
+                // Linear: the overlay is a 1x1 tint (or a tiny gradient in
+                // older packs) stretched to the whole screen.
+                let rgba = img.to_rgba8();
+                let (w, h) = rgba.dimensions();
+                if w == 0 || h == 0 {
+                    return None;
+                }
+                let image = egui::ColorImage::from_rgba_unmultiplied(
+                    [w as usize, h as usize],
+                    rgba.as_raw(),
+                );
+                Some(ctx.load_texture(
+                    "gui/title/background/panorama_overlay.png",
+                    image,
+                    egui::TextureOptions::LINEAR,
+                ))
+            }),
         size,
     })
 }
 
 /// Draws a button sprite as a 3x3 nine-slice into `rect` so the corners
-/// are not stretched: the source corner margin is 4px in source space,
-/// clamped to <=25% of the source dims; the destination corner size is
-/// that margin scaled by `dest_h / src_h`, clamped to <=45% of the
-/// destination w/h. Falls back to a full-rect stretch when the source
-/// size is unknown/tiny (or the destination is degenerate).
+/// are not stretched: the source corner margin is the vanilla widget
+/// border 3px, clamped to <=25% of the source dims; the destination
+/// corner size is that margin scaled by `dest_h / src_h`, clamped to
+/// <=45% of the destination w/h. Falls back to a full-rect stretch when
+/// the source size is unknown/tiny (or the destination is degenerate).
 fn paint_button_sprite_9slice(
     painter: &egui::Painter,
     tex_id: egui::TextureId,
@@ -240,8 +263,8 @@ fn paint_button_sprite_9slice(
         painter.image(tex_id, rect, full_uv, Color32::WHITE);
         return;
     }
-    let src_mx = 4.0_f32.min(0.25 * src_w);
-    let src_my = 4.0_f32.min(0.25 * src_h);
+    let src_mx = 3.0_f32.min(0.25 * src_w);
+    let src_my = 3.0_f32.min(0.25 * src_h);
     let scale = rect.height() / src_h;
     let dst_cx = (src_mx * scale).min(0.45 * rect.width());
     let dst_cy = (src_my * scale).min(0.45 * rect.height());
@@ -1259,6 +1282,10 @@ pub struct GameOptions {
     /// degrade to Beautiful in `clamped` instead of failing the load.
     #[serde(default = "default_graphics")]
     pub graphics: String,
+    /// Vanilla GUI scale (0 = Auto): menus lay out in GUI pixels scaled
+    /// by `calculate_gui_scale`. Persisted like every other option.
+    #[serde(default)]
+    pub gui_scale: u32,
     #[serde(default)]
     pub lang: Lang,
     #[serde(default)]
@@ -1283,6 +1310,7 @@ impl Default for GameOptions {
             fov_effects: true,
             autosave_indicator: true,
             graphics: default_graphics(),
+            gui_scale: 0,
             lang: Lang::Pt,
             disabled_packs: Vec::new(),
             pack_order: Vec::new(),
@@ -1585,27 +1613,95 @@ fn pick_splash_index() -> usize {
     (mixed % SPLASHES_PT.len() as u64) as usize
 }
 
-/// Gap between title bottom-row buttons, in units of the row scale `s`
-/// (s = (screen_w / 854).clamp(0.8, 1.6)).
-const TITLE_BOTTOM_GAP_S: f32 = 2.0;
-
-/// Total width of the title bottom row at scale `s`:
-/// lang(20s) + gap + options(98s) + gap + quit(98s) + gap + access(20s).
-fn title_bottom_row_width(s: f32) -> f32 {
-    (20.0 + 98.0 + 98.0 + 20.0) * s + 3.0 * TITLE_BOTTOM_GAP_S * s
+/// Vanilla GUI scale (`Window.calculateScale` in 1.21.11): the largest
+/// scale whose GUI still fits 320x240, never above `requested` (0 =
+/// Auto). Computed from the screen size in egui points; on a DPI-scaled
+/// window the points/scale ratio reproduces the same physical GUI size
+/// Java gets from its logical window size.
+fn calculate_gui_scale(requested: u32, screen_size: Vec2) -> u32 {
+    let w = screen_size.x.floor().max(1.0) as i64;
+    let h = screen_size.y.floor().max(1.0) as i64;
+    let mut s: i64 = 1;
+    while s != requested as i64 && s < w && s < h && w / (s + 1) >= 320 && h / (s + 1) >= 240 {
+        s += 1;
+    }
+    s.clamp(1, 64) as u32
 }
 
-/// Rect of the title bottom row, centered horizontally on the FULL
-/// screen rect (not inside any width-limited parent), with its bottom
-/// edge 34px above the screen bottom (above the footer captions).
-/// Pure geometry so the centering can be unit-tested.
-fn title_bottom_row_rect(screen: Rect, s: f32) -> Rect {
-    let h = 20.0 * s;
-    let w = title_bottom_row_width(s);
-    Rect::from_min_size(
-        Pos2::new(screen.center().x - w * 0.5, screen.bottom() - 34.0 - h),
-        Vec2::new(w, h),
-    )
+/// Points per GUI pixel: one vanilla GUI px spans `calculate_gui_scale`
+/// egui points.
+fn gui_points_per_px(requested: u32, screen_size: Vec2) -> f32 {
+    calculate_gui_scale(requested, screen_size) as f32
+}
+
+/// Vanilla `TitleScreen` widget geometry in GUI pixels (`gsd.bg_`), for
+/// a GUI-space size. Pure so the layout is unit-tested against the
+/// decompiled constants.
+#[derive(Debug, Clone, Copy)]
+struct TitleLayout {
+    logo: Rect,
+    edition: Rect,
+    splash_anchor: Pos2,
+    singleplayer: Rect,
+    multiplayer: Rect,
+    realms: Rect,
+    language: Rect,
+    options: Rect,
+    quit: Rect,
+    accessibility: Rect,
+}
+
+fn title_layout(gui_size: Vec2) -> TitleLayout {
+    let (w, h) = (gui_size.x.max(0.0), gui_size.y.max(0.0));
+    let cx = w / 2.0;
+    // `int j = this.height / 4 + 48;` then one 200x20 button per 24 px,
+    // and the Options/Quit/Language/Accessibility row 36 px below.
+    let menu_y = h / 4.0 + 48.0;
+    TitleLayout {
+        logo: Rect::from_min_size(Pos2::new(cx - 128.0, 30.0), Vec2::new(256.0, 44.0)),
+        edition: Rect::from_min_size(Pos2::new(cx - 64.0, 67.0), Vec2::new(128.0, 14.0)),
+        splash_anchor: Pos2::new(cx + 123.0, 69.0),
+        singleplayer: Rect::from_min_size(
+            Pos2::new(cx - 100.0, menu_y),
+            Vec2::new(200.0, 20.0),
+        ),
+        multiplayer: Rect::from_min_size(
+            Pos2::new(cx - 100.0, menu_y + 24.0),
+            Vec2::new(200.0, 20.0),
+        ),
+        realms: Rect::from_min_size(
+            Pos2::new(cx - 100.0, menu_y + 48.0),
+            Vec2::new(200.0, 20.0),
+        ),
+        language: Rect::from_min_size(
+            Pos2::new(cx - 124.0, menu_y + 84.0),
+            Vec2::new(20.0, 20.0),
+        ),
+        options: Rect::from_min_size(
+            Pos2::new(cx - 100.0, menu_y + 84.0),
+            Vec2::new(98.0, 20.0),
+        ),
+        quit: Rect::from_min_size(
+            Pos2::new(cx + 2.0, menu_y + 84.0),
+            Vec2::new(98.0, 20.0),
+        ),
+        accessibility: Rect::from_min_size(
+            Pos2::new(cx + 104.0, menu_y + 84.0),
+            Vec2::new(20.0, 20.0),
+        ),
+    }
+}
+
+/// Vanilla splash pulse (`gkm.render`):
+/// `1.8 - |sin((ms % 1000) / 1000 * 2pi) * 0.1|`.
+fn splash_pulse(millis: f64) -> f32 {
+    let phase = (millis.rem_euclid(1000.0) / 1000.0 * std::f64::consts::TAU).sin();
+    1.8 - (phase.abs() as f32) * 0.1
+}
+
+/// Vanilla splash scale: `pulse * 100 / (textWidth + 32)` in GUI px.
+fn splash_scale(pulse: f32, text_width_gui: f32) -> f32 {
+    pulse * 100.0 / (text_width_gui + 32.0)
 }
 
 /// GUI scale factor shared by the full-screen menu layouts (same
@@ -1756,33 +1852,6 @@ fn create_world_layout(screen: Rect) -> CreateWorldLayout {
     }
 }
 
-/// Cheap panorama vignette for the title screen: translucent black
-/// strips stacked at the top and bottom screen edges (8 strips of 6px
-/// each side, alpha up to ~90 at the very edge, fading inward), so the
-/// 3D panorama reads blurred/darkened at the edges like the reference.
-fn paint_title_vignette(painter: &egui::Painter, screen: Rect) {
-    const STRIPS: usize = 8;
-    const STRIP_H: f32 = 6.0;
-    const MAX_ALPHA: f32 = 90.0;
-    for i in 0..STRIPS {
-        // i = 0 is the outermost edge strip (strongest alpha).
-        let alpha = (MAX_ALPHA * (1.0 - i as f32 / STRIPS as f32)) as u8;
-        let color = Color32::from_black_alpha(alpha);
-        let top_rect = Rect::from_min_size(
-            Pos2::new(screen.left(), screen.top() + i as f32 * STRIP_H),
-            Vec2::new(screen.width(), STRIP_H),
-        );
-        painter.rect_filled(top_rect, egui::CornerRadius::ZERO, color);
-        let bottom_rect = Rect::from_min_size(
-            Pos2::new(
-                screen.left(),
-                screen.bottom() - (i as f32 + 1.0) * STRIP_H,
-            ),
-            Vec2::new(screen.width(), STRIP_H),
-        );
-        painter.rect_filled(bottom_rect, egui::CornerRadius::ZERO, color);
-    }
-}
 
 /// Snapshot for the F3 debug overlay, built per frame by `main` only
 /// while the overlay is open (see `GameMenu::set_debug`). Display-ready
@@ -1886,6 +1955,13 @@ pub struct GameMenu {
     window: Arc<Window>,
     screen: Option<Screen>,
     splash_index: usize,
+    /// Pack-provided language strings (`lang/en_us.json` /
+    /// `lang/pt_br.json`) and splash lines (`texts/splashes.txt`).
+    /// Empty maps keep the built-in PT/EN pairs; an empty splash list
+    /// keeps the built-in PT/EN splashes.
+    lang_en: std::collections::HashMap<String, String>,
+    lang_pt: std::collections::HashMap<String, String>,
+    splashes: Vec<String>,
     // Select World sub-state (delete confirm is internal, not a Screen).
     search_text: String,
     selected_world: Option<PathBuf>,
@@ -2075,6 +2151,9 @@ impl GameMenu {
             window,
             screen: None,
             splash_index: pick_splash_index(),
+            lang_en: std::collections::HashMap::new(),
+            lang_pt: std::collections::HashMap::new(),
+            splashes: Vec::new(),
             search_text: String::new(),
             selected_world: None,
             rename_editing: false,
@@ -2253,6 +2332,15 @@ impl GameMenu {
         self.gui_buttons = gui_buttons;
     }
 
+    /// Installs the pack-provided language maps + splash lines (runtime
+    /// only; an empty [`PackLang`] keeps the built-in PT/EN pairs and
+    /// splash lists standing).
+    pub fn set_title_strings(&mut self, lang: voxel_skeleton::resourcepack::PackLang) {
+        self.lang_en = lang.en;
+        self.lang_pt = lang.pt;
+        self.splashes = lang.splashes;
+    }
+
     pub fn screen(&self) -> Option<Screen> {
         self.screen
     }
@@ -2365,14 +2453,12 @@ impl GameMenu {
 
     /// Paints one vanilla button into `rect` (pack sprite 9-slice per
     /// state, else the procedural gray bevel) plus its shadowed label.
-    fn paint_mc_button(
-        &self,
-        painter: &egui::Painter,
-        rect: Rect,
-        label: &str,
-        enabled: bool,
-        hovered: bool,
-    ) {
+    /// Paints one vanilla button background into `rect`: the pack sprite
+    /// 9-slice per state (normal/hover/disabled) when `gui_buttons` is
+    /// present, otherwise the procedural gray bevel (vertical gradient,
+    /// black border, light top wire, dark bottom shadow; hover lightens,
+    /// disabled darkens).
+    fn paint_button_bg(&self, painter: &egui::Painter, rect: Rect, enabled: bool, hovered: bool) {
         if let Some(sprites) = &self.gui_buttons {
             let tex_id = if !enabled {
                 sprites.disabled.id()
@@ -2381,7 +2467,7 @@ impl GameMenu {
             } else {
                 sprites.normal.id()
             };
-            paint_button_sprite_9slice(&painter, tex_id, rect, sprites.size);
+            paint_button_sprite_9slice(painter, tex_id, rect, sprites.size);
         } else {
             let (top, bottom): (i32, i32) = if !enabled {
                 (96, 78)
@@ -2434,6 +2520,60 @@ impl GameMenu {
                 egui::StrokeKind::Inside,
             );
         }
+    }
+
+    /// Vanilla GUI-scaled button (`gje`): the shared sprite/bevel
+    /// background plus an 8 GUI px label with the 1 px shadow Java draws.
+    /// `g` is points per GUI pixel, so the label font is `10*g` points
+    /// (our synthesized font is 10 px units per em; vanilla glyphs are
+    /// 8 px tall). Empty labels paint only the background (square icon
+    /// buttons draw their glyph separately).
+    fn title_button(
+        &self,
+        ui: &mut egui::Ui,
+        id: egui::Id,
+        rect: Rect,
+        label: &str,
+        enabled: bool,
+        g: f32,
+    ) -> egui::Response {
+        let sense = if enabled {
+            egui::Sense::click()
+        } else {
+            egui::Sense::hover()
+        };
+        let response = ui.interact(rect, id, sense);
+        let hovered = enabled && response.hovered();
+        self.paint_button_bg(ui.painter(), rect, enabled, hovered);
+        if !label.is_empty() {
+            let font = egui::FontId::proportional(10.0 * g);
+            ui.painter().text(
+                rect.center() + Vec2::splat(g),
+                Align2::CENTER_CENTER,
+                label,
+                font.clone(),
+                Color32::BLACK,
+            );
+            let color = if enabled {
+                Color32::WHITE
+            } else {
+                Color32::from_gray(160)
+            };
+            ui.painter()
+                .text(rect.center(), Align2::CENTER_CENTER, label, font, color);
+        }
+        response
+    }
+
+    fn paint_mc_button(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        label: &str,
+        enabled: bool,
+        hovered: bool,
+    ) {
+        self.paint_button_bg(painter, rect, enabled, hovered);
         let font_size = (rect.height() * 0.55).clamp(11.0, 16.0);
         let font = egui::FontId::proportional(font_size);
         painter.text(
@@ -3558,6 +3698,11 @@ impl GameMenu {
         action
     }
 
+    /// Vanilla title screen (`gsd`): logo + edition badge + splash over the
+    /// panorama backdrop, the three 200x20 main buttons, the
+    /// Options/Quit row with the language/accessibility square buttons,
+    /// and the version/credits captions. Every position is vanilla GUI
+    /// geometry scaled by the GUI scale for the current window.
     fn show_title_content(
         &mut self,
         ui: &mut egui::Ui,
@@ -3565,247 +3710,273 @@ impl GameMenu {
         state: &MenuUiState,
     ) -> MenuAction {
         let lang = self.effective_lang(state);
-        let mut action = MenuAction::None;
-        ui.vertical_centered(|ui| {
-            ui.add_space((ui.available_height() * 0.13).max(30.0));
-
-            // Logo: the jar wordmark (`gui/title/minecraft.png`) when the
-            // pack ships it, else the text logo with displaced shadow.
-            let (logo_rect, _) =
-                ui.allocate_exact_size(Vec2::new(560.0, 64.0), egui::Sense::hover());
-            let painter = ui.painter();
-            let center = logo_rect.center();
-            let logo_tex = self
-                .gui_buttons
-                .as_ref()
-                .and_then(|b| b.title_logo.as_ref());
-            if let Some(tex) = logo_tex {
-                // Fit the wordmark inside the allocated rect, preserving
-                // aspect (255x38 source -> height-driven at this width).
-                let src = tex.size();
-                let (sw, sh) = (src[0] as f32, src[1] as f32);
-                let scale = (logo_rect.width() / sw).min(logo_rect.height() / sh);
-                let fitted = Rect::from_center_size(
-                    center,
-                    Vec2::new(sw * scale, sh * scale),
-                );
-                painter.image(
-                    tex.id(),
-                    fitted,
-                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                    Color32::WHITE,
-                );
-            } else {
-                painter.text(
-                    center + Vec2::new(3.0, 3.0),
-                    Align2::CENTER_CENTER,
-                    "VOXEL SKELETON",
-                    egui::FontId::proportional(44.0),
-                    Color32::BLACK,
-                );
-                painter.text(
-                    center,
-                    Align2::CENTER_CENTER,
-                    "VOXEL SKELETON",
-                    egui::FontId::proportional(44.0),
-                    Color32::WHITE,
-                );
-            }
-            if let Some(tex) = self
-                .gui_buttons
-                .as_ref()
-                .and_then(|b| b.title_edition.as_ref())
-            {
-                // Edition badge tucked under the logo's right end.
-                let src = tex.size();
-                let h = 14.0;
-                let w = src[0] as f32 * (h / src[1] as f32);
-                let rect = Rect::from_min_size(
-                    Pos2::new(logo_rect.right() - w, logo_rect.bottom() + 2.0),
-                    Vec2::new(w, h),
-                );
-                painter.image(
-                    tex.id(),
-                    rect,
-                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                    Color32::WHITE,
-                );
-            }
-
-            // Splash: rotated yellow text anchored to the logo rect's
-            // lower-right corner (not a fixed screen offset), slightly
-            // overlapping it.
-            let time = ctx.input(|i| i.time);
-            draw_splash(
-                &ui.painter(),
-                Pos2::new(logo_rect.right() - 105.0, logo_rect.bottom() + 5.0),
-                splash_text(lang, self.splash_index),
-                time,
-            );
-
-            // Same vertical rhythm as before (34px splash band + 36px gap).
-            ui.add_space(70.0);
-            if self
-                .mc_button_sized(ui, t(lang, "Um jogador", "Singleplayer"), true, Vec2::new(340.0, 28.0))
-                .clicked()
-            {
-                if state.worlds.is_empty() {
-                    self.goto(Screen::CreateWorld);
-                } else {
-                    self.goto(Screen::SelectWorld);
-                }
-            }
-            if self
-                .mc_button_sized(ui, t(lang, "Multijogador", "Multiplayer"), true, Vec2::new(340.0, 28.0))
-                .clicked()
-            {
-                self.goto(Screen::Multiplayer);
-            }
-            self.mc_button_sized(ui, t(lang, "Mods", "Mods"), false, Vec2::new(340.0, 28.0))
-                .on_hover_text(t(
-                    lang,
-                    "Mods chegam numa versão futura",
-                    "Mods arrive in a future version",
-                ));
-
-            // Bottom row, pushed to just above the footer captions and
-            // centered as a group on the FULL screen width: language
-            // (square) · Options… · Quit Game · accessibility (empty
-            // square, tooltip only). Sizes scale with the window width
-            // (clamped), based on an 854px-wide reference. The row rect
-            // comes from `title_bottom_row_rect` (absolute screen
-            // geometry) and each button is placed with manual rect
-            // allocation (`mc_button_at`), so the group stays centered
-            // even though this vertical container is width-limited.
-            let screen_rect = ctx.screen_rect();
-            let s = (screen_rect.width() / 854.0).clamp(0.8, 1.6);
-            let row_h = 20.0 * s;
-            let avail_h = ui.available_height();
-            let spacer = (avail_h - row_h - 34.0).max(8.0);
-            ui.add_space(spacer);
-            let row_rect = title_bottom_row_rect(screen_rect, s);
-            let gap = TITLE_BOTTOM_GAP_S * s;
-            let square_w = 20.0 * s;
-            let wide_w = 98.0 * s;
-            let row_y = row_rect.top();
-            let mut next_x = row_rect.left();
-            let lang_rect =
-                Rect::from_min_size(Pos2::new(next_x, row_y), Vec2::new(square_w, row_h));
-            next_x += square_w + gap;
-            let options_rect =
-                Rect::from_min_size(Pos2::new(next_x, row_y), Vec2::new(wide_w, row_h));
-            next_x += wide_w + gap;
-            let quit_rect =
-                Rect::from_min_size(Pos2::new(next_x, row_y), Vec2::new(wide_w, row_h));
-            next_x += wide_w + gap;
-            let access_rect =
-                Rect::from_min_size(Pos2::new(next_x, row_y), Vec2::new(square_w, row_h));
-            let base_id = ui.id();
-            let lang_label = match lang {
-                Lang::Pt => "PT",
-                Lang::En => "EN",
-            };
-            // Vanilla square buttons carry 15px glyphs (language /
-            // accessibility icons), not text; the PT/EN text remains
-            // the fallback when the pack lacks the icon sprites.
-            let lang_icon = self
-                .gui_buttons
-                .as_ref()
-                .and_then(|b| b.language_icon.as_ref());
-            let lang_resp = self.mc_button_at(
-                ui,
-                base_id.with("title-lang"),
-                lang_rect,
-                if lang_icon.is_some() { "" } else { lang_label },
-                true,
-            );
-            if let Some(icon) = lang_icon {
-                let size = 15.0 * s;
-                ui.painter().image(
-                    icon.id(),
-                    Rect::from_center_size(lang_rect.center(), Vec2::splat(size)),
-                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                    Color32::WHITE,
-                );
-            }
-            lang_resp.clone().on_hover_text(t(lang, "Idioma", "Language"));
-            if lang_resp.clicked() {
-                let mut options = state.options.clone().clamped();
-                options.lang = match lang {
-                    Lang::Pt => Lang::En,
-                    Lang::En => Lang::Pt,
-                };
-                action = MenuAction::OptionsChanged(options);
-            }
-            if self
-                .mc_button_at(
-                    ui,
-                    base_id.with("title-options"),
-                    options_rect,
-                    t(lang, "Opções...", "Options..."),
-                    true,
-                )
-                .clicked()
-            {
-                self.open_options(Screen::Title, OptionsPage::Main, state);
-            }
-            if self
-                .mc_button_at(
-                    ui,
-                    base_id.with("title-quit"),
-                    quit_rect,
-                    t(lang, "Sair do jogo", "Quit Game"),
-                    true,
-                )
-                .clicked()
-            {
-                action = MenuAction::Quit;
-            }
-            // Accessibility square: the jar's 15px accessibility glyph
-            // when the pack provides it (vanilla), empty otherwise.
-            let access_resp =
-                self.mc_button_at(ui, base_id.with("title-accessibility"), access_rect, "", true);
-            if let Some(icon) = self
-                .gui_buttons
-                .as_ref()
-                .and_then(|b| b.accessibility_icon.as_ref())
-            {
-                ui.painter().image(
-                    icon.id(),
-                    Rect::from_center_size(access_rect.center(), Vec2::splat(15.0 * s)),
-                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                    Color32::WHITE,
-                );
-            }
-            access_resp
-                .clone()
-                .on_hover_text(t(lang, "Acessibilidade", "Accessibility"));
-            if access_resp.clicked() {
-                self.open_options(Screen::Title, OptionsPage::Accessibility, state);
-            }
-        });
-
-        // Panorama vignette: dark gradient strips at the top/bottom
-        // screen edges over the title backdrop (title-only, painted
-        // after the title UI block, before the footer captions).
-        paint_title_vignette(ui.painter(), ctx.screen_rect());
-
-        // Footers: version bottom-left, fan credit bottom-right.
-        let painter = ui.painter();
         let scr = ctx.screen_rect();
-        let font = egui::FontId::proportional(12.0);
-        let left = Pos2::new(scr.left() + 8.0, scr.bottom() - 6.0);
-        painter.text(left + Vec2::new(1.0, 1.0), Align2::LEFT_BOTTOM, VERSION_LABEL, font.clone(), Color32::BLACK);
-        painter.text(left, Align2::LEFT_BOTTOM, VERSION_LABEL, font.clone(), Color32::WHITE);
-        let right_text = t(
-            lang,
-            "Projeto de fã não-oficial — feito em Rust/wgpu",
-            "Unofficial fan project — made with Rust/wgpu",
+        let g = gui_points_per_px(state.options.gui_scale, scr.size());
+        let gui_size = Vec2::new(scr.width() / g, scr.height() / g);
+        let lay = title_layout(gui_size);
+        let to_pts = |r: Rect| Rect::from_min_size(scr.min + r.min.to_vec2() * g, r.size() * g);
+        let full_uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+        let painter = ui.painter().clone();
+        let font8 = egui::FontId::proportional(10.0 * g);
+        let mut action = MenuAction::None;
+
+        // Panorama vignette: vanilla blits `panorama_overlay` over the
+        // panorama before any widget.
+        if let Some(overlay) = self
+            .gui_buttons
+            .as_ref()
+            .and_then(|b| b.panorama_overlay.as_ref())
+        {
+            painter.image(overlay.id(), scr, full_uv, Color32::WHITE);
+        }
+
+        // Logo (256x44) + edition badge (128x14), both from the pack.
+        let logo_rect = to_pts(lay.logo);
+        if let Some(tex) = self
+            .gui_buttons
+            .as_ref()
+            .and_then(|b| b.title_logo.as_ref())
+        {
+            painter.image(tex.id(), logo_rect, full_uv, Color32::WHITE);
+        } else {
+            let font = egui::FontId::proportional(34.0 * g);
+            painter.text(
+                logo_rect.center() + Vec2::new(2.0, 2.0),
+                Align2::CENTER_CENTER,
+                "VOXEL SKELETON",
+                font.clone(),
+                Color32::BLACK,
+            );
+            painter.text(
+                logo_rect.center(),
+                Align2::CENTER_CENTER,
+                "VOXEL SKELETON",
+                font,
+                Color32::WHITE,
+            );
+        }
+        if let Some(tex) = self
+            .gui_buttons
+            .as_ref()
+            .and_then(|b| b.title_edition.as_ref())
+        {
+            painter.image(tex.id(), to_pts(lay.edition), full_uv, Color32::WHITE);
+        }
+
+        // Splash: rotated -20 deg at (w/2+123, 69), pulsing scale.
+        let time = ctx.input(|i| i.time);
+        let splash = self.splash_line(lang, self.splash_index);
+        draw_splash(
+            &painter,
+            scr.min + lay.splash_anchor.to_vec2() * g,
+            &splash,
+            time,
+            g,
         );
-        let right = Pos2::new(scr.right() - 8.0, scr.bottom() - 6.0);
-        painter.text(right + Vec2::new(1.0, 1.0), Align2::RIGHT_BOTTOM, right_text, font.clone(), Color32::BLACK);
-        painter.text(right, Align2::RIGHT_BOTTOM, right_text, font, Color32::WHITE);
+
+        let base_id = ui.id();
+        if self
+            .title_button(
+                ui,
+                base_id.with("title-singleplayer"),
+                to_pts(lay.singleplayer),
+                &self.tr(lang, "menu.singleplayer", "Um jogador", "Singleplayer"),
+                true,
+                g,
+            )
+            .clicked()
+        {
+            self.goto(Screen::SelectWorld);
+        }
+        if self
+            .title_button(
+                ui,
+                base_id.with("title-multiplayer"),
+                to_pts(lay.multiplayer),
+                &self.tr(lang, "menu.multiplayer", "Multijogador", "Multiplayer"),
+                true,
+                g,
+            )
+            .clicked()
+        {
+            self.goto(Screen::Multiplayer);
+        }
+        // Realms has no backend here: drawn disabled with a tooltip,
+        // like Java's title when online services are unavailable.
+        self.title_button(
+            ui,
+            base_id.with("title-realms"),
+            to_pts(lay.realms),
+            &self.tr(lang, "menu.online", "Minecraft Realms", "Minecraft Realms"),
+            false,
+            g,
+        )
+        .on_hover_text(self.tr(
+            lang,
+            "realms.unavailable",
+            "Minecraft Realms não está disponível nesta versão",
+            "Minecraft Realms is not available in this version",
+        ));
+
+        // Options/Quit row with the square language/accessibility icons.
+        let lang_rect = to_pts(lay.language);
+        let lang_resp = self.title_button(ui, base_id.with("title-lang"), lang_rect, "", true, g);
+        if let Some(icon) = self
+            .gui_buttons
+            .as_ref()
+            .and_then(|b| b.language_icon.as_ref())
+        {
+            painter.image(
+                icon.id(),
+                Rect::from_center_size(lang_rect.center(), Vec2::splat(15.0 * g)),
+                full_uv,
+                Color32::WHITE,
+            );
+        }
+        if lang_resp
+            .on_hover_text(self.tr(lang, "options.language", "Idioma...", "Language..."))
+            .clicked()
+        {
+            self.open_options(Screen::Title, OptionsPage::Language, state);
+        }
+        if self
+            .title_button(
+                ui,
+                base_id.with("title-options"),
+                to_pts(lay.options),
+                &self.tr(lang, "menu.options", "Opções...", "Options..."),
+                true,
+                g,
+            )
+            .clicked()
+        {
+            self.open_options(Screen::Title, OptionsPage::Main, state);
+        }
+        if self
+            .title_button(
+                ui,
+                base_id.with("title-quit"),
+                to_pts(lay.quit),
+                &self.tr(lang, "menu.quit", "Sair do jogo", "Quit Game"),
+                true,
+                g,
+            )
+            .clicked()
+        {
+            action = MenuAction::Quit;
+        }
+        let access_rect = to_pts(lay.accessibility);
+        let access_resp = self.title_button(
+            ui,
+            base_id.with("title-accessibility"),
+            access_rect,
+            "",
+            true,
+            g,
+        );
+        if let Some(icon) = self
+            .gui_buttons
+            .as_ref()
+            .and_then(|b| b.accessibility_icon.as_ref())
+        {
+            painter.image(
+                icon.id(),
+                Rect::from_center_size(access_rect.center(), Vec2::splat(15.0 * g)),
+                full_uv,
+                Color32::WHITE,
+            );
+        }
+        if access_resp
+            .on_hover_text(self.tr(
+                lang,
+                "options.accessibility",
+                "Acessibilidade...",
+                "Accessibility Settings...",
+            ))
+            .clicked()
+        {
+            self.open_options(Screen::Title, OptionsPage::Accessibility, state);
+        }
+
+        // Version bottom-left (vanilla: "Minecraft " + version) and the
+        // credits button bottom-right, both 8 px shadowed text.
+        let version = "Minecraft 1.21.11";
+        let version_pos = scr.min + Vec2::new(2.0, gui_size.y - 10.0) * g;
+        painter.text(
+            version_pos + Vec2::splat(g),
+            Align2::LEFT_TOP,
+            version,
+            font8.clone(),
+            Color32::BLACK,
+        );
+        painter.text(
+            version_pos,
+            Align2::LEFT_TOP,
+            version,
+            font8.clone(),
+            Color32::WHITE,
+        );
+        let credits = self.tr(
+            lang,
+            "title.credits",
+            "Direitos autorais da Mojang AB. Não distribua!",
+            "Copyright Mojang AB. Do not distribute!",
+        );
+        let credits_galley =
+            painter.layout_no_wrap(credits.clone(), font8.clone(), Color32::WHITE);
+        let credits_w = credits_galley.size().x / g;
+        let credits_rect = to_pts(Rect::from_min_size(
+            Pos2::new(gui_size.x - credits_w - 2.0, gui_size.y - 10.0),
+            Vec2::new(credits_w, 10.0),
+        ));
+        let credits_resp = ui.interact(
+            credits_rect,
+            base_id.with("title-credits"),
+            egui::Sense::click(),
+        );
+        painter.text(
+            credits_rect.min + Vec2::splat(g),
+            Align2::LEFT_TOP,
+            &credits,
+            font8.clone(),
+            Color32::BLACK,
+        );
+        painter.text(
+            credits_rect.min,
+            Align2::LEFT_TOP,
+            &credits,
+            font8,
+            Color32::WHITE,
+        );
+        if credits_resp.clicked() {
+            self.open_options(Screen::Title, OptionsPage::Credits, state);
+        }
         action
+    }
+
+    /// Splash for the current language: the pack's `texts/splashes.txt`
+    /// when present, else the built-in PT/EN lists at `index`.
+    fn splash_line(&self, lang: Lang, index: usize) -> String {
+        if !self.splashes.is_empty() {
+            return self.splashes[index % self.splashes.len()].clone();
+        }
+        splash_text(lang, index).to_string()
+    }
+
+    /// Pack language string for `key` (`lang/en_us.json` /
+    /// `lang/pt_br.json` from the active packs), else the built-in pair.
+    fn tr(&self, lang: Lang, key: &str, pt: &str, en: &str) -> String {
+        let map = match lang {
+            Lang::Pt => &self.lang_pt,
+            Lang::En => &self.lang_en,
+        };
+        map.get(key)
+            .cloned()
+            .unwrap_or_else(|| match lang {
+                Lang::Pt => pt,
+                Lang::En => en,
+            }
+            .to_string())
     }
 
     /// Full-screen Select World (vanilla layout): dirt background, centred
@@ -4903,6 +5074,33 @@ impl GameMenu {
                     340.0,
                 ) {
                     self.opt.fullscreen = !self.opt.fullscreen;
+                }
+
+                // Vanilla GUI scale (0 = Auto, else 1..=max that fits).
+                let max_gui_scale = calculate_gui_scale(0, ui.ctx().screen_rect().size());
+                let gui_scale_value = if self.opt.gui_scale == 0 {
+                    self.tr(lang, "options.guiScale.auto", "Automático", "Auto")
+                } else {
+                    self.opt.gui_scale.to_string()
+                };
+                if self
+                    .mc_button_sized(
+                        ui,
+                        &format!(
+                            "{}: {}",
+                            self.tr(lang, "options.guiScale", "Escala da interface", "GUI Scale"),
+                            gui_scale_value
+                        ),
+                        true,
+                        Vec2::new(340.0, 26.0),
+                    )
+                    .clicked()
+                {
+                    self.opt.gui_scale = if self.opt.gui_scale >= max_gui_scale {
+                        0
+                    } else {
+                        self.opt.gui_scale + 1
+                    };
                 }
 
                 let mut render_distance = self.opt.render_distance as f32;
@@ -7364,19 +7562,37 @@ fn recipe_book_pages(count: usize) -> usize {
     count.div_ceil(RECIPE_BOOK_PAGE_SIZE).max(1)
 }
 
-fn draw_splash(painter: &egui::Painter, center: Pos2, text: &str, time: f64) {
-    let pulse = 1.0 + 0.08 * (time * 3.0).sin() as f32;
-    let font = egui::FontId::proportional(17.0 * pulse);
-    let galley = painter.layout_no_wrap(text.to_string(), font, Color32::YELLOW);
-    let angle = -0.35f32;
+/// Vanilla splash text (`gkm.render`): measured at the 8 px font, then
+/// drawn rotated -20 deg with the pulsing scale, anchored at `anchor`
+/// (already in points). `g` is points per GUI pixel. The shadow is the
+/// vanilla quarter-brightness yellow, drawn in the rotated space.
+fn draw_splash(painter: &egui::Painter, anchor: Pos2, text: &str, time: f64, g: f32) {
+    let base = 10.0 * g; // the 8 px vanilla font
+    let measured = painter.layout_no_wrap(
+        text.to_string(),
+        egui::FontId::proportional(base),
+        Color32::YELLOW,
+    );
+    let width_gui = measured.size().x / g;
+    let scale = splash_scale(splash_pulse(time * 1000.0), width_gui);
+    let angle = -0.349_065_84_f32;
     let rot = egui::emath::Rot2::from_angle(angle);
-    // TextShape pivots on its top-left corner, so shift back by the rotated
-    // half-size to keep the rotated block centered on `center`.
-    let pos = center - rot * (galley.size() * 0.5);
-    let shape: egui::Shape = egui::epaint::TextShape::new(pos, galley, Color32::YELLOW)
-        .with_angle(angle)
-        .into();
-    painter.add(shape);
+    let pos = anchor + rot * Vec2::new(-width_gui / 2.0, -8.0) * (g * scale);
+    let shadow = Color32::from_rgb(0x3F, 0x3F, 0x00);
+    for (offset, color) in [
+        (Vec2::splat(g * scale), shadow),
+        (Vec2::ZERO, Color32::YELLOW),
+    ] {
+        let galley = painter.layout_no_wrap(
+            text.to_string(),
+            egui::FontId::proportional(base * scale),
+            color,
+        );
+        let shape: egui::Shape = egui::epaint::TextShape::new(pos + rot * offset, galley, color)
+            .with_angle(angle)
+            .into();
+        painter.add(shape);
+    }
 }
 
 fn digit_key(index: usize) -> Option<Key> {
@@ -9435,24 +9651,69 @@ mod tests {
     }
 
     #[test]
-    fn title_bottom_row_rect_is_centered_on_screen() {
-        for width in [320.0, 854.0, 1024.0, 1280.0, 1920.0, 2560.0] {
-            let screen = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(width, 720.0));
-            let s = (width / 854.0).clamp(0.8, 1.6);
-            let row = title_bottom_row_rect(screen, s);
-            assert!(
-                (row.center().x - screen.center().x).abs() < 0.01,
-                "width {width}: row center_x {} != screen center_x {}",
-                row.center().x,
-                screen.center().x
-            );
-            assert!((row.width() - title_bottom_row_width(s)).abs() < 0.01);
-            assert!((row.height() - 20.0 * s).abs() < 0.01);
+    fn gui_scale_matches_vanilla_calculate_scale() {
+        // Vanilla `Window.calculateScale`: largest scale fitting 320x240.
+        assert_eq!(calculate_gui_scale(0, Vec2::new(854.0, 480.0)), 2);
+        assert_eq!(calculate_gui_scale(0, Vec2::new(1280.0, 720.0)), 3);
+        assert_eq!(calculate_gui_scale(0, Vec2::new(1920.0, 1080.0)), 4);
+        assert_eq!(calculate_gui_scale(0, Vec2::new(2560.0, 1440.0)), 6);
+        // Manual values clamp to what fits the window.
+        assert_eq!(calculate_gui_scale(1, Vec2::new(1920.0, 1080.0)), 1);
+        assert_eq!(calculate_gui_scale(2, Vec2::new(1280.0, 720.0)), 2);
+        assert_eq!(calculate_gui_scale(4, Vec2::new(1280.0, 720.0)), 3);
+        // Minimum 320x240 window stays at scale 1.
+        assert_eq!(calculate_gui_scale(0, Vec2::new(320.0, 240.0)), 1);
+    }
+
+    #[test]
+    fn title_layout_matches_vanilla_geometry() {
+        // 854x480 is the 2x reference GUI: height/4 + 48 = 168.
+        let lay = title_layout(Vec2::new(854.0, 480.0));
+        assert_eq!(
+            lay.singleplayer,
+            Rect::from_min_size(Pos2::new(327.0, 168.0), Vec2::new(200.0, 20.0))
+        );
+        assert_eq!(lay.multiplayer.min, Pos2::new(327.0, 192.0));
+        assert_eq!(lay.realms.min, Pos2::new(327.0, 216.0));
+        assert_eq!(
+            lay.options,
+            Rect::from_min_size(Pos2::new(327.0, 252.0), Vec2::new(98.0, 20.0))
+        );
+        assert_eq!(lay.quit.min, Pos2::new(429.0, 252.0));
+        assert_eq!(lay.language.min, Pos2::new(303.0, 252.0));
+        assert_eq!(lay.accessibility.min, Pos2::new(531.0, 252.0));
+        assert_eq!(lay.logo.min, Pos2::new(299.0, 30.0));
+        assert_eq!(lay.edition.min, Pos2::new(363.0, 67.0));
+        assert_eq!(lay.splash_anchor, Pos2::new(550.0, 69.0));
+        // Every widget stays on screen and in order at the minimum GUI.
+        for (w, h) in [(320.0, 240.0), (426.0, 240.0), (854.0, 480.0), (640.0, 360.0)] {
+            let lay = title_layout(Vec2::new(w, h));
+            let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(w, h));
+            for r in [
+                lay.singleplayer,
+                lay.multiplayer,
+                lay.realms,
+                lay.options,
+                lay.quit,
+                lay.language,
+                lay.accessibility,
+            ] {
+                assert!(screen.contains_rect(r), "widget {r:?} off screen at {w}x{h}");
+            }
+            assert!(lay.singleplayer.bottom() <= lay.multiplayer.top());
+            assert!(lay.multiplayer.bottom() <= lay.realms.top());
+            assert!(lay.realms.bottom() <= lay.options.top());
+            assert!(lay.logo.bottom() <= lay.singleplayer.top());
         }
-        // Non-zero origin: still centered on the screen rect itself.
-        let screen = Rect::from_min_size(Pos2::new(100.0, 50.0), Vec2::new(1280.0, 800.0));
-        let row = title_bottom_row_rect(screen, (1280.0_f32 / 854.0).clamp(0.8, 1.6));
-        assert!((row.center().x - screen.center().x).abs() < 0.01);
+    }
+
+    #[test]
+    fn splash_pulse_and_scale_follow_vanilla_formula() {
+        // sin(0) = 0 -> 1.8; quarter period -> 1.7; full period -> 1.8.
+        assert!((splash_pulse(0.0) - 1.8).abs() < 1e-6);
+        assert!((splash_pulse(250.0) - 1.7).abs() < 1e-6);
+        assert!((splash_pulse(2000.0) - 1.8).abs() < 1e-6);
+        assert!((splash_scale(1.8, 100.0) - 180.0 / 132.0).abs() < 1e-6);
     }
 
     #[test]

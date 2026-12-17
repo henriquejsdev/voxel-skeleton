@@ -1,0 +1,56 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.0",
+    "previous_version": "1.0.0-beta.6.21",
+    "snapshot_date": "2026-12-17",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "81D4C5066F5E0CA942BFBD93601C5B7413F984B5F3492A62C56DB168DED02DBD",
+        "bytes": 36172742,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "BEB63D1BCA7396E48516337ACFED846AF3A1D3F42291CA027177D6FB8C445A82",
+                "bytes": 17352351
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Tela de titulo 1:1 com o Java 1.21.11 (v1.1.0, src/menu.rs): escala de GUI vanilla (Window.calculateScale do gfj/fyk: maior escala que cabe 320x240, opcao Auto/1..N persistida no options.json), layout exato do TitleScreen (logo minecraft.png 256x44 + edition 128x14, splash rotacionado -20 graus em (w/2+123, 69) com pulso 1.8-|sin(ms%1000/1000*2pi)*0.1| e sombra, botoes 200x20 Singleplayer/Multiplayer/Minecraft Realms, linha Options.../Sair 98x20 com quadrados 20x20 de idioma/acessibilidade, credito 'Copyright Mojang AB...' clicavel e versao 'Minecraft 1.21.11' embaixo), sprites do pack em runtime e strings vindas de lang/en_us.json + lang/pt_br.json + texts/splashes.txt do pack (fallback embutido), vinheta panorama_overlay.",
+        "Worldgen: campos de ruido do density graph agora resolvem o namespace ('minecraft:surface' -> 'surface'); antes caiam no fallback de offset e disparavam o debug_assert em builds debug (8 testes de mundo falhando) e usavam o ruido errado em release.",
+        "Perfil de teste com opt-level=3 no proprio crate (Cargo.toml): a suite debug de worldgen caiu de ~70 minutos para minutos; asserts de debug continuam ligados."
+    ],
+    "mechanics_note": "Empilha v1.0.0-beta.6.21 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 424,
+        "bin": 186,
+        "total": 610
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Suite lib (424) e bin (186) verdes na maquina do operador com o perfil de teste otimizado; os 8 testes de mundo que falhavam antes do fix de namespace agora passam isoladamente em debug.",
+        "Layout do titulo conferido contra as constantes decompiladas do gsd/gjw/gkm (testes de geometria: botoes, logo, splash, escala de GUI)."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+      },
+    "scope_notes": [
+        "Clean-room: geometria e constantes de menu transcritas das classes decompiladas do jar 1.21.11 (CFR); assets continuam vindo do pack local do operador em runtime, nada embutido."
+    ],
+    "known_limitations": [
+        "Panorama do titulo ainda e o mundo 3D gerado (o cubemap panorama_0..5 do Java entra na proxima fatia), Realms desabilitado (sem backend), telas de opcoes/pausa ainda com layout proprio (proximas fatias do roadmap 1.1)."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md: panorama cubemap do Java, telas de opcoes/pausa 1:1, inventario criativo vanilla, registro completo de blocos (1168 blockstates) com estado por posicao, e o pipeline de modelos de entidade extraidos do jar (scripts/extract_entity_models.py)"
+    ]
+}

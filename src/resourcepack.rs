@@ -205,7 +205,7 @@ fn is_zip_path(path: &Path) -> bool {
 
 /// GUI button sprite keys consumed by the menu, in addition to the tile
 /// textures in `crate::texture::TILE_PATHS`.
-const GUI_BUTTON_TEXTURE_KEYS: [&'static str; 12] = [
+const GUI_BUTTON_TEXTURE_KEYS: [&'static str; 13] = [
     "gui/sprites/widget/button.png",
     "gui/sprites/widget/button_highlighted.png",
     "gui/sprites/widget/button_disabled.png",
@@ -224,6 +224,9 @@ const GUI_BUTTON_TEXTURE_KEYS: [&'static str; 12] = [
     // Title wordmark + edition badge (jar `gui/title/`).
     "gui/title/minecraft.png",
     "gui/title/edition.png",
+    // Panorama vignette stretched over the title backdrop
+    // (`hor.renderPanorama` blits it full-screen after the cubemap).
+    "gui/title/background/panorama_overlay.png",
 ];
 
 /// HUD sprite keys consumed by the menu's sprite HUD (crosshair, hotbar
@@ -877,6 +880,108 @@ pub fn load_pack_font(packs: &[PathBuf]) -> Option<PackFontData> {
         space_advances,
         images,
     })
+}
+
+/// Vanilla language data + splash lines read from the active packs at
+/// runtime (`lang/en_us.json`, `lang/pt_br.json`, `texts/splashes.txt`).
+/// Empty maps/vec when no pack ships them: the menu's built-in PT/EN
+/// label pairs and splash lists stand.
+#[derive(Default)]
+pub struct PackLang {
+    pub en: HashMap<String, String>,
+    pub pt: HashMap<String, String>,
+    pub splashes: Vec<String>,
+}
+
+/// Loads [`PackLang`] from the given packs, in order (later packs win).
+/// Non-string language values (modern `en_us.json` carries a few array
+/// values for variant keys) are skipped.
+pub fn load_pack_lang(packs: &[PathBuf]) -> PackLang {
+    let mut out = PackLang::default();
+    for source in packs {
+        if source.is_dir() {
+            let mut files: Vec<PathBuf> = Vec::new();
+            walk_all_files(source, &mut files);
+            files.sort_by_key(|p| relative_slash_path(source, p));
+            for path in files {
+                let rel = relative_slash_path(source, &path);
+                if !is_lang_file(&rel) && !is_splash_file(&rel) {
+                    continue;
+                }
+                if let Ok(bytes) = std::fs::read(&path) {
+                    merge_lang_entry(&rel, &bytes, &mut out);
+                }
+            }
+        } else if source.is_file() {
+            let Ok(bytes) = std::fs::read(source) else {
+                continue;
+            };
+            let Ok(mut archive) = zip::ZipArchive::new(Cursor::new(bytes)) else {
+                continue;
+            };
+            for i in 0..archive.len() {
+                let Ok(mut file) = archive.by_index(i) else {
+                    continue;
+                };
+                if file.is_dir() {
+                    continue;
+                }
+                let normalized = file.name().replace('\\', "/");
+                if !is_lang_file(&normalized) && !is_splash_file(&normalized) {
+                    continue;
+                }
+                let mut buf: Vec<u8> = Vec::new();
+                if file.read_to_end(&mut buf).is_ok() {
+                    merge_lang_entry(&normalized, &buf, &mut out);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn is_lang_file(path: &str) -> bool {
+    let lower = path.to_lowercase();
+    lower.ends_with("lang/en_us.json") || lower.ends_with("lang/pt_br.json")
+}
+
+fn is_splash_file(path: &str) -> bool {
+    path.to_lowercase().ends_with("texts/splashes.txt")
+}
+
+fn merge_lang_entry(path: &str, bytes: &[u8], out: &mut PackLang) {
+    let lower = path.to_lowercase();
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return;
+    };
+    if lower.ends_with("lang/en_us.json") || lower.ends_with("lang/pt_br.json") {
+        let map = if lower.ends_with("lang/en_us.json") {
+            &mut out.en
+        } else {
+            &mut out.pt
+        };
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
+            return;
+        };
+        let Some(obj) = value.as_object() else {
+            return;
+        };
+        for (k, v) in obj {
+            if let Some(s) = v.as_str() {
+                map.insert(k.clone(), s.to_string());
+            }
+        }
+    } else if is_splash_file(path) {
+        let lines: Vec<String> = text
+            .lines()
+            .map(|l| l.trim())
+            .filter(|l| !l.is_empty())
+            .map(|l| l.to_string())
+            .collect();
+        if !lines.is_empty() {
+            out.splashes = lines;
+        }
+    }
 }
 
 /// Key from the path segments after a matched segment prefix: lowercased,

@@ -46,7 +46,8 @@ use voxel_skeleton::save::{
 };
 use voxel_skeleton::survival::{fall_damage_for, Difficulty, Survival};
 use voxel_skeleton::resourcepack::{
-    discover_resourcepacks, load_pack_models, order_and_filter_packs, read_pack_description,
+    discover_resourcepacks, load_pack_lang, load_pack_models, order_and_filter_packs,
+    read_pack_description,
 };
 use voxel_skeleton::texture::load_startup_atlas_and_packs_filtered;
 use voxel_skeleton::world::{Biome, ChestState, FurnaceState, World, CHUNK_Y, DEFAULT_SEED};
@@ -7158,6 +7159,7 @@ impl App {
         if let Some(menu) = &mut self.menu {
             menu.set_atlas(&self.egui_ctx, &atlas);
             menu.set_gui_buttons(gui_buttons);
+            menu.set_title_strings(load_pack_lang(&packs));
             menu.set_hud_sprites(hud_sprites);
             menu.set_container_sprites(container_sprites);
             menu.set_block_models(self.block_models.clone());
@@ -10197,6 +10199,7 @@ impl App {
                         hud_sprites,
                         container_sprites,
                     );
+                    menu.set_title_strings(load_pack_lang(&packs));
                     menu.set_block_models(self.block_models.clone());
                     menu.set_skin(skin);
                     menu.set_skin_slim(self.player_skin_slim);

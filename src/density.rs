@@ -441,6 +441,11 @@ impl DensityFields {
     }
 
     fn noise_field(&self, name: &str) -> &NormalNoise {
+        // Density JSONs reference fields by resource id
+        // ("minecraft:surface"); the registry below is keyed by the bare
+        // path. Without the strip, namespaced nodes fell through to the
+        // `offset` fallback (debug_assert in debug builds).
+        let name = name.strip_prefix("minecraft:").unwrap_or(name);
         match name {
             "temperature" => &self.temperature,
             "humidity" | "vegetation" => &self.humidity,

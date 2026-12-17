@@ -37,3 +37,9 @@ ab_glyph = "0.2"
 # shaders (Intel HD2500) can create a device instead of falling back
 # to the WARP software rasterizer.
 wgpu-core = { path = "third_party/wgpu-core" }
+
+# Test builds keep debug assertions but compile this crate optimized:
+# a fully unoptimized worldgen suite takes over an hour on the target
+# machine. Dependencies keep the default test profile.
+[profile.test.package.voxel_skeleton]
+opt-level = 3
