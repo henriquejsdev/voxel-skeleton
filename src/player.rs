@@ -255,6 +255,23 @@ impl Player {
         }
     }
 
+    /// Server teleport (beta.6.19): move + zero velocity + re-anchor
+    /// the fall peak at the destination. Without the peak reset, the
+    /// first grounded tick after a network teleport reports the whole
+    /// height difference from the old position as a fall — lethal
+    /// fall damage on join/respawn in Java/LAN sessions.
+    pub fn teleport(&mut self, pos: [f32; 3], yaw: f32, pitch: f32) {
+        self.pos = pos;
+        self.prev_pos = pos;
+        self.vel = [0.0, 0.0, 0.0];
+        self.peak_y = pos[1];
+        self.yaw = yaw;
+        self.pitch = pitch;
+        self.prev_yaw = yaw;
+        self.prev_pitch = pitch;
+        self.on_ground = false;
+    }
+
     pub fn eye_pos(&self) -> [f32; 3] {
         let eye = if self.sneaking {
             SNEAK_EYE_HEIGHT
@@ -1315,6 +1332,26 @@ mod tests {
         );
         assert!(p.on_ground);
         assert!(approx(p.pos[1], 11.0), "pos.y = {}", p.pos[1]);
+    }
+
+    #[test]
+    fn teleport_reanchors_fall_peak_so_landing_reports_no_fall() {
+        // Regression (beta.6.19 instant death on Java join): a player
+        // created at a high spawn, teleported to low ground, must not
+        // report the spawn->teleport height drop as fall damage.
+        let w = floor_world();
+        let mut p = Player::new([8.5, 150.0, 8.5]);
+        p.teleport([8.5, 11.0, 8.5], 0.0, 0.0);
+        let mut max_landed = 0.0f32;
+        for _ in 0..120 {
+            let events = p.update(&w, &InputState::default(), DT);
+            max_landed = max_landed.max(events.landed_fall_distance);
+        }
+        assert!(p.on_ground, "player should be grounded on the floor");
+        assert!(
+            approx(max_landed, 0.0),
+            "teleport must not report fall damage, got {max_landed}"
+        );
     }
 
     #[test]

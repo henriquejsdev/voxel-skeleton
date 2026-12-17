@@ -23,6 +23,8 @@ fn main() {
     let deadline = Instant::now() + Duration::from_secs(90);
     let mut chunks = 0usize;
     let mut summoned = false;
+    let mut tele: Option<(f64, f64, f64)> = None;
+    let mut dumped = false;
     loop {
         if Instant::now() > deadline {
             println!("probe: DEADLINE (no more events)");
@@ -35,6 +37,41 @@ fn main() {
                 if chunks <= 3 {
                     println!("probe: Chunk {cx},{cz} ({} bytes)", bytes.len());
                 }
+                // Diagnostic (beta.6.19 death-on-join): dump the decoded
+                // column under the teleport point once its chunk lands.
+                if !dumped {
+                    if let Some((tx0, ty0, tz0)) = tele {
+                        let pcx = (tx0 as i32).div_euclid(16);
+                        let pcz = (tz0 as i32).div_euclid(16);
+                        if (cx, cz) == (pcx, pcz) {
+                            dumped = true;
+                            let lx = ((tx0 as i32).rem_euclid(16)) as usize;
+                            let lz = ((tz0 as i32).rem_euclid(16)) as usize;
+                            let at = |y: usize| -> u16 {
+                                let i = (y * 16 + lz) * 16 + lx;
+                                u16::from_le_bytes([bytes[i * 2], bytes[i * 2 + 1]])
+                            };
+                            let mut top: Option<usize> = None;
+                            for y in (0..384).rev() {
+                                if at(y) != 0 {
+                                    top = Some(y);
+                                    break;
+                                }
+                            }
+                            println!("probe: spawn col local=({lx},{lz}) tele_y={ty0} top_nonair_idx={top:?}");
+                            let lo = 0usize;
+                            let hi = top.map(|t| t + 2).unwrap_or(8).min(384);
+                            for y in lo..hi.min(lo + 12) {
+                                println!("probe:   y_idx={y} (java {}) block_id={}", y as i32 - 64, at(y));
+                            }
+                            if let Some(t) = top {
+                                for y in t.saturating_sub(3)..=(t + 1).min(383) {
+                                    println!("probe:   near-top y_idx={y} (java {}) block_id={}", y as i32 - 64, at(y));
+                                }
+                            }
+                        }
+                    }
+                }
             }
             Ok(JavaEvent::ForgetChunk { cx, cz }) => println!("probe: ForgetChunk {cx},{cz}"),
             Ok(JavaEvent::BlockUpdate { x, y, z, block }) => {
@@ -42,6 +79,7 @@ fn main() {
             }
             Ok(JavaEvent::Chat(text)) => println!("probe: Chat {text}"),
             Ok(JavaEvent::Teleport { id, x, y, z, yaw, pitch }) => {
+                tele = Some((x, y, z));
                 println!("probe: Teleport id={id} ({x}, {y}, {z}) yaw={yaw} pitch={pitch}");
                 writer.accept_teleport(id);
                 writer.move_pos_rot(x, y, z, yaw, pitch, true);
@@ -58,6 +96,7 @@ fn main() {
                 println!("probe: InventorySlot {slot} -> {item:?}");
             }
             Ok(JavaEvent::HeldSlot { slot }) => println!("probe: HeldSlot {slot}"),
+            Ok(JavaEvent::Respawn) => println!("probe: Respawn"),
             Ok(JavaEvent::CursorItem(item)) => println!("probe: CursorItem {item:?}"),
             Ok(JavaEvent::EntitySpawn { id, type_name, x, y, z, .. }) => {
                 println!("probe: EntitySpawn {id} {type_name} at ({x:.1}, {y:.1}, {z:.1})")
@@ -83,10 +122,9 @@ fn main() {
         if chunks >= 9 && !summoned {
             summoned = true;
             println!("probe: OK ({chunks} chunks)");
-            // Try one summon to validate entity mirroring end to end
-            // (needs cheats/op on the hosted world).
-            writer.command("/summon pig ~ ~ ~");
-            println!("probe: sent /summon pig");
+            // (summon disabled while diagnosing death-on-join: it got
+            // the probe kicked with a corrupted-frame disconnect.)
+            println!("probe: (summon skipped)");
         }
     }
     println!("probe: done, chunks={chunks}");

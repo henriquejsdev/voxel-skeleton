@@ -7869,6 +7869,12 @@ impl App {
                     self.particles.clear();
                     self.clear_renderer_meshes();
                     self.loading_center = Some(player_chunk(self.player.pos));
+                    // Re-anchor fall tracking on the (still panorama)
+                    // pose; the Teleport event right after re-anchors
+                    // again at the server spawn.
+                    let p = self.player.pos;
+                    let (py, pp) = (self.player.yaw, self.player.pitch);
+                    self.player.teleport(p, py, pp);
                     self.java_in_game = true;
                     if let Some(menu) = &mut self.menu {
                         menu.clear_chat();
@@ -7878,9 +7884,15 @@ impl App {
                     self.set_screen(Some(Screen::Loading));
                 }
                 JE::Teleport { id, x, y, z, yaw, pitch } => {
-                    self.player.pos = [x as f32, (y + 64.0) as f32, z as f32];
-                    self.player.yaw = yaw;
-                    self.player.pitch = pitch.clamp(-89.0, 89.0);
+                    // teleport() re-anchors the fall peak (beta.6.19):
+                    // the panorama player's peak sits at panorama-spawn
+                    // height, and the first grounded tick would report
+                    // that whole drop as fall damage — instant death.
+                    self.player.teleport(
+                        [x as f32, (y + 64.0) as f32, z as f32],
+                        yaw,
+                        pitch.clamp(-89.0, 89.0),
+                    );
                     // Keep the loading mesh center on the server's
                     // spawn, not the panorama player's chunk (the
                     // Loading screen otherwise meshes the wrong area
@@ -7891,6 +7903,18 @@ impl App {
                     if let Some(w) = &self.java_writer {
                         w.accept_teleport(id);
                     }
+                }
+                JE::Respawn => {
+                    // Server respawned us: leave the death screen with
+                    // a fresh survival state; the teleport + health
+                    // packets that follow place and fill us in.
+                    self.survival = Survival::new();
+                    self.reset_input();
+                    if let Some(menu) = &mut self.menu {
+                        menu.clear_chat();
+                    }
+                    self.set_screen(None);
+                    self.grab_cursor();
                 }
                 JE::Chunk { cx, cz, bytes } => {
                     if self.world.put_chunk_bytes(cx, cz, bytes) {
@@ -8848,12 +8872,25 @@ impl App {
                 self.set_screen(Some(Screen::Title));
             }
             MenuAction::Respawn => {
-                self.return_cursor_and_grid();
-                self.player = Player::new(self.spawn_pos);
-                self.survival = self.fresh_survival();
-                self.reset_input();
-                self.set_screen(None);
-                self.grab_cursor();
+                if self.java_in_game {
+                    // Server-authoritative respawn: ask the Java server
+                    // (client_command perform_respawn); it answers with
+                    // respawn + teleport + health. A local Player::new
+                    // here would strand us at the panorama spawn in an
+                    // empty external world.
+                    if let Some(w) = &self.java_writer {
+                        w.perform_respawn();
+                    }
+                    self.return_cursor_and_grid();
+                    self.reset_input();
+                } else {
+                    self.return_cursor_and_grid();
+                    self.player = Player::new(self.spawn_pos);
+                    self.survival = self.fresh_survival();
+                    self.reset_input();
+                    self.set_screen(None);
+                    self.grab_cursor();
+                }
             }
             MenuAction::Quit => {
                 self.return_cursor_and_grid();
@@ -11258,7 +11295,11 @@ impl App {
                     self.set_screen(Some(Screen::Dead));
                 }
             }
-            respawn_if_fallen(&mut self.player, &self.world);
+            // Local void guard is singleplayer-only: in Java mode the
+            // server is authoritative (its teleport fixes any fall).
+            if !self.java_in_game {
+                respawn_if_fallen(&mut self.player, &self.world);
+            }
 
             self.update_eating(dt);
             if self.bow_charging && self.rmb_held {

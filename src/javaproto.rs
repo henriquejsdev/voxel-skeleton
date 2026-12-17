@@ -61,6 +61,8 @@ mod id {
     pub const PB_PLAYER_POSITION: u8 = 0x46;
     pub const PB_FORGET_CHUNK: u8 = 0x25;
     pub const PB_SET_HEALTH: u8 = 0x66;
+    /// clientbound respawn (`afy` = SpawnInfo + data-kept byte).
+    pub const PB_RESPAWN: u8 = 0x50;
     pub const PB_SET_HELD_SLOT: u8 = 0x67;
     pub const PB_CACHE_CENTER: u8 = 0x5c;
     pub const PB_CACHE_RADIUS: u8 = 0x5d;
@@ -74,6 +76,8 @@ mod id {
     pub const PS_CHAT_COMMAND: u8 = 0x06;
     pub const PS_SET_CARRIED_ITEM: u8 = 0x34;
     pub const PS_USE_ITEM_ON: u8 = 0x3f;
+    /// serverbound client_command: varint action (0 = perform respawn).
+    pub const PS_CLIENT_COMMAND: u8 = 0x0b;
 }
 
 // ---- wire primitives ------------------------------------------------
@@ -761,8 +765,11 @@ fn send_chunks_around(shared: &Shared, w: &Arc<Mutex<TcpStream>>, sess: &mut Ses
             let _ = send_packet(w, id::PB_CHUNK, &bytes);
             sess.sent_chunks.insert((*cx, *cz));
         }
+        // Payload is the batch size as a VarInt (jar `ado`: wx.l/c),
+        // NOT a float — a 4-byte float left 3 bytes unread and the
+        // Java client crashed ("3 bytes extra").
         let mut p = Vec::new();
-        write_f32(&mut p, 10.0);
+        write_varint(&mut p, missing.len() as i32);
         let _ = send_packet(w, id::PB_CHUNK_BATCH_FINISHED, &p);
     }
     // Forget far chunks.
@@ -1002,6 +1009,7 @@ fn handle_connection(mut stream: TcpStream, shared: Arc<Shared>) -> io::Result<(
     let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
     let mut last_recv = Instant::now();
     let mut last_keepalive = Instant::now();
+    let mut teleport_id: i32 = 1;
     let mut keepalive_id: i64 = 0;
     loop {
         match read_packet(&mut stream) {
@@ -1098,6 +1106,45 @@ fn handle_connection(mut stream: TcpStream, shared: Arc<Shared>) -> io::Result<(
                             text_component(&mut out, &line);
                             write_bool(&mut out, false);
                             shared.broadcast(id::PB_SYSTEM_CHAT, &out);
+                        }
+                    }
+                    x if x == id::PS_CLIENT_COMMAND as i32 => {
+                        // action 0 = perform respawn: back to spawn at
+                        // full health (respawn packet, health, teleport).
+                        if r.varint().unwrap_or(1) == 0 {
+                            teleport_id += 1;
+                            sess.pos = spawn;
+                            let mut out = Vec::new();
+                            write_varint(&mut out, 0); // dimension type holder (overworld)
+                            write_string(&mut out, "minecraft:overworld");
+                            write_i64(&mut out, shared.seed as i64);
+                            out.push(1); // gamemode byte (matches login)
+                            out.push(0xFF); // previous gamemode none
+                            write_bool(&mut out, false); // isDebug
+                            write_bool(&mut out, false); // isFlat
+                            write_bool(&mut out, false); // lastDeathLocation absent
+                            write_varint(&mut out, 0); // portalCooldown
+                            write_varint(&mut out, 63); // seaLevel
+                            out.push(0); // dataKept flags
+                            let _ = send_packet(&writer, id::PB_RESPAWN, &out);
+                            let mut out = Vec::new();
+                            write_f32(&mut out, 20.0);
+                            write_varint(&mut out, 20);
+                            write_f32(&mut out, 20.0);
+                            let _ = send_packet(&writer, id::PB_SET_HEALTH, &out);
+                            let mut out = Vec::new();
+                            write_varint(&mut out, teleport_id);
+                            write_f64(&mut out, spawn.0);
+                            write_f64(&mut out, spawn.1);
+                            write_f64(&mut out, spawn.2);
+                            write_f64(&mut out, 0.0);
+                            write_f64(&mut out, 0.0);
+                            write_f64(&mut out, 0.0);
+                            write_f32(&mut out, sess.yaw);
+                            write_f32(&mut out, sess.pitch);
+                            write_i32(&mut out, 0);
+                            let _ = send_packet(&writer, id::PB_PLAYER_POSITION, &out);
+                            send_chunks_around(&shared, &writer, &mut sess);
                         }
                     }
                     _ => {}

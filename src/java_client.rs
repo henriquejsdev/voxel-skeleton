@@ -277,6 +277,9 @@ pub enum JavaEvent {
     Connected,
     /// Java coordinates (y = index - 64).
     Teleport { id: i32, x: f64, y: f64, z: f64, yaw: f32, pitch: f32 },
+    /// Server respawned us (clientbound respawn 0x50): leave the death
+    /// screen; position/health follow via Teleport/SetHealth.
+    Respawn,
     /// u16 LE block ids, chunk-volume sized (384*16*16).
     Chunk { cx: i32, cz: i32, bytes: Vec<u8> },
     ForgetChunk { cx: i32, cz: i32 },
@@ -371,6 +374,13 @@ impl JavaWriter {
         let mut out = Vec::new();
         write_varint(&mut out, id);
         let _ = self.send_raw(0x00, &out);
+    }
+    /// Death-screen Respawn: serverbound client_command (0x0b),
+    /// action 0 = perform_respawn (jar `aim`/`ain`).
+    pub fn perform_respawn(&self) {
+        let mut out = Vec::new();
+        write_varint(&mut out, 0);
+        let _ = self.send_raw(0x0b, &out);
     }
 }
 
@@ -676,6 +686,11 @@ fn session(
             }
             0x30 => {
                 // play login: nothing needed (spawn arrives via position).
+            }
+            0x50 => {
+                // respawn (SpawnInfo + data-kept byte): fields unused;
+                // teleport + health follow in their own packets.
+                let _ = tx.send(JavaEvent::Respawn);
             }
             0x2c => {
                 if let Some((cx, cz, bytes)) = decode_chunk(&payload) {
