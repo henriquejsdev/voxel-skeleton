@@ -412,6 +412,19 @@ fn write_packed(out: &mut Vec<u8>, values: &[u32], bits: u32) {
     }
 }
 
+/// Palette-container data (beta.6.18 fix): the longs count is NOT on
+/// the wire — the receiver derives it from bits + cell count
+/// (ceil(4096 / (64/bits)) for blocks, 64 cells for biomes). This is
+/// the asymmetry vs the heightmap `long[]` codec (which does carry a
+/// varint count), confirmed byte-for-byte against a vanilla 1.21.11
+/// server capture: our count-prefixed variant desynced the client
+/// ("VarInt too big" in level_chunk_with_light).
+fn write_packed_raw(out: &mut Vec<u8>, values: &[u32], bits: u32) {
+    for l in pack_values(values, bits) {
+        write_i64(out, l);
+    }
+}
+
 /// One block/biome palette container: bits byte + (single | palette+data).
 fn write_palette_container(out: &mut Vec<u8>, cells: &[u32], direct_threshold: u32) {
     let mut palette: Vec<u32> = Vec::new();
@@ -438,7 +451,7 @@ fn write_palette_container(out: &mut Vec<u8>, cells: &[u32], direct_threshold: u
         let maxid = cells.iter().copied().max().unwrap_or(0);
         let dbits = bits_needed(maxid).max(9);
         out.push(dbits as u8);
-        write_packed(out, cells, dbits);
+        write_packed_raw(out, cells, dbits);
         return;
     }
     let bits = bits.min(8);
@@ -447,7 +460,7 @@ fn write_palette_container(out: &mut Vec<u8>, cells: &[u32], direct_threshold: u
     for &p in &palette {
         write_varint(out, p as i32);
     }
-    write_packed(out, &idxs, bits);
+    write_packed_raw(out, &idxs, bits);
 }
 
 fn biome_index_plains() -> i32 {
@@ -533,8 +546,12 @@ fn encode_chunk(shared: &Shared, cx: i32, cz: i32) -> Vec<u8> {
     write_varint(&mut out, 1);
     write_i64(&mut out, ((1u64 << nsec) - 1) as i64); // empty block mask
     write_varint(&mut out, nsec as i32);
+    // Light arrays are length-prefixed (varint 2048 + bytes), per the
+    // vanilla `aam.a(2048)` byte-array codec — confirmed against a
+    // vanilla capture (fixed-size raw arrays desync the client).
     let bright = [0xffu8; 2048];
     for _ in 0..nsec {
+        write_varint(&mut out, bright.len() as i32);
         out.extend_from_slice(&bright);
     }
     write_varint(&mut out, 0); // block light arrays

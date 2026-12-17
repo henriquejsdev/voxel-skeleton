@@ -7799,7 +7799,15 @@ impl App {
                 }
             }
         }
-        if let Some(w) = &self.java_writer {
+        // Outbound gameplay packets ONLY after Connected (beta.6.19):
+        // java_writer exists from TCP connect, but login/configuration
+        // packets are still in flight — sending play-state packets
+        // (tick_end/carried/creative_slot) then makes the Java server
+        // drop the connection ("server closed"). The headless probe
+        // never sent early, which is why it passed while the game
+        // failed.
+        if self.java_in_game {
+            if let Some(w) = &self.java_writer {
             let sel = self.inventory.selected as i16;
             if sel != self.java_last_carried {
                 self.java_last_carried = sel;
@@ -7831,6 +7839,7 @@ impl App {
             if due {
                 self.java_last_tick = Some(Instant::now());
                 w.tick_end();
+            }
             }
         }
         let events: Vec<voxel_skeleton::java_client::JavaEvent> = match &self.java_rx {
@@ -8066,6 +8075,9 @@ impl App {
     /// Chat becomes chat. Local edits already applied locally; the
     /// server echo (block_update) re-applies idempotently.
     fn java_on_net_msg(&mut self, msg: &net::NetMsg) {
+        if !self.java_in_game {
+            return;
+        }
         let Some(w) = &self.java_writer else { return };
         match msg {
             net::NetMsg::Block { x, y, z, block } => {

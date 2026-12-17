@@ -415,11 +415,42 @@ pub fn spawn(addr: &str, name: &str, tx: mpsc::Sender<JavaEvent>) -> io::Result<
     } else {
         addr
     };
-    let mut addrs = addr.to_socket_addrs()?;
-    let sa = addrs.next().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no address"))?;
-    let host = sa.ip().to_string();
-    let port = sa.port();
-    let stream = TcpStream::connect_timeout(&sa, std::time::Duration::from_secs(10))?;
+    let mut candidates: Vec<std::net::SocketAddr> = addr.to_socket_addrs()?.collect();
+    if candidates.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "no address"));
+    }
+    // Loopback fallback (beta.6.19): a discovered LAN announce may
+    // carry a VPN/virtual adapter source IP (e.g. 26.x) while the
+    // Java server only listens on loopback/a specific NIC. Dialing
+    // 127.0.0.1:<same port> second makes same-machine LAN joins work
+    // regardless of which interface announced.
+    let port0 = candidates[0].port();
+    let loopback = std::net::SocketAddr::from(([127, 0, 0, 1], port0));
+    if !candidates.contains(&loopback) && !candidates[0].ip().is_loopback() {
+        candidates.push(loopback);
+    }
+    let mut stream = None;
+    let mut last_err: Option<io::Error> = None;
+    for sa in &candidates {
+        match TcpStream::connect_timeout(sa, std::time::Duration::from_secs(6)) {
+            Ok(s) => {
+                stream = Some(s);
+                break;
+            }
+            Err(e) => last_err = Some(e),
+        }
+    }
+    let (stream, host, port) = match stream {
+        Some(s) => {
+            // The connected candidate is the last tried prefix — recover
+            // it from the stream's local/peer addr.
+            let peer = s.peer_addr().unwrap_or(candidates[0]);
+            (s, peer.ip().to_string(), peer.port())
+        }
+        None => return Err(last_err.unwrap_or_else(|| {
+            io::Error::new(io::ErrorKind::AddrNotAvailable, "no socket address")
+        })),
+    };
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(60)));
     let writer_stream = Arc::new(Mutex::new(stream.try_clone()?));
@@ -1034,9 +1065,17 @@ fn unpack_longs(longs: &[i64], bits: u32, count: usize) -> Vec<u32> {
     out
 }
 
+/// Palette-container data: no longs count on the wire (beta.6.18) —
+/// derived as ceil(count / (64/bits)), matching the vanilla capture.
+/// (Heightmaps are the exception: their `long[]` codec carries a
+/// varint count, handled in `decode_chunk`.)
 fn read_packed(r: &mut Reader, bits: u32, count: usize) -> Vec<u32> {
-    let Some(n) = r.varint() else { return Vec::new() };
-    let mut longs = Vec::with_capacity(n.max(0) as usize);
+    if bits == 0 {
+        return Vec::new();
+    }
+    let per_long = (64 / bits) as usize;
+    let n = count.div_ceil(per_long);
+    let mut longs = Vec::with_capacity(n);
     for _ in 0..n {
         match r.i64() {
             Some(v) => longs.push(v),
