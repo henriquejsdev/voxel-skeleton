@@ -53,3 +53,42 @@ sempre em patches finos (`1.1.x`) com a suite verde e pacote versionado em
   chunk (save v4), com migracao de mundos antigos (estado default).
 - Hitbox por bloco/estado vem das shapes do jar (`VoxelShape`), tabela
   gerada a partir do mc-jar - cama, cerca, carpete, escada, slab.
+
+## Inventario criativo - constantes do jar 1.21.11 (verificadas)
+
+Classes certas (o mapa antigo `dkl` = criativo estava errado):
+`gua` = CreativeModeInventoryScreen, `dkk` = CreativeModeTab,
+`dkl` = CreativeModeTabs.
+
+- Painel 195x136 (`this.d`/`this.e`).
+- Grade 9 colunas x 5 linhas (`K`/`J`): itens em (9+18c, 18+18r); hotbar
+  no y=111/112; slot de destruicao em (173, 112).
+- Abas 26x32 (`L`/`M`): topo em y=-32, baixo em y=+136; x = 27*h;
+  right-aligned (search/inventario): x = 195 - 27*(7-h) + 1;
+  icone em (x+13-8, y+16-8), +1 no topo/-1 embaixo.
+- Campo de busca: (82, 6, 80x9).
+- Scrollbar: x=175, y=18, trilho de 112 px, thumb 12x15.
+- Abas do vanilla: Building Blocks, Colored Blocks, Natural Blocks,
+  Functional Blocks, Redstone Blocks, Tools & Utilities, Combat,
+  Food & Drinks, Ingredients, Spawn Eggs, Op Blocks + Search +
+  Inventory (essas duas right-aligned). Hoje temos 5 abas (All=Search,
+  Blocks, Tools, Food, Eggs) mapeadas nos slots 1:1 em `menu.rs`
+  (`creative_tab_placement`), panel sheet por aba e scroller do pack.
+
+## Modelos de entidade - pipeline (`scripts/extract_entity_models.py`)
+
+- Descoberta: grafo de referencias do constant pool; classes de modelo
+  referenciam `hdl` (CubeListBuilder) e `hdi` (PartPose); a classe de bake
+  `hdd` (LayerDefinitions) referencia 112 delas; `hdf` (ModelLayers) da os
+  nomes ("zombie", "witch", ...).
+- Parse: `hdl.c().a(u,v).a().a(x,y,z,w,h,d,deform[,u,v])` vira cubo
+  (multi-cubo por lista, texOffs por cubo, mirror por flag), `hdi.a(x,y,z
+  [,rx,ry,rz])`/`hdi.b(rx,ry,rz)` vira pose.
+- Hoje: 279 camadas resolvidas, 279 com metodo de mesh, 225 com tamanho de
+  textura, 163 emitidas como arvore de partes.
+- Proximo: `entity.rs` precisa de hierarquia pai/filho de verdade (hoje as
+  partes sao achatadas em pivo + Euler XYZ, que nao compoe exato -
+  `EntityPart` deve ganhar indice de pai e o mesher compor matrizes), e o
+  renderer de box-UV ja existe (`FACES`/`face_rects_px`). Depois trocar os
+  modelos escritos a mao pelos dados gerados e comparar com o Java.
+

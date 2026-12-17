@@ -6638,36 +6638,36 @@ fn show_furnace_slots(
 }
 
 /// Vanilla (Java 1.21.11 `CreativeModeInventoryScreen`) placement of one
-/// creative tab, in panel texture px: `(top_strip, column, tab_index)`
-/// with column 0-based and tab_index 1-based (the `_N` sprite suffix).
-/// Our four tabs keep their enum semantics and map onto vanilla slots:
-/// All = Search tab (top column 0), Blocks = Building Blocks (top
-/// column 1), Tools = Tools & Utilities (bottom column 0), Food =
-/// Food & Drinks (bottom column 2).
-fn creative_tab_placement(tab: CreativeTab) -> (bool, usize, usize) {
+/// creative tab, in panel texture px: `(top_strip, column, tab_index,
+/// right_aligned)` with column 0-based and tab_index 1-based (the `_N`
+/// sprite suffix). Our tabs keep their enum semantics and map onto
+/// vanilla slots: All = Search (top, right aligned like Java), Blocks =
+/// Building Blocks (top column 0), Tools = Tools & Utilities (bottom
+/// column 0), Eggs = Spawn Eggs (bottom column 1), Food = Food & Drinks
+/// (bottom column 2).
+fn creative_tab_placement(tab: CreativeTab) -> (bool, usize, usize, bool) {
     match tab {
-        CreativeTab::All => (true, 0, 1),
-        CreativeTab::Blocks => (true, 1, 2),
-        CreativeTab::Tools => (false, 0, 1),
-        CreativeTab::Food => (false, 2, 3),
-        CreativeTab::Eggs => (false, 1, 2),
+        CreativeTab::All => (true, 6, 7, true),
+        CreativeTab::Blocks => (true, 0, 1, false),
+        CreativeTab::Tools => (false, 0, 1, false),
+        CreativeTab::Food => (false, 2, 3, false),
+        CreativeTab::Eggs => (false, 1, 2, false),
     }
 }
 
 /// Tab sprite rect (26x32) in panel texture px. Vanilla `getTabX`:
-/// top strip `x = 27 * column`; bottom strip right-aligned
-/// `x = 195 - 27 * (7 - column) + 1` (7 tabs fill the width, so the
-/// bottom strip starts 7 px in). Y: top strip at panel y-28, bottom
-/// strip at panel y+132 (136-4), so the selected tab's open edge
-/// merges 4 px into the panel.
+/// left tabs `x = 27 * column`; right-aligned tabs
+/// `x = 195 - 27 * (7 - column) + 1`. Y: top strip at panel y-32,
+/// bottom strip at panel y+136 (Java `getTabY`), so the strips sit
+/// fully outside the panel.
 fn creative_tab_rect(panel: Rect, scale: f32, tab: CreativeTab) -> Rect {
-    let (top, column, _) = creative_tab_placement(tab);
-    let x = if top {
-        27.0 * column as f32
-    } else {
+    let (top, column, _, right) = creative_tab_placement(tab);
+    let x = if right {
         CREATIVE_PANEL_W - 27.0 * (7.0 - column as f32) + 1.0
+    } else {
+        27.0 * column as f32
     };
-    let y = if top { -28.0 } else { CREATIVE_PANEL_H - 4.0 };
+    let y = if top { -32.0 } else { CREATIVE_PANEL_H };
     tex_rect(panel, scale, x, y, 26.0, 32.0)
 }
 
@@ -6726,7 +6726,7 @@ fn paint_creative_tab(
     active: bool,
 ) {
     let rect = creative_tab_rect(panel, scale, tab);
-    let (top, _column, index) = creative_tab_placement(tab);
+    let (top, _column, index, _right) = creative_tab_placement(tab);
     let sprite = match (top, active) {
         (true, true) => res.creative_tab_top_selected[index - 1].as_ref(),
         (true, false) => res.creative_tab_top_unselected[index - 1].as_ref(),
@@ -6750,15 +6750,11 @@ fn paint_creative_tab(
             egui::StrokeKind::Inside,
         );
     }
-    let (top, column, _) = creative_tab_placement(tab);
-    let tab_x = if top {
-        27.0 * column as f32
-    } else {
-        CREATIVE_PANEL_W - 27.0 * (7.0 - column as f32) + 1.0
-    };
-    let tab_y = if top { -28.0 } else { CREATIVE_PANEL_H - 4.0 };
     let icon_y = if top { 7.0 } else { 9.0 };
-    let icon = tex_rect(panel, scale, tab_x + 5.0, tab_y + icon_y, 16.0, 16.0);
+    let icon = Rect::from_min_size(
+        rect.min + Vec2::new(5.0, icon_y) * scale,
+        Vec2::splat(16.0) * scale,
+    );
     match tab {
         CreativeTab::All => {
             paint_recipe_tab_icon(painter, RecipeTab::All, icon.center(), scale * 0.8)
@@ -10783,19 +10779,21 @@ mod tests {
 
     #[test]
     fn creative_tab_rects_match_vanilla_layout() {
-        // Panel at (100, 50), scale 1: top tabs 27*column at y-28,
-        // bottom strip right-aligned (195-27*(7-column)+1) at y+132,
-        // every sprite 26x32 (Java 1.21.11 getTabX/getTabY).
+        // Panel at (100, 50), scale 1: left tabs 27*column, the right
+        // aligned search tab at 195-27*(7-6)+1 = 169, bottom strip
+        // right-aligned (195-27*(7-column)+1); top strip at y-32,
+        // bottom strip at y+136, every sprite 26x32 (Java 1.21.11
+        // getTabX/getTabY).
         let panel = Rect::from_min_size(Pos2::new(100.0, 50.0), Vec2::new(195.0, 136.0));
         let all = creative_tab_rect(panel, 1.0, CreativeTab::All);
-        assert_eq!(all.min, Pos2::new(100.0, 22.0));
+        assert_eq!(all.min, Pos2::new(269.0, 18.0));
         assert_eq!(all.size(), Vec2::new(26.0, 32.0));
         let blocks = creative_tab_rect(panel, 1.0, CreativeTab::Blocks);
-        assert_eq!(blocks.min, Pos2::new(127.0, 22.0));
+        assert_eq!(blocks.min, Pos2::new(100.0, 18.0));
         let tools = creative_tab_rect(panel, 1.0, CreativeTab::Tools);
-        assert_eq!(tools.min, Pos2::new(107.0, 182.0));
+        assert_eq!(tools.min, Pos2::new(100.0, 186.0));
         let food = creative_tab_rect(panel, 1.0, CreativeTab::Food);
-        assert_eq!(food.min, Pos2::new(161.0, 182.0));
+        assert_eq!(food.min, Pos2::new(154.0, 186.0));
         // No two tab rects overlap, and none overlaps the search field
         // (82,6,80x9 relative) or the slot grid (y>=17 relative).
         let rects = [all, blocks, tools, food];
