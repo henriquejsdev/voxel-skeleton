@@ -1,0 +1,56 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.1",
+    "previous_version": "1.1.0",
+    "snapshot_date": "2026-12-17",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "78A4F629A49954C7E0E537C6C52994A8C712CC8EB199DB3B8A3A89332B2B8C4C",
+        "bytes": 36173319,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "BEB63D1BCA7396E48516337ACFED846AF3A1D3F42291CA027177D6FB8C445A82",
+                "bytes": 17352351
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "IA (v1.1.1): mobs hostis nao perseguem mais jogador em Criativo (regra do Java: criativo/espectador nao sao alvos validos). O alvo existente e largado - Chase e Fuse voltam para Idle - e o creeper desarma em vez de explodir em cima de voce.",
+        "Knockback (v1.1.1): formula do LivingEntity.knockback(0.4) do jar - metade da velocidade atual mais 0.4 na direcao oposta ao atacante, e 0.4 pra cima so quando no chao (min(0.4, vy/2 + 0.4)). Antes era +0.2 somado sem halvar a velocidade e sem a condicao de chao.",
+        "Tela de carregamento (v1.1.1): barra de progresso maior e mais grossa (62% da largura ate 900 px, 26-44 px de altura, borda 3 px)."
+    ],
+    "mechanics_note": "Empilha v1.1.0 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 424,
+        "bin": 186,
+        "total": 610
+    },
+    "launcher_tests": {
+        "lib": 94,
+        "bin": 3
+    },
+    "runtime_verification": [
+        "Suite bin (186) verde apos as mudancas; suite lib (424) verde no commit 1.1.0 sem mudanca de worldgen nesta fatia.",
+        "voxel-server.exe identico byte a byte ao da 1.1.0 (as mudancas sao do cliente)."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Regras de alvo e knockback transcritas das classes do jar 1.21.11; sem codigo ou asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "IA ainda simplificada por especie (sem goals do jar completos); blur do panorama, menu criativo 1:1, telas de opcoes 1:1 e integracao dos modelos de entidade extraidos ficam para as proximas fatias."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

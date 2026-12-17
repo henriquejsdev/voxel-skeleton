@@ -29,3 +29,6 @@ captures/
 
 # python bytecode
 __pycache__/
+
+# launcher per-run logs
+logs/

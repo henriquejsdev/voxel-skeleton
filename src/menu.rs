@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the F3 debug overlay (kept in
 /// sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.0";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.1";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -3632,31 +3632,31 @@ impl GameMenu {
                     .map(|(p, s)| (*p, s.as_str()))
                     .unwrap_or((0, ""));
                 let progress = pct as f32 / 100.0;
-                let bar_w = (scr.width() * 0.52).min(720.0);
-                let bar_h = (scr.height() * 0.04).clamp(18.0, 30.0);
+                let bar_w = (scr.width() * 0.62).min(900.0);
+                let bar_h = (scr.height() * 0.055).clamp(26.0, 44.0);
                 let bar_min = Pos2::new(
                     scr.center().x - bar_w * 0.5,
-                    pos.y + (scr.height() * 0.09).max(44.0),
+                    pos.y + (scr.height() * 0.10).max(52.0),
                 );
                 let bar_rect = Rect::from_min_size(bar_min, Vec2::new(bar_w, bar_h));
                 // Dark backing so the white track reads on the dirt.
                 painter.rect_filled(
-                    bar_rect.expand(3.0),
+                    bar_rect.expand(4.0),
                     egui::CornerRadius::ZERO,
                     Color32::from_black_alpha(120),
                 );
                 painter.rect_stroke(
                     bar_rect,
                     egui::CornerRadius::ZERO,
-                    Stroke::new(2.0, Color32::WHITE),
+                    Stroke::new(3.0, Color32::WHITE),
                     egui::StrokeKind::Inside,
                 );
-                let fill_w = (bar_w - 4.0) * progress;
+                let fill_w = (bar_w - 6.0) * progress;
                 if fill_w > 0.0 {
                     painter.rect_filled(
                         Rect::from_min_size(
-                            bar_min + Vec2::new(2.0, 2.0),
-                            Vec2::new(fill_w, bar_h - 4.0),
+                            bar_min + Vec2::new(3.0, 3.0),
+                            Vec2::new(fill_w, bar_h - 6.0),
                         ),
                         egui::CornerRadius::ZERO,
                         Color32::WHITE,

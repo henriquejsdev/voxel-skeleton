@@ -2412,6 +2412,7 @@ fn update_mobs(
     world: &World,
     mobs: &mut Vec<Mob>,
     player_pos: [f32; 3],
+    player_targetable: bool,
     holding_apple: bool,
     dt: f32,
     rng: &mut u64,
@@ -2447,6 +2448,13 @@ fn update_mobs(
         let dz = player_pos[2] - m.pos[2];
         let dist = (dx * dx + dz * dz).sqrt();
 
+        // Vanilla target rules: a creative/spectator player is not a
+        // valid target, so an existing chase/fuse drops back to idle.
+        if !player_targetable && matches!(m.state, MobState::Chase | MobState::Fuse) {
+            m.state = MobState::Idle;
+            m.state_timer = 0.0;
+        }
+
         // Hostile AI: chase within 16 blocks. Skeletons shoot from range
         // (and back off when crowded), creepers fuse at close quarters,
         // the rest melee on a 1 s cooldown. Spiders stay neutral unless
@@ -2458,7 +2466,7 @@ fn update_mobs(
                 m.pos[1].floor() as i32,
                 m.pos[2].floor() as i32,
             ) <= 7;
-        if m.kind.is_hostile() && spider_active && m.death_timer <= 0.0 {
+        if m.kind.is_hostile() && spider_active && player_targetable && m.death_timer <= 0.0 {
             // Ranged family (v1.0.0-alpha.1): (keep-away band min, max
             //Aggro range, shot cooldown s, shot speed, muzzle height).
             // Witch throws potions and the evoker casts spells in the
@@ -6384,10 +6392,12 @@ impl App {
             Some(Item::Apple)
         );
         let night = (13000..23000).contains(&self.time_of_day);
+        let player_targetable = !self.is_creative();
         let events = update_mobs(
             &self.world,
             &mut self.mobs,
             self.player.pos,
+            player_targetable,
             holding_apple,
             dt,
             &mut self.mob_rng,
@@ -6403,12 +6413,17 @@ impl App {
                     EntityKind::WitherSkeleton => self.player_effects.apply_wither(10.0),
                     _ => {}
                 }
+                // Vanilla LivingEntity.knockback(0.4): half of the
+                // current velocity plus 0.4 away from the attacker, and
+                // 0.4 up only on the ground (min(0.4, vy/2 + 0.4)).
                 let dx = self.player.pos[0] - from[0];
                 let dz = self.player.pos[2] - from[2];
                 let len = (dx * dx + dz * dz).sqrt().max(1e-3);
-                self.player.vel[0] += dx / len * MOB_KNOCKBACK * 0.5;
-                self.player.vel[2] += dz / len * MOB_KNOCKBACK * 0.5;
-                self.player.vel[1] = (self.player.vel[1] + MOB_KNOCKBACK).min(0.4);
+                self.player.vel[0] = self.player.vel[0] / 2.0 + dx / len * MOB_KNOCKBACK;
+                self.player.vel[2] = self.player.vel[2] / 2.0 + dz / len * MOB_KNOCKBACK;
+                if self.player.on_ground {
+                    self.player.vel[1] = (self.player.vel[1] / 2.0 + MOB_KNOCKBACK_UP).min(0.4);
+                }
             }
         }
         for (pos, kind) in events.explosions {
@@ -13998,13 +14013,12 @@ mod tests {
             events = update_mobs(
                 &w,
                 &mut mobs,
-                [10.0, 11.0, 8.5],
+                [10.0, 11.0, 8.5], true,
                 false,
                 0.05,
                 &mut rng,
                 &mut arrows,
-                true,
-            );
+                true);
             if !events.explosions.is_empty() {
                 break;
             }
@@ -14022,13 +14036,12 @@ mod tests {
         update_mobs(
             &w,
             &mut mobs,
-            [16.5, 11.0, 8.5],
+            [16.5, 11.0, 8.5], true,
             false,
             0.05,
             &mut rng,
             &mut arrows,
-            false,
-        );
+            false);
         assert_eq!(arrows.len(), 1, "skeleton must loose an arrow");
         assert!(!arrows[0].from_player);
         assert!(arrows[0].vel[0] > 0.5, "arrow flies toward the player");
@@ -15886,13 +15899,12 @@ mod tests {
         let events = update_mobs(
             &w,
             &mut mobs,
-            [18.5, 11.0, 8.5],
+            [18.5, 11.0, 8.5], true,
             false,
             0.05,
             &mut rng,
             &mut arrows,
-            true,
-        );
+            true);
         assert!(
             !events.arrow_spawns.is_empty() || !arrows.is_empty(),
             "pillager at 10 blocks must loose a bolt immediately"
@@ -15911,13 +15923,12 @@ mod tests {
             update_mobs(
                 &w,
                 &mut mobs,
-                [18.5, 11.0, 8.5],
+                [18.5, 11.0, 8.5], true,
                 false,
                 0.05,
                 &mut rng,
                 &mut arrows,
-                true,
-            );
+                true);
         }
         let p = mobs[0].pos;
         assert!(p[0] > start[0] + 2.0, "phantom closes in: {p:?} vs {start:?}");
@@ -15942,13 +15953,12 @@ mod tests {
             update_mobs(
                 &w,
                 &mut zombie,
-                [40.5, 11.0, 8.5],
+                [40.5, 11.0, 8.5], true,
                 false,
                 0.05,
                 &mut rng,
                 &mut arrows,
-                false,
-            );
+                false);
         }
         assert!(
             zombie[0].health < hp0,
@@ -15962,13 +15972,12 @@ mod tests {
             update_mobs(
                 &w,
                 &mut husk,
-                [40.5, 11.0, 8.5],
+                [40.5, 11.0, 8.5], true,
                 false,
                 0.05,
                 &mut rng,
                 &mut arrows,
-                false,
-            );
+                false);
         }
         assert_eq!(husk[0].health, hp0, "husk is immune to daylight burning");
     }
@@ -16020,13 +16029,12 @@ mod tests {
             update_mobs(
                 &w,
                 &mut mobs,
-                [40.5, 11.0, 8.5],
+                [40.5, 11.0, 8.5], true,
                 false,
                 0.05,
                 &mut rng,
                 &mut arrows,
-                true,
-            );
+                true);
         }
         assert!(
             mobs[0].health > 10.0,
@@ -16128,7 +16136,7 @@ mod tests {
         let mut rng = 1u64;
         let start_x = mobs[0].pos[0];
         for _ in 0..30 {
-            update_mobs(&w, &mut mobs, [0.5, 11.0, 8.5], false, 1.0 / 60.0, &mut rng, &mut Vec::new(), false);
+            update_mobs(&w, &mut mobs, [0.5, 11.0, 8.5], true, false, 1.0 / 60.0, &mut rng, &mut Vec::new(), false);
         }
         assert!(mobs[0].pos[0] > start_x, "fled east: {}", mobs[0].pos[0]);
     }
@@ -16213,15 +16221,15 @@ mod tests {
             mob_of(EntityKind::Cow, [200.0, 11.0, 8.5]),
         ];
         let mut rng = 1u64;
-        update_mobs(&w, &mut mobs, [8.5, 11.0, 8.5], false, 0.0, &mut rng, &mut Vec::new(), false);
+        update_mobs(&w, &mut mobs, [8.5, 11.0, 8.5], true, false, 0.0, &mut rng, &mut Vec::new(), false);
         assert_eq!(mobs.len(), 1, "far mob despawned");
         // A killed mob: health 0 + death timer; it is removed when the
         // tip-over timer expires (kept while dying).
         mobs[0].health = 0.0;
         mobs[0].death_timer = 0.05;
-        update_mobs(&w, &mut mobs, [8.5, 11.0, 8.5], false, 0.02, &mut rng, &mut Vec::new(), false);
+        update_mobs(&w, &mut mobs, [8.5, 11.0, 8.5], true, false, 0.02, &mut rng, &mut Vec::new(), false);
         assert_eq!(mobs.len(), 1, "still kept while the death timer runs");
-        update_mobs(&w, &mut mobs, [8.5, 11.0, 8.5], false, 0.1, &mut rng, &mut Vec::new(), false);
+        update_mobs(&w, &mut mobs, [8.5, 11.0, 8.5], true, false, 0.1, &mut rng, &mut Vec::new(), false);
         assert!(mobs.is_empty(), "death timer expired");
     }
 
