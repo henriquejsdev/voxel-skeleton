@@ -1,0 +1,56 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.0.0-beta.6.18",
+    "previous_version": "1.0.0-beta.6.17",
+    "snapshot_date": "2026-12-16",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "63A9C13626557BDE2D2BBDFC243AA1FF36B1170CBB0F577F198B9B3A99B997FA",
+        "bytes": 36105287,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "E85008F9BC8EE5D740820C114ED6F9964F4B2BD159A99E32FCA658642E065CBB",
+                "bytes": 17267210
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Sync Java completa (beta.6.16, src/java_client.rs + src/main.rs): play login com game mode/previous game mode em 1 byte cada (era o decode error do login), inventario do servidor (container_set_content/set_slot/set_player_inventory/held_slot/cursor) mapeado pro nosso inventario (hotbar 36..44, mochila 9..35, offhand 45), entidades espelhadas (add_entity/remove_entities/move/teleport/position_sync: mobs do Java viram mobs locais com id base 1.000.000+id, item entities aparecem como drops comuns quando o metadata traz o stack), vida/comida do servidor; saida: ataque (interact+swing), drop (player_action), escrita de slot criativo pra manter a mao do servidor igual a nossa, movimento pos/rot a cada 100ms e client_tick_end. Itens vanilla -> nossos por nome canonico (items.json/entities.json do minecraft-data 1.21.11 gerados em javaproto_data.rs).",
+        "Tags do servidor Java (beta.6.15): o pacote update_tags agora resolve referencias #tag com namespace completo e envia todos os tags dos registries sincronizados — timeline in_end/in_nether/in_overworld vinculadas (ultimo item do crash Registry Loading).\n        LAN Rust<->Java (beta.6.14): cliente Rust agora completa o login Java real — handshake no host/porta reais, AES-128-CFB8 (chave=iv=segredo compartilhado, feedback de ciphertext), RSA PKCS#1 v1.5 do segredo e do verify token com a chave publica do servidor (DER X.509 parseado), select_known_packs no formato do jar (bag: namespace/id/versao) e compressao zlib apos o threshold. Verificado contra mundo LAN do Java 1.21.11: Connected, Teleport, chunks decodificados.",
+        "Servidor voxel-server corrigido para o cliente Java real: registries que o cliente exige (minecraft:timeline, minecraft:wolf_sound_variant) sincronizados do mc-jar e pacote update_tags (registry id -> tag id -> indices de entrada resolvidos, incluindo referencias #tag aninhadas) enviado na configuration.",
+        "Descoberta de LAN do Java: o anuncio multicast do Minecraft traz so a porta ([AD]1111[/AD]) — o host agora vem do endereco de origem do pacote; falhas de conexao aparecem na tela Multijogador em vez de \"Conectando...\" infinito."
+    ],
+    "mechanics_note": "Empilha beta.6.15 (tags) e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 423,
+        "bin": 184,
+        "total": 607
+    },
+    "launcher_tests": {
+        "lib": 68,
+        "bin": 0
+    },
+    "runtime_verification": [
+        "Probe contra o mundo LAN do Java 1.21.11 do operador (porta 1111): Connected, Teleport id=1, 9 chunks decodificados. Verificador de protocolo contra voxel-server: 13 registries/215 entradas + tags, ALL PASS."
+    ],
+    "entry_points": {
+        "from_source": "cargo run (Multijogador -> Servidor Java) / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Clean-room: fluxo de login/criptografia transcrito das classes do jar cliente 1.21.11 (akq/akz/bfb via CFR); tags NBT geradas dos JSONs do mc-jar pelo scripts/gen_java_data.py."
+    ],
+    "known_limitations": [
+        "Sem auth online (sessoes Mojang) para servidores online-mode; facings colapsam pro variante default; entidades/inventario de servidores Java nao sincronizados; nome via VOXEL_JAVA_NAME."
+    ],
+    "roadmap": [
+        "GL nativo, auth online + criptografia de sessao Mojang, entidades/inventario de servidores Java, demais estruturas (jungle temple, mansoes, stronghold, bastions, end cities, ocean ruins)"
+    ]
+}

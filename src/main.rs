@@ -7872,6 +7872,13 @@ impl App {
                     self.player.pos = [x as f32, (y + 64.0) as f32, z as f32];
                     self.player.yaw = yaw;
                     self.player.pitch = pitch.clamp(-89.0, 89.0);
+                    // Keep the loading mesh center on the server's
+                    // spawn, not the panorama player's chunk (the
+                    // Loading screen otherwise meshes the wrong area
+                    // and never completes).
+                    if self.java_in_game {
+                        self.loading_center = Some(player_chunk(self.player.pos));
+                    }
                     if let Some(w) = &self.java_writer {
                         w.accept_teleport(id);
                     }
@@ -7968,12 +7975,15 @@ impl App {
                     self.survival.food = food.clamp(0, 20);
                 }
                 JE::EntitySpawn { id, type_name, x, y, z, yaw, pitch: _ } => {
+                    // Wire coords are Java Y (min_y -64); local sim
+                    // space is index Y — convert once at ingress.
+                    let iy = (y + 64.0) as f32;
                     if type_name == "item" {
-                        self.java_item_pos.insert(id, [x as f32, y as f32, z as f32]);
+                        self.java_item_pos.insert(id, [x as f32, iy, z as f32]);
                     } else if let Some(kind) = java_mob_kind(&type_name) {
                         let mid = JAVA_MOB_ID_BASE + id as u64;
                         if !self.mobs.iter().any(|m| m.id == mid) {
-                            let mut m = make_mob(kind, [x as f32, y as f32, z as f32], yaw);
+                            let mut m = make_mob(kind, [x as f32, iy, z as f32], yaw);
                             m.id = mid;
                             m.target_yaw = yaw;
                             self.mobs.push(m);
@@ -7998,13 +8008,14 @@ impl App {
                     }
                 }
                 JE::EntityTeleport { id, x, y, z, yaw, pitch: _ } => {
+                    let iy = (y + 64.0) as f32;
                     if let Some(m) = self.mobs.iter_mut().find(|m| m.id == JAVA_MOB_ID_BASE + id as u64) {
-                        m.pos = [x as f32, y as f32, z as f32];
+                        m.pos = [x as f32, iy, z as f32];
                         m.yaw = yaw;
                         m.target_yaw = yaw;
                     }
                     if let Some(pos) = self.java_item_pos.get_mut(&id) {
-                        *pos = [x as f32, y as f32, z as f32];
+                        *pos = [x as f32, iy, z as f32];
                     }
                 }
                 JE::EntityRemove(ids) => {
@@ -8605,7 +8616,16 @@ impl App {
                 self.start_lan_host();
             }
             MenuAction::ConnectLan(addr) => {
-                self.connect_lan(addr);
+                // A row click on a discovered Java host (or the same
+                // address typed by hand) must take the Java wire, not
+                // the Rust LAN protocol — dialing the latter against a
+                // Java server just times out with no useful message.
+                let trimmed = addr.trim().to_string();
+                if self.java_found.iter().any(|(_, a)| *a == trimmed) {
+                    self.connect_java(trimmed);
+                } else {
+                    self.connect_lan(addr);
+                }
             }
             MenuAction::ConnectJava(addr) => {
                 self.connect_java(addr);

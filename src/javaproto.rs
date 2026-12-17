@@ -383,20 +383,23 @@ fn bits_needed(max: u32) -> u32 {
     }
 }
 
+/// Non-straddling bit packing (jar `SimpleBitStorage`): values per
+/// long = 64 / bits, each value fully inside one long. The straddling
+/// variant desynced the vanilla client's chunk decode ("VarInt too
+/// big") because it expected ceil(256 / (64/9)) = 37 heightmap longs
+/// while we sent 36.
 fn pack_values(values: &[u32], bits: u32) -> Vec<i64> {
     if bits == 0 {
         return Vec::new();
     }
-    let longs = (values.len() as u32 * bits + 63) / 64;
+    let per_long = 64 / bits;
+    let mask = if bits >= 64 { u64::MAX } else { (1u64 << bits) - 1 };
+    let longs = (values.len() as u32).div_ceil(per_long);
     let mut out = vec![0u64; longs as usize];
     for (i, &v) in values.iter().enumerate() {
-        let bit = i as u32 * bits;
-        let word = (bit / 64) as usize;
-        let off = bit % 64;
-        out[word] |= (v as u64) << off;
-        if off + bits > 64 {
-            out[word + 1] |= (v as u64) >> (64 - off);
-        }
+        let word = i as u32 / per_long;
+        let off = (i as u32 % per_long) * bits;
+        out[word as usize] |= ((v as u64) & mask) << off;
     }
     out.into_iter().map(|x| x as i64).collect()
 }
@@ -499,10 +502,14 @@ fn encode_chunk(shared: &Shared, cx: i32, cz: i32) -> Vec<u8> {
         }
         (heights, sections)
     };
-    // Heightmaps map {0: packed heights}: VarInt entries, UVarInt key, longs.
-    write_varint(&mut out, 1);
-    write_varint(&mut out, 0); // WORLD_SURFACE_WG ordinal
-    write_packed(&mut out, &heights, 9);
+    // Heightmaps map: same three keys the vanilla server sends
+    // (registry ids 1, 4, 5), each packed with 9 bits (world height
+    // 384 needs ceil(log2(385)) bits).
+    write_varint(&mut out, 3);
+    for key in [1i32, 4, 5] {
+        write_varint(&mut out, key);
+        write_packed(&mut out, &heights, 9);
+    }
     // Sections blob.
     let plains = biome_index_plains();
     let mut blob = Vec::new();
@@ -1129,6 +1136,24 @@ pub fn run_server(seed: u64, port: u16, view_distance: i32) -> io::Result<()> {
     eprintln!(
         "voxel-server (Java protocol {PROTOCOL_VERSION}) listening on 0.0.0.0:{port} seed={seed}"
     );
+    // Vanilla LAN announcement (beta.6.18): multicast ping on
+    // 224.0.2.60:4445 so a Java client's multiplayer LAN list shows
+    // this server, exactly like an integrated-server world. Format is
+    // the vanilla `[MOTD]..[/MOTD][AD]<port>[/AD]` (port only; the
+    // client takes the host IP from the packet source). Best-effort:
+    // direct-connection joins work even if multicast is unavailable.
+    std::thread::spawn(move || {
+        let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") else {
+            return;
+        };
+        let _ = sock.set_multicast_loop_v4(true);
+        let payload =
+            format!("[MOTD]Voxel Server[/MOTD][AD]{port}[/AD]").into_bytes();
+        loop {
+            let _ = sock.send_to(&payload, ("224.0.2.60", 4445u16));
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+        }
+    });
     for stream in listener.incoming() {
         match stream {
             Ok(s) => {

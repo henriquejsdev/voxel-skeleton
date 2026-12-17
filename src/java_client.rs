@@ -1016,20 +1016,19 @@ fn decode_block_pos(v: i64) -> (i32, i32, i32) {
     (x, y, z)
 }
 
+/// Non-straddling unpacking (jar `SimpleBitStorage`): 64 / bits
+/// values per long, each value fully inside one long.
 fn unpack_longs(longs: &[i64], bits: u32, count: usize) -> Vec<u32> {
     if bits == 0 {
         return Vec::new();
     }
-    let mask: u64 = (1u64 << bits) - 1;
+    let per_long = (64 / bits) as usize;
+    let mask: u64 = if bits >= 64 { u64::MAX } else { (1u64 << bits) - 1 };
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
-        let bitpos = i as u32 * bits;
-        let word = (bitpos / 64) as usize;
-        let off = bitpos % 64;
-        let mut v = ((longs.get(word).copied().unwrap_or(0) as u64) >> off) & mask;
-        if off + bits > 64 {
-            v |= ((longs.get(word + 1).copied().unwrap_or(0) as u64) << (64 - off)) & mask;
-        }
+        let word = i / per_long;
+        let off = ((i % per_long) as u32) * bits;
+        let v = ((longs.get(word).copied().unwrap_or(0) as u64) >> off) & mask;
         out.push(v as u32);
     }
     out
