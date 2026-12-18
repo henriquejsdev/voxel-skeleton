@@ -1,0 +1,50 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.2",
+    "previous_version": "1.1.1",
+    "snapshot_date": "2026-12-17",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "5DA268495B3EC9DC5575967BA49AB54E625335BDFA2E24EDB5E5237F7D8785C4",
+        "bytes": 36172899,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "BEB63D1BCA7396E48516337ACFED846AF3A1D3F42291CA027177D6FB8C445A82",
+                "bytes": 17352351
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Inventario criativo (v1.1.2): abas na geometria exata do Java 1.21.11 - tiras 26x32 totalmente fora do painel (getTabY: y-32 no topo, y+136 embaixo), x = 27*coluna para abas a esquerda e x = 195 - 27*(7-coluna) + 1 para right-aligned (a aba de busca), icone derivado do rect da aba. Painel 195x136, busca (82,6,80x9) com a folha tab_item_search.png, scrollbar (175,18) e tooltip das abas ja vinham de antes."
+    ],
+    "mechanics_note": "Empilha v1.1.1 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 424,
+        "bin": 186,
+        "total": 610
+    },
+    "runtime_verification": [
+        "Testes de menu (57) verdes, incluindo creative_tab_rects_match_vanilla_layout contra as constantes do gua.java decompilado.",
+        "voxel-server.exe identico byte a byte ao da 1.1.0/1.1.1 (mudanca so no cliente)."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Geometria transcrita do gua.java/dkk.java (CFR) do jar 1.21.11; nada da Mojang embutido."
+    ],
+    "known_limitations": [
+        "Conjunto de abas do criativo parcial (5 de 12) e registro de itens incompleto; blur do panorama, opcoes 1:1 e modelos de entidade extraidos ficam para as proximas fatias (docs/roadmap-1.1.md)."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}
