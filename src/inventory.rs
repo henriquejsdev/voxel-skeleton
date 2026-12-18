@@ -1729,6 +1729,9 @@ pub fn break_drops(block: Block, held: Option<Item>) -> Vec<Item> {
         | Block::BedRedHeadEast
         | Block::Water
         | Block::Lava => Vec::new(),
+        // Generated registry tail: every block drops itself until the
+        // per-block loot tables are ported.
+        Block::Other(_) => vec![Item::Block(block)],
     }
 }
 

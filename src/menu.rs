@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the F3 debug overlay (kept in
 /// sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.2";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.3";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -6430,7 +6430,7 @@ fn creative_palette(tab: CreativeTab, query: &str, lang: Lang) -> Vec<ItemStack>
         }
     };
     if matches!(tab, CreativeTab::All | CreativeTab::Blocks) {
-        for b in voxel_skeleton::block::ALL_PLACEABLE {
+        for b in voxel_skeleton::block::item_blocks() {
             push(Item::Block(b), &mut out);
         }
     }
@@ -9177,6 +9177,14 @@ fn block_name(lang: Lang, block: Block) -> &'static str {
         Block::TrappedChestNorth | Block::TrappedChestSouth | Block::TrappedChestWest | Block::TrappedChestEast => t(lang, "Baú com armadilha", "Trapped Chest"),
         Block::BedWhiteFootNorth | Block::BedWhiteFootSouth | Block::BedWhiteFootWest | Block::BedWhiteFootEast | Block::BedWhiteHeadNorth | Block::BedWhiteHeadSouth | Block::BedWhiteHeadWest | Block::BedWhiteHeadEast => t(lang, "Cama branca", "White Bed"),
         Block::BedRedFootNorth | Block::BedRedFootSouth | Block::BedRedFootWest | Block::BedRedFootEast | Block::BedRedHeadNorth | Block::BedRedHeadSouth | Block::BedRedHeadWest | Block::BedRedHeadEast => t(lang, "Cama vermelha", "Red Bed"),
+        // Generated registry tail: raw name until the pack language
+        // strings are wired into this label.
+        Block::Other(n) => voxel_skeleton::block_data::GENERATED_BLOCK_NAMES
+            .get(n as usize)
+            .copied()
+            .unwrap_or("minecraft:air")
+            .strip_prefix("minecraft:")
+            .unwrap_or("air"),
     }
 }
 
@@ -10744,13 +10752,13 @@ mod tests {
         let all = creative_palette(CreativeTab::All, "", Lang::Pt);
         assert_eq!(
             all.len(),
-            219,
-            "167 blocks + 28 tools/stick/bow + apple + 23 spawn eggs"
+            454,
+            "402 blocks (167 hand-written + 235 generated with items) + 28 tools/stick/bow + apple + 23 spawn eggs"
         );
         assert_eq!(all[0].item, Item::Block(Block::Grass));
         assert_eq!(all[0].count, 64);
         let blocks = creative_palette(CreativeTab::Blocks, "", Lang::Pt);
-        assert_eq!(blocks.len(), 167);
+        assert_eq!(blocks.len(), 402);
         let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
         assert_eq!(tools.len(), 28);
         assert_eq!(tools[0].item, Item::Stick);

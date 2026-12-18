@@ -92,3 +92,19 @@ Classes certas (o mapa antigo `dkl` = criativo estava errado):
   renderer de box-UV ja existe (`FACES`/`face_rects_px`). Depois trocar os
   modelos escritos a mao pelos dados gerados e comparar com o Java.
 
+## Registro de blocos - estado (v1.1.3)
+
+- `scripts/gen_block_registry.py` resolve os 1168 blockstates do jar (modelo
+  padrao pela cadeia de parents, textura por face) e gera
+  `src/block_data.rs`: nome canonico, tiles por face (Top, Bottom, North,
+  South, East, West) e flag de item para os 1019 blocos que ainda nao
+  existiam.
+- `Block` ganhou a cauda gerada como `Block::Other(u16)` (ids 256..) -
+  `id`/`from_id`/`name`/`canonical_name`/`tile` consultam as tabelas.
+  `BLOCK_COUNT` = 256 + 1019 e `item_blocks()` alimenta o criativo.
+- Atlas cresceu para 2048 tiles (256x2048 px, grade de 16 colunas):
+  636 texturas novas, 1148 slots em uso.
+- Pendente: hardness/drops por bloco (hoje default 1.5/auto-drop), estados
+  por posicao (save v4) e variants/multipart no mesher, nomes localizados
+  do pack, abas completas do criativo.
+

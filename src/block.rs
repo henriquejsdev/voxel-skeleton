@@ -312,6 +312,9 @@ pub enum Block {
     SandstoneStairsEast,
     SandstoneSlab,
     SandstoneSlabTop,
+    // v1.1.3: blocks generated from the 1.21.11 jar registry (see
+    // `block_data`): the payload indexes the generated name/tile tables.
+    Other(u16),
 }
 
 /// 1:1 render layer of a block (Java `BlockRenderLayer`): drives which
@@ -586,6 +589,9 @@ impl Block {
             253 => Block::SandstoneStairsEast,
             254 => Block::SandstoneSlab,
             255 => Block::SandstoneSlabTop,
+            id if (id as usize) < 256 + crate::block_data::GENERATED_BLOCK_NAMES.len() => {
+                Block::Other(id - 256)
+            }
             _ => Block::Air,
         }
     }
@@ -849,6 +855,7 @@ impl Block {
             Block::SandstoneStairsEast => 253,
             Block::SandstoneSlab => 254,
             Block::SandstoneSlabTop => 255,
+            Block::Other(n) => 256 + n,
         }
     }
 
@@ -1111,6 +1118,12 @@ impl Block {
             Block::SandstoneStairsEast => "sandstone_stairs_east",
             Block::SandstoneSlab => "sandstone_slab",
             Block::SandstoneSlabTop => "sandstone_slab_top",
+            Block::Other(n) => crate::block_data::GENERATED_BLOCK_NAMES
+                .get(n as usize)
+                .copied()
+                .unwrap_or("minecraft:air")
+                .strip_prefix("minecraft:")
+                .unwrap_or("air"),
         }
     }
 
@@ -1367,6 +1380,10 @@ impl Block {
             Block::SandstoneStairsEast => "minecraft:sandstone_stairs_east",
             Block::SandstoneSlab => "minecraft:sandstone_slab",
             Block::SandstoneSlabTop => "minecraft:sandstone_slab_top",
+            Block::Other(n) => crate::block_data::GENERATED_BLOCK_NAMES
+                .get(n as usize)
+                .copied()
+                .unwrap_or("minecraft:air"),
         }
     }
 
@@ -2398,6 +2415,9 @@ impl Block {
     /// Minecraft hardness (minecraft.wiki): -1.0 means unbreakable.
     pub fn hardness(self) -> f32 {
         match self {
+            // Generated registry tail: per-block hardness is not extracted
+            // yet, stone-like is the safe middle ground.
+            Block::Other(_) => 1.5,
             Block::Air => 0.0,
             Block::Grass => 0.5,
             Block::Dirt => 0.5,
@@ -3101,6 +3121,20 @@ impl Block {
                 Face::East => 118,
                 _ => 117,
             },
+            Block::Other(n) => {
+                let index = match face {
+                    Face::Top => 0,
+                    Face::Bottom => 1,
+                    Face::North => 2,
+                    Face::South => 3,
+                    Face::East => 4,
+                    Face::West => 5,
+                };
+                crate::block_data::GENERATED_BLOCK_TILES
+                    .get(n as usize)
+                    .map(|tiles| tiles[index])
+                    .unwrap_or(0)
+            }
         }
     }
 
@@ -3117,6 +3151,21 @@ impl Block {
             _ => 0,
         }
     }
+}
+
+/// Total registered block types: the hand-written registry plus the
+/// generated 1.21.11 tail (see `block_data`).
+pub const BLOCK_COUNT: u16 = 256 + crate::block_data::GENERATED_BLOCK_NAMES.len() as u16;
+
+/// Every block that has an item: the hand-written placeables first,
+/// then the generated tail whose jar ships an item model - the creative
+/// palette source.
+pub fn item_blocks() -> impl Iterator<Item = Block> {
+    ALL_PLACEABLE.iter().copied().chain(
+        (0..crate::block_data::GENERATED_BLOCK_HAS_ITEM.len() as u16)
+            .filter(|n| crate::block_data::GENERATED_BLOCK_HAS_ITEM[*n as usize])
+            .map(Block::Other),
+    )
 }
 
 /// Every placeable block (all variants except Air/Water), in id order:
@@ -3573,7 +3622,7 @@ mod tests {
             assert_eq!(b.id(), i as u16, "id of {:?}", b);
             assert_eq!(Block::from_id(b.id()), b);
         }
-        assert_eq!(Block::from_id(256), Block::Air);
+        assert_eq!(Block::from_id(BLOCK_COUNT), Block::Air);
     }
 
     #[test]
@@ -4167,5 +4216,36 @@ mod tests {
         assert!(Block::RedstoneLampOn.is_lamp_lit());
         assert_eq!(Block::lamp_variant(true), Block::RedstoneLampOn);
         assert_eq!(Block::RedstoneLampOn.light_emission(), 15);
+    }
+
+    #[test]
+    fn generated_registry_tail_roundtrips_and_has_tiles() {
+        // Ids: the generated tail starts right after the hand-written
+        // registry and stays inside `BLOCK_COUNT`.
+        let first = Block::Other(0);
+        assert_eq!(first.id(), 256);
+        assert_eq!(Block::from_id(256), first);
+        let last_id = BLOCK_COUNT - 1;
+        let last = Block::from_id(last_id);
+        assert_eq!(last.id(), last_id);
+        assert!(matches!(last, Block::Other(_)));
+        // Out-of-registry ids decode as air, never panic.
+        assert_eq!(Block::from_id(BLOCK_COUNT), Block::Air);
+        // Every generated block resolves a canonical name and a tile.
+        for n in 0..crate::block_data::GENERATED_BLOCK_NAMES.len() as u16 {
+            let b = Block::Other(n);
+            assert!(b.canonical_name().starts_with("minecraft:"));
+            for face in [Face::Top, Face::Bottom, Face::North, Face::South, Face::East, Face::West] {
+                assert!(b.tile(face) < crate::texture::ATLAS_TILES as u16, "tile for {n} {face:?}");
+            }
+        }
+        // The creative source list only carries blocks with an item.
+        assert_eq!(
+            item_blocks().filter(|b| matches!(b, Block::Other(_))).count(),
+            crate::block_data::GENERATED_BLOCK_HAS_ITEM
+                .iter()
+                .filter(|has| **has)
+                .count()
+        );
     }
 }

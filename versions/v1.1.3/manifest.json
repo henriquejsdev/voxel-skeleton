@@ -1,0 +1,52 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.3",
+    "previous_version": "1.1.2",
+    "snapshot_date": "2026-12-17",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "298D8A6CA6F1B1D761BC576562B8C719F99C2A01FDCC44810013597E9984C917",
+        "bytes": 36648422,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "43440B3E2307C93D8F238B2B35E88759D1AF25D1B58F68DC348495D96B933603",
+                "bytes": 17764302
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Registro de blocos do jar (v1.1.3): os 1168 blockstates do 1.21.11 entram no jogo pela cauda gerada `Block::Other(u16)` (ids 256..1274), com nome canonico, tiles por face (Top, Bottom, North, South, East, West) e flag de item extraidos por `scripts/gen_block_registry.py` para `src/block_data.rs`; `BLOCK_COUNT` e `item_blocks()` alimentam o criativo, que passa a listar os 235 blocos novos com modelo de item.",
+        "Atlas de texturas dobrado para 2048 tiles (256x2048 px, grade de 16 colunas): 636 texturas novas do jar resolvidas pelos modelos oficiais, 1148 slots em uso - cobre todas as familias pedidas (la 16, carpete 18, cama 17, escada 58, slab 62, cerca 25, folhas 11, tronco 18, muda 17, tabuas 12).",
+        "Modelos de bloco resolvidos em runtime para todos os 1275 tipos (build_block_models e item quads percorrem BLOCK_COUNT em vez do teto antigo de 1024)."
+    ],
+    "mechanics_note": "Empilha v1.1.2 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 425,
+        "bin": 186,
+        "total": 611
+    },
+    "runtime_verification": [
+        "Suite lib completa (425) e bin (186) verdes; testes novos: roundtrip dos ids gerados, tiles dentro do atlas, item_blocks so com item.",
+        "Salvamento: ids u16 continuam cobrindo o registro inteiro (256..1274), mundos antigos carregam com os mesmos ids."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados gerados do jar 1.21.11 em Temp/mc-jar (blockstates + models + texturas); nenhum asset da Mojang no repositorio, so nomes e indices."
+    ],
+    "known_limitations": [
+        "Sem estado por posicao ainda (save v4): beds/escadas/cercas usam o modelo default do blockstate; hardness e drops dos blocos gerados sao defaults; sem variants/multipart no mesher; abas do criativo ainda parciais; nomes localizados dos blocos novos vem do fallback."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

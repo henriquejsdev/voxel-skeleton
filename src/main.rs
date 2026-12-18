@@ -3891,7 +3891,7 @@ fn build_item_quads(
     models: &HashMap<Block, ResolvedModel>,
 ) -> HashMap<Block, Vec<voxel_skeleton::mesher::ItemQuad>> {
     let mut out = HashMap::new();
-    for id in 0..=1023u16 {
+    for id in 0..voxel_skeleton::block::BLOCK_COUNT {
         let block = Block::from_id(id);
         let quads = match models.get(&block) {
             Some(model) if !model.elements.is_empty() => {
@@ -4610,7 +4610,7 @@ fn filtered_resource_packs(disabled: &[String], order: &[String]) -> Vec<PathBuf
 fn build_block_models(packs: &[PathBuf]) -> HashMap<Block, ResolvedModel> {
     let (models, blockstates) = load_pack_models(packs);
     let mut resolved = HashMap::new();
-    for id in 0..=1023u16 {
+    for id in 0..voxel_skeleton::block::BLOCK_COUNT {
         let block = Block::from_id(id);
         let canonical = block.canonical_name();
         let key = canonical.strip_prefix("minecraft:").unwrap_or(canonical);

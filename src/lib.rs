@@ -1,5 +1,6 @@
 pub mod aquifer;
 pub mod block;
+pub mod block_data;
 pub mod climate;
 pub mod crafting;
 pub mod density;
