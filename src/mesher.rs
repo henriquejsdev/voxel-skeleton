@@ -395,7 +395,9 @@ pub fn block_item_quads(block: Block, elements: &[ModelElement]) -> Vec<ItemQuad
 pub fn fallback_item_quads(block: Block) -> &'static [ItemQuad] {
     static CACHE: std::sync::OnceLock<Vec<Vec<ItemQuad>>> = std::sync::OnceLock::new();
     let cache = CACHE.get_or_init(|| {
-        (0..=1023u16)
+        // Every block id, not the old 0..=1023 ceiling: generated blocks
+        // (Block::Other) go up to BLOCK_COUNT - 1 and used to panic here.
+        (0..crate::block::BLOCK_COUNT)
             .map(|id| block_item_quads(Block::from_id(id), &fallback_elements(Block::from_id(id))))
             .collect()
     });
@@ -664,6 +666,9 @@ pub fn build_chunk_mesh_with_models_ao<M: crate::model::ModelSource + ?Sized>(
     let own_slices = world.chunk_slices(cx, cz);
     let own_data = own_slices.as_ref().map(|s| s.data);
     let own_states = own_slices.as_ref().map(|s| s.states);
+    // Sign cells in this chunk with their Y rotation: the jar sign
+    // blockstate has no properties, the rotation lives in the sign map.
+    let mut sign_cells: Vec<([i32; 3], f32)> = Vec::new();
     let cell_idx = |x: i32, y: i32, z: i32| -> usize {
         (y as usize * CHUNK_Z + z as usize) * CHUNK_X + x as usize
     };
@@ -699,6 +704,16 @@ pub fn build_chunk_mesh_with_models_ao<M: crate::model::ModelSource + ?Sized>(
                 };
                 if block == Block::Air {
                     continue;
+                }
+                if matches!(
+                    crate::blockstate::family(block),
+                    crate::blockstate::Family::Sign | crate::blockstate::Family::WallSign
+                ) {
+                    if let Some(sign) = world.sign_at(wx, wy, wz) {
+                        if sign.rotation != 0 {
+                            sign_cells.push(([wx, wy, wz], -(sign.rotation as f32) * 22.5));
+                        }
+                    }
                 }
                 // v0.35.9 perf: blocks whose fallback faces all cull
                 // against neighbours emit nothing when every
@@ -841,7 +856,37 @@ pub fn build_chunk_mesh_with_models_ao<M: crate::model::ModelSource + ?Sized>(
         }
     }
 
+    // Rotate the vertices of every sign cell around its block center
+    // (SignRenderer: -rotation * 22.5 degrees around Y).
+    if !sign_cells.is_empty() {
+        let by_cell: HashMap<(i32, i32, i32), f32> = sign_cells.into_iter().map(|([x, y, z], yaw)| ((x, y, z), yaw)).collect();
+        for verts in [&mut mesh.opaque, &mut mesh.cutout, &mut mesh.transparent] {
+            for v in verts.iter_mut() {
+                let cell = (
+                    v.pos[0].floor() as i32,
+                    v.pos[1].floor() as i32,
+                    v.pos[2].floor() as i32,
+                );
+                if let Some(yaw) = by_cell.get(&cell) {
+                    rotate_vertex_y(v, cell.0 as f32 + 0.5, cell.2 as f32 + 0.5, *yaw);
+                }
+            }
+        }
+    }
+
     mesh
+}
+
+/// Rotates one vertex position around the vertical axis at (`cx`, `cz`).
+fn rotate_vertex_y(v: &mut Vertex, cx: f32, cz: f32, yaw_deg: f32) {
+    if yaw_deg == 0.0 {
+        return;
+    }
+    let (s, c) = yaw_deg.to_radians().sin_cos();
+    let dx = v.pos[0] - cx;
+    let dz = v.pos[2] - cz;
+    v.pos[0] = cx + dx * c - dz * s;
+    v.pos[2] = cz + dx * s + dz * c;
 }
 
 /// Chunks whose meshes may change when the block at world (`x`, `z`) is
@@ -874,6 +919,35 @@ mod tests {
     use super::*;
     use crate::block::{Block, Face};
     use crate::model::{ModelDir, ModelElement, ModelFace, ResolvedModel};
+
+    #[test]
+    fn sign_rotation_rotates_around_block_center() {
+        let mut v = Vertex {
+            pos: [1.0, 2.0, 0.5],
+            ..Vertex::default()
+        };
+        rotate_vertex_y(&mut v, 0.5, 0.5, 90.0);
+        // (dx, dz) = (0.5, 0.0) rotates to (0.0, 0.5).
+        assert!((v.pos[0] - 0.5).abs() < 1e-5, "{:?}", v.pos);
+        assert!((v.pos[2] - 1.0).abs() < 1e-5, "{:?}", v.pos);
+        assert_eq!(v.pos[1], 2.0, "Y is untouched");
+        let mut v = Vertex {
+            pos: [1.0, 0.0, 0.0],
+            ..Vertex::default()
+        };
+        rotate_vertex_y(&mut v, 0.5, 0.5, 180.0);
+        assert!((v.pos[0] - 0.0).abs() < 1e-5, "{:?}", v.pos);
+        assert!((v.pos[2] - 1.0).abs() < 1e-5, "{:?}", v.pos);
+    }
+
+    #[test]
+    fn fallback_item_quads_cover_every_block_id() {
+        // Used to panic with "the len is 1024 but the index is 1028" for
+        // generated blocks above the old ceiling.
+        let last = Block::from_id(crate::block::BLOCK_COUNT - 1);
+        let _ = fallback_item_quads(last);
+        let _ = fallback_item_quads(Block::Stone);
+    }
     use crate::texture::atlas_uv;
     use std::collections::HashMap;
     use crate::world::{World, CHUNK_X, CHUNK_Y, CHUNK_Z, DEFAULT_SEED};

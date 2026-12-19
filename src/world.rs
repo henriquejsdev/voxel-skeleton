@@ -274,6 +274,20 @@ impl Default for ChestState {
     }
 }
 
+/// One sign's editable text (front side), keyed by block position like
+/// `ChestState` and saved with the world meta. Rotation is the 0..15
+/// standing-sign rotation (wall signs derive it from their facing); it
+/// lives here because the jar sign blockstate carries no properties.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct SignState {
+    pub lines: [String; 4],
+    pub rotation: u8,
+    /// Dye color index (0 = black ... 15 = white, vanilla order).
+    pub color: u8,
+    pub glowing: bool,
+    pub waxed: bool,
+}
+
 pub struct World {
     seed: u64,
     noise: Noise2,
@@ -311,6 +325,7 @@ pub struct World {
     external: bool,
     furnaces: FxMap<(i32, i32, i32), FurnaceState>,
     chests: FxMap<(i32, i32, i32), ChestState>,
+    signs: FxMap<(i32, i32, i32), SignState>,
     /// Redstone dust power per cell (v0.26; 0 = unpowered/absent).
     /// Derived state like sky light: recomputed from sources on power
     /// edits (`recompute_dust_around`), never serialized — loaded
@@ -472,6 +487,7 @@ impl World {
             external: false,
             furnaces: FxMap::default(),
             chests: FxMap::default(),
+            signs: FxMap::default(),
             dust_power: FxMap::default(),
             repeater_delay: FxMap::default(),
             trapped_open: FxSet::default(),
@@ -798,6 +814,28 @@ impl World {
 
     pub fn set_chest(&mut self, x: i32, y: i32, z: i32, state: ChestState) {
         self.chests.insert((x, y, z), state);
+    }
+
+    /// Sign text at a cell (None when empty).
+    pub fn sign_at(&self, x: i32, y: i32, z: i32) -> Option<&SignState> {
+        self.signs.get(&(x, y, z))
+    }
+
+    /// Sign text at a cell, created on first use.
+    pub fn sign_mut(&mut self, x: i32, y: i32, z: i32) -> &mut SignState {
+        self.signs.entry((x, y, z)).or_default()
+    }
+
+    pub fn take_sign(&mut self, x: i32, y: i32, z: i32) -> Option<SignState> {
+        self.signs.remove(&(x, y, z))
+    }
+
+    pub fn signs(&self) -> &FxMap<(i32, i32, i32), SignState> {
+        &self.signs
+    }
+
+    pub fn set_sign(&mut self, x: i32, y: i32, z: i32, state: SignState) {
+        self.signs.insert((x, y, z), state);
     }
 
     pub fn furnace_lit(&self, x: i32, y: i32, z: i32) -> bool {
@@ -2590,6 +2628,17 @@ mod tests {
         assert_eq!(w.dirty_chunks(), vec![(-1, 0)]);
         w.mark_clean(0, 0);
         assert_eq!(w.dirty_chunks(), vec![(-1, 0)]);
+    }
+
+    #[test]
+    fn sign_map_roundtrip_and_take() {
+        let mut w = World::new(DEFAULT_SEED);
+        assert!(w.sign_at(1, 2, 3).is_none());
+        w.sign_mut(1, 2, 3).lines[0] = "hi".to_string();
+        assert_eq!(w.sign_at(1, 2, 3).unwrap().lines[0], "hi");
+        assert_eq!(w.signs().len(), 1);
+        assert!(w.take_sign(1, 2, 3).is_some());
+        assert!(w.sign_at(1, 2, 3).is_none());
     }
 
     #[test]

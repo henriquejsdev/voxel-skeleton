@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the F3 debug overlay (kept in
 /// sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.6";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.7";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -1400,6 +1400,8 @@ pub enum Screen {
     Loading,
     Paused,
     Inventory,
+    /// Sign text editor (v1.1.7): four lines of front text.
+    SignEditor,
     Dead,
     Multiplayer,
 }
@@ -1479,6 +1481,10 @@ pub enum MenuAction {
     /// Creative palette pick: put this stack on the cursor (infinite
     /// source, nothing is decremented).
     CreativePick(ItemStack),
+    /// Sign editor closed with Done: write the lines back to the sign.
+    CloseSignEditor,
+    /// Sign editor closed without saving.
+    CancelSignEditor,
     CraftSlotClick { cell: usize, button: SlotButton },
     CraftResultClick,
     InventoryHotkey { slot: usize, hotkey: usize },
@@ -2029,6 +2035,11 @@ pub struct GameMenu {
     mp_status: String,
     mp_servers: Vec<String>,
     mp_selected: Option<usize>,
+    /// Sign editor (v1.1.7): cell being edited, its four front lines and
+    /// the focused line (Enter advances).
+    sign_edit_pos: Option<(i32, i32, i32)>,
+    sign_lines: [String; 4],
+    sign_line_active: usize,
 }
 
 /// Runtime font: prefer the jar's own bitmap font, synthesized into a
@@ -2199,6 +2210,9 @@ impl GameMenu {
             mp_status: String::new(),
             mp_servers: Vec::new(),
             mp_selected: None,
+        sign_edit_pos: None,
+        sign_lines: Default::default(),
+        sign_line_active: 0,
         }
     }
 
@@ -3385,10 +3399,65 @@ impl GameMenu {
                         Screen::Multiplayer => MenuAction::None,
                         Screen::Paused => self.show_paused_ui(ui, state),
                         Screen::Inventory => self.show_inventory_ui(ui, ctx, state),
+                        Screen::SignEditor => self.show_sign_editor(ui, state),
                         Screen::Dead => self.show_dead_ui(ui, state),
                     };
                 }
             });
+        action
+    }
+
+    /// Opens the sign editor on `pos` with the sign's current front text.
+    pub fn open_sign_editor(&mut self, pos: (i32, i32, i32), lines: [String; 4]) {
+        self.sign_edit_pos = Some(pos);
+        self.sign_lines = lines;
+        self.sign_line_active = 0;
+    }
+
+    /// Takes the editor target + text when the editor closes (None when
+    /// it was already consumed or the editor was cancelled).
+    pub fn take_sign_edit(&mut self) -> Option<((i32, i32, i32), [String; 4])> {
+        let pos = self.sign_edit_pos.take()?;
+        let lines = std::mem::take(&mut self.sign_lines);
+        Some((pos, lines))
+    }
+
+    fn show_sign_editor(&mut self, ui: &mut egui::Ui, state: &MenuUiState) -> MenuAction {
+        let lang = state.options.lang;
+        let mut action = MenuAction::None;
+        ui.add_space(6.0);
+        ui.label(
+            egui::RichText::new(t(lang, "Editar placa", "Edit Sign"))
+                .size(18.0)
+                .strong(),
+        );
+        ui.add_space(6.0);
+        for i in 0..4 {
+            let resp = ui.add(
+                egui::TextEdit::singleline(&mut self.sign_lines[i])
+                    .hint_text(format!("{} {}", t(lang, "Linha", "Line"), i + 1))
+                    .char_limit(15)
+                    .desired_width(f32::INFINITY),
+            );
+            if resp.gained_focus() {
+                self.sign_line_active = i;
+            }
+            if resp.lost_focus() && ui.input(|inp| inp.key_pressed(egui::Key::Enter)) {
+                self.sign_line_active = (i + 1).min(3);
+            }
+            if i == self.sign_line_active && ui.memory(|m| m.focused().is_none()) {
+                resp.request_focus();
+            }
+        }
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if ui.button(t(lang, "Feito", "Done")).clicked() {
+                action = MenuAction::CloseSignEditor;
+            }
+            if ui.button(t(lang, "Cancelar", "Cancel")).clicked() {
+                action = MenuAction::CancelSignEditor;
+            }
+        });
         action
     }
 

@@ -1,0 +1,53 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.7",
+    "previous_version": "1.1.6",
+    "snapshot_date": "2026-12-19",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "981488F2DEF17084EAA690D513A72967BEC9F5D974F86815FD1BE13C5147A9BF",
+        "bytes": 37465337,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "1D62ED327D9D753B993680CA993C77F9BF499AE547F580C945C710DA963C6DB1",
+                "bytes": 18520156
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Placas com texto (v1.1.7): clicar com o botao direito abre o editor (tela propria com 4 linhas, Feito/Cancelar; Esc salva e fecha), o texto fica por posicao no mundo (`SignState` em World) e vai para o meta do save (`SavedSign`), carregando de volta ao abrir o mundo.",
+        "Colocacao de placa: em pe no chao (com apoio abaixo), troca para `*_wall_sign` / `*_wall_hanging_sign` ao clicar numa parede, e a rotacao (0..15 em pe; direcao na parede) e guardada no SignState porque o blockstate do jar 1.21.11 nao tem propriedades de placa.",
+        "Modelo da placa gira em Y pela rotacao guardada (mesher, `-rotation * 22.5` como o `SignRenderer`), aplicado aos vertices da celula. Quebrar a placa apaga o texto.",
+        "Crash corrigido: o cache de quads de item dos blocos gerados cobria 0..=1023 e estourava (index out of bounds em 1028) ao segurar/dropar blocos gerados acima desse teto - agora cobre BLOCK_COUNT inteiro."
+    ],
+    "mechanics_note": "Empilha v1.1.6 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 457,
+        "bin": 186,
+        "total": 643
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 457 + bin 186, 0 falhas.",
+        "Testes novos: sign map roundtrip/take no World, SavedSign no roundtrip do meta (campos antigos sem `signs` carregam vazios), troca standing->wall sign na parede e recusa sem apoio no chao, rotacao de vertice em Y (90 e 180 graus), e o cache de quads de item para o ultimo id de bloco."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados gerados do jar 1.21.11 em Temp/mc-jar (blockstates + models + items + texturas); nenhum asset da Mojang no repositorio, so nomes e indices."
+    ],
+    "known_limitations": [
+        "Texto da placa ainda NAO e desenhado no mundo (so no editor): o renderer nao tem passe de fonte 3D; rotacao usa -22.5*rotation (calibravel contra o SignRenderer); sem cor/tinta nem brilho na UI; sem pacote LAN de texto de placa; placas de parede nao caem ao quebrar o bloco de apoio (updateShape do support ainda nao cobre signs); saved hotbars e o resto da lista de 1.1.6 pendentes."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

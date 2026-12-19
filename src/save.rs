@@ -92,6 +92,24 @@ pub struct SavedChest {
     pub items: Vec<Option<SavedStack>>,
 }
 
+/// One sign's text and styling in the world meta.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedSign {
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    #[serde(default)]
+    pub lines: Vec<String>,
+    #[serde(default)]
+    pub rotation: u8,
+    #[serde(default)]
+    pub color: u8,
+    #[serde(default)]
+    pub glowing: bool,
+    #[serde(default)]
+    pub waxed: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorldMeta {
     pub version: u32,
@@ -114,6 +132,9 @@ pub struct WorldMeta {
     /// Chest contents (v0.35); old saves default to none.
     #[serde(default)]
     pub chests: Vec<SavedChest>,
+    /// Sign text (v1.1.7); old saves default to none.
+    #[serde(default)]
+    pub signs: Vec<SavedSign>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -409,6 +430,7 @@ mod tests {
             flat: false,
             furnaces: Vec::new(),
             chests: Vec::new(),
+            signs: Vec::new(),
         }
     }
 
@@ -558,9 +580,20 @@ mod tests {
             z: -9,
             items,
         }];
+        meta.signs = vec![SavedSign {
+            x: 5,
+            y: 71,
+            z: -9,
+            lines: vec!["hello".to_string(), String::new(), "world".to_string(), String::new()],
+            rotation: 12,
+            color: 14,
+            glowing: true,
+            waxed: false,
+        }];
         save_meta(&dir, &meta).expect("save meta with chest");
         let loaded = load_meta(&dir).expect("load meta with chest");
         assert_eq!(loaded.chests, meta.chests);
+        assert_eq!(loaded.signs, meta.signs);
         // Pre-chest metas (no `chests` key at all) still load, empty.
         let mut legacy = serde_json::to_value(&sample_meta("chestworld", 42)).unwrap();
         legacy.as_object_mut().unwrap().remove("chests");

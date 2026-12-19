@@ -472,6 +472,25 @@ const ROTATIONS: [&str; 16] = [
     "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15",
 ];
 
+/// The wall counterpart of a standing sign (oak_sign -> oak_wall_sign,
+/// oak_hanging_sign -> oak_wall_hanging_sign).
+fn wall_sign_of(block: Block) -> Option<Block> {
+    let name = gen_name(block);
+    if name.ends_with("_wall_sign") || name.ends_with("_wall_hanging_sign") {
+        return None;
+    }
+    let want = if let Some(base) = name.strip_suffix("_hanging_sign") {
+        format!("{base}_wall_hanging_sign")
+    } else if let Some(base) = name.strip_suffix("_sign") {
+        format!("{base}_wall_sign")
+    } else {
+        return None;
+    };
+    (256..crate::block::BLOCK_COUNT)
+        .map(Block::from_id)
+        .find(|b| gen_name(*b) == want)
+}
+
 /// The wall counterpart of a torch block (torch -> wall_torch, ...).
 fn wall_torch_of(block: Block) -> Option<Block> {
     let name = gen_name(block);
@@ -681,6 +700,24 @@ pub fn placement(block: Block, ctx: &PlaceCtx, world: &World) -> Option<Placed> 
             });
         }
         Family::Sign | Family::WallSign => {
+            // A standing sign clicked on a wall becomes the wall sign
+            // (vanilla swaps the block, not a property).
+            if fam == Family::Sign && ctx.normal[1] == 0 {
+                if let Some(wall) = wall_sign_of(block) {
+                    return Some(Placed {
+                        block: wall,
+                        state: 0,
+                        extra: None,
+                        replaces: false,
+                    });
+                }
+            }
+            if fam == Family::Sign && ctx.normal == DOWN && !gen_name(block).contains("hanging") {
+                return None;
+            }
+            if fam == Family::Sign && !sturdy(world, add(pos, DOWN)) {
+                return None;
+            }
             let mut props: Vec<(&str, &str)> = Vec::new();
             if has_prop(block, "rotation") {
                 props.push(("rotation", ROTATIONS[sign_rotation(ctx.look) as usize]));
@@ -1037,6 +1074,23 @@ mod tests {
         let p = placement(trap, &c, &w).unwrap();
         assert_eq!(state_prop(trap, p.state, "facing"), Some("north"));
         assert_eq!(state_prop(trap, p.state, "half"), Some("bottom"));
+    }
+
+    #[test]
+    fn sign_swaps_to_wall_variant_on_side_click() {
+        let w = empty_world();
+        let sign = other_by_name("oak_sign");
+        let c = ctx([4, 10, 4], EAST, [4.0, 10.5, 4.5], [0.0, 0.0, 1.0]);
+        let p = placement(sign, &c, &w).expect("wall sign places");
+        assert_eq!(gen_name(p.block), "minecraft:oak_wall_sign");
+        // Floor click keeps the standing sign, with support below.
+        let mut w2 = empty_world();
+        assert!(w2.set_block(4, 9, 4, Block::Stone));
+        let c = ctx([4, 10, 4], UP, [4.5, 10.0, 4.5], [0.0, 0.0, 1.0]);
+        let p = placement(sign, &c, &w2).expect("standing sign places");
+        assert_eq!(gen_name(p.block), "minecraft:oak_sign");
+        // No support under the standing sign: refused.
+        assert!(placement(sign, &c, &w).is_none());
     }
 
     #[test]

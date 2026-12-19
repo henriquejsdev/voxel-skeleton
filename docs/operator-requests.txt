@@ -47,6 +47,13 @@ ORDER OF WORK (operator message, 2026-12-19)
 8. BUGS operator named explicitly (do not forget):
    - SIGN / PLACAS: placing signs, standing + wall signs, sign text
      editor, text rendering, persistence (saves + LAN packets), 1:1 model
+     v1.1.7 progress: placement (standing + wall swap), editor UI (4
+     lines, Done/Cancel), text stored per position and saved in the world
+     meta, rotation stored and applied in the mesh, text removed on break.
+     STILL OPEN: in-world text rendering, LAN packets, dye/glow.
+   - Crash fixed in v1.1.7: holding/dropping a generated block above the
+     old 1024 id ceiling panicked in fallback_item_quads (cache now spans
+     BLOCK_COUNT).
    - CAMERA BOB (view/walk bobbing while moving): "complexamente bugado"
      -> recheck vanilla bobView math (walkDist, bob phase, hurt bob,
      camera roll/vertical offset), fix amplitude/speed/decay

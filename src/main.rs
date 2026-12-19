@@ -43,6 +43,7 @@ use voxel_skeleton::raycast::raycast;
 use voxel_skeleton::save::{
     chunk_file_names, ensure_world_dir, list_worlds, load_chunk_into, load_meta, save_dirty_chunks,
     save_meta, valid_world_name, worlds_root, GameMode, SavedChest, SavedFurnace, SavedPlayer,
+    SavedSign,
     SavedStack,
     WorldMeta,
     SAVE_FORMAT_VERSION,
@@ -53,7 +54,9 @@ use voxel_skeleton::resourcepack::{
     read_pack_description,
 };
 use voxel_skeleton::texture::load_startup_atlas_and_packs_filtered;
-use voxel_skeleton::world::{Biome, ChestState, FurnaceState, World, CHUNK_Y, DEFAULT_SEED};
+use voxel_skeleton::world::{
+    Biome, ChestState, FurnaceState, SignState, World, CHUNK_Y, DEFAULT_SEED,
+};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{
@@ -4868,6 +4871,24 @@ fn load_world_from_inner(
             }
             world.set_chest(sc.x, sc.y, sc.z, state);
         }
+        for ss in &m.signs {
+            let mut lines: [String; 4] = Default::default();
+            for (slot, saved) in lines.iter_mut().zip(ss.lines.iter()) {
+                *slot = saved.clone();
+            }
+            world.set_sign(
+                ss.x,
+                ss.y,
+                ss.z,
+                SignState {
+                    lines,
+                    rotation: ss.rotation,
+                    color: ss.color,
+                    glowing: ss.glowing,
+                    waxed: ss.waxed,
+                },
+            );
+        }
     }
     for (cx, cz) in chunk_file_names(dir) {
         load_chunk_into(&mut world, dir, cx, cz);
@@ -8934,6 +8955,23 @@ impl App {
                     self.cursor_stack = Some(stack);
                 }
             }
+            MenuAction::CloseSignEditor => {
+                if let Some(menu) = &mut self.menu {
+                    if let Some((pos, lines)) = menu.take_sign_edit() {
+                        let st = self.world.sign_mut(pos.0, pos.1, pos.2);
+                        st.lines = lines;
+                    }
+                }
+                self.set_screen(None);
+                self.grab_cursor();
+            }
+            MenuAction::CancelSignEditor => {
+                if let Some(menu) = &mut self.menu {
+                    menu.take_sign_edit();
+                }
+                self.set_screen(None);
+                self.grab_cursor();
+            }
             MenuAction::None => {}
             MenuAction::ContinueSelected => {
                 // From the title, Continue enters the most-recently-
@@ -9278,6 +9316,21 @@ impl App {
                         .collect(),
                 })
                 .collect(),
+            signs: self
+                .world
+                .signs()
+                .iter()
+                .map(|(&(x, y, z), s)| SavedSign {
+                    x,
+                    y,
+                    z,
+                    lines: s.lines.to_vec(),
+                    rotation: s.rotation,
+                    color: s.color,
+                    glowing: s.glowing,
+                    waxed: s.waxed,
+                })
+                .collect(),
             spawn: self.spawn_pos,
             time_of_day: self.time_of_day,
             player: SavedPlayer {
@@ -9565,6 +9618,12 @@ impl App {
         let PhysicalKey::Code(code) = event.physical_key else {
             return;
         };
+        // The sign editor closes on Esc even while a line has focus
+        // (vanilla), so this runs before the text-field gate below.
+        if self.screen() == Some(Screen::SignEditor) && code == KeyCode::Escape {
+            self.handle_menu_action(MenuAction::CloseSignEditor);
+            return;
+        }
         // Text fields own the keyboard while focused: typing "e" in
         // a search box must not close the inventory (and digits/Q
         // must not hotkey-swap/drop). egui unfocuses on the first
@@ -9913,6 +9972,8 @@ impl App {
                 if block.is_repeater() {
                     self.unregister_repeater((hit.block[0], hit.block[1], hit.block[2]));
                 }
+                // A broken sign takes its text with it.
+                self.world.take_sign(hit.block[0], hit.block[1], hit.block[2]);
                 // Generated two-cell blocks (door halves, bed halves):
                 // clear the partner cell, then let neighbors reconnect.
                 self.clear_generated_pair(hit.block, broken_block, broken_state);
@@ -10636,6 +10697,22 @@ impl App {
         }
     }
 
+    /// Opens the sign editor for the sign at `pos` (creates its text entry
+    /// on first open). Releases the cursor like every container screen.
+    fn open_sign_editor(&mut self, pos: [i32; 3]) {
+        self.reset_input();
+        self.release_cursor();
+        let lines = self
+            .world
+            .sign_at(pos[0], pos[1], pos[2])
+            .map(|s| s.lines.clone())
+            .unwrap_or_default();
+        if let Some(menu) = &mut self.menu {
+            menu.open_sign_editor((pos[0], pos[1], pos[2]), lines);
+        }
+        self.set_screen(Some(Screen::SignEditor));
+    }
+
     /// Places one generated block with its vanilla state, the paired cell
     /// (door upper half, bed head) and refreshes the neighbors. Returns
     /// false when the placement is refused (nothing written).
@@ -10691,6 +10768,33 @@ impl App {
         }
         if !self.set_generated_synced(target[0], target[1], target[2], placed.block, placed.state) {
             return false;
+        }
+        // Signs keep their rotation (and later text) in the sign map: the
+        // jar blockstate carries no properties for them.
+        if matches!(
+            voxel_skeleton::blockstate::family(placed.block),
+            voxel_skeleton::blockstate::Family::Sign
+                | voxel_skeleton::blockstate::Family::WallSign
+        ) {
+            let rotation = if hit.normal[1] != 0 {
+                voxel_skeleton::placement::sign_rotation(self.player.look_dir())
+            } else {
+                match voxel_skeleton::placement::dir_name(hit.normal) {
+                    "south" => 0,
+                    "west" => 4,
+                    "north" => 8,
+                    _ => 12,
+                }
+            };
+            self.world.set_sign(
+                target[0],
+                target[1],
+                target[2],
+                SignState {
+                    rotation,
+                    ..Default::default()
+                },
+            );
         }
         self.swing_timer = HAND_SWING_TIME;
         if let Some((epos, eblock, estate)) = placed.extra {
@@ -10763,6 +10867,7 @@ impl App {
         for (pos, block, state) in updates {
             if block == Block::Air {
                 if self.world.set_block(pos[0], pos[1], pos[2], Block::Air) {
+                    self.world.take_sign(pos[0], pos[1], pos[2]);
                     self.net_send(net::NetMsg::Block {
                         x: pos[0],
                         y: pos[1],
@@ -10845,6 +10950,16 @@ impl App {
         // lit<->unlit â€” unless sneaking, which places a block instead.
         if !self.input.sneak {
             let aimed = self.world.get_block(hit.block[0], hit.block[1], hit.block[2]);
+            // Signs open their editor on right-click (vanilla), before any
+            // open/close toggle.
+            if matches!(
+                voxel_skeleton::blockstate::family(aimed),
+                voxel_skeleton::blockstate::Family::Sign
+                    | voxel_skeleton::blockstate::Family::WallSign
+            ) {
+                self.open_sign_editor(hit.block);
+                return;
+            }
             // v0.29: right-clicking a repeater cycles its delay 1â†’4.
             if aimed.is_repeater() {
                 let cur = self.world.repeater_delay_at(hit.block[0], hit.block[1], hit.block[2]);
