@@ -1,0 +1,52 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.5",
+    "previous_version": "1.1.4",
+    "snapshot_date": "2026-12-19",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "793D0C14A3A4C094CFBBF6779DFC81843AB65BA93419CC2DB2F51F0B3F8E9384",
+        "bytes": 37477968,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "C19C4CA37C96C8D12CEBF838079C929BF898DAD610A886171810DEE6C6E7B97D",
+                "bytes": 18555898
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Bob da camera (v1.1.5, bug 'complexamente bugado'): a matriz agora segue o `GameRenderer.bobView` do jar na ordem translate -> roll Z (termo sin, 3x) -> pitch X (|cos(a-0.2)|, 5x). Antes o roll de 3 graus girava no eixo X e o pitch de 5 graus no eixo Y, o que produzia um balanco errado da camera ao andar.",
+        "Amplitude do bob igual ao Java: `bob += (min(0.1, horizontalDistance) - bob) * 0.4` por tick, sem gate de chao/agua/voo (antes zerava no ar).",
+        "Teste novo: `bob_pose_matches_jar_bob_view_terms` trava os quatro termos (translate x/y, roll, pitch) na formula."
+    ],
+    "mechanics_note": "Empilha v1.1.4 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 453,
+        "bin": 186,
+        "total": 639
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 453 + bin 186, 0 falhas.",
+        "O teste do bob compara cada termo com a formula do jar em fase conhecida (walk_dist fixo, bob 0.1)."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados gerados do jar 1.21.11 em Temp/mc-jar (blockstates + models + texturas); nenhum asset da Mojang no repositorio, so nomes e indices."
+    ],
+    "known_limitations": [
+        "Placas: rotacao/texto/editor/persistencia ainda pendentes (block entity); redstone nao alimenta blocos gerados; waterlogging ausente nas tabelas geradas; pacote LAN sem byte de estado; abas do criativo ainda condensadas em 5 (vanilla tem 12)."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

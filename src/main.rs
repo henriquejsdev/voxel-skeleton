@@ -5071,19 +5071,23 @@ fn bob_view_matrix(player: &Player, pt: f32, enabled: bool) -> [[f32; 4]; 4] {
             [0.0, 0.0, 0.0, 1.0],
         ];
     }
-    let (tx, ty, rx_deg, ry_deg) = player.bob_pose(pt);
-    let (sx, cx) = rx_deg.to_radians().sin_cos();
-    let (sy, cy) = ry_deg.to_radians().sin_cos();
+    let (tx, ty, roll_deg, pitch_deg) = player.bob_pose(pt);
+    // Jar order: translate, then Z roll (sin term, 3x), then X pitch
+    // (|cos(a - 0.2)| term, 5x). Applying the roll around X or the
+    // pitch around Y (as this did before v1.1.5) reads as a broken,
+    // drifting camera while walking.
+    let (sz, cz) = roll_deg.to_radians().sin_cos();
+    let (sx, cx) = pitch_deg.to_radians().sin_cos();
+    let rot_z = [
+        [cz, -sz, 0.0, 0.0],
+        [sz, cz, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
     let rot_x = [
         [1.0, 0.0, 0.0, 0.0],
         [0.0, cx, -sx, 0.0],
         [0.0, sx, cx, 0.0],
-        [0.0, 0.0, 0.0, 1.0],
-    ];
-    let rot_y = [
-        [cy, 0.0, sy, 0.0],
-        [0.0, 1.0, 0.0, 0.0],
-        [-sy, 0.0, cy, 0.0],
         [0.0, 0.0, 0.0, 1.0],
     ];
     let trans = [
@@ -5092,7 +5096,7 @@ fn bob_view_matrix(player: &Player, pt: f32, enabled: bool) -> [[f32; 4]; 4] {
         [0.0, 0.0, 1.0, 0.0],
         [0.0, 0.0, 0.0, 1.0],
     ];
-    mat_mul(trans, mat_mul(rot_x, rot_y))
+    mat_mul(trans, mat_mul(rot_z, rot_x))
 }
 
 /// Right-handed look-at view-projection from an explicit `eye` and

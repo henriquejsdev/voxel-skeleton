@@ -342,7 +342,9 @@ impl Player {
     }
 
     /// Walk-bob pose terms (jar `GameRenderer.bobView`):
-    /// `(translate_x, translate_y, rot_x_deg, rot_y_deg)`.
+    /// `(translate_x, translate_y, roll_z_deg, pitch_x_deg)` - vanilla
+    /// rolls around Z (the sin term, 3x) then pitches around X (the
+    /// |cos(a - 0.2)| term, 5x).
     /// Trig runs in f64: walk_dist grows unbounded and casting to
     /// f32 first made the phase jitter badly after long walks
     /// (the "nausea" report, beta.5.5).
@@ -618,11 +620,9 @@ impl Player {
         let horiz = (dx * dx + dz * dz).sqrt();
         self.walk_dist += horiz as f64 * 0.6;
         self.bob_old = self.bob;
-        let bob_target = if self.on_ground && !self.flying && !in_water {
-            horiz.min(0.1)
-        } else {
-            0.0
-        };
+        // Jar: `float f = min(0.1f, deltaMovement.horizontalDistance());
+        //       bob += (f - bob) * 0.4f;` - no ground/water/flying gate.
+        let bob_target = horiz.min(0.1);
         self.bob += (bob_target - self.bob) * 0.4;
 
         // Landing (airborne last tick, grounded now): report the fall from
@@ -1028,6 +1028,25 @@ mod tests {
         assert!(!block_cell_intersects_player(&p, [8, 12, 8]));
         // The supporting cell directly below only touches the feet plane.
         assert!(!block_cell_intersects_player(&p, [8, 9, 8]));
+    }
+
+    #[test]
+    fn bob_pose_matches_jar_bob_view_terms() {
+        let mut p = Player::new([0.0, 0.0, 0.0]);
+        p.walk_dist = 1.0;
+        p.walk_dist_old = 1.0;
+        p.bob = 0.1;
+        p.bob_old = 0.1;
+        let (tx, ty, roll, pitch) = p.bob_pose(0.0);
+        let a = -(1.0f64) * std::f64::consts::PI;
+        let s = a.sin() as f32;
+        let c = a.cos() as f32;
+        assert!((tx - s * 0.1 * 0.5).abs() < 1e-6, "tx {tx}");
+        assert!((ty - (-c.abs() * 0.1)).abs() < 1e-6, "ty {ty}");
+        // Roll uses the sin term (Z), pitch the |cos(a-0.2)| term (X).
+        assert!((roll - s * 0.1 * 3.0).abs() < 1e-6, "roll {roll}");
+        let want_pitch = ((a - 0.2).cos().abs() as f32) * 0.1 * 5.0;
+        assert!((pitch - want_pitch).abs() < 1e-6, "pitch {pitch}");
     }
 
     #[test]
