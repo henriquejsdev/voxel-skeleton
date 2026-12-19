@@ -669,8 +669,8 @@ impl Player {
             let dest_x = dest[0].floor() as i32;
             let dest_z = dest[2].floor() as i32;
             let feet_y = self.pos[1].floor() as i32;
-            let below_solid = world.get_block(dest_x, feet_y - 1, dest_z).is_solid();
-            let dest_feet_solid = world.get_block(dest_x, feet_y, dest_z).is_solid();
+            let below_solid = cell_has_collision(world, [dest_x, feet_y - 1, dest_z]);
+            let dest_feet_solid = cell_has_collision(world, [dest_x, feet_y, dest_z]);
             if !below_solid && !dest_feet_solid {
                 self.vel[axis] = 0.0;
                 return true;
@@ -689,10 +689,12 @@ impl Player {
         // instead of clamping. `on_ground` here is last tick's
         // state (reset only before the Y axis).
         if axis != 1 && self.on_ground && !self.flying {
-            let feet_level = self.pos[1].floor() as i32;
-            if colliders.iter().all(|c| c[1] == feet_level) {
-                let step_top = feet_level as f32 + 1.0;
-                let lifted = [self.pos[0], step_top, self.pos[2]];
+            let step_top = colliders
+                .iter()
+                .map(|c| c[4])
+                .fold(f32::NEG_INFINITY, f32::max);
+            if step_top - self.pos[1] <= 1.0 + 1e-4 {
+                let lifted = [self.pos[0], step_top + 1e-4, self.pos[2]];
                 if solid_colliders(world, lifted, self.current_height()).is_empty() {
                     self.pos[1] = step_top;
                     return false;
@@ -702,7 +704,7 @@ impl Player {
         if self.vel[axis] > 0.0 {
             let boundary = colliders
                 .iter()
-                .map(|c| c[axis] as f32)
+                .map(|c| c[axis])
                 .fold(f32::INFINITY, f32::min);
             self.pos[axis] = if axis == 1 {
                 boundary - self.current_height()
@@ -712,7 +714,7 @@ impl Player {
         } else {
             let boundary = colliders
                 .iter()
-                .map(|c| c[axis] as f32 + 1.0)
+                .map(|c| c[axis + 3])
                 .fold(f32::NEG_INFINITY, f32::max);
             self.pos[axis] = if axis == 1 {
                 boundary
@@ -746,27 +748,65 @@ fn ranges_overlap(a_min: f32, a_max: f32, b_min: f32, b_max: f32) -> bool {
     a_min < b_max && a_max > b_min
 }
 
-/// Solid cells strictly overlapped by the player AABB at `pos`.
-fn solid_colliders(world: &World, pos: [f32; 3], height: f32) -> Vec<[i32; 3]> {
+/// True when the cell holds anything the player collides with (state-aware
+/// shapes for generated blocks, the legacy solid flag otherwise).
+pub fn cell_has_collision(world: &World, cell: [i32; 3]) -> bool {
+    let (block, state) = world.get_block_state(cell[0], cell[1], cell[2]);
+    if block == Block::Air || block == Block::Water {
+        return false;
+    }
+    match crate::shapes::collision_boxes(block, state) {
+        Some(boxes) => !boxes.is_empty(),
+        None => block.is_solid(),
+    }
+}
+
+/// World-space collision boxes strictly overlapped by the player AABB at
+/// `pos`. Generated blocks contribute their exact state shape; everything
+/// else contributes the full cell when `is_solid`.
+fn solid_colliders(world: &World, pos: [f32; 3], height: f32) -> Vec<[f32; 6]> {
     let (min, max) = aabb_bounds(pos, height);
     let lo = cell_of(min);
     let hi = cell_of(max);
-    let mut cells = Vec::new();
+    let mut boxes = Vec::new();
     for cx in lo[0]..=hi[0] {
         for cy in lo[1]..=hi[1] {
             for cz in lo[2]..=hi[2] {
-                let cell_min = [cx as f32, cy as f32, cz as f32];
-                let cell_max = [cell_min[0] + 1.0, cell_min[1] + 1.0, cell_min[2] + 1.0];
-                let overlaps = ranges_overlap(min[0], max[0], cell_min[0], cell_max[0])
-                    && ranges_overlap(min[1], max[1], cell_min[1], cell_max[1])
-                    && ranges_overlap(min[2], max[2], cell_min[2], cell_max[2]);
-                if overlaps && world.get_block(cx, cy, cz).is_solid() {
-                    cells.push([cx, cy, cz]);
+                let (block, state) = world.get_block_state(cx, cy, cz);
+                if block == Block::Air || block == Block::Water {
+                    continue;
+                }
+                let cell = [cx as f32, cy as f32, cz as f32];
+                let shapes: Vec<[f32; 6]> = match crate::shapes::collision_boxes(block, state) {
+                    Some(list) => list,
+                    None => {
+                        if block.is_solid() {
+                            vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]]
+                        } else {
+                            Vec::new()
+                        }
+                    }
+                };
+                for s in shapes {
+                    let b = [
+                        cell[0] + s[0],
+                        cell[1] + s[1],
+                        cell[2] + s[2],
+                        cell[0] + s[3],
+                        cell[1] + s[4],
+                        cell[2] + s[5],
+                    ];
+                    if ranges_overlap(min[0], max[0], b[0], b[3])
+                        && ranges_overlap(min[1], max[1], b[1], b[4])
+                        && ranges_overlap(min[2], max[2], b[2], b[5])
+                    {
+                        boxes.push(b);
+                    }
                 }
             }
         }
     }
-    cells
+    boxes
 }
 
 pub fn block_cell_intersects_player(player: &Player, cell: [i32; 3]) -> bool {
@@ -988,6 +1028,25 @@ mod tests {
         assert!(!block_cell_intersects_player(&p, [8, 12, 8]));
         // The supporting cell directly below only touches the feet plane.
         assert!(!block_cell_intersects_player(&p, [8, 9, 8]));
+    }
+
+    #[test]
+    fn cell_collision_reads_generated_shapes() {
+        let mut w = empty_world();
+        let find = |name: &str| {
+            let canonical = format!("minecraft:{name}");
+            (256..crate::block::BLOCK_COUNT)
+                .map(Block::from_id)
+                .find(|b| b.canonical_name() == canonical)
+                .unwrap_or_else(|| panic!("generated block {name} not found"))
+        };
+        let slab = find("acacia_slab");
+        assert!(w.set_block_state(2, 10, 2, slab, 0));
+        assert!(cell_has_collision(&w, [2, 10, 2]), "slab collides");
+        let torch = find("torch");
+        assert!(w.set_block_state(3, 10, 2, torch, 0));
+        assert!(!cell_has_collision(&w, [3, 10, 2]), "torch has no collision");
+        assert!(!cell_has_collision(&w, [4, 10, 2]), "air");
     }
 
     #[test]

@@ -1,4 +1,4 @@
-mod menu;
+﻿mod menu;
 mod net;
 mod render;
 
@@ -34,7 +34,10 @@ use voxel_skeleton::inventory::{
 use voxel_skeleton::mesher::{
     build_chunk_mesh_with_models_ao, dirty_chunks_for_edit, MeshData,
 };
-use voxel_skeleton::model::{resolve_block_model, ResolvedModel};
+use voxel_skeleton::model::{
+    resolve_block_model, resolve_block_model_variant, resolve_model_ref, BlockModelSet,
+    ResolvedModel,
+};
 use voxel_skeleton::player::{block_cell_intersects_player, InputState, Player};
 use voxel_skeleton::raycast::raycast;
 use voxel_skeleton::save::{
@@ -72,9 +75,9 @@ const REACH: f32 = 6.0;
 /// mouse motion uses [`mouse_sens_rad`] (vanilla formula, jar-audited).
 const MOUSE_SENSITIVITY: f32 = 0.0025;
 
-/// Vanilla mouse sensitivity (jar audit: `gfk` turnPlayer × `cgk` Entity.turn):
-/// sens = clamp(multiplier × 0.5, 0, 1); degrees per pixel =
-/// (sens·0.6+0.2)³ · 8 · 0.15. Multiplier 1.0 → 0.002618 rad/px.
+/// Vanilla mouse sensitivity (jar audit: `gfk` turnPlayer Ã— `cgk` Entity.turn):
+/// sens = clamp(multiplier Ã— 0.5, 0, 1); degrees per pixel =
+/// (sensÂ·0.6+0.2)Â³ Â· 8 Â· 0.15. Multiplier 1.0 â†’ 0.002618 rad/px.
 fn mouse_sens_rad(multiplier: f32) -> f32 {
     let sens = (multiplier * 0.5).clamp(0.0, 1.0);
     let deg = (sens * 0.6 + 0.2).powi(3) * 8.0 * 0.15;
@@ -89,7 +92,7 @@ const PANORAMA_SEED: u64 = EPHEMERAL_SEED;
 /// (now - fadeOutStart) / 1000.0`), revealing the title panorama.
 const BOOT_FADE_OUT_MS: u64 = 1000;
 const MESH_BATCH_PER_FRAME: usize = 8;
-const PITCH_LIMIT: f32 = std::f32::consts::FRAC_PI_2; // jar ±90° (beta.5.4)
+const PITCH_LIMIT: f32 = std::f32::consts::FRAC_PI_2; // jar Â±90Â° (beta.5.4)
 const NEAR: f32 = 0.1;
 const FAR: f32 = 1000.0;
 const MAX_DT: f32 = 0.05;
@@ -166,7 +169,7 @@ fn next_entity_preview(current: Option<EntityKind>) -> Option<EntityKind> {
 }
 
 /// Feet point for the static F6 preview: 3 blocks ahead of the player along
-/// the horizontal look direction (player yaw 0 = +Z), on the local ground —
+/// the horizontal look direction (player yaw 0 = +Z), on the local ground â€”
 /// the surface height of that column via `World::height_at` (the same column
 /// height spawn uses), so feet rest at `height + 1`.
 /// Feet point on the actual loaded chunk top (summon/egg spawns):
@@ -222,7 +225,7 @@ impl Perspective {
 /// Target third-person camera distance from the player's eye (blocks).
 const THIRD_PERSON_DISTANCE: f32 = 4.0;
 
-/// Exact Amanatides–Woo voxel traversal (same walk as the block
+/// Exact Amanatidesâ€“Woo voxel traversal (same walk as the block
 /// raycast): `Some(t)` = distance along the UNIT direction to the
 /// first solid block face (`Block::is_solid`, so glass/leaves shorten
 /// but water/air do not), `Some(0.0)` when the origin itself is solid,
@@ -297,7 +300,7 @@ fn camera_distance(world: &World, origin: [f32; 3], dir: [f32; 3], max_dist: f32
 }
 
 /// Jar `Camera.getMaxZoom` (26.x source): cast 8 rays from the eye
-/// offset by (±0.1, ±0.1, ±0.1) along `dir` (the direction from the
+/// offset by (Â±0.1, Â±0.1, Â±0.1) along `dir` (the direction from the
 /// eye toward the third-person camera), take the smallest distance
 /// from the eye CENTER to any hit point, clamped to `max_dist`. The
 /// offset rays keep the camera out of geometry that only clips a
@@ -337,7 +340,7 @@ fn jar_max_zoom(world: &World, eye: [f32; 3], dir: [f32; 3], max_dist: f32) -> f
 }
 
 /// View direction from yaw/pitch in this engine's convention (yaw 0 =
-/// +Z, pitch positive up) — identical to `Player::look_dir`, kept
+/// +Z, pitch positive up) â€” identical to `Player::look_dir`, kept
 /// local so the camera setup below reads like the jar's
 /// `setRotation(yRot, xRot)` formulations.
 fn look_dir_yaw_pitch(yaw: f32, pitch: f32) -> [f32; 3] {
@@ -354,11 +357,11 @@ fn look_dir_yaw_pitch(yaw: f32, pitch: f32) -> [f32; 3] {
 /// ([`jar_max_zoom`], the jar's 8-ray clip).
 ///
 /// Front (selfie) mode is the operator's requested variant
-/// (v0.35.1): the offset is HORIZONTAL at eye height — the yaw-only
+/// (v0.35.1): the offset is HORIZONTAL at eye height â€” the yaw-only
 /// forward direction, so the camera stays at head height in front of
 /// the player instead of diving along the pitch into the ground
 /// when looking down (the old mirrored-full-pitch offset ended up
-/// underground on slopes) — and the view is aimed from there at the
+/// underground on slopes) â€” and the view is aimed from there at the
 /// player's chest, so the model is framed front-and-centre at any
 /// pitch. No bob in any third-person mode.
 fn perspective_camera(
@@ -367,7 +370,7 @@ fn perspective_camera(
     perspective: Perspective,
     pt: f32,
 ) -> ([f32; 3], [f32; 3]) {
-    // Render-interpolated pose (beta.5.4): prev→cur lerp by tick
+    // Render-interpolated pose (beta.5.4): prevâ†’cur lerp by tick
     // fraction + smoothed eye height, like the jar camera.
     let mut eye = player.render_pos(pt);
     eye[1] += player.render_eye_height(pt);
@@ -414,7 +417,7 @@ fn perspective_camera(
 }
 
 /// Fills one rectangle of a skin image buffer (end-exclusive, clipped to
-/// the buffer) — the coarse-region painter for the fallback skin below.
+/// the buffer) â€” the coarse-region painter for the fallback skin below.
 fn fill_skin_rect(
     buf: &mut ImageBuffer<Rgba<u8>, Vec<u8>>,
     u0: u32,
@@ -430,7 +433,7 @@ fn fill_skin_rect(
     }
 }
 
-/// Procedural Steve-tinted 64x64 fallback skin (research §5 wide layout),
+/// Procedural Steve-tinted 64x64 fallback skin (research Â§5 wide layout),
 /// uploaded to the entity cache when neither the packs nor a loose
 /// `skin.png` provide a skin image: skin-tone base, brown hair on the
 /// head top/back/sides + hat layer, teal shirt torso/sleeves, blue pants
@@ -446,7 +449,7 @@ fn procedural_player_skin_image() -> DynamicImage {
     const EYE: [u8; 4] = [40, 30, 20, 255];
     let mut buf = ImageBuffer::from_pixel(64, 64, Rgba(SKIN));
     // Head footprint (0,0)-(32,16): hair top/back + upper sides, eyes on
-    // the front segment (8,8)-(16,16) at y=12 (research §5 evidence).
+    // the front segment (8,8)-(16,16) at y=12 (research Â§5 evidence).
     fill_skin_rect(&mut buf, 16, 0, 24, 8, HAIR); // top
     fill_skin_rect(&mut buf, 24, 8, 32, 16, HAIR); // back
     fill_skin_rect(&mut buf, 0, 8, 8, 12, HAIR); // left upper
@@ -470,9 +473,9 @@ fn procedural_player_skin_image() -> DynamicImage {
 }
 
 /// Whether a winning pack skin key denotes the slim player model
-/// (research §5): keys under the `slim/` folder are slim regardless of
+/// (research Â§5): keys under the `slim/` folder are slim regardless of
 /// the named skin, and alex-named keys are slim in any spelling (vanilla
-/// defaults: Steve = wide model, Alex = slim model — so a pack whose
+/// defaults: Steve = wide model, Alex = slim model â€” so a pack whose
 /// only winning skin is alex resolves slim). Wide steve (nested or
 /// flattened) stays wide. Only the *winning* key counts: priority order
 /// is unchanged, this just records which key won.
@@ -517,7 +520,7 @@ fn resolve_player_skin_image_from(
 }
 
 /// Bakes the emissive eyes layer over the base sheet for the species
-/// whose jar renderer draws one (enderman, phantom — beta.5.6): the
+/// whose jar renderer draws one (enderman, phantom â€” beta.5.6): the
 /// base textures carry only tiny white eye glints, the purple/cyan
 /// glow lives in `*_eyes.png`. Standard-over composite where the
 /// layer has alpha; returns the input unchanged for other kinds,
@@ -559,7 +562,7 @@ fn composite_eyes_layer(
 /// at boot and on resource-pack reload. The player skin additionally
 /// resolves through [`resolve_player_skin_image`] (pack skin keys ->
 /// `skin.png` file -> procedural Steve tint) and uploads under
-/// `EntityKind::PlayerWide` — the one texture-cache key for both player
+/// `EntityKind::PlayerWide` â€” the one texture-cache key for both player
 /// variants (slim changes only the CPU-built F5 geometry, see
 /// `entity::build_player_mesh`); the procedural fallback resolves wide.
 fn upload_entity_textures(
@@ -567,7 +570,7 @@ fn upload_entity_textures(
     pack_textures: &HashMap<String, DynamicImage>,
 ) -> (HashMap<(EntityKind, bool), (u32, u32)>, bool) {
     let mut sizes = HashMap::new();
-    // Beta.5.3: ALL modelled kinds — hostiles were never uploaded
+    // Beta.5.3: ALL modelled kinds â€” hostiles were never uploaded
     // (invisible mobs); jar key first, 26.x alias as fallback.
     for kind in EntityKind::ALL_KINDS {
         // Key 0 is the base skin; key 1 (sheep only) is the wool layer.
@@ -657,7 +660,7 @@ fn block_on<F: Future>(future: F) -> F::Output {
 fn spawn_position(world: &World) -> [f32; 3] {
     let sea = voxel_skeleton::world::SEA_LEVEL;
     // Phase 1 (beta.5.3): dry grass land with a clear 3x3 footprint,
-    // searching wider rings — the old radius-16 grass-only search
+    // searching wider rings â€” the old radius-16 grass-only search
     // fell back to open ocean on island seeds (spawn underwater,
     // drown before the first input).
     for radius in 0..=64_i32 {
@@ -688,7 +691,7 @@ fn spawn_position(world: &World) -> [f32; 3] {
             }
         }
     }
-    // Phase 2: any dry column — spawn at the first 2-high non-solid
+    // Phase 2: any dry column â€” spawn at the first 2-high non-solid
     // gap above its surface instead of in the ocean.
     for radius in 0..=64_i32 {
         for dz in -radius..=radius {
@@ -739,7 +742,7 @@ fn daylight_at(time_of_day: u32) -> f32 {
 /// Autosave toast visibility window after a successful save.
 const AUTOSAVE_TOAST_WINDOW: Duration = Duration::from_secs(2);
 
-/// Whether the "Salvando…" toast should show: only a successful save
+/// Whether the "Salvandoâ€¦" toast should show: only a successful save
 /// stamps `last_successful_save`, and only for
 /// [`AUTOSAVE_TOAST_WINDOW`] afterwards. `None` (never saved, or cleared
 /// on world load/switch) and future timestamps never show it. This is
@@ -849,8 +852,8 @@ fn effective_break_seconds(block: Block, held: Option<Item>) -> Option<f32> {
 
 /// Jar-audited mining (v0.27): divisor 100 unless the block needs no
 /// specific tool or the held item is harvest-correct (tier gate lives
-/// in `Item::is_correct_tool_for`); submerged mining ×0.2 speed and
-/// airborne mining ÷5 (`ddm` getDestroySpeed).
+/// in `Item::is_correct_tool_for`); submerged mining Ã—0.2 speed and
+/// airborne mining Ã·5 (`ddm` getDestroySpeed).
 fn effective_break_seconds_env(
     block: Block,
     held: Option<Item>,
@@ -921,7 +924,7 @@ fn next_rng(state: &mut u64) -> u64 {
 /// same oracle as `break_drops`, empty without it). Jar audit (v0.27):
 /// iron/copper/gold ores drop NO xp on break (smelt-only in vanilla);
 /// coal/redstone/lapis/diamond/emerald keep the documented fixed
-/// table (exact UniformInt ranges still UNVERIFIED — lambdas not yet
+/// table (exact UniformInt ranges still UNVERIFIED â€” lambdas not yet
 /// extracted, so no invented ranges).
 fn ore_break_xp(block: Block, held: Option<Item>) -> u32 {
     let xp = match block {
@@ -1049,7 +1052,7 @@ fn push_item_entity(
 /// Top face (world Y) of the highest solid block in the column at `pos`,
 /// scanning down from the higher of the previous and new centre cells.
 /// The swept start matters at terminal velocity: one step can travel
-/// `MAX_DT × 40 = 2.0` blocks, so scanning only from the new centre
+/// `MAX_DT Ã— 40 = 2.0` blocks, so scanning only from the new centre
 /// cell would skip a 1-block-thick platform entirely (the previous
 /// centre cell is still above its top). `None` when the swept column
 /// has no solid block (open shaft / void).
@@ -1071,7 +1074,7 @@ fn item_ground_top(world: &World, pos: [f32; 3], prev_y: f32) -> Option<f32> {
 /// when airborne, per-axis horizontal motion cancelled when the
 /// destination centre cell is solid (no step-up, no wall clipping at
 /// centre height), then landing/support from the swept column scan
-/// (previous→new centre cells — see [`item_ground_top`]). Grounded
+/// (previousâ†’new centre cells â€” see [`item_ground_top`]). Grounded
 /// entities lose horizontal speed exponentially.
 fn step_item_entity(world: &World, e: &mut ItemEntity, dt: f32) {
     let dt = dt.clamp(0.0, MAX_DT);
@@ -1248,7 +1251,7 @@ fn throw_stack(stack: ItemStack, player: &Player, items: &mut Vec<ItemEntity>) -
 /// through `decrement_selected`) and spawns it half a block ahead of the
 /// eye with [`ITEM_DROP_FORWARD_SPEED`] along the look direction plus a
 /// small upward toss. Both survival and creative drop this way (the
-/// stack always loses the unit — documented simplification for 0.11).
+/// stack always loses the unit â€” documented simplification for 0.11).
 /// Returns false (spawning nothing) on an empty/Air selected slot.
 fn drop_selected_item(
     inventory: &mut Inventory,
@@ -1500,15 +1503,15 @@ struct Mob {
     /// Counts down while dying (lying pose); the mob is removed at 0.
     death_timer: f32,
     age: f32,
-    /// Walk-animation position/speed (research §1 `WalkAnimationState`).
+    /// Walk-animation position/speed (research Â§1 `WalkAnimationState`).
     anim_pos: f32,
     anim_speed: f32,
     flap: f32,
     flap_speed: f32,
     /// Chicken `flapping` integrator (jar `Chicken.cA`): reset to 1
-    /// while airborne, decays ×0.9/tick; drives the flap phase rate.
+    /// while airborne, decays Ã—0.9/tick; drives the flap phase rate.
     flapping: f32,
-    /// Sheep graze countdown 0..=40 (research §4).
+    /// Sheep graze countdown 0..=40 (research Â§4).
     graze_tick: f32,
     on_ground: bool,
     /// Leftover fraction of a physics tick carried between frames (the
@@ -1517,7 +1520,7 @@ struct Mob {
     /// Hostile melee cooldown in seconds (0 = ready to hit).
     attack_cooldown: f32,
     /// Vanilla invulnerability window (seconds; 1.0 = 20 ticks) with
-    /// excess-only damage while >0.5 remains — mirrors Survival.
+    /// excess-only damage while >0.5 remains â€” mirrors Survival.
     invuln_time: f32,
     last_hurt: f32,
     /// Attack-swing countdown in seconds (0.3s = 6 ticks, jar DEFAULT
@@ -1552,7 +1555,7 @@ const MOB_DESPAWN_DIST: f32 = 64.0;
 const MOB_HURT_TIME: f32 = 0.5;
 /// Player status effects (v1.0.0-alpha.3): poison (floor at 1 hp,
 /// 1 dmg per 0.5s), wither (1 dmg/s, lethal) and slowness
-/// (×0.85^level movement). Timers are seconds remaining; application
+/// (Ã—0.85^level movement). Timers are seconds remaining; application
 /// refreshes to the longer duration (slowness keeps the higher level).
 #[derive(Clone, Copy, Debug, Default)]
 struct PlayerEffects {
@@ -1633,9 +1636,9 @@ impl PlayerEffects {
 /// Vanilla melee knockback strength (blocks/tick), decoded from the
 /// 1.21.11 jar: `hurtServer` passes `0.4f` (plus attacker
 /// attack-knockback, 0 here; resistance 0 for passive mobs), and
-/// `LivingEntity.knockback` applies it horizontally ×0.5 (the `ldc 2.0`
+/// `LivingEntity.knockback` applies it horizontally Ã—0.5 (the `ldc 2.0`
 /// divide) with the vertical result capped at 0.4 when grounded
-/// (`Math.min(0.4, …)`). Effective first hit: +0.2 horizontal, vy→0.4.
+/// (`Math.min(0.4, â€¦)`). Effective first hit: +0.2 horizontal, vyâ†’0.4.
 const MOB_KNOCKBACK: f32 = 0.4;
 const MOB_KNOCKBACK_UP: f32 = 0.4;
 /// Marker written in the block-light channel of hurt entities: the cutout
@@ -1645,7 +1648,7 @@ const MOB_KNOCKBACK_UP: f32 = 0.4;
 /// the Java overlay instead of snapping off.
 /// Death tip-over/removal window in seconds. Jar: `LivingEntity`
 /// DEATH_DURATION is 20 ticks (removal at deathTime>=20) and the
-/// renderer tip reaches 90° at deathTime≈13.5 ticks (see the tilt site).
+/// renderer tip reaches 90Â° at deathTimeâ‰ˆ13.5 ticks (see the tilt site).
 const MOB_DEATH_TIME: f32 = 1.0;
 const MOB_REACH: f32 = 3.5;
 /// Vanilla runs 20 ticks per second; the walk-animation state advances
@@ -1683,7 +1686,7 @@ const MOB_COLLIDE_EPS: f32 = 1e-3;
 /// frame from the entity's horizontal displacement `moved` (blocks):
 /// `target = min(blocks_per_tick * 4, 1)`, speed approaches it with the
 /// 0.4-per-tick blend, position integrates speed at 20 ticks/s
-/// (research §1). Shared by the mobs and the third-person player.
+/// (research Â§1). Shared by the mobs and the third-person player.
 fn step_walk_anim(anim_pos: &mut f32, anim_speed: &mut f32, moved: f32, dt: f32) {
     let dt = dt.clamp(0.0, MAX_DT);
     let lerp = 1.0 - 0.6f32.powf(dt * MOB_TICK_HZ); // 0.4/tick approach
@@ -1727,7 +1730,7 @@ fn mob_height(kind: EntityKind) -> f32 {
 /// CENTRE, `pos + height/2` floored, not its feet cell. Feet rest on a
 /// block top, so `floor(pos.y)` can land in the solid block under the
 /// entity (dark) whenever physics settles the feet a hair below the
-/// surface — the F4b "mobs render dark" bug. The centre is always in the
+/// surface â€” the F4b "mobs render dark" bug. The centre is always in the
 /// air the entity occupies. `height` is feet-to-top (see `mob_height`);
 /// the X/Z column stays the entity's own.
 fn entity_light_cell(pos: [f32; 3], height: f32) -> [i32; 3] {
@@ -2078,7 +2081,7 @@ fn mob_tick(world: &World, mob: &mut Mob) {
     mob.on_ground = false;
     mob_move_axis(world, mob, 1);
     // Vanilla order: move first, then gravity and drag. Chickens brake
-    // their fall (jar `Chicken.aiStep`: ×(1, 0.6, 1) while falling).
+    // their fall (jar `Chicken.aiStep`: Ã—(1, 0.6, 1) while falling).
     if mob.kind == EntityKind::Chicken && !mob.on_ground && mob.vel[1] < 0.0 {
         mob.vel[1] *= 0.6;
     }
@@ -2131,7 +2134,7 @@ struct Arrow {
     from_player: bool,
     stuck: bool,
     age: f32,
-    /// Vanilla base damage: hit damage = ceil(|vel| × this) (player
+    /// Vanilla base damage: hit damage = ceil(|vel| Ã— this) (player
     /// arrows 2.0; skeleton arrows from the mob formula at fire time).
     base_damage: f32,
     /// Status effect applied on a player hit: 0 none, 1 slowness
@@ -2152,7 +2155,7 @@ struct MobEvents {
 }
 
 /// Vanilla attack speed (attacks/second) per held item (jar audit:
-/// base 4.0; swords −2.4 → 1.6; pickaxes 1.2; axes wood/stone 0.8,
+/// base 4.0; swords âˆ’2.4 â†’ 1.6; pickaxes 1.2; axes wood/stone 0.8,
 /// iron 0.9). Damage values live in `Item::attack_damage`.
 fn attack_speed(item: Option<Item>) -> f32 {
     match item {
@@ -2245,7 +2248,7 @@ fn mob_kind_from_name(name: &str) -> Option<EntityKind> {
 
 /// `/summon` lookup: case-insensitive Debug names, optional
 /// `minecraft:` prefix and underscores ignored (`wither_skeleton`,
-/// `cave_spider`…).
+/// `cave_spider`â€¦).
 fn mob_kind_from_command(name: &str) -> Option<EntityKind> {
     let lowered = name.trim().to_lowercase();
     let stripped = lowered.strip_prefix("minecraft:").unwrap_or(&lowered);
@@ -2349,7 +2352,7 @@ fn step_arrows(
                         && a.pos[2] > m.pos[2] - hw
                         && a.pos[2] < m.pos[2] + hw
                     {
-                        // Jar audit: damage = ceil(speedAtHit × baseDamage).
+                        // Jar audit: damage = ceil(speedAtHit Ã— baseDamage).
                         let spd = (a.vel[0] * a.vel[0] + a.vel[1] * a.vel[1] + a.vel[2] * a.vel[2]).sqrt();
                         let dmg = (spd * a.base_damage).ceil().max(0.0);
                         let applied = mob_hurt(m, dmg);
@@ -2403,7 +2406,7 @@ fn step_arrows(
 }
 
 /// Per-frame mob simulation: state machine (idle/wander/graze/flee/follow),
-/// physics via [`step_mob`], walk-animation accumulation (research §1) and
+/// physics via [`step_mob`], walk-animation accumulation (research Â§1) and
 /// despawn. `holding_apple` tempts animals within 8 blocks (apple stands in
 /// for vanilla wheat until the item exists); `player_pos`/`player_yaw`
 /// drive following and look-at-head. Dying mobs just count their death
@@ -2440,7 +2443,7 @@ fn update_mobs(
             m.swing_timer = (m.swing_timer - dt).max(0.0);
         }
         if m.hold {
-            // Debug hold (VOXEL_SUMMON captures): age only — no AI,
+            // Debug hold (VOXEL_SUMMON captures): age only â€” no AI,
             // flight steering, burning or attacks.
             continue;
         }
@@ -2507,7 +2510,7 @@ fn update_mobs(
                         let d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
                         let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-3);
                         // Jar audit (skeletons): base damage =
-                        // power·2 + rand·ordinal·0.11 + 0.57425 (Normal
+                        // powerÂ·2 + randÂ·ordinalÂ·0.11 + 0.57425 (Normal
                         // ordinal 2; shot power ~1.0 at combat range).
                         // Other ranged kinds use flat approximations.
                         let roll = (next_rng(rng) >> 40) as f32 / (1u64 << 24) as f32;
@@ -2787,13 +2790,13 @@ fn update_mobs(
         }
         let moved = ((m.pos[0] - before[0]).powi(2) + (m.pos[2] - before[2]).powi(2)).sqrt();
 
-        // Walk animation (§1): target = min(dist_per_tick * 4, 1);
+        // Walk animation (Â§1): target = min(dist_per_tick * 4, 1);
         // position += speed per tick (same blend as the player).
         step_walk_anim(&mut m.anim_pos, &mut m.anim_speed, moved, dt);
 
         // Chicken wing flap (jar `Chicken.aiStep`, per tick): flapSpeed
-        // moves ±(4 or -1)*0.3 clamped 0..=1 (snaps to 1 airborne);
-        // `flapping` resets to 1 airborne then decays ×0.9/tick and
+        // moves Â±(4 or -1)*0.3 clamped 0..=1 (snaps to 1 airborne);
+        // `flapping` resets to 1 airborne then decays Ã—0.9/tick and
         // drives the phase: flap += flapping*2 per tick.
         if m.kind == EntityKind::Chicken {
             let ticks = dt * MOB_TICK_HZ;
@@ -2830,7 +2833,7 @@ fn update_mobs(
 
 /// Spawn attempt: keep up to [`MOB_CAP`] mobs alive in a ring around the
 /// player, on loaded open-sky surface cells of a biome that spawns the
-/// species (light ≥ 7, air at the feet, solid below).
+/// species (light â‰¥ 7, air at the feet, solid below).
 fn try_spawn_mob(
     world: &World,
     mobs: &[Mob],
@@ -2887,7 +2890,7 @@ fn try_spawn_mob(
 
 /// Weighted surface hostile pool per biome (duplicates = weights,
 /// v1.0.0-alpha.1 simplified vanilla spawn tables; dimension-bound
-/// kinds — ghast, blaze, piglins, guardians, shulkers, vex, ravager —
+/// kinds â€” ghast, blaze, piglins, guardians, shulkers, vex, ravager â€”
 /// join with their dimensions/structures, see docs/roadmap-1.0.md).
 fn hostile_surface_pool(biome: Biome) -> &'static [EntityKind] {
     use EntityKind::*;
@@ -3060,7 +3063,7 @@ fn try_spawn_underground(
 }
 
 /// Whether a mob of `kind` may spawn with feet at `(x, top, z)`: open-sky
-/// light ≥ [`MOB_SPAWN_MIN_LIGHT`] on the feet cell, air there, and head
+/// light â‰¥ [`MOB_SPAWN_MIN_LIGHT`] on the feet cell, air there, and head
 /// clearance for species taller than one block.
 fn mob_spawn_cell_ok(world: &World, kind: EntityKind, x: f32, top: f32, z: f32) -> bool {
     let (bx, by, bz) = (x.floor() as i32, top as i32, z.floor() as i32);
@@ -3120,7 +3123,7 @@ const HAND_SWING_TIME: f32 = 6.0 / 20.0;
 /// Item anchor in camera space (blocks): right 0.56, down 0.46, 0.72
 /// ahead. The jar's `applyItemArmTransform` anchor is (0.56, -0.52,
 /// -0.72); y sits a touch higher here so the now-unscaled jar display
-/// sizes (0.40 block / 0.68 flat, v0.35.1 — the old 0.42 calibration
+/// sizes (0.40 block / 0.68 flat, v0.35.1 â€” the old 0.42 calibration
 /// on top of them made held items read as tiny flat PNGs) keep the
 /// item's top edge in frame at the default FOV. The ARM uses its own
 /// jar-literal anchor (0.64, -0.6, -0.72) inside [`hand_arm_matrix`].
@@ -3202,14 +3205,14 @@ fn v_norm(a: [f32; 3]) -> [f32; 3] {
 /// First-person arm matrix for one hand (`side` +1 = right/main, -1 =
 /// left/offhand) at attack progress `t` (0 rest, 1 end). Maps the player
 /// model part space of the arm/sleeve boxes (px, Y down, pivot at the
-/// shoulder) into camera space with the jar's literal chain (research §8.1
+/// shoulder) into camera space with the jar's literal chain (research Â§8.1
 /// `renderPlayerArm`, [jar-constants]):
 ///
 /// ```text
-/// translate(0.64 - 0.3·sin(√t·π), 0.4·sin(√t·2π) - 0.6, -0.72 - 0.4·sin(t·π))
-/// rotateY(45°); rotateY(70°·sin(√t·π)); rotateZ(-20°·sin(t²·π))
+/// translate(0.64 - 0.3Â·sin(âˆštÂ·Ï€), 0.4Â·sin(âˆštÂ·2Ï€) - 0.6, -0.72 - 0.4Â·sin(tÂ·Ï€))
+/// rotateY(45Â°); rotateY(70Â°Â·sin(âˆštÂ·Ï€)); rotateZ(-20Â°Â·sin(tÂ²Â·Ï€))
 /// [mesh space 1/16 scale]
-/// translate(-1.0, 3.6, 3.5); rotateZ(120°); rotateX(200°); rotateY(-135°)
+/// translate(-1.0, 3.6, 3.5); rotateZ(120Â°); rotateX(200Â°); rotateY(-135Â°)
 /// translate(5.6, 0, 0)
 /// ```
 ///
@@ -3238,13 +3241,13 @@ fn hand_arm_matrix(side: f32, t: f32) -> Mat4 {
     ])
 }
 
-/// First-person held-item matrix: the §8.1 item anchor plus the §6.3
-/// `applyItemArmAttackTransform` swing *delta* on top of the §8.1 base
-/// `rotateY(45°)` pose the display transform is applied inside; at
+/// First-person held-item matrix: the Â§8.1 item anchor plus the Â§6.3
+/// `applyItemArmAttackTransform` swing *delta* on top of the Â§8.1 base
+/// `rotateY(45Â°)` pose the display transform is applied inside; at
 /// rest this is the anchor plus the base yaw, ready for the display.
 /// Jar `applyItemArmAttackTransform` (`hof.a(fzm,chb,float)`) ends with
-/// `rotateY(side*-45°)` cancelling the preswing yaw after the swing
-/// rotations — at rest (`t=0`) the pair nets to identity, matching
+/// `rotateY(side*-45Â°)` cancelling the preswing yaw after the swing
+/// rotations â€” at rest (`t=0`) the pair nets to identity, matching
 /// vanilla (no preswing yaw outside a swing).
 fn hand_item_matrix(side: f32, t: f32) -> Mat4 {
     let t = t.clamp(0.0, 1.0);
@@ -3269,7 +3272,7 @@ fn hand_item_matrix(side: f32, t: f32) -> Mat4 {
 /// `remaining` is the fraction of the use duration left (1 at the
 /// first bite, 0 at completion), `elapsed_ticks` the ticks spent
 /// eating. The jiggle amplitude `1-remaining^27` pulls the item to
-/// the mouth; an extra `|sin(elapsed/4·π)|*0.1` bob rides on Y while
+/// the mouth; an extra `|sin(elapsed/4Â·Ï€)|*0.1` bob rides on Y while
 /// remaining < 0.8. Applied before the anchor translate.
 fn hand_eat_matrix(side: f32, remaining: f32, elapsed_ticks: f32) -> Mat4 {
     let deg = f32::to_radians;
@@ -3291,7 +3294,7 @@ fn hand_eat_matrix(side: f32, remaining: f32, elapsed_ticks: f32) -> Mat4 {
 
 /// Bow-draw transform (jar `renderArmWithItem` BOW use case): fixed
 /// draw pose plus charge pull (`charge` is the vanilla power curve
-/// `(x²+2x)/3` clamped, `x` = charge ticks/20) and shake.
+/// `(xÂ²+2x)/3` clamped, `x` = charge ticks/20) and shake.
 fn hand_bow_matrix(side: f32, charge_seconds: f32) -> Mat4 {
     let deg = f32::to_radians;
     let ticks = charge_seconds.max(0.0) * 20.0;
@@ -3309,7 +3312,7 @@ fn hand_bow_matrix(side: f32, charge_seconds: f32) -> Mat4 {
         mat_rot_z(side * deg(-9.785)),
         mat_translate(0.0, shake_y, 0.0),
         mat_translate(0.0, 0.0, charge * 0.04),
-        // Z-only stretch (jar scale(1, 1, 1+0.2·charge)).
+        // Z-only stretch (jar scale(1, 1, 1+0.2Â·charge)).
         {
             let mut m = mat_identity();
             m[2][2] = 1.0 + charge * 0.2;
@@ -3319,7 +3322,7 @@ fn hand_bow_matrix(side: f32, charge_seconds: f32) -> Mat4 {
     ])
 }
 
-/// Block display transform, first person (§8.2 block table): rotation
+/// Block display transform, first person (Â§8.2 block table): rotation
 /// `[0, 45, 0]` right / `[0, 225, 0]` left, no translation, scale
 /// 0.40 (jar `block/block.json` firstperson entries, verified in the
 /// 26.x jar assets).
@@ -3331,12 +3334,12 @@ fn hand_block_display(side: f32) -> Mat4 {
     ])
 }
 
-/// Flat-item display transform, first person (§8.2): generated items
-/// `[0, -90, 25]°` / translate `[1.13, 3.2, 1.13]` px / scale
+/// Flat-item display transform, first person (Â§8.2): generated items
+/// `[0, -90, 25]Â°` / translate `[1.13, 3.2, 1.13]` px / scale
 /// 0.68 (jar `item/generated.json` + `item/handheld.json`
 /// firstperson entries, verified in the 26.x jar assets; the left
 /// hand falls back to the right entry for generated items, handheld
-/// tools mirror the left-hand row `[0, 90, -25]°`).
+/// tools mirror the left-hand row `[0, 90, -25]Â°`).
 fn hand_flat_display(side: f32, is_tool: bool) -> Mat4 {
     let yaw: f32 = if side > 0.0 || !is_tool { -90.0 } else { 90.0 };
     let roll: f32 = if side > 0.0 || !is_tool { 25.0 } else { -25.0 };
@@ -3349,7 +3352,7 @@ fn hand_flat_display(side: f32, is_tool: bool) -> Mat4 {
 }
 
 /// Camera basis at the eye as a matrix: camera space (x right, y up,
-/// z toward the eye) → world space.
+/// z toward the eye) â†’ world space.
 fn camera_to_world(eye: [f32; 3], right: [f32; 3], up: [f32; 3], back: [f32; 3]) -> Mat4 {
     [
         [right[0], up[0], back[0], eye[0]],
@@ -3435,7 +3438,7 @@ struct RemotePose {
     crouch: f32,
     swim: f32,
     age: f32,
-    /// Interpolation (v0.32): render pos/yaw ease prev→target over the
+    /// Interpolation (v0.32): render pos/yaw ease prevâ†’target over the
     /// 100 ms packet interval instead of stepping packet-to-packet.
     prev_pos: [f32; 3],
     render_pos: [f32; 3],
@@ -3592,7 +3595,7 @@ fn normalize_lan_addr(s: &str) -> String {
 
 /// v0.25 power read: a cell is powered when any of its 6 neighbours is
 /// an active source (lever on, redstone torch, pressed button). This is
-/// the whole wiring model this slice — no dust/run propagation yet.
+/// the whole wiring model this slice â€” no dust/run propagation yet.
 fn cell_powered(world: &World, x: i32, y: i32, z: i32) -> bool {
     for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
         let (nx, ny, nz) = (x + dx, y + dy, z + dz);
@@ -3708,9 +3711,9 @@ fn resolve_give_item(name: &str) -> Option<Item> {
     Item::from_canonical_name(&format!("minecraft:{n}"))
 }
 
-/// One vanilla `LivingEntity.tickHeadTurn` step (degrees, §2.2):
+/// One vanilla `LivingEntity.tickHeadTurn` step (degrees, Â§2.2):
 /// `body += wrap(head-body) * 0.3`, then drag the body so the remaining
-/// relative yaw never exceeds the ±50° head limit.
+/// relative yaw never exceeds the Â±50Â° head limit.
 fn tick_head_turn(body_deg: f32, head_deg: f32) -> f32 {
     let wrap = |d: f32| (d + 180.0).rem_euclid(360.0) - 180.0;
     let mut body = body_deg + wrap(head_deg - body_deg) * 0.3;
@@ -3722,8 +3725,8 @@ fn tick_head_turn(body_deg: f32, head_deg: f32) -> f32 {
     body
 }
 
-/// Relative head yaw for the third-person player model (§2.2): the head may
-/// deviate from the body by at most ±50° (blocking ±15° is not modelled).
+/// Relative head yaw for the third-person player model (Â§2.2): the head may
+/// deviate from the body by at most Â±50Â° (blocking Â±15Â° is not modelled).
 /// The body follows the look yaw in this game, so the normal input pair is
 /// equal and the result is 0; the wrap + clamp only matter if the body ever
 /// lags behind the look.
@@ -3752,11 +3755,11 @@ fn engine_yaw_matrix(yaw_deg: f32) -> Mat4 {
 /// World matrix for one part of the third-person player model: maps part
 /// space (model px, Y down, part pivot at the origin) into world space with
 /// exactly the transform `entity::build_player_mesh_posed` uses (pose
-/// rotation X→Y→Z about the pivot, model→engine `(x, 24−y, −z)/16`, body
+/// rotation Xâ†’Yâ†’Z about the pivot, modelâ†’engine `(x, 24âˆ’y, âˆ’z)/16`, body
 /// yaw, then the feet position), plus a part-space `offset` (the crouch
 /// translations).
 /// Held item a mob displays in its right hand (beta.5.6): jar species
-/// gear — skeleton-family bows, wither-skeleton stone sword,
+/// gear â€” skeleton-family bows, wither-skeleton stone sword,
 /// vindicator iron axe, pillager bow (crossbow stand-in; no crossbow
 /// item exists yet), zombie-family iron swords.
 fn mob_held_item(kind: EntityKind) -> Option<Item> {
@@ -3920,7 +3923,7 @@ fn clone_atlas(atlas: &voxel_skeleton::texture::AtlasImage) -> voxel_skeleton::t
 /// `builtin/generated` cuboids: the sprite's opaque texels greedy-
 /// meshed into maximal rectangles, each a 1-texel-thick box with the
 /// sprite rect front/back and edge texels around the rim (jar
-/// `ItemModelGenerator` mechanism; beta.5.6 rework — per-texel
+/// `ItemModelGenerator` mechanism; beta.5.6 rework â€” per-texel
 /// extrusion smeared the texture, a single slab showed only two
 /// floating planes). Without an atlas (or for a fully transparent
 /// tile) it falls back to the single quad.
@@ -3986,7 +3989,7 @@ fn push_flat_item(
     };
     // Vanilla `builtin/generated` cuboids (beta.5.6 rework): the jar's
     // ItemModelGenerator greedy-meshes the sprite's opaque texels into
-    // maximal rectangles, each a 1-texel-thick cuboid — the chunky 3D
+    // maximal rectangles, each a 1-texel-thick cuboid â€” the chunky 3D
     // look of held tools. (Earlier per-texel extrusion smeared the
     // sprite and showed its hollow interior; a single full-sprite slab
     // showed only front/back planes with transparent rims.)
@@ -4031,7 +4034,7 @@ fn push_flat_item(
                 [[x1, y1, -half_d], [x0, y1, -half_d], [x0, y0, -half_d], [x1, y0, -half_d]],
                 [[tu1, tv0], [tu0, tv0], [tu0, tv1], [tu1, tv1]],
                 0.8,
-            ); // back (−Z, mirrored)
+            ); // back (âˆ’Z, mirrored)
             // Rim walls sampling the cuboid's edge texels.
             let eu = 0.5 / 16.0;
             let lu = tu0 + eu * (u1 - u0);
@@ -4092,7 +4095,7 @@ fn scale_vertices_about_axes(
 
 /// Left-click on a slot/craft cell with a cursor stack, vanilla
 /// Vanilla shift-click quick-move (v0.35.3): move as much of
-/// `source` as fits into `dest` — merge into same-item stacks first
+/// `source` as fits into `dest` â€” merge into same-item stacks first
 /// (in order), then the first empty slot. Tools (durability-
 /// carrying) move whole into the first empty slot. Returns true
 /// when anything moved.
@@ -4244,7 +4247,7 @@ fn cursor_right_click(cursor: &mut Option<ItemStack>, target: &mut Option<ItemSt
 /// semantics for every slot, hotbar included): left-click picks up /
 /// merges / swaps through [`cursor_left_click`], right-click through
 /// [`cursor_right_click`]. There is no click-to-select-hotbar in
-/// vanilla either — the held slot changes with the number keys and
+/// vanilla either â€” the held slot changes with the number keys and
 /// the scroll wheel (the v0.35.1 fix: LMB on a hotbar stack used to
 /// only "select" it, so the item could never be picked up by LMB).
 fn inventory_slot_click(
@@ -4354,7 +4357,7 @@ fn drop_cursor_item(
 /// inventory: stackable items merge via `add_item`; tools and
 /// durability-carrying stacks keep their exact durability in the first
 /// empty slot. Returns the leftover stack still homeless (`None` when
-/// everything fit) — callers keep it in the cursor/grid cell so it never
+/// everything fit) â€” callers keep it in the cursor/grid cell so it never
 /// vanishes.
 fn return_stack_to_inventory(inventory: &mut Inventory, stack: ItemStack) -> Option<ItemStack> {
     if !stack.item.is_tool() && stack.durability.is_none() {
@@ -4595,7 +4598,7 @@ fn build_pack_infos(disabled: &[String], order: &[String]) -> Vec<PackInfo> {
 }
 
 /// The packs the atlas/texture load consumed, filtered and ordered by the
-/// pack options — the same list `load_pack_models` must read so models
+/// pack options â€” the same list `load_pack_models` must read so models
 /// and textures come from the same pack set.
 fn filtered_resource_packs(disabled: &[String], order: &[String]) -> Vec<PathBuf> {
     order_and_filter_packs(discover_resourcepacks(), disabled, order)
@@ -4604,25 +4607,53 @@ fn filtered_resource_packs(disabled: &[String], order: &[String]) -> Vec<PathBuf
 /// Resolves pack block models for every `Block` variant (ids 0..=24):
 /// loads `(models, blockstates)` from `packs`, looks each block up by its
 /// canonical name minus the `minecraft:` namespace, and keeps every
-/// `Some` resolution (water resolves to empty elements — the mesher
+/// `Some` resolution (water resolves to empty elements â€” the mesher
 /// falls back for those). Blocks without a resolvable model stay absent
 /// and mesh through `model::fallback_elements`.
-fn build_block_models(packs: &[PathBuf]) -> HashMap<Block, ResolvedModel> {
+fn build_block_models(packs: &[PathBuf]) -> BlockModelSet {
     let (models, blockstates) = load_pack_models(packs);
-    let mut resolved = HashMap::new();
+    let mut set = BlockModelSet::default();
     for id in 0..voxel_skeleton::block::BLOCK_COUNT {
         let block = Block::from_id(id);
         let canonical = block.canonical_name();
         let key = canonical.strip_prefix("minecraft:").unwrap_or(canonical);
-        if let Some(model) = resolve_block_model(
-            blockstates.get(key).map(|s| s.as_str()),
-            &models,
-            block,
-        ) {
-            resolved.insert(block, model);
+        let bs = blockstates.get(key).map(|s| s.as_str());
+        if let Some(model) = resolve_block_model(bs, &models, block) {
+            set.base.insert(block, model);
+        }
+        // v1.1.4: generated state tables -> per-state variant models or
+        // multipart part lists (generated blocks carry their own table;
+        // hand-written blocks keep the encoded-props pick above).
+        let Some(table) = voxel_skeleton::blockstate::gen_table(block) else {
+            continue;
+        };
+        let count = table.state_count;
+        if !table.parts.is_empty() {
+            for state in 0..count {
+                let refs = voxel_skeleton::blockstate::state_part_refs(block, state as u8);
+                let parts: Vec<ResolvedModel> = refs
+                    .iter()
+                    .filter_map(|r| resolve_model_ref(r.model, &models, r.x as u32, r.y as u32))
+                    .filter(|m| !m.elements.is_empty())
+                    .collect();
+                set.parts.insert((block, state as u8), parts);
+            }
+        } else {
+            for state in 1..count {
+                let Some(variant_key) =
+                    voxel_skeleton::blockstate::state_key(block, state as u8)
+                else {
+                    continue;
+                };
+                if let Some(model) =
+                    resolve_block_model_variant(bs, &models, &variant_key)
+                {
+                    set.states.insert((block, state as u8), model);
+                }
+            }
         }
     }
-    resolved
+    set
 }
 
 /// Opens the first existing `resourcepacks` directory (`<exe_dir>/resourcepacks`
@@ -4688,7 +4719,7 @@ fn load_world_from(dir: &Path, seed_override: Option<u64>, load_radius: i32) -> 
 /// persisted): seed [`EPHEMERAL_SEED`] with the spawn area generated.
 fn ephemeral_loaded(load_radius: i32) -> LoadedWorld {
     let mut world = World::new(PANORAMA_SEED);
-    // Beta.5.2: synchronous boot area capped — streaming fills the
+    // Beta.5.2: synchronous boot area capped â€” streaming fills the
     // render radius in the background (a full-radius synchronous
     // generate froze the first frame for minutes on slow CPUs).
     world.ensure_area(0, 0, load_radius.min(3));
@@ -4862,7 +4893,7 @@ fn load_world_from_inner(
                 )
             } else {
                 // Beta.5.3: terrain under a saved position can
-                // differ now (regenerated worlds) — never restore
+                // differ now (regenerated worlds) â€” never restore
                 // the player inside solid rock or fully submerged
                 // (the "losing HP from absolutely nothing" report:
                 // drowning at load on a now-ocean spawn).
@@ -4961,7 +4992,7 @@ fn paths_equal(a: &Path, b: &Path) -> bool {
 }
 
 /// Whether `dir` lives strictly under `root` (canonicalized when possible,
-/// lexical fallback) — the delete-world safety gate.
+/// lexical fallback) â€” the delete-world safety gate.
 fn is_path_under_root(root: &Path, dir: &Path) -> bool {
     let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
     let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
@@ -4996,7 +5027,7 @@ fn normalize(v: [f32; 3]) -> [f32; 3] {
     }
 }
 
-/// Row-major 4×4 multiply: `out = a * b`.
+/// Row-major 4Ã—4 multiply: `out = a * b`.
 fn mat_mul(a: [[f32; 4]; 4], b: [[f32; 4]; 4]) -> [[f32; 4]; 4] {
     let mut out = [[0.0f32; 4]; 4];
     for i in 0..4 {
@@ -5008,8 +5039,8 @@ fn mat_mul(a: [[f32; 4]; 4], b: [[f32; 4]; 4]) -> [[f32; 4]; 4] {
 }
 
 /// Perspective view-projection matching the `Player` basis: forward is
-/// `look_dir`, right = normalize(cross(forward, up)) — the same right
-/// vector `player.rs` uses for movement — back = -forward, and the camera
+/// `look_dir`, right = normalize(cross(forward, up)) â€” the same right
+/// vector `player.rs` uses for movement â€” back = -forward, and the camera
 /// up is cross(back, right). Right-handed look-at (view space looks down
 /// -Z), perspective with vertical fov `fov_y_deg` (the configured base,
 /// sprinting = base + 10 capped at 110, interpolated by the caller),
@@ -5136,7 +5167,7 @@ fn boot_fade_out_alpha(elapsed_ms: u64) -> f32 {
 }
 
 /// Panorama gate (v0.35): the splash may only dismiss when the worker
-/// has actually enumerated chunks (`required > 0` — the old
+/// has actually enumerated chunks (`required > 0` â€” the old
 /// `meshed >= required` check passed trivially at 0/0 before the first
 /// batch ran), every loaded chunk in range has a mesh, AND at least
 /// one frame with the completed panorama has been presented behind
@@ -5181,7 +5212,7 @@ struct App {
     time_accumulator: f32,
     fov_base: f32,
     fov_current: f32,
-    /// Vanilla FOV modifier (jar audit: sprint ×1.15 target, fly ×1.1,
+    /// Vanilla FOV modifier (jar audit: sprint Ã—1.15 target, fly Ã—1.1,
     /// per-tick halving approach, clamped 0.1..=1.5).
     fov_modifier: f32,
     captured: bool,
@@ -5237,7 +5268,7 @@ struct App {
     /// Block models resolved from the filtered packs at boot and rebuilt
     /// on `ResourcePacksChanged`; empty until the first renderer boot
     /// fills it (meshing then falls back to cube shapes).
-    block_models: HashMap<Block, ResolvedModel>,
+    block_models: BlockModelSet,
     /// Item-space quads (held/dropped/third-person) for every block,
     /// derived from `block_models` when they carry elements and from
     /// `model::fallback_elements` otherwise. Rebuilt with `block_models`.
@@ -5286,7 +5317,7 @@ struct App {
     /// F5 camera perspective (session-ephemeral, never saved).
     perspective: Perspective,
     /// Walk-animation position/speed of the player's own movement, the
-    /// same `WalkAnimationState` blend the mobs use (research §1): drives
+    /// same `WalkAnimationState` blend the mobs use (research Â§1): drives
     /// the third-person player pose (limb swing) in F5.
     player_anim_pos: f32,
     player_anim_speed: f32,
@@ -5345,7 +5376,7 @@ struct App {
     /// Live repeater registry (v0.29): positions + pending switches.
     repeater_cells: std::collections::HashSet<(i32, i32, i32)>,
     repeater_pending: std::collections::HashMap<(i32, i32, i32), (bool, Instant)>,
-    /// Swim pose blend 0..1 (jar `updateSwimAmount`: ±0.09/tick).
+    /// Swim pose blend 0..1 (jar `updateSwimAmount`: Â±0.09/tick).
     swim_amount: f32,
     /// LAN discovery (v0.31): announcer alive flag + player count,
     /// scan results channel and found servers for the MP screen.
@@ -5392,7 +5423,7 @@ struct App {
     bow_charging: bool,
     bow_charge: f32,
     /// Lagged body yaw (degrees, player-yaw convention) for the
-    /// third-person model: chases the look yaw per §2.2. `None` until the
+    /// third-person model: chases the look yaw per Â§2.2. `None` until the
     /// first world tick (snaps to the look yaw then).
     body_yaw_deg: Option<f32>,
     body_tick_acc: f32,
@@ -5487,7 +5518,7 @@ impl App {
             options,
             options_path,
             pack_infos,
-            block_models: HashMap::new(),
+            block_models: BlockModelSet::default(),
             item_quads: HashMap::new(),
             start_at_title: !env_present,
             quit_requested: false,
@@ -5656,7 +5687,7 @@ impl App {
     }
 
     /// Vanilla chest opening rule: a chest cannot be opened when the
-    /// block above it occludes (full opaque cube or another chest) —
+    /// block above it occludes (full opaque cube or another chest) â€”
     /// `ChestBlock` checks `canOcclude` on the cell above and refuses
     /// the GUI. Returns whether the screen opened.
     fn can_open_chest(&self, pos: (i32, i32, i32)) -> bool {
@@ -5692,7 +5723,7 @@ impl App {
 
     /// Returns the cursor stack and any craft-grid leftovers to the
     /// inventory. Whatever still does not fit stays exactly where it was
-    /// (cursor cell / grid cell) and reappears on the next open — it
+    /// (cursor cell / grid cell) and reappears on the next open â€” it
     /// never vanishes.
     fn return_cursor_and_grid(&mut self) {
         if let Some(stack) = self.cursor_stack.take() {
@@ -5779,8 +5810,8 @@ impl App {
 
     /// Spawn API for dropped items (mob drops in T3, and any future
     /// world spawner): spawns `count` of `item` (clamped to 1..=64;
-    /// tools always 1 at full durability) at `pos` — the entity centre
-    /// (not feet) — with velocity `vel` (blocks/s). Returns false only
+    /// tools always 1 at full durability) at `pos` â€” the entity centre
+    /// (not feet) â€” with velocity `vel` (blocks/s). Returns false only
     /// for `Block(Air)`.
     // Consumed by the mob task (T3) drops; unused until that lands.
     #[allow(dead_code)]
@@ -5955,7 +5986,7 @@ impl App {
         }
     }
 
-    /// Flint and steel (beta.5.4): click a face to ignite it —
+    /// Flint and steel (beta.5.4): click a face to ignite it â€”
     /// fire on the adjacent air cell, or detonate aimed TNT.
     /// Wear is charged like vanilla (1 per use, 64 uses total).
     fn use_flint_and_steel(&mut self) {
@@ -6101,9 +6132,9 @@ impl App {
             .sqrt()
         };
         // Jar-audit explosion (creeper radius 3): impact =
-        // (1 − dist/2R)·exposure; damage = ((impact²+impact)/2)·7·2R+1
-        // (point-blank exposure 1 → 43). Exposure approximated by a
-        // centre-to-target segment sample (blocked → 0.25).
+        // (1 âˆ’ dist/2R)Â·exposure; damage = ((impactÂ²+impact)/2)Â·7Â·2R+1
+        // (point-blank exposure 1 â†’ 43). Exposure approximated by a
+        // centre-to-target segment sample (blocked â†’ 0.25).
         let radius = 3.0f32;
         let exposure_of = |target: [f32; 3]| -> f32 {
             let steps = 12;
@@ -6214,7 +6245,7 @@ impl App {
     /// Releases a charged bow shot (survival consumes one arrow).
     fn fire_player_arrow(&mut self) {
         // Jar audit bow power: f = chargeTicks/20 (our bow_charge is
-        // already that fraction at 1.0/s), power = min((f²+2f)/3, 1);
+        // already that fraction at 1.0/s), power = min((fÂ²+2f)/3, 1);
         // a shot under 0.1 power fizzles WITHOUT consuming the arrow.
         let f = self.bow_charge.clamp(0.0, 1.0);
         let power = ((f * f + 2.0 * f) / 3.0).min(1.0);
@@ -6332,7 +6363,7 @@ impl App {
     }
 
     fn tick_mobs(&mut self, dt: f32) {
-        // v0.33 LAN client: mobs are host-synced mirrors — no local
+        // v0.33 LAN client: mobs are host-synced mirrors â€” no local
         // simulation or spawning; only death-tip countdown, arrow
         // flight (spawns synced from the host), and hit reports back.
         if self.is_lan_client {
@@ -6636,7 +6667,7 @@ impl App {
     /// flee). A killing hit starts the death timer (tip-over); the drop
     /// table is empty until the item atlas grows (see the 0.11 ledger).
     /// Remote-player AABB under the crosshair (PvP aim): returns the
-    /// attacker→victim horizontal delta + length when in reach.
+    /// attackerâ†’victim horizontal delta + length when in reach.
     fn aim_remote_player(&self) -> Option<(f32, f32, f32)> {
         let rp = self.remote_player.as_ref()?;
         let eye = self.player.eye_pos();
@@ -6668,8 +6699,8 @@ impl App {
         let creative = self.game_mode == GameMode::Creative;
         let held = self.inventory.selected_stack().map(|s| s.item);
         let base_damage = held.map(|it| it.attack_damage()).unwrap_or(1.0);
-        // Jar audit attack-strength ticker: scale ramps 0→1 over
-        // 20/attackSpeed ticks; damage ×(0.2+0.8·scale²), crit ×1.5
+        // Jar audit attack-strength ticker: scale ramps 0â†’1 over
+        // 20/attackSpeed ticks; damage Ã—(0.2+0.8Â·scaleÂ²), crit Ã—1.5
         // when fully charged and falling.
         let delay_ticks = 20.0 / attack_speed(held);
         let ticker_ticks = self
@@ -6686,7 +6717,7 @@ impl App {
         let sprint_hit = scale > 0.9 && self.player.sprinting;
         let strength = 0.4 + if sprint_hit { 0.5 } else { 0.0 };
         let Some(i) = self.aim_mob() else {
-            // v0.31 PvP: no mob under the crosshair — hit the remote
+            // v0.31 PvP: no mob under the crosshair â€” hit the remote
             // player instead (victim applies damage on receipt).
             if let Some((rdx, rdz, rlen)) = self.aim_remote_player() {
                 self.last_attack_at = Some(Instant::now());
@@ -6742,7 +6773,7 @@ impl App {
         }
         drop(mob);
         if landed_hit && sprint_hit {
-            // Sprint-hit pushes the attacker back (×0.6 horizontal).
+            // Sprint-hit pushes the attacker back (Ã—0.6 horizontal).
             self.player.vel[0] *= 0.6;
             self.player.vel[2] *= 0.6;
         }
@@ -6994,7 +7025,7 @@ impl App {
         self.allow_cheats = loaded.allow_cheats;
         self.current_world_dir = Some(dir.to_path_buf());
         // v0.35.2 (LAN re-audit N1): centre the Loading gate on the
-        // RESTORED player chunk, not spawn — a returning player far
+        // RESTORED player chunk, not spawn â€” a returning player far
         // from spawn had required==0 forever (spawn area evicted by
         // player-centred streaming) and soft-locked on Loading.
         self.loading_center = Some(player_chunk(self.player.pos));
@@ -7143,7 +7174,7 @@ impl App {
         self.atlas_image = Some(clone_atlas(&atlas));
         let packs = filtered_resource_packs(&disabled, &order);
         self.block_models = build_block_models(&packs);
-        self.item_quads = build_item_quads(&self.block_models);
+        self.item_quads = build_item_quads(&self.block_models.base);
         let device = self.device.clone();
         let queue = self.queue.clone();
         if let (Some(renderer), Some(device), Some(queue)) =
@@ -7177,15 +7208,15 @@ impl App {
             menu.set_title_strings(load_pack_lang(&packs));
             menu.set_hud_sprites(hud_sprites);
             menu.set_container_sprites(container_sprites);
-            menu.set_block_models(self.block_models.clone());
+            menu.set_block_models(self.block_models.base.clone());
             menu.set_skin(skin);
             menu.set_skin_slim(self.player_skin_slim);
         }
         // Drain any pending relight before remeshing with the new model
         // map, so vertices sample converged light. The affected list
         // needs no separate pass here: the loop below remeshes every
-        // loaded chunk that already has a mesh — a superset of the
-        // light-affected chunks — with the fresh values.
+        // loaded chunk that already has a mesh â€” a superset of the
+        // light-affected chunks â€” with the fresh values.
         let _affected = self.world.apply_light_dirty_affected();
         // Remesh every loaded chunk that already has a mesh in memory so
         // the new model map applies without a restart.
@@ -7355,7 +7386,7 @@ impl App {
         let pt = self.options.lang == menu::Lang::Pt;
         self.chat_sys(
             if pt {
-                "Sem permissão (ative as trapaças ou use o criativo)."
+                "Sem permissÃ£o (ative as trapaÃ§as ou use o criativo)."
             } else {
                 "No permission (enable cheats or use creative)."
             }
@@ -7394,7 +7425,7 @@ impl App {
             "help" => {
                 for line in [
                     if pt {
-                        "/gamemode <sobrevivência|criativo>"
+                        "/gamemode <sobrevivÃªncia|criativo>"
                     } else {
                         "/gamemode <survival|creative>"
                     },
@@ -7420,11 +7451,11 @@ impl App {
                             if pt { "Modo: Criativo" } else { "Game mode: Creative" }.to_string(),
                         );
                     }
-                    "survival" | "sobrevivência" | "sobrevivencia" => {
+                    "survival" | "sobrevivÃªncia" | "sobrevivencia" => {
                         self.game_mode = GameMode::Survival;
                         self.chat_sys(
                             if pt {
-                                "Modo: Sobrevivência"
+                                "Modo: SobrevivÃªncia"
                             } else {
                                 "Game mode: Survival"
                             }
@@ -7433,7 +7464,7 @@ impl App {
                     }
                     _ => self.chat_sys(
                         if pt {
-                            "Uso: /gamemode <sobrevivência|criativo>"
+                            "Uso: /gamemode <sobrevivÃªncia|criativo>"
                         } else {
                             "Usage: /gamemode <survival|creative>"
                         }
@@ -7566,7 +7597,7 @@ impl App {
                             self.chat_sys(format!("+{count} {}", item.canonical_name()));
                         } else {
                             self.chat_sys(format!(
-                                "+{} {} ({} sem espaço)",
+                                "+{} {} ({} sem espaÃ§o)",
                                 count - leftover,
                                 item.canonical_name(),
                                 leftover
@@ -7589,7 +7620,7 @@ impl App {
                 self.survival.damage(1000.0);
                 self.chat_sys(
                     if pt {
-                        "Você se matou com /kill"
+                        "VocÃª se matou com /kill"
                     } else {
                         "Killed yourself with /kill"
                     }
@@ -7679,9 +7710,9 @@ impl App {
         let pt = self.options.lang == menu::Lang::Pt;
         self.chat_sys(
             if pt {
-                format!("LAN aberta na porta {} — aguardando jogador...", self.lan_port)
+                format!("LAN aberta na porta {} â€” aguardando jogador...", self.lan_port)
             } else {
-                format!("LAN open on port {} — waiting for a player...", self.lan_port)
+                format!("LAN open on port {} â€” waiting for a player...", self.lan_port)
             },
         );
     }
@@ -7828,7 +7859,7 @@ impl App {
         }
         // Outbound gameplay packets ONLY after Connected (beta.6.19):
         // java_writer exists from TCP connect, but login/configuration
-        // packets are still in flight — sending play-state packets
+        // packets are still in flight â€” sending play-state packets
         // (tick_end/carried/creative_slot) then makes the Java server
         // drop the connection ("server closed"). The headless probe
         // never sent early, which is why it passed while the game
@@ -7842,7 +7873,7 @@ impl App {
             }
             // Creative inventory: keep the server's held slot equal
             // to our selected stack so place/destroy act on it.
-            // Creative-mode slot writes ONLY in creative gamemode —
+            // Creative-mode slot writes ONLY in creative gamemode â€”
             // in survival the server must own the inventory.
             let held = if self.java_gamemode == 1 {
                 self.inventory.selected_stack().and_then(|st| match st.item {
@@ -7924,7 +7955,7 @@ impl App {
                     // teleport() re-anchors the fall peak (beta.6.19):
                     // the panorama player's peak sits at panorama-spawn
                     // height, and the first grounded tick would report
-                    // that whole drop as fall damage — instant death.
+                    // that whole drop as fall damage â€” instant death.
                     // Wire yaw/pitch are degrees (pitch + = down);
                     // Player stores radians (pitch + = up).
                     self.player.teleport(
@@ -8056,7 +8087,7 @@ impl App {
                 }
                 JE::EntitySpawn { id, type_name, x, y, z, yaw, pitch } => {
                     // Wire coords are Java Y (min_y -64); local sim
-                    // space is index Y — convert once at ingress.
+                    // space is index Y â€” convert once at ingress.
                     let iy = (y + 64.0) as f32;
                     if type_name == "item" {
                         self.java_item_pos.insert(id, [x as f32, iy, z as f32]);
@@ -8271,7 +8302,7 @@ impl App {
             }
             net::NetMsg::Chat { text, .. } => {
                 // Local chat text is pre-formatted "<name> body"; the
-                // Java server wraps it with our name itself — send the
+                // Java server wraps it with our name itself â€” send the
                 // bare body or Java shows "<<name> body>".
                 let name = std::env::var("VOXEL_JAVA_NAME")
                     .ok()
@@ -8343,7 +8374,7 @@ impl App {
                         let pt = self.options.lang == menu::Lang::Pt;
                         self.chat_sys(
                             if pt {
-                                "Jogador conectado à LAN".to_string()
+                                "Jogador conectado Ã  LAN".to_string()
                             } else {
                                 "Player joined the LAN".to_string()
                             },
@@ -8500,7 +8531,7 @@ impl App {
                     dir,
                     crit,
                 } => {
-                    // Client→host: host applies to its authoritative mob.
+                    // Clientâ†’host: host applies to its authoritative mob.
                     if crit {
                         if let Some(m) = self.mobs.iter().find(|m| m.id == id) {
                             let at = [m.pos[0], m.pos[1] + 0.9, m.pos[2]];
@@ -8698,7 +8729,7 @@ impl App {
                 let pt = self.options.lang == menu::Lang::Pt;
                 self.chat_sys(
                     if pt {
-                        "Protocolo incompatível com o host"
+                        "Protocolo incompatÃ­vel com o host"
                     } else {
                         "Incompatible protocol with host"
                     }
@@ -8711,7 +8742,7 @@ impl App {
             // Generate around the JOIN position (the host's current
             // pos), not the world spawn: the client enters through
             // the progressive Loading screen (below) and streams the
-            // rest — entering play instantly over unmeshed terrain
+            // rest â€” entering play instantly over unmeshed terrain
             // was the client's severe input lag (v0.35.1).
             let (scx, scz) = player_chunk(pos);
             world.ensure_area(scx, scz, self.load_radius().min(3));
@@ -8795,7 +8826,7 @@ impl App {
             MenuAction::ConnectLan(addr) => {
                 // A row click on a discovered Java host (or the same
                 // address typed by hand) must take the Java wire, not
-                // the Rust LAN protocol — dialing the latter against a
+                // the Rust LAN protocol â€” dialing the latter against a
                 // Java server just times out with no useful message.
                 let trimmed = addr.trim().to_string();
                 if self.java_found.iter().any(|(_, a)| *a == trimmed) {
@@ -9312,7 +9343,7 @@ impl App {
 
     /// Before any `ensure_area` eviction in a frame: if a dirty chunk sits
     /// beyond `load_radius + 2` (Chebyshev) of the player chunk, the next
-    /// `ensure_area` would evict and discard it — save dirty chunks first.
+    /// `ensure_area` would evict and discard it â€” save dirty chunks first.
     fn save_doomed_dirty_before_ensure(&mut self) {
         let Some(dir) = self.current_world_dir.clone() else {
             return;
@@ -9774,15 +9805,15 @@ impl App {
     /// `dt / effective_seconds`; a new/released target zeroes progress and
     /// the crack stage shown is `min(9, floor(progress * 10))`. The target
     /// key includes the held item identity, so swapping the held stack
-    /// mid-break (hand→tool included) also restarts progress. Survival
+    /// mid-break (handâ†’tool included) also restarts progress. Survival
     /// time is tool-aware ([`effective_break_seconds`]); on completion it
     /// grants [`break_drops`] for the held item, damages the held tool
-    /// once, adds 0.005 mining exhaustion, and leaves roll a 0.5% apple —
+    /// once, adds 0.005 mining exhaustion, and leaves roll a 0.5% apple â€”
     /// but only if every drop (plus a rolled apple) fits in the current
     /// inventory (clone-simulated first); with a full inventory the break
     /// aborts with progress reset and the block left intact. Creative
     /// stays instant with no drops/durability/exhaustion.
-    /// Unbreakable blocks (Bedrock/Air/Water) never progress — this keeps
+    /// Unbreakable blocks (Bedrock/Air/Water) never progress â€” this keeps
     /// the v0.1 bedrock guard. Eating (held RMB + apple) suppresses
     /// breaking entirely.
     fn update_breaking(&mut self, dt: f32) {
@@ -9805,7 +9836,7 @@ impl App {
         let seconds = if self.is_creative() {
             block.break_seconds_hand()
         } else {
-            // Jar audit: eyes submerged ×0.2 speed, airborne ÷5.
+            // Jar audit: eyes submerged Ã—0.2 speed, airborne Ã·5.
             let eye = self.player.eye_pos();
             let submerged = self.world.get_block(
                 eye[0].floor() as i32,
@@ -9829,6 +9860,11 @@ impl App {
             self.break_progress += dt / seconds;
         }
         if self.break_progress >= 1.0 {
+            let (broken_block, broken_state) = self.world.get_block_state(
+                hit.block[0],
+                hit.block[1],
+                hit.block[2],
+            );
             if self
                 .world
                 .set_block(hit.block[0], hit.block[1], hit.block[2], Block::Air)
@@ -9873,6 +9909,10 @@ impl App {
                 if block.is_repeater() {
                     self.unregister_repeater((hit.block[0], hit.block[1], hit.block[2]));
                 }
+                // Generated two-cell blocks (door halves, bed halves):
+                // clear the partner cell, then let neighbors reconnect.
+                self.clear_generated_pair(hit.block, broken_block, broken_state);
+                self.apply_neighbor_updates(hit.block[0], hit.block[1], hit.block[2]);
                 // v0.25: breaking a power source closes its doors.
                 self.refresh_powered_around(hit.block[0], hit.block[1], hit.block[2]);
                 // v0.35: creative break removes the chest state with
@@ -9970,7 +10010,7 @@ impl App {
     /// Placement variant for stairs/slabs: stairs take the player's
     /// horizontal facing; slabs become top-half on a bottom-face click.
     fn placed_block_variant(block: Block, player: &Player, normal: [i32; 3]) -> Block {
-        // v0.35 chest: front (latch) faces the player — opposite the
+        // v0.35 chest: front (latch) faces the player â€” opposite the
         // dominant horizontal look direction (vanilla FACING rule).
         if block.is_chest() {
             let look = player.look_dir();
@@ -10201,7 +10241,7 @@ impl App {
                     &self.options.pack_order,
                 );
                 self.block_models = build_block_models(&packs);
-                self.item_quads = build_item_quads(&self.block_models);
+                self.item_quads = build_item_quads(&self.block_models.base);
                 // Swap assets into the EXISTING menu (created at
                 // resumed for the splash): recreating GameMenu here
                 // would strand its egui font/atlas textures in the old
@@ -10215,7 +10255,7 @@ impl App {
                         container_sprites,
                     );
                     menu.set_title_strings(load_pack_lang(&packs));
-                    menu.set_block_models(self.block_models.clone());
+                    menu.set_block_models(self.block_models.base.clone());
                     menu.set_skin(skin);
                     menu.set_skin_slim(self.player_skin_slim);
                     if self.start_at_title {
@@ -10316,7 +10356,7 @@ impl App {
         self.repeater_pending.remove(&pos);
     }
 
-    /// Repeater input (v0.29): the cell BEHIND the repeater — active
+    /// Repeater input (v0.29): the cell BEHIND the repeater â€” active
     /// source, powered dust on it, or a chained repeater feeding it.
     fn repeater_input_on(&self, pos: (i32, i32, i32), facing: [i32; 3]) -> bool {
         let behind = (pos.0 - facing[0], pos.1 - facing[1], pos.2 - facing[2]);
@@ -10330,7 +10370,7 @@ impl App {
     /// Per-frame repeater evaluation: schedule output flips after the
     /// configured delay (1 tick = 0.1s per step, vanilla), apply when
     /// due if the input still wants them, then refresh power around.
-    /// v0.35.2: comparator variant refresh in a ±2 box around a
+    /// v0.35.2: comparator variant refresh in a Â±2 box around a
     /// change (input cone: back cell, through-block cell, sides).
     /// Returns true when any comparator flipped on/off.
     fn evaluate_comparators_around(&mut self, x: i32, y: i32, z: i32) -> bool {
@@ -10437,7 +10477,7 @@ impl App {
         }
     }
 
-    /// Scans the 3×3×3 neighbourhood for piston bases and extends or
+    /// Scans the 3Ã—3Ã—3 neighbourhood for piston bases and extends or
     /// retracts them to match `cell_powered` at their cell. Returns
     /// true when any piston actually moved.
     fn evaluate_pistons_around(&mut self, x: i32, y: i32, z: i32) -> bool {
@@ -10503,7 +10543,7 @@ impl App {
         }
     }
 
-    /// Piston extension: pushes the contiguous pushable run (≤12) in
+    /// Piston extension: pushes the contiguous pushable run (â‰¤12) in
     /// front of the base one step, head into the vacated front cell.
     /// Aborts cleanly (no changes) on an unpushable/endless/out-of-
     /// player chain. Air/water cells terminate the run.
@@ -10592,6 +10632,153 @@ impl App {
         }
     }
 
+    /// Places one generated block with its vanilla state, the paired cell
+    /// (door upper half, bed head) and refreshes the neighbors. Returns
+    /// false when the placement is refused (nothing written).
+    fn place_generated(
+        &mut self,
+        block: Block,
+        hit: &voxel_skeleton::raycast::RayHit,
+        click: [f32; 3],
+    ) -> bool {
+        use voxel_skeleton::placement;
+        let mut target = [
+            hit.block[0] + hit.normal[0],
+            hit.block[1] + hit.normal[1],
+            hit.block[2] + hit.normal[2],
+        ];
+        let mut replacing = false;
+        if let Some(merged) =
+            placement::slab_merge_target(&self.world, hit.block, block, hit.normal, click)
+        {
+            target = merged;
+            replacing = true;
+        } else if placement::family_of(block) == voxel_skeleton::blockstate::Family::Candle {
+            let hit_block = self.world.get_block(hit.block[0], hit.block[1], hit.block[2]);
+            if hit_block == block {
+                target = hit.block;
+                replacing = true;
+            }
+        }
+        let (existing, existing_state) =
+            self.world.get_block_state(target[0], target[1], target[2]);
+        if !replacing && existing != Block::Air && existing != Block::Water {
+            return false;
+        }
+        let ctx = placement::PlaceCtx {
+            target,
+            normal: hit.normal,
+            click,
+            look: self.player.look_dir(),
+            existing,
+            existing_state,
+            replacing,
+        };
+        let Some(placed) = placement::placement(block, &ctx, &self.world) else {
+            return false;
+        };
+        if block_cell_intersects_player(&self.player, target) {
+            return false;
+        }
+        if let Some((epos, _, _)) = placed.extra {
+            if block_cell_intersects_player(&self.player, epos) {
+                return false;
+            }
+        }
+        if !self.set_generated_synced(target[0], target[1], target[2], placed.block, placed.state) {
+            return false;
+        }
+        self.swing_timer = HAND_SWING_TIME;
+        if let Some((epos, eblock, estate)) = placed.extra {
+            self.set_generated_synced(epos[0], epos[1], epos[2], eblock, estate);
+        }
+        self.apply_neighbor_updates(target[0], target[1], target[2]);
+        if let Some((epos, _, _)) = placed.extra {
+            self.apply_neighbor_updates(epos[0], epos[1], epos[2]);
+        }
+        true
+    }
+
+    /// Writes a generated block state: LAN sync sends the block id (the
+    /// packet has no state byte yet), then the chunk remeshes.
+    fn set_generated_synced(&mut self, x: i32, y: i32, z: i32, block: Block, state: u8) -> bool {
+        if self.world.set_block_state(x, y, z, block, state) {
+            self.net_send(net::NetMsg::Block {
+                x,
+                y,
+                z,
+                block: block.id(),
+            });
+            self.remesh_dirty(x, z);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Clears the partner cell of a generated two-cell block (door halves
+    /// share one block id; bed head/foot differ by state).
+    fn clear_generated_pair(&mut self, pos: [i32; 3], block: Block, state: u8) {
+        use voxel_skeleton::blockstate::{family, state_prop, Family};
+        let fam = family(block);
+        if fam != Family::Door && fam != Family::Bed {
+            return;
+        }
+        let partner = if fam == Family::Door {
+            let half = state_prop(block, state, "half").unwrap_or("lower");
+            [pos[0], pos[1] + if half == "lower" { 1 } else { -1 }, pos[2]]
+        } else {
+            let part = state_prop(block, state, "part").unwrap_or("foot");
+            let facing = state_prop(block, state, "facing").unwrap_or("north");
+            let d = voxel_skeleton::placement::dir_vec(facing);
+            let sign = if part == "foot" { 1 } else { -1 };
+            [
+                pos[0] + d[0] * sign,
+                pos[1] + d[1] * sign,
+                pos[2] + d[2] * sign,
+            ]
+        };
+        if self.world.get_block(partner[0], partner[1], partner[2]) == block {
+            self.world
+                .set_block(partner[0], partner[1], partner[2], Block::Air);
+            self.net_send(net::NetMsg::Block {
+                x: partner[0],
+                y: partner[1],
+                z: partner[2],
+                block: Block::Air.id(),
+            });
+            self.remesh_dirty(partner[0], partner[2]);
+        }
+    }
+
+    /// Applies the neighbor state recomputes around a changed cell
+    /// (fence/wall/pane connections, stair shapes, gate in_wall, popped
+    /// attachments) with LAN sync and remesh per changed cell.
+    fn apply_neighbor_updates(&mut self, x: i32, y: i32, z: i32) {
+        let updates = voxel_skeleton::placement::neighbor_updates(&self.world, x, y, z);
+        for (pos, block, state) in updates {
+            if block == Block::Air {
+                if self.world.set_block(pos[0], pos[1], pos[2], Block::Air) {
+                    self.net_send(net::NetMsg::Block {
+                        x: pos[0],
+                        y: pos[1],
+                        z: pos[2],
+                        block: Block::Air.id(),
+                    });
+                    self.remesh_dirty(pos[0], pos[2]);
+                }
+            } else if self.world.set_block_state(pos[0], pos[1], pos[2], block, state) {
+                self.net_send(net::NetMsg::Block {
+                    x: pos[0],
+                    y: pos[1],
+                    z: pos[2],
+                    block: block.id(),
+                });
+                self.remesh_dirty(pos[0], pos[2]);
+            }
+        }
+    }
+
     /// Vanilla bed use (v0.35.4): at night, sleep until morning and
     /// set the respawn point at the bed. Daytime refuses with a
     /// chat line. Monsters/other players do not block sleep here.
@@ -10602,7 +10789,7 @@ impl App {
                 let pt = self.options.lang == menu::Lang::Pt;
                 menu.push_chat(
                     if pt {
-                        "Você só pode dormir à noite.".to_string()
+                        "VocÃª sÃ³ pode dormir Ã  noite.".to_string()
                     } else {
                         "You can only sleep at night.".to_string()
                     },
@@ -10651,10 +10838,10 @@ impl App {
         }
         // v0.23 use-toggle (vanilla right-click): doors/trapdoors flip
         // open<->closed (both door halves together), candles flip
-        // lit<->unlit — unless sneaking, which places a block instead.
+        // lit<->unlit â€” unless sneaking, which places a block instead.
         if !self.input.sneak {
             let aimed = self.world.get_block(hit.block[0], hit.block[1], hit.block[2]);
-            // v0.29: right-clicking a repeater cycles its delay 1→4.
+            // v0.29: right-clicking a repeater cycles its delay 1â†’4.
             if aimed.is_repeater() {
                 let cur = self.world.repeater_delay_at(hit.block[0], hit.block[1], hit.block[2]);
                 let next = cur % 4 + 1;
@@ -10738,6 +10925,43 @@ impl App {
             hit.block[1] + hit.normal[1],
             hit.block[2] + hit.normal[2],
         ];
+        // Generated blocks (Block::Other with a state table) get their
+        // vanilla state from `placement`, which also owns the two-cell
+        // door/bed writes and the slab/candle merge.
+        let held_block: Option<Block> = match self.inventory.selected_stack() {
+            Some(stack) => match stack.item {
+                Item::Block(b) if b != Block::Air && b != Block::Water => Some(b),
+                _ => None,
+            },
+            None if self.is_creative() => Some(HOTBAR[self.inventory.selected]),
+            None => None,
+        };
+        let eye = self.player.eye_pos();
+        let look = self.player.look_dir();
+        let click = [
+            eye[0] + look[0] * hit.dist,
+            eye[1] + look[1] * hit.dist,
+            eye[2] + look[2] * hit.dist,
+        ];
+        if let Some(held) = held_block {
+            if voxel_skeleton::blockstate::gen_table(held).is_some() {
+                if self.is_creative() {
+                    self.place_generated(held, &hit, click);
+                    return;
+                }
+                match self.inventory.decrement_selected() {
+                    Some(Item::Block(placed)) if placed == held => {}
+                    _ => return,
+                }
+                if !self.place_generated(held, &hit, click) {
+                    let leftover = self.inventory.add_item(Item::Block(held), 1);
+                    if leftover > 0 {
+                        eprintln!("could not refund {held:?} after refused generated placement");
+                    }
+                }
+                return;
+            }
+        }
         let existing = self.world.get_block(target[0], target[1], target[2]);
         if existing != Block::Air && existing != Block::Water {
             return;
@@ -10782,7 +11006,7 @@ impl App {
             }
             return;
         }
-        // Survival: peek first — only a selected placeable block stack
+        // Survival: peek first â€” only a selected placeable block stack
         // places, and only once every guard above has passed. A selected
         // tool/food item places nothing and is never consumed.
         let Some(block) = self
@@ -11092,9 +11316,9 @@ impl App {
                 if let Some(menu) = &mut self.menu {
                     menu.set_mp_status(
                         if pt {
-                            "Falha: tempo esgotado — o host não respondeu".to_string()
+                            "Falha: tempo esgotado â€” o host nÃ£o respondeu".to_string()
                         } else {
-                            "Failed: connection timed out — host did not respond".to_string()
+                            "Failed: connection timed out â€” host did not respond".to_string()
                         },
                     );
                 }
@@ -11162,7 +11386,7 @@ impl App {
         let stream_center_pos = if on_panorama { self.spawn_pos } else { self.player.pos };
         let (pcx, pcz) = player_chunk(stream_center_pos);
         self.save_doomed_dirty_before_ensure();
-        // v0.35.9 perf: one budgeted load-or-generate loop —
+        // v0.35.9 perf: one budgeted load-or-generate loop â€”
         // nearest missing chunk first; saved chunks load from disk
         // inside the same budget instead of a synchronous
         // all-chunks load before the slice (the old pre-loop did
@@ -11259,7 +11483,7 @@ impl App {
         }
         if on_loading {
             // Never dismiss on an unenumerated world (required == 0
-            // passed trivially before the first batch — the same
+            // passed trivially before the first batch â€” the same
             // gate shape as the panorama stage).
             if required > 0 && meshed >= required {
                 // Complete: enter play and restart the autosave clock
@@ -11270,7 +11494,7 @@ impl App {
                 self.set_screen(None);
             } else {
                 let pct = ((meshed * 100) / required.max(1)) as u8;
-                loading_state = Some((pct.min(100), "Carregando blocos…".to_string()));
+                loading_state = Some((pct.min(100), "Carregando blocosâ€¦".to_string()));
             }
         }
 
@@ -11338,7 +11562,7 @@ impl App {
                 self.grab_cursor();
             }
             self.chat_open_prev = chat_open_now;
-            // Body yaw chase (§2.2): 20 Hz ticks like the entity tick.
+            // Body yaw chase (Â§2.2): 20 Hz ticks like the entity tick.
             self.body_tick_acc += dt;
             while self.body_tick_acc >= 0.05 {
                 self.body_tick_acc -= 0.05;
@@ -11349,7 +11573,7 @@ impl App {
 
             if !self.is_creative() {
                 // Survival loop: price this frame's movement events
-                // (sprint-jump takes priority over a plain jump — never
+                // (sprint-jump takes priority over a plain jump â€” never
                 // both), fall damage only through fall_damage_for, then
                 // tick hunger/regen/starvation. Creative skips all of it:
                 // no exhaustion, no fall damage, no death.
@@ -11699,9 +11923,9 @@ impl App {
             }
 
             // Dynamic FOV (jar audit): modifier target =
-            // (flying ? 1.1 : 1) × ((sprinting ? 1.3 : 1) + 1)/2, easing
-            // halfway per tick (frame-rate-free factor 1−0.5^(dt·20)),
-            // clamped 0.1..=1.5; render FOV = base × modifier.
+            // (flying ? 1.1 : 1) Ã— ((sprinting ? 1.3 : 1) + 1)/2, easing
+            // halfway per tick (frame-rate-free factor 1âˆ’0.5^(dtÂ·20)),
+            // clamped 0.1..=1.5; render FOV = base Ã— modifier.
             let target_mod = if self.options.fov_effects {
                 let speed_ratio = if self.player.sprinting { 1.3 } else { 1.0 };
                 let fly = if self.player.flying { 1.1 } else { 1.0 };
@@ -11844,7 +12068,7 @@ impl App {
                 render_eye,
             )
         };
-        // Hand pass at the jar's fixed 70° (`getFov(camera, pt, false)`):
+        // Hand pass at the jar's fixed 70Â° (`getFov(camera, pt, false)`):
         // same eye/look as the frame camera, fixed vertical FOV, so the
         // hand and held item keep their size at any world FOV setting.
         let play_el = stream_t0.elapsed();
@@ -11979,7 +12203,7 @@ impl App {
                     // Jar attackAnim progress over the 6-tick WHACK;
                     // skeleton/pillager instead feed the bow/crossbow
                     // draw progress over the shot cooldown (jar
-                    // attackTime — beta.5.6 use animations).
+                    // attackTime â€” beta.5.6 use animations).
                     swing: if matches!(
                         m.kind,
                         EntityKind::Skeleton
@@ -12041,7 +12265,7 @@ impl App {
                 };
                 // Slime-family visual size + hop squash: the jar cubes
                 // are authored 8px (0.5 block) and scaled to the
-                // 0.51·size hitbox (beta.5.6); the squash breathes with
+                // 0.51Â·size hitbox (beta.5.6); the squash breathes with
                 // the hop cycle (walk phase), taller when stretched.
                 if matches!(m.kind, EntityKind::Slime | EntityKind::MagmaCube) {
                     let s = m.size as f32 * 1.02;
@@ -12050,7 +12274,7 @@ impl App {
                     let sxz = 1.0 - 0.09 * ph2 * m.anim_speed;
                     scale_vertices_about_axes(&mut base, m.pos, [s * sxz, s * sy, s * sxz]);
                 }
-                // Wither skeleton: jar layer scaling ×1.2 over the
+                // Wither skeleton: jar layer scaling Ã—1.2 over the
                 // skeleton geometry (beta.5.6).
                 if m.kind == EntityKind::WitherSkeleton {
                     scale_vertices_about_axes(&mut base, m.pos, [1.2, 1.2, 1.2]);
@@ -12102,8 +12326,8 @@ impl App {
                 }
                 if m.death_timer > 0.0 {
                     // Jar `LivingEntityRenderer.setupRotations`: tip by
-                    // sqrt(clamp((deathTime-1)/20*1.6)) * 90°, deathTime
-                    // in ticks since death (full tip ≈13.5 ticks).
+                    // sqrt(clamp((deathTime-1)/20*1.6)) * 90Â°, deathTime
+                    // in ticks since death (full tip â‰ˆ13.5 ticks).
                     let death_ticks =
                         (1.0 - m.death_timer / MOB_DEATH_TIME) * MOB_DEATH_TIME * MOB_TICK_HZ;
                     let f = ((death_ticks - 1.0) / 20.0 * 1.6).clamp(0.0, 1.0).sqrt();
@@ -12115,8 +12339,8 @@ impl App {
                 }
                 if m.kind == EntityKind::Creeper && m.state == MobState::Fuse {
                     // Jar `Creeper.getSwelling` + `CreeperRenderer.scale`:
-                    // f = swellTicks/(30-2) clamped; c = f⁴; wiggle =
-                    // 1+sin(100f)·f·0.01; scale XZ (1+0.4c)·wiggle,
+                    // f = swellTicks/(30-2) clamped; c = fâ´; wiggle =
+                    // 1+sin(100f)Â·fÂ·0.01; scale XZ (1+0.4c)Â·wiggle,
                     // Y (1+0.1c)/wiggle, about the feet.
                     let elapsed_ticks = ((1.5 - m.state_timer) * MOB_TICK_HZ).max(0.0);
                     let f = (elapsed_ticks / 28.0).clamp(0.0, 1.0);
@@ -12156,7 +12380,7 @@ impl App {
                 .map(|&(w, h)| (w as u16, h as u16))
                 .unwrap_or_else(|| EntityKind::PlayerWide.texture_size());
             // v0.31: remote peer animates from the broadcast state
-            // (was a static default pose — peers looked frozen).
+            // (was a static default pose â€” peers looked frozen).
             let pose = pose_at(
                 EntityKind::PlayerWide,
                 &AnimState {
@@ -12185,7 +12409,7 @@ impl App {
             );
             entity_preview.push((EntityKind::PlayerWide, verts, None));
             // v0.33: remote held item (right hand, jar third-person
-            // display — same chain as the local player's held pass).
+            // display â€” same chain as the local player's held pass).
             if let Some(held_item) = rp.held {
                 let model_geo = voxel_skeleton::entity::model_for_player(false);
                 let pivot = model_geo.parts[4].pivot;
@@ -12242,13 +12466,13 @@ impl App {
                 }
             }
         }
-        // Third-person player model (§5 geometry, skin texture from the
+        // Third-person player model (Â§5 geometry, skin texture from the
         // entity cache): posed at the player's feet with body yaw = look
         // yaw, light sampled at the player's body centre (F4b: the feet
         // cell can land in the ground block under the player). Rendered
         // only in third-person modes; hidden on the title/select/loading
         // backdrops (pause/inventory/death keep it, like the preview's
-        // in-world backdrop). Slim skins get the §5 slim arms (the
+        // in-world backdrop). Slim skins get the Â§5 slim arms (the
         // geometry must match the skin or the arm texture stretches).
         // Held items are appended to the world item passes: right hand =
         // selected hotbar stack, left hand = offhand stack.
@@ -12285,15 +12509,15 @@ impl App {
                 .unwrap_or_else(|| self.player.yaw.to_degrees());
             let swing_progress =
                 1.0 - (self.swing_timer / HAND_SWING_TIME).clamp(0.0, 1.0);
-            // Swim blend (jar `swimAmount` ramps ±0.09/tick toward the
+            // Swim blend (jar `swimAmount` ramps Â±0.09/tick toward the
             // visually-swimming state): snapped here to in-water and
-            // airborne — the ramp needs a persistent integrator.
+            // airborne â€” the ramp needs a persistent integrator.
             let feet_cell = [
                 self.player.pos[0].floor() as i32,
                 self.player.pos[1].floor() as i32,
                 self.player.pos[2].floor() as i32,
             ];
-            // Jar swim amount integrates ±0.09/tick toward in-water.
+            // Jar swim amount integrates Â±0.09/tick toward in-water.
             {
                 let in_water = !self.player.on_ground
                     && self.world.get_block(feet_cell[0], feet_cell[1], feet_cell[2])
@@ -12316,8 +12540,8 @@ impl App {
                 holding_item: self.inventory.selected_stack().is_some(),
                 holding_item_left: self.offhand_stack.is_some(),
                 aiming_bow: self.bow_charging,
-                // Body yaw lags the look (§2.2 tickHeadTurn); the head
-                // takes the remaining relative yaw, clamped ±50°.
+                // Body yaw lags the look (Â§2.2 tickHeadTurn); the head
+                // takes the remaining relative yaw, clamped Â±50Â°.
                 head_yaw: relative_head_yaw(yaw_deg.to_radians(), self.player.yaw),
                 // `pose_at` rotates the head part about part-space X, whose
                 // positive direction tips the face DOWN (part Y points
@@ -12330,7 +12554,7 @@ impl App {
             };
             let pose = pose_at(EntityKind::PlayerWide, &anim);
             // Crouch translations + attack-swing arm pivot shifts
-            // (jar `setupAttackAnimation` ±5px), summed per part.
+            // (jar `setupAttackAnimation` Â±5px), summed per part.
             let crouch_offsets = voxel_skeleton::entity::player_crouch_offsets(crouch);
             let attack_offsets = voxel_skeleton::entity::player_attack_offsets(swing_progress);
             let offsets: Vec<[f32; 3]> = crouch_offsets
@@ -12349,8 +12573,8 @@ impl App {
             );
             // Held items: (arm part, side sign j, stack). Jar chain
             // (ItemInHandLayer.submitArmWithItem, 1.21.11): arm part
-            // transform, Rx(-90°)·Ry(180°), translate(j/16, 0.125, -0.625)
-            // with j=+1 right / -1 left, then the §8.2 third-person
+            // transform, Rx(-90Â°)Â·Ry(180Â°), translate(j/16, 0.125, -0.625)
+            // with j=+1 right / -1 left, then the Â§8.2 third-person
             // display transform. The item inherits the arm pose (walk
             // swing included) instead of staying body-aligned.
             let model_geo = voxel_skeleton::entity::model_for_player(self.player_skin_slim);
@@ -12375,12 +12599,12 @@ impl App {
                     mat_rot_y(180f32.to_radians()),
                     // Jar translate (j/16, 0.125, -0.625) blocks, in part
                     // px here: our part matrix scales px by 1/16, so the
-                    // values go in ×16 or the item stays at the shoulder.
+                    // values go in Ã—16 or the item stays at the shoulder.
                     mat_translate(j, 2.0, -10.0),
                 ]);
                 match stack.item {
                     Item::Block(block) if block != Block::Air && block != Block::Water => {
-                        // §8.2 third-person block: trans [0,2.5,0]px,
+                        // Â§8.2 third-person block: trans [0,2.5,0]px,
                         // rot [75,45,0] (PoseStack X then Y), scale 0.375.
                         let m = mat_mul(
                             base,
@@ -12858,7 +13082,7 @@ impl ApplicationHandler for App {
             }
         };
         // Adapter selection (beta.5 patch): enumerate every adapter
-        // and try them in order — real GPUs first (discrete before
+        // and try them in order â€” real GPUs first (discrete before
         // integrated, Vulkan/Dx12 before GL), the CPU fallback
         // (WARP) before Intel-integrated GL (whose driver shears
         // textures on the operator's HD2500), GL last. Each
@@ -13001,7 +13225,7 @@ impl ApplicationHandler for App {
                     } else {
                         "unknown panic".to_string()
                     };
-                    eprintln!("renderer-init panicked on {info:?}: {msg} — trying next adapter");
+                    eprintln!("renderer-init panicked on {info:?}: {msg} â€” trying next adapter");
                 }
             }
         }
@@ -13781,7 +14005,7 @@ mod tests {
         assert_ne!(under_feet, Block::Leaves);
         assert_ne!(under_feet, Block::Log);
         // Beta.6.12 (jar-faithful fields): seed 1337's spawn search
-        // lands on a badlands column — any dry-land top is a valid
+        // lands on a badlands column â€” any dry-land top is a valid
         // spawn surface (vanilla does not require grass).
         assert!(
             matches!(
@@ -14342,7 +14566,7 @@ mod tests {
 
         // Spaces and punctuation slugify; accents become separators.
         assert_eq!(unique_world_slug("Meu Mundo!", &root), "meu-mundo");
-        assert_eq!(slug_base("Ação e Aventura"), "a-o-e-aventura");
+        assert_eq!(slug_base("AÃ§Ã£o e Aventura"), "a-o-e-aventura");
 
         // Collisions get -2, -3, ... suffixes.
         std::fs::create_dir_all(root.join("meu-mundo")).expect("create taken slug");
@@ -14589,7 +14813,7 @@ mod tests {
         let dirt = |count: u8| Some(ItemStack::new(Item::Block(Block::Dirt), count));
         let stone = |count: u8| Some(ItemStack::new(Item::Block(Block::Stone), count));
         // Empty cursor + LMB on a hotbar slot: picks the stack up
-        // (vanilla; regression v0.35.1 — the old select-only affordance
+        // (vanilla; regression v0.35.1 â€” the old select-only affordance
         // made LMB never grab a hotbar item).
         let mut cursor = None;
         let mut target = dirt(5);
@@ -14824,7 +15048,7 @@ mod tests {
     #[test]
     fn item_entity_at_terminal_velocity_lands_on_one_thick_platform() {
         // Cleared world with a single 1-thick stone platform at y=20
-        // (top face 21) over air/void — no floor beneath to catch a
+        // (top face 21) over air/void â€” no floor beneath to catch a
         // tunneled entity.
         let mut w = World::new(DEFAULT_SEED);
         w.ensure_chunk(0, 0);
@@ -14837,7 +15061,7 @@ mod tests {
         }
         assert!(w.set_block(8, 20, 8, Block::Stone));
         // Terminal velocity at MAX_DT travels 2.0 blocks/step; from
-        // y=29.2 the centre cells go 29,27,25,23,21,19 — skipping the
+        // y=29.2 the centre cells go 29,27,25,23,21,19 â€” skipping the
         // platform cell (20) entirely unless the landing scan sweeps
         // the cells between the previous and new centre.
         let mut e = item_entity(Item::Apple, 1, [8.5, 29.2, 8.5]);
@@ -15082,7 +15306,7 @@ mod tests {
     // ---- v0.11 T5 / v0.12.1 P2: first-person hands ----
 
     /// Camera-space point through the real look-at + perspective matrix
-    /// (eye at origin, forward -Z, vertical fov) → NDC xy. Mirrors the
+    /// (eye at origin, forward -Z, vertical fov) â†’ NDC xy. Mirrors the
     /// renderer's convention: right-handed view, wgpu clip depth, vertical
     /// fov and aspect = width/height.
     fn project_ndc(p: [f32; 3], aspect: f32, fov_y_deg: f32) -> [f32; 2] {
@@ -15118,7 +15342,7 @@ mod tests {
 
     #[test]
     fn hand_arm_projects_into_the_bottom_right_at_rest() {
-        // Literal jar chain (§8.1): the arm enters from the bottom-right and
+        // Literal jar chain (Â§8.1): the arm enters from the bottom-right and
         // is partly off-screen below (like Java), never floating mid-screen.
         let m = hand_arm_matrix(1.0, 0.0);
         let ndc: Vec<[f32; 2]> = part_box_corners(false, 4, 0)
@@ -15278,7 +15502,7 @@ mod tests {
 
     #[test]
     fn offhand_swaps_to_the_left_side() {
-        // The jar chain is NOT a pure mirror (rotateX(200°) has the same sign
+        // The jar chain is NOT a pure mirror (rotateX(200Â°) has the same sign
         // for both hands); the left hand must simply land on the left side of
         // the view while the right stays on the right.
         let corners = part_box_corners(false, 4, 0);
@@ -15301,9 +15525,9 @@ mod tests {
     #[test]
     fn hand_swing_starts_and_ends_at_rest_and_moves_between() {
         // Jar `applyItemArmAttackTransform` brackets the swing with
-        // rotateY(side·45°) and rotateY(side·-45°), so at rest/end the
+        // rotateY(sideÂ·45Â°) and rotateY(sideÂ·-45Â°), so at rest/end the
         // rotation is identity (vanilla applies no preswing yaw outside
-        // a swing — the anchor translate only).
+        // a swing â€” the anchor translate only).
         let base = mat_identity();
         let rotation_dev = |m: &Mat4| {
             let mut sum = 0.0;
@@ -15333,7 +15557,7 @@ mod tests {
                 ..AnimState::default()
             },
         );
-        // §2.3: body.xRot = 0.5; both arms xRot += 0.4; head rotation
+        // Â§2.3: body.xRot = 0.5; both arms xRot += 0.4; head rotation
         // untouched (its crouch part is the 4.2 px lowering).
         assert!((crouched[2][0] - 0.5).abs() < 1e-6, "body {}", crouched[2][0]);
         assert!((crouched[4][0] - 0.4).abs() < 1e-6, "right arm");
@@ -15393,8 +15617,8 @@ mod tests {
 
     #[test]
     fn third_person_held_item_sits_at_the_wrist() {
-        // The jar chain (part → Rx(-90°)·Ry(180°) → translate(j/16, .125,
-        // -.625) → display) must land the item centre at the wrist end of
+        // The jar chain (part â†’ Rx(-90Â°)Â·Ry(180Â°) â†’ translate(j/16, .125,
+        // -.625) â†’ display) must land the item centre at the wrist end of
         // the arm box (part space [0,12,0]px), not inside the body or at
         // the shoulder. Regression (0.12.3): the item vanished in F5.
         let geo = voxel_skeleton::entity::model_for_player(false);
@@ -15658,7 +15882,7 @@ mod tests {
         // Big snap: chase to 27, then drag so the head sits at +50.
         assert!((tick_head_turn(0.0, 90.0) - 40.0).abs() < 1e-4);
         assert!((tick_head_turn(0.0, -90.0) + 40.0).abs() < 1e-4);
-        // Wrap: 170 → -170 is a +20 turn, not -340.
+        // Wrap: 170 â†’ -170 is a +20 turn, not -340.
         assert!((tick_head_turn(170.0, -170.0) - 176.0).abs() < 1e-4);
         // Settled: no motion.
         assert!((tick_head_turn(45.0, 45.0) - 45.0).abs() < 1e-4);
@@ -15672,7 +15896,7 @@ mod tests {
             (clamped - voxel_skeleton::entity::HEAD_YAW_LIMIT).abs() < 1e-5,
             "clamped {clamped}"
         );
-        // Wraps the short way: body 350°, look 10° → +20°.
+        // Wraps the short way: body 350Â°, look 10Â° â†’ +20Â°.
         let d = relative_head_yaw(350f32.to_radians(), 10f32.to_radians());
         assert!((d - 20f32.to_radians()).abs() < 1e-4, "wrapped {d}");
     }
@@ -15682,13 +15906,13 @@ mod tests {
         let pivot = voxel_skeleton::entity::model_for_player(false).parts[4].pivot;
         let m = player_part_matrix([0.0; 3], 0.0, pivot, [0.0; 3], [0.0; 3]);
         // Hand centre: pivot (-5,2,0) + box centre (-1,6,0) = (-6,12,0) px
-        // → engine (-0.375, 0.75, 0).
+        // â†’ engine (-0.375, 0.75, 0).
         let p = mat_apply(&m, [-1.0, 10.0, 0.0]);
         assert!(
             (p[0] + 0.375).abs() < 1e-5 && (p[1] - 0.75).abs() < 1e-5 && p[2].abs() < 1e-5,
             "{p:?}"
         );
-        // Yaw 90°: the hand swings to +Z.
+        // Yaw 90Â°: the hand swings to +Z.
         let m = player_part_matrix([0.0; 3], 90.0, pivot, [0.0; 3], [0.0; 3]);
         let p = mat_apply(&m, [-1.0, 10.0, 0.0]);
         assert!(

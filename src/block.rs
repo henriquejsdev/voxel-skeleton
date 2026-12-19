@@ -1404,6 +1404,27 @@ impl Block {
     }
 
     pub fn is_opaque(self) -> bool {
+        if let Block::Other(n) = self {
+            // Generated blocks: opaque only when the jar default model is a
+            // full cube and the block is not see-through (glass/leaves/ice/
+            // slime/honey render in cutout/translucent layers).
+            let full = crate::block_data::GENERATED_BLOCK_FULL_CUBE
+                .get(n as usize)
+                .copied()
+                .unwrap_or(false);
+            if !full {
+                return false;
+            }
+            let name = crate::block_data::GENERATED_BLOCK_NAMES
+                .get(n as usize)
+                .copied()
+                .unwrap_or("");
+            return !(name.contains("glass")
+                || name.contains("leaves")
+                || name.contains("ice")
+                || name.contains("slime")
+                || name.contains("honey"));
+        }
         !matches!(
             self,
             Block::Air
@@ -2226,6 +2247,9 @@ impl Block {
     }
 
     pub fn is_solid(self) -> bool {
+        if let Block::Other(_) = self {
+            return crate::blockstate::generated_default_solid(self);
+        }
         self.is_opaque()
             || matches!(
                 self,

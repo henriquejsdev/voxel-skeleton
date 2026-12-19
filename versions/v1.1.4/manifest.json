@@ -1,0 +1,53 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.4",
+    "previous_version": "1.1.3",
+    "snapshot_date": "2026-12-19",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "F12EADBACC10E2F5181146A3C693336C12FA61D72ED5138C6AFD189CF41070CE",
+        "bytes": 37450100,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "15423A86F23475D44847CF01DE9A68A80FAE8EFF44710E61751944953CE459F4",
+                "bytes": 18528098
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Estados de bloco de ponta a ponta (v1.1.4): cada bloco gerado tem uma tabela de estados derivada do blockstate do jar (props completos, indice em radix misto), guardada por celula no chunk (save v4: u16 ids + 1 byte de estado por celula) e lida pelo mesher (variantes e multipart), pela colisao do jogador e pelo raycast.",
+        "Colocacao vanilla (`placement.rs`): escada com facing/half/shape de canto, slab top/bottom/duplo (merge com o slab clicado), cerca/parede/vidraca com conexoes, portao de cerca com in_wall, porta com dobradica e metade de cima, alcapao, botao por face, placa de pressao, cama com cabeca, tocha em parede (troca para wall_torch), tronco por eixo, trilho e redstone wire; refresh dos vizinhos ao colocar/quebrar (conexoes, shape de escada, anexos sem suporte caem) e par de porta/cama limpo dos dois lados.",
+        "Formas por estado (`shapes.rs`): slab 1/2, escada 3/4 e 7/8, cerca/parede/vidraca poste + trilhos, portao, porta, alcapao, cama 9/16, botao, vela; colisao do jogador por caixa (step-up pela altura real) e raycast por caixa de contorno (mira precisa em slab, tocha clicavel sem colisao).",
+        "Camas geradas: textura do colchao confere por cor (o tile de cada cama e o da la da mesma cor, ex. black_bed -> black_wool)."
+    ],
+    "mechanics_note": "Empilha v1.1.3 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 452,
+        "bin": 186,
+        "total": 638
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 451 + bin 186 antes do ultimo teste; o teste novo de save v4 (roundtrip de estados nao-zero e carga de imagem v3) passou em seguida (452 lib).",
+        "Testes novos: colocacao por familia (escada canto, slab duplo, cerca, porta com metade de cima, alcapao, eixo), refresh de vizinhos (cerca reconecta, tocha sem suporte cai), formas (slab, escada reta/inner, top mirror, cerca, parede, alcapao, porta), raycast em slab (metade de cima passa, metade de baixo acerta), colisao por celula (slab colide, tocha nao)."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados gerados do jar 1.21.11 em Temp/mc-jar (blockstates + models + texturas); nenhum asset da Mojang no repositorio, so nomes e indices."
+    ],
+    "known_limitations": [
+        "Placas: o blockstate do jar 1.21.11 nao tem props (rotacao/texto vivem no block entity) - rotacao, editor de texto e persistencia ficam para a proxima versao; redstone ainda nao alimenta os blocos gerados (powered/lit ficam no default ao colocar); waterlogging nao existe nas tabelas geradas; o pacote LAN ainda nao carrega o byte de estado (so o id do bloco)."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

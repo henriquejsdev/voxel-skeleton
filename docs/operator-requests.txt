@@ -1,0 +1,58 @@
+OPERATOR REQUESTS — standing list (V keeps this current; never drop an item)
+==========================================================================
+Goal: Minecraft Java 1.21.11 in Rust, 1:1 fidelity with the vanilla jar
+(C:\Users\atale\AppData\Local\Temp\mc-jar and the 26.4 runtime pack).
+Every version: green tests, release build, versions/<ver>/ manifest +
+SHA256SUMS, README version line, commit, push, GitHub prerelease.
+No confirmation needed; keep shipping versions.
+
+ORDER OF WORK (operator message, 2026-12-19)
+--------------------------------------------
+1. [IN PROGRESS v1.1.4] Per-position block STATE byte end-to-end:
+   - generated state tables from jar blockstates (done: src/block_data.rs)
+   - state-aware mesher (variants + multipart) = this version
+   - placement sets states (stairs facing/half/shape, slab type, log axis,
+     fence/wall/pane connections, door facing/half/hinge/open, trapdoor,
+     bed facing/part, button face/facing, gate in_wall/open...)
+   - hitbox/collision/raycast per state (carpet 1/16, slab half, stair
+     shape, fence post 1.5px + rails, bed 9/16, panes, walls...)
+   - v1.1.4 progress: placement.rs (stairs/slab/fence/gate/wall/pane/door/
+     trapdoor/button/plate/bed/torch/axis/rail/dust/candle) + neighbor
+     refresh, shapes.rs (collision + outline), player collision and
+     raycast state-aware, main.rs place/break wired. Beds: wool tiles
+     verified per color. Signs: jar blockstates have no props in 1.21.11
+     (rotation lives in the block entity) -> sign rotation/text is a
+     separate item (see bug list).
+2. [IN PROGRESS] FIDELITY + finish adding ALL mobs of the game:
+   - entity models extracted from jar (scripts/extract_entity_models.py),
+     real parent/child hierarchy in EntityPart (no flattening)
+   - mob AI redone to match vanilla (goal selectors, pathfinding, anger,
+     follow, breeding, panic, attack cooldown, knockback, creeper fuse...)
+3. All menus identical to vanilla + functional:
+   - Options / Pause menus 1:1
+   - Creative mode tabs: ALL 12 vanilla tabs, exact contents/order
+     (currently only a single "All" tab -> fix; operator calls this out)
+   - every screen clickable/usable like Java (inventory crafting, chest,
+     furnace, villager, sign editor, anvil/enchanting later)
+4. Review/redo all entity models vs vanilla (scale, pivots, animations)
+5. Redstone: full vanilla mechanics (dust power 0-15, repeater/comparator
+   delay + modes, pistons + movable blocks, observers, hoppers, doors,
+   rails, levers/buttons/plates, lamps, TNT, note blocks...)
+6. Knockback: vanilla formula (done earlier, keep re-verifying vs jar)
+7. LAN sync fixes both directions:
+   - Java client <-> Rust server (VANILLA_STATE_BY_BLOCK_ID covers only
+     256 hand-written blocks -> extend to all 1275 incl. states)
+   - Rust client <-> Java server
+   - Java players seeing each other / server mobs in voxel-server
+8. BUGS operator named explicitly (do not forget):
+   - SIGN / PLACAS: placing signs, standing + wall signs, sign text
+     editor, text rendering, persistence (saves + LAN packets), 1:1 model
+   - CAMERA BOB (view/walk bobbing while moving): "complexamente bugado"
+     -> recheck vanilla bobView math (walkDist, bob phase, hurt bob,
+     camera roll/vertical offset), fix amplitude/speed/decay
+   - CREATIVE MODE TABS (see item 3)
+9. "port all functionalities" — anything the jar has that we still lack
+   (block entities, fluids, gravity blocks, farming, mobs drops/XP,
+   enchanting, brewing, villagers, nether/end dimension travel...)
+
+KEEP ADDING TO THIS FILE as the operator names more.

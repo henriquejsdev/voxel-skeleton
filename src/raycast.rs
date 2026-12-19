@@ -14,10 +14,92 @@ pub struct RayHit {
     pub block_type: Block,
 }
 
+/// Ray/box intersection (slab method). Returns the entry distance and the
+/// face normal, `(0, [0,0,0])` when the origin is inside the box.
+fn ray_box(
+    origin: [f32; 3],
+    dir: [f32; 3],
+    min: [f32; 3],
+    max: [f32; 3],
+    max_dist: f32,
+) -> Option<(f32, [i32; 3])> {
+    let mut tmin = f32::NEG_INFINITY;
+    let mut tmax = f32::INFINITY;
+    let mut axis_min = 0usize;
+    for a in 0..3 {
+        if dir[a].abs() < 1e-12 {
+            if origin[a] < min[a] || origin[a] > max[a] {
+                return None;
+            }
+            continue;
+        }
+        let inv = dir[a].recip();
+        let mut t1 = (min[a] - origin[a]) * inv;
+        let mut t2 = (max[a] - origin[a]) * inv;
+        if t1 > t2 {
+            std::mem::swap(&mut t1, &mut t2);
+        }
+        if t1 > tmin {
+            tmin = t1;
+            axis_min = a;
+        }
+        tmax = tmax.min(t2);
+        if tmin > tmax {
+            return None;
+        }
+    }
+    if tmax < 0.0 {
+        return None;
+    }
+    if tmin < 0.0 {
+        return Some((0.0, [0, 0, 0]));
+    }
+    if tmin > max_dist {
+        return None;
+    }
+    let mut normal = [0, 0, 0];
+    normal[axis_min] = if dir[axis_min] > 0.0 { -1 } else { 1 };
+    Some((tmin, normal))
+}
+
+/// Nearest hit of the ray against one voxel's shape. Generated blocks use
+/// their state outline; blocks without generated shapes keep the full-cell
+/// behaviour; Air/Water and empty outlines pass through.
+fn voxel_hit(
+    world: &World,
+    origin: [f32; 3],
+    dir: [f32; 3],
+    voxel: [i32; 3],
+    max_dist: f32,
+) -> Option<(f32, [i32; 3])> {
+    let (block, state) = world.get_block_state(voxel[0], voxel[1], voxel[2]);
+    if block == Block::Air || block == Block::Water {
+        return None;
+    }
+    let base = [voxel[0] as f32, voxel[1] as f32, voxel[2] as f32];
+    let shapes: Vec<[f32; 6]> = match crate::shapes::outline_boxes(block, state) {
+        Some(list) => list,
+        None => vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]],
+    };
+    let mut best: Option<(f32, [i32; 3])> = None;
+    for s in shapes {
+        let min = [base[0] + s[0], base[1] + s[1], base[2] + s[2]];
+        let max = [base[0] + s[3], base[1] + s[4], base[2] + s[5]];
+        if let Some((t, n)) = ray_box(origin, dir, min, max, max_dist) {
+            if best.map_or(true, |(bt, _)| t < bt) {
+                best = Some((t, n));
+            }
+        }
+    }
+    best
+}
+
 /// Amanatides & Woo voxel traversal. `dir` is assumed normalized by the
 /// caller (so `dist` is Euclidean distance); a zero (or non-finite)
 /// direction yields `None`. Air and Water are passed through; any other
-/// block is a hit. Ties between axes resolve in x, then y, then z order.
+/// block is tested against its outline shape (full cell for blocks
+/// without generated shapes). Ties between axes resolve in x, then y,
+/// then z order.
 pub fn raycast(
     world: &World,
     origin: [f32; 3],
@@ -31,11 +113,6 @@ pub fn raycast(
         return None;
     }
 
-    let is_hit = |voxel: [i32; 3]| {
-        let block = world.get_block(voxel[0], voxel[1], voxel[2]);
-        block != Block::Air && block != Block::Water
-    };
-
     let mut voxel = [
         origin[0].floor() as i32,
         origin[1].floor() as i32,
@@ -43,11 +120,11 @@ pub fn raycast(
     ];
 
     // Initial cell (where `origin` lies) is tested first.
-    if is_hit(voxel) {
+    if let Some((dist, normal)) = voxel_hit(world, origin, dir, voxel, max_dist) {
         return Some(RayHit {
             block: voxel,
-            normal: [0, 0, 0],
-            dist: 0.0,
+            normal,
+            dist,
             block_type: world.get_block(voxel[0], voxel[1], voxel[2]),
         });
     }
@@ -103,13 +180,11 @@ pub fn raycast(
         voxel[axis] += step[axis];
         t_max[axis] += delta[axis];
 
-        if is_hit(voxel) {
-            let mut normal = [0, 0, 0];
-            normal[axis] = -step[axis];
+        if let Some((dist, normal)) = voxel_hit(world, origin, dir, voxel, max_dist) {
             return Some(RayHit {
                 block: voxel,
                 normal,
-                dist: t,
+                dist,
                 block_type: world.get_block(voxel[0], voxel[1], voxel[2]),
             });
         }
@@ -292,6 +367,39 @@ mod tests {
         assert_eq!(hit.block, [8, 5, 8]);
         assert_eq!(hit.normal, [0, 1, 0]);
         assert_dist(hit.dist, 4.5);
+    }
+
+    fn other_by_name(name: &str) -> Block {
+        let canonical = format!("minecraft:{name}");
+        for id in 256..crate::block::BLOCK_COUNT {
+            let b = Block::from_id(id);
+            if b.canonical_name() == canonical {
+                return b;
+            }
+        }
+        panic!("generated block {name} not found");
+    }
+
+    #[test]
+    fn slab_halves_hit_or_pass_through() {
+        let mut world = empty_world();
+        let slab = other_by_name("acacia_slab");
+        // State 0 = type=bottom (props sorted: type, waterlogged).
+        assert!(world.set_block_state(5, 10, 8, slab, 0));
+        assert!(world.set_block(7, 10, 8, Block::Stone));
+
+        // Above the bottom slab: the ray passes over it.
+        let hit = raycast(&world, [2.5, 10.8, 8.5], [1.0, 0.0, 0.0], 10.0)
+            .expect("ray above the slab hits the stone behind");
+        assert_eq!(hit.block, [7, 10, 8]);
+
+        // Through the slab's lower half: hit on its west face.
+        let hit = raycast(&world, [2.5, 10.2, 8.5], [1.0, 0.0, 0.0], 10.0)
+            .expect("ray through the slab half hits the slab");
+        assert_eq!(hit.block, [5, 10, 8]);
+        assert_eq!(hit.block_type, slab);
+        assert_eq!(hit.normal, [-1, 0, 0]);
+        assert_dist(hit.dist, 2.5);
     }
 
     #[test]

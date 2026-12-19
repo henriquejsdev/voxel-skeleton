@@ -97,6 +97,70 @@ pub struct ResolvedModel {
     pub elements: Vec<ModelElement>,
 }
 
+/// State-aware model table: default model per block plus generated
+/// per-state overrides. `states` holds variant-table models for states
+/// 1..count (state 0 is `base`); `parts` holds multipart model lists for
+/// every state (0 included).
+#[derive(Clone, Debug, Default)]
+pub struct BlockModelSet {
+    pub base: HashMap<Block, ResolvedModel>,
+    pub states: HashMap<(Block, u8), ResolvedModel>,
+    pub parts: HashMap<(Block, u8), Vec<ResolvedModel>>,
+}
+
+/// Read access to resolved models used by the mesher. Implemented for a
+/// plain `HashMap<Block, ResolvedModel>` (state-blind) and for
+/// [`BlockModelSet`] (state-aware).
+pub trait ModelSource {
+    fn base_model(&self, block: Block) -> Option<&ResolvedModel>;
+    fn state_model(&self, _block: Block, _state: u8) -> Option<&ResolvedModel> {
+        None
+    }
+    fn state_parts(&self, _block: Block, _state: u8) -> Option<&[ResolvedModel]> {
+        None
+    }
+    /// Marks every block that has a base model in `out` (indexed by id).
+    fn fill_has_model(&self, out: &mut [bool]) {
+        for (i, slot) in out.iter_mut().enumerate() {
+            if self.base_model(Block::from_id(i as u16)).is_some() {
+                *slot = true;
+            }
+        }
+    }
+}
+
+impl ModelSource for HashMap<Block, ResolvedModel> {
+    fn base_model(&self, block: Block) -> Option<&ResolvedModel> {
+        self.get(&block)
+    }
+    fn fill_has_model(&self, out: &mut [bool]) {
+        for b in self.keys() {
+            if let Some(slot) = out.get_mut(b.id() as usize) {
+                *slot = true;
+            }
+        }
+    }
+}
+
+impl ModelSource for BlockModelSet {
+    fn base_model(&self, block: Block) -> Option<&ResolvedModel> {
+        self.base.get(&block)
+    }
+    fn state_model(&self, block: Block, state: u8) -> Option<&ResolvedModel> {
+        self.states.get(&(block, state))
+    }
+    fn state_parts(&self, block: Block, state: u8) -> Option<&[ResolvedModel]> {
+        self.parts.get(&(block, state)).map(|v| v.as_slice())
+    }
+    fn fill_has_model(&self, out: &mut [bool]) {
+        for b in self.base.keys() {
+            if let Some(slot) = out.get_mut(b.id() as usize) {
+                *slot = true;
+            }
+        }
+    }
+}
+
 /// Strips a resource-location namespace (`minecraft:block/x` -> `block/x`),
 /// lowercases, and strips a trailing `.json`/`.png` suffix.
 fn normalize_ref_path(raw: &str) -> String {
@@ -480,6 +544,59 @@ fn rotate_elements(elements: &mut [ModelElement], x_steps: u32, y_steps: u32) {
 /// `Some` with an empty element list — callers fall back to
 /// `fallback_elements` in that case. Parent cycles terminate; a
 /// missing/broken parent stops inheritance at the last valid ancestor.
+/// Normalizes a blockstate variant key (`half=bottom,facing=east` ->
+/// `facing=east,half=bottom`) so keys compare independent of the order
+/// the jar lists properties in.
+pub fn normalized_variant_key(key: &str) -> String {
+    let mut pairs: Vec<(&str, &str)> = key
+        .split(',')
+        .filter_map(|pair| pair.split_once('='))
+        .map(|(k, v)| (k.trim(), v.trim()))
+        .collect();
+    pairs.sort_unstable();
+    pairs
+        .iter()
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// Steps ("x"/"y" 90-degree multiples) from a variant entry object.
+fn variant_entry_steps(obj: &Value, name: &str) -> u32 {
+    let deg = obj.get(name).and_then(|v| v.as_f64()).unwrap_or(0.0);
+    (((deg / 90.0).round() as i64).rem_euclid(4)) as u32
+}
+
+/// Resolves the `variants` entry whose normalized key equals
+/// `variant_key` (the generated state table's `a=v,b=v` key), applying
+/// its x/y rotation. Returns `None` for multipart blockstates (no
+/// `variants` object).
+pub fn resolve_block_model_variant(
+    blockstate_json: Option<&str>,
+    models: &HashMap<String, String>,
+    variant_key: &str,
+) -> Option<ResolvedModel> {
+    let blockstate: Value = serde_json::from_str(blockstate_json?).ok()?;
+    let variants = blockstate.get("variants")?.as_object()?;
+    let want = normalized_variant_key(variant_key);
+    let value = variants
+        .iter()
+        .find(|(key, _)| normalized_variant_key(key) == want)
+        .map(|(_, value)| value)?;
+    let obj = match value {
+        Value::Array(entries) => entries.first()?,
+        other => other,
+    };
+    let model_ref = obj.get("model")?.as_str()?;
+    let normalized = normalize_ref_path(model_ref);
+    if normalized.is_empty() {
+        return None;
+    }
+    let x_steps = variant_entry_steps(obj, "x");
+    let y_steps = variant_entry_steps(obj, "y");
+    resolve_model_ref(&normalized, models, x_steps, y_steps)
+}
+
 pub fn resolve_block_model(
     blockstate_json: Option<&str>,
     models: &HashMap<String, String>,
@@ -487,7 +604,21 @@ pub fn resolve_block_model(
 ) -> Option<ResolvedModel> {
     let blockstate: Value = serde_json::from_str(blockstate_json?).ok()?;
     let pick = pick_block_variant(block, &blockstate)?;
-    let start_key = pick.model;
+    resolve_model_ref(&pick.model, models, pick.x_steps, pick.y_steps)
+}
+
+/// Resolves a normalized model reference (`block/oak_stairs`) through its
+/// parent chain, then applies the x/y 90-degree rotation steps. Shared by
+/// [`resolve_block_model`] (variant picked from the block's encoded
+/// properties), [`resolve_block_model_variant`] (variant looked up by state
+/// key) and multipart part resolution.
+pub fn resolve_model_ref(
+    start_key: &str,
+    models: &HashMap<String, String>,
+    x_steps: u32,
+    y_steps: u32,
+) -> Option<ResolvedModel> {
+    let start_key = start_key.to_string();
 
     // Follow the parent chain leaf -> root, stopping at a missing/broken
     // model or a cycle.
@@ -559,8 +690,8 @@ pub fn resolve_block_model(
         })
         .unwrap_or_default();
 
-    if pick.x_steps > 0 || pick.y_steps > 0 {
-        rotate_elements(&mut elements, pick.x_steps, pick.y_steps);
+    if x_steps > 0 || y_steps > 0 {
+        rotate_elements(&mut elements, x_steps, y_steps);
     }
 
     Some(ResolvedModel { elements })
@@ -1197,18 +1328,13 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
                     | Block::BedWhiteHeadEast
             );
             let mattress = tile_path(if white { 57 } else { 58 }, "block/white_wool");
-            let mut els = vec![box_element([0.0, 3.0, 0.0], [16.0, 9.0, 16.0], mattress)];
-            if !block.is_bed_foot() {
-                let pillow = tile_path(57, "block/white_wool");
-                let (pf, pt) = match block.bed_facing().unwrap_or([0, 0, 1]) {
-                    [0, 0, -1] => ([3.0, 9.0, 1.0], [13.0, 12.0, 5.0]),
-                    [1, 0, 0] => ([11.0, 9.0, 3.0], [15.0, 12.0, 13.0]),
-                    [-1, 0, 0] => ([1.0, 9.0, 3.0], [5.0, 12.0, 13.0]),
-                    _ => ([3.0, 9.0, 11.0], [13.0, 12.0, 15.0]),
-                };
-                els.push(box_element(pf, pt, pillow));
-            }
-            els
+            let facing = match block.bed_facing().unwrap_or([0, 0, 1]) {
+                [0, 0, -1] => "north",
+                [1, 0, 0] => "east",
+                [-1, 0, 0] => "west",
+                _ => "south",
+            };
+            bed_fallback_elements(mattress, facing, !block.is_bed_foot())
         }
         Block::OakSlab | Block::CobbleSlab | Block::JungleSlab => vec![slab_element(block, false)],
         Block::OakSlabTop | Block::CobbleSlabTop | Block::JungleSlabTop => vec![slab_element(block, true)],
@@ -1241,6 +1367,36 @@ pub fn fallback_elements(block: Block) -> Vec<ModelElement> {
             ])]
         }
     }
+}
+
+/// Bed fallback geometry: mattress slab (y 3..9) on every cell, plus the
+/// pillow box at the head cell's far end. `facing` is the direction from
+/// foot to head (vanilla FACING: east/north/south/west).
+pub fn bed_fallback_elements(mattress: &str, facing: &str, head: bool) -> Vec<ModelElement> {
+    let mut els = vec![box_element([0.0, 3.0, 0.0], [16.0, 9.0, 16.0], mattress)];
+    if head {
+        let (pf, pt) = match facing {
+            "north" => ([3.0, 9.0, 1.0], [13.0, 12.0, 5.0]),
+            "east" => ([11.0, 9.0, 3.0], [15.0, 12.0, 13.0]),
+            "west" => ([1.0, 9.0, 3.0], [5.0, 12.0, 13.0]),
+            _ => ([3.0, 9.0, 11.0], [13.0, 12.0, 15.0]),
+        };
+        els.push(box_element(pf, pt, mattress));
+    }
+    els
+}
+
+/// Fallback model for a cell taking its state byte into account:
+/// generated beds read facing/part from their state table; every other
+/// block uses the state-blind [`fallback_elements`].
+pub fn fallback_elements_state(block: Block, state: u8) -> Vec<ModelElement> {
+    if crate::blockstate::stateful_fallback(block) {
+        let facing = crate::blockstate::state_prop(block, state, "facing").unwrap_or("east");
+        let head = crate::blockstate::state_prop(block, state, "part") == Some("head");
+        let tex = tile_path(block.tile(Face::Top), "block/white_wool");
+        return bed_fallback_elements(tex, facing, head);
+    }
+    fallback_elements(block)
 }
 
 #[cfg(test)]

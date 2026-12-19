@@ -13,7 +13,7 @@ use crate::world::World;
 /// v2 (v0.32) stamps worlds written at 384-chunk height. Loaders accept
 /// 1..=2 (old chunk images are padded on load); summaries flag older
 /// versions so the world list can warn instead of hiding the world.
-pub const SAVE_FORMAT_VERSION: u32 = 3;
+pub const SAVE_FORMAT_VERSION: u32 = 4;
 
 const META_FILE: &str = "meta.json";
 const CHUNKS_DIR: &str = "chunks";
@@ -435,7 +435,7 @@ mod tests {
             let p = dir.join("chunks").join(name);
             assert_eq!(
                 std::fs::read(&p).unwrap().len(),
-                crate::world::CHUNK_VOLUME * 2,
+                crate::world::CHUNK_VOLUME * 3,
                 "{name}"
             );
         }

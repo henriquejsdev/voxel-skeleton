@@ -218,7 +218,8 @@ fn ao_multiplier(snap: &MeshSnapshot, block_pos: [i32; 3], normal: [i32; 3], cor
 /// shape. The full-cube fallback reproduces the legacy six-face output
 /// (same counts and UVs) for simple blocks.
 pub fn build_chunk_mesh(world: &World, cx: i32, cz: i32) -> MeshData {
-    build_chunk_mesh_with_models(world, cx, cz, &HashMap::new())
+    let empty: HashMap<Block, crate::model::ResolvedModel> = HashMap::new();
+    build_chunk_mesh_with_models(world, cx, cz, &empty)
 }
 
 /// Maps a model face index (Down, Up, North, South, West, East) to its
@@ -573,11 +574,11 @@ fn emit_elements(
 /// kind, e.g. water-water or glass-glass, and is kept on the cullface
 /// path too because the full-cube fallback carries cullfaces).
 /// Positions are world coordinates.
-pub fn build_chunk_mesh_with_models(
+pub fn build_chunk_mesh_with_models<M: crate::model::ModelSource + ?Sized>(
     world: &World,
     cx: i32,
     cz: i32,
-    models: &std::collections::HashMap<Block, crate::model::ResolvedModel>,
+    models: &M,
 ) -> MeshData {
     build_chunk_mesh_with_models_ao(world, cx, cz, models, true)
 }
@@ -585,20 +586,21 @@ pub fn build_chunk_mesh_with_models(
 /// Like [`build_chunk_mesh_with_models`] with the ambient-occlusion
 /// pass switchable (Fast graphics profile: `ao_enabled = false` keeps
 /// the plain face shade, exactly the pre-AO output).
-pub fn build_chunk_mesh_with_models_ao(
+pub fn build_chunk_mesh_with_models_ao<M: crate::model::ModelSource + ?Sized>(
     world: &World,
     cx: i32,
     cz: i32,
-    models: &std::collections::HashMap<Block, crate::model::ResolvedModel>,
+    models: &M,
     ao_enabled: bool,
 ) -> MeshData {
+    use crate::block::BLOCK_COUNT;
     let mut mesh = MeshData::default();
     let tile_by_path = tile_lookup();
     // Fallback element sets per block id, built once (they were rebuilt
     // per cell for every unmodelled block).
     static FALLBACKS: std::sync::OnceLock<Vec<Vec<ModelElement>>> = std::sync::OnceLock::new();
     let fallbacks = FALLBACKS.get_or_init(|| {
-        (0..256)
+        (0..BLOCK_COUNT as u16)
             .map(|i| fallback_elements(Block::from_id(i)))
             .collect::<Vec<_>>()
     });
@@ -623,7 +625,7 @@ pub fn build_chunk_mesh_with_models_ao(
         std::sync::OnceLock::new();
     let fallback_uvs: &Vec<Vec<[Option<[[f32; 2]; 4]>; 6]>> =
         FALLBACK_UVS.get_or_init(|| {
-            (0..256)
+            (0..BLOCK_COUNT as u16)
                 .map(|i| {
                     let block = Block::from_id(i);
                     fallbacks[i as usize]
@@ -650,10 +652,8 @@ pub fn build_chunk_mesh_with_models_ao(
     // v0.35.9 perf: per-id model presence (array lookup replaces a
     // SipHash probe per block) + all-faces-cull flags for the
     // fully-occluded early-out below (identical output).
-    let mut has_model = [false; 256];
-    for &b in models.keys() {
-        has_model[b.id() as usize] = true;
-    }
+    let mut has_model = vec![false; BLOCK_COUNT as usize];
+    models.fill_has_model(&mut has_model);
     let base_x = cx * CHUNK_X as i32;
     let base_z = cz * CHUNK_Z as i32;
 
@@ -661,7 +661,12 @@ pub fn build_chunk_mesh_with_models_ao(
     // (y*16+z)*16+x); neighbour reads inside emit_elements still go
     // through World::get_block. Identical output, ~98k hash lookups
     // saved per chunk at height 384.
-    let own_data = world.chunk_data(cx, cz);
+    let own_slices = world.chunk_slices(cx, cz);
+    let own_data = own_slices.as_ref().map(|s| s.data);
+    let own_states = own_slices.as_ref().map(|s| s.states);
+    let cell_idx = |x: i32, y: i32, z: i32| -> usize {
+        (y as usize * CHUNK_Z + z as usize) * CHUNK_X + x as usize
+    };
     for lx in 0..CHUNK_X as i32 {
         for lz in 0..CHUNK_Z as i32 {
             // Stop at the column top: air above emits no faces, and at
@@ -684,11 +689,13 @@ pub fn build_chunk_mesh_with_models_ao(
             };
             for ly in 0..=top {
                 let (wx, wy, wz) = (base_x + lx, ly, base_z + lz);
-                let block = match own_data {
-                    Some(data) => Block::from_id(
-                        data[(ly as usize * CHUNK_Z + lz as usize) * CHUNK_X + lx as usize],
+                let i = cell_idx(lx, ly, lz);
+                let (block, state) = match own_data {
+                    Some(data) => (
+                        Block::from_id(data[i]),
+                        own_states.map(|s| s[i]).unwrap_or(0),
                     ),
-                    None => world.get_block(wx, wy, wz),
+                    None => world.get_block_state(wx, wy, wz),
                 };
                 if block == Block::Air {
                     continue;
@@ -718,7 +725,8 @@ pub fn build_chunk_mesh_with_models_ao(
                 // Water surface lowered to 14/16 when exposed (vanilla
                 // liquid shape); only the model-less fallback needs it.
                 let water_shape = if block == Block::Lava {
-                    let has_model = matches!(models.get(&block), Some(m) if !m.elements.is_empty());
+                    let has_model =
+                        matches!(models.base_model(block), Some(m) if !m.elements.is_empty());
                     if has_model {
                         None
                     } else {
@@ -727,7 +735,8 @@ pub fn build_chunk_mesh_with_models_ao(
                         ))
                     }
                 } else if block == Block::Water {
-                    let has_model = matches!(models.get(&block), Some(m) if !m.elements.is_empty());
+                    let has_model =
+                        matches!(models.base_model(block), Some(m) if !m.elements.is_empty());
                     if has_model {
                         None
                     } else {
@@ -742,8 +751,40 @@ pub fn build_chunk_mesh_with_models_ao(
                     emit_elements(&mut mesh, &snap, wx, wy, wz, block, elements, tile_by_path, ao_enabled, None);
                     continue;
                 }
-                let resolved = if has_model[block.id() as usize] {
-                    models.get(&block)
+                // State-driven models (generated state tables): multipart
+                // blocks emit the parts selected by the state's bitmask;
+                // variant blocks use the model indexed by the state byte
+                // (state 0 is the base model). State-blind model maps skip
+                // both and behave exactly as before.
+                if let Some(parts) = models.state_parts(block, state) {
+                    for part in parts {
+                        if !part.elements.is_empty() {
+                            emit_elements(
+                                &mut mesh,
+                                &snap,
+                                wx,
+                                wy,
+                                wz,
+                                block,
+                                &part.elements,
+                                tile_by_path,
+                                ao_enabled,
+                                None,
+                            );
+                        }
+                    }
+                    continue;
+                }
+                let resolved = if state != 0 {
+                    models.state_model(block, state).or_else(|| {
+                        if has_model[block.id() as usize] {
+                            models.base_model(block)
+                        } else {
+                            None
+                        }
+                    })
+                } else if has_model[block.id() as usize] {
+                    models.base_model(block)
                 } else {
                     None
                 };
@@ -763,18 +804,37 @@ pub fn build_chunk_mesh_with_models_ao(
                         );
                     }
                     _ => {
-                        emit_elements(
-                            &mut mesh,
-                            &snap,
-                            wx,
-                            wy,
-                            wz,
-                            block,
-                            &fallbacks[block.id() as usize],
-                            tile_by_path,
-                            ao_enabled,
-                            Some(&fallback_uvs[block.id() as usize]),
-                        );
+                        // State-dependent fallback (generated beds): build
+                        // the shape from the state byte; every other block
+                        // keeps the precomputed per-id fallback + UVs.
+                        if state != 0 && crate::blockstate::stateful_fallback(block) {
+                            let els = crate::model::fallback_elements_state(block, state);
+                            emit_elements(
+                                &mut mesh,
+                                &snap,
+                                wx,
+                                wy,
+                                wz,
+                                block,
+                                &els,
+                                tile_by_path,
+                                ao_enabled,
+                                None,
+                            );
+                        } else {
+                            emit_elements(
+                                &mut mesh,
+                                &snap,
+                                wx,
+                                wy,
+                                wz,
+                                block,
+                                &fallbacks[block.id() as usize],
+                                tile_by_path,
+                                ao_enabled,
+                                Some(&fallback_uvs[block.id() as usize]),
+                            );
+                        }
                     }
                 }
             }

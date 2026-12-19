@@ -164,12 +164,18 @@ pub fn local_biome(jar: &str) -> Biome {
 /// light layers, same layout as `Chunk::data`).
 pub struct ChunkSlices<'a> {
     pub data: &'a [u16],
+    /// Per-cell block state index (0 = the block's default state).
+    pub states: &'a [u8],
     pub sky_light: &'a [u8],
     pub block_light: &'a [u8],
 }
 
 pub struct Chunk {
     data: Vec<u16>,
+    /// Block state index per cell (same layout as `data`; 0 = default
+    /// state of the block). u8 caps a block at 256 states - enough for
+    /// every vanilla block except redstone wire's full 1280.
+    states: Vec<u8>,
     /// Sky light 0..=15 per cell (same index layout as `data`). Derived
     /// state: never serialized (the save format stores block bytes only),
     /// recomputed from the blocks on every entry into the world
@@ -185,6 +191,7 @@ impl Chunk {
     pub fn new() -> Self {
         Self {
             data: vec![0; CHUNK_VOLUME],
+            states: vec![0; CHUNK_VOLUME],
             sky_light: vec![0; CHUNK_VOLUME],
             block_light: vec![0; CHUNK_VOLUME],
         }
@@ -194,9 +201,10 @@ impl Chunk {
     /// zeroed; the caller recomputes sky light (it is derived, never
     /// stored). `data.len()` must be `CHUNK_VOLUME` (checked by
     /// `World::put_chunk_bytes`, the only caller).
-    fn from_data(data: Vec<u16>) -> Self {
+    fn from_data(data: Vec<u16>, states: Vec<u8>) -> Self {
         Self {
             data,
+            states,
             sky_light: vec![0; CHUNK_VOLUME],
             block_light: vec![0; CHUNK_VOLUME],
         }
@@ -214,6 +222,19 @@ impl Chunk {
     pub fn set(&mut self, x: usize, y: usize, z: usize, block: Block) {
         let i = self.index(x, y, z);
         self.data[i] = block.id();
+        // A state belongs to the previous block: reset on replace.
+        self.states[i] = 0;
+    }
+
+    /// Block state index of a cell (0 = default).
+    pub fn get_state(&self, x: usize, y: usize, z: usize) -> u8 {
+        self.states[self.index(x, y, z)]
+    }
+
+    /// Sets the state index of a cell without touching the block.
+    pub fn set_state(&mut self, x: usize, y: usize, z: usize, state: u8) {
+        let i = self.index(x, y, z);
+        self.states[i] = state;
     }
 }
 
@@ -1565,6 +1586,46 @@ impl World {
         }
     }
 
+    /// Block and its state index at a position (state 0 = default).
+    pub fn get_block_state(&self, x: i32, y: i32, z: i32) -> (Block, u8) {
+        if !(0..CHUNK_Y as i32).contains(&y) {
+            return (Block::Air, 0);
+        }
+        let cx = x.div_euclid(CHUNK_X as i32);
+        let cz = z.div_euclid(CHUNK_Z as i32);
+        let lx = x.rem_euclid(CHUNK_X as i32) as usize;
+        let lz = z.rem_euclid(CHUNK_Z as i32) as usize;
+        match self.chunks.get(&(cx, cz)) {
+            Some(chunk) => (
+                chunk.get(lx, y as usize, lz),
+                chunk.get_state(lx, y as usize, lz),
+            ),
+            None => (Block::Air, 0),
+        }
+    }
+
+    /// Places a block with a state index (0 = default), with the same
+    /// dirty/light bookkeeping as [`World::set_block`].
+    pub fn set_block_state(&mut self, x: i32, y: i32, z: i32, block: Block, state: u8) -> bool {
+        if !(0..CHUNK_Y as i32).contains(&y) {
+            return false;
+        }
+        let cx = x.div_euclid(CHUNK_X as i32);
+        let cz = z.div_euclid(CHUNK_Z as i32);
+        let lx = x.rem_euclid(CHUNK_X as i32) as usize;
+        let lz = z.rem_euclid(CHUNK_Z as i32) as usize;
+        match self.chunks.get_mut(&(cx, cz)) {
+            Some(chunk) => {
+                chunk.set(lx, y as usize, lz, block);
+                chunk.set_state(lx, y as usize, lz, state);
+                self.dirty.insert((cx, cz));
+                self.mark_light_dirty_neighborhood(cx, cz);
+                true
+            }
+            None => false,
+        }
+    }
+
     pub fn ensure_chunk(&mut self, cx: i32, cz: i32) {
         if self.chunks.contains_key(&(cx, cz)) {
             return;
@@ -1691,13 +1752,15 @@ impl World {
         positions
     }
 
-    /// On-disk chunk image (save format v3): block ids as u16 LE.
+    /// On-disk chunk image (save format v4): block ids as u16 LE
+    /// followed by one state byte per cell.
     pub fn chunk_bytes(&self, cx: i32, cz: i32) -> Option<Vec<u8>> {
         self.chunks.get(&(cx, cz)).map(|chunk| {
-            let mut out = Vec::with_capacity(chunk.data.len() * 2);
+            let mut out = Vec::with_capacity(chunk.data.len() * 3);
             for id in &chunk.data {
                 out.extend_from_slice(&id.to_le_bytes());
             }
+            out.extend_from_slice(&chunk.states);
             out
         })
     }
@@ -1719,7 +1782,19 @@ impl World {
                 .map(|p| u16::from_le_bytes([p[0], p[1]]))
                 .collect()
         };
-        let data = if data.len() == CHUNK_VOLUME * 2 {
+        let data = if data.len() == CHUNK_VOLUME * 3 {
+            // v4: u16 ids + one state byte per cell.
+            let (ids, states) = data.split_at(CHUNK_VOLUME * 2);
+            self.chunks
+                .insert((cx, cz), Chunk::from_data(decode_u16(ids), states.to_vec()));
+            self.dirty.remove(&(cx, cz));
+            if !self.defer_born_light {
+                self.recompute_light(cx, cz);
+                self.light_dirty.remove(&(cx, cz));
+            }
+            self.mark_light_dirty_neighborhood(cx, cz);
+            return true;
+        } else if data.len() == CHUNK_VOLUME * 2 {
             decode_u16(&data)
         } else if data.len() == CHUNK_VOLUME {
             decode_u8(&data)
@@ -1730,7 +1805,8 @@ impl World {
         } else {
             return false;
         };
-        self.chunks.insert((cx, cz), Chunk::from_data(data));
+        self.chunks
+            .insert((cx, cz), Chunk::from_data(data, vec![0; CHUNK_VOLUME]));
         self.dirty.remove(&(cx, cz));
         if !self.defer_born_light {
             self.recompute_light(cx, cz);
@@ -1757,6 +1833,7 @@ impl World {
     pub fn chunk_slices(&self, cx: i32, cz: i32) -> Option<ChunkSlices<'_>> {
         self.chunks.get(&(cx, cz)).map(|c| ChunkSlices {
             data: &c.data,
+            states: &c.states,
             sky_light: &c.sky_light,
             block_light: &c.block_light,
         })
@@ -2516,13 +2593,40 @@ mod tests {
     }
 
     #[test]
+    fn chunk_bytes_roundtrip_preserves_state_bytes() {
+        let mut w1 = World::new(DEFAULT_SEED);
+        w1.ensure_chunk(0, 0);
+        // Any generated block with more than one state exercises the v4
+        // state byte end-to-end.
+        let block = (256..crate::block::BLOCK_COUNT)
+            .map(Block::from_id)
+            .find(|b| crate::blockstate::state_count(*b) > 1)
+            .expect("a generated block with states");
+        let state = u8::try_from(crate::blockstate::state_count(block) - 1).unwrap();
+        assert!(w1.set_block_state(3, 20, 4, block, state));
+        assert!(w1.set_block(5, 20, 4, Block::Stone));
+
+        let bytes = w1.chunk_bytes(0, 0).unwrap();
+        assert_eq!(bytes.len(), CHUNK_VOLUME * 3);
+        let mut w2 = World::new(DEFAULT_SEED);
+        assert!(w2.put_chunk_bytes(0, 0, bytes));
+        assert_eq!(w2.get_block_state(3, 20, 4), (block, state));
+        assert_eq!(w2.get_block_state(5, 20, 4), (Block::Stone, 0));
+        // v3 images (u16 ids, no state bytes) still load with state 0.
+        let v3 = w1.chunk_bytes(0, 0).unwrap()[..CHUNK_VOLUME * 2].to_vec();
+        let mut w3 = World::new(DEFAULT_SEED);
+        assert!(w3.put_chunk_bytes(0, 0, v3));
+        assert_eq!(w3.get_block_state(3, 20, 4), (block, 0));
+    }
+
+    #[test]
     fn chunk_bytes_copy_and_put_roundtrip_clean() {
         let mut w1 = World::new(DEFAULT_SEED);
         w1.ensure_chunk(0, 0);
         assert!(w1.set_block(0, 0, 0, Block::Glass));
 
         let mut bytes = w1.chunk_bytes(0, 0).expect("loaded chunk has bytes");
-        assert_eq!(bytes.len(), CHUNK_VOLUME * 2);
+        assert_eq!(bytes.len(), CHUNK_VOLUME * 3);
         bytes[0] = Block::Stone.id() as u8;
         // chunk_bytes is a copy: mutating it must not touch the world.
         assert_eq!(w1.get_block(0, 0, 0), Block::Glass);

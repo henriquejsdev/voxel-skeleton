@@ -142,6 +142,37 @@ def face_textures(model):
     return out
 
 
+def is_full_cube(model):
+    """True when the resolved model has a 0..16 cube element with all six
+    faces (the full-block opaque shape heuristic)."""
+    if model is None:
+        return False
+    for el in model.get('elements') or []:
+        if (el.get('from') == [0, 0, 0] and el.get('to') == [16, 16, 16]
+                and len(el.get('faces', {})) == 6):
+            return True
+    return False
+
+
+def synth_bed_table():
+    """BedBlock properties (facing/occupied/part) live in the block class,
+    not the jar blockstate JSON (the bed model has no elements; geometry is
+    rendered by the bed block-entity renderer), so synthesize the 16-state
+    domain here. Models stay empty: Rust renders beds from the
+    state-driven fallback shape."""
+    props = [('facing', ['east', 'north', 'south', 'west']),
+             ('occupied', ['false', 'true']),
+             ('part', ['foot', 'head'])]
+    return {
+        'props': props,
+        'models': [],
+        'state_model': [0xFFFF] * 16,
+        'parts': [],
+        'state_mask': [],
+        'count': 16,
+    }
+
+
 def normalize_tex(tex):
     key = tex.split(':', 1)[-1]
     if not key.endswith('.png'):
@@ -164,6 +195,257 @@ def read_tile_paths():
     return entries
 
 
+def parse_key(key):
+    """'facing=east,half=bottom' -> [('facing', 'east'), ('half', 'bottom')]."""
+    out = []
+    if not key:
+        return out
+    for pair in key.split(','):
+        if '=' in pair:
+            a, b = pair.split('=', 1)
+            out.append((a, b))
+    return out
+
+
+def when_props(when, acc):
+    """Collects {prop: set(values)} from a multipart `when` clause."""
+    if not when:
+        return
+    if isinstance(when, list):
+        for w in when:
+            when_props(w, acc)
+        return
+    for k, v in when.items():
+        if k == 'OR':
+            when_props(v, acc)
+            continue
+        vals = set(v.split('|')) if isinstance(v, str) else set(map(str, v))
+        acc.setdefault(k, set()).update(vals)
+
+
+def eval_when(when, assign):
+    """True when a multipart `when` clause matches a property assignment."""
+    if not when:
+        return True
+    if isinstance(when, list):
+        return all(eval_when(w, assign) for w in when)
+    for k, v in when.items():
+        if k == 'OR':
+            if not any(eval_when(sub, assign) for sub in v):
+                return False
+            continue
+        vals = v.split('|') if isinstance(v, str) else list(map(str, v))
+        if assign.get(k) not in vals:
+            return False
+    return True
+
+
+def model_ref(entry):
+    """(model, x_steps, y_steps) from a blockstate apply/variant dict."""
+    model = entry.get('model', '')
+    model = model.split(':', 1)[-1]
+    x = int(round(entry.get('x', 0) / 90.0)) % 4
+    y = int(round(entry.get('y', 0) / 90.0)) % 4
+    return (model, x, y)
+
+
+def complete_domain(values):
+    """Full property domain from the values a multipart `when` mentions.
+
+    Blockstate JSON only spells out the values that select a part, so a
+    fence only ever says `north: "true"` and a wall only `north: "low"` /
+    `"tall"`. Vanilla's property domains are known: booleans complete to
+    false+true, wall sides to none/low/tall and redstone connections to
+    none/side/up.
+    """
+    vals = set(values)
+    if vals <= {'true', 'false'}:
+        return ['false', 'true']
+    if vals <= {'low', 'tall'}:
+        return ['low', 'none', 'tall']
+    if vals <= {'side', 'up'}:
+        return ['none', 'side', 'up']
+    return sorted(vals)
+
+
+def state_table(state):
+    """State table for one blockstate JSON, in the runtime encoding.
+
+    Property names are sorted; the state index is a mixed-radix number
+    over the property values (also sorted), property 0 least significant.
+    Variants blocks map each of the `len(variants)` keys onto one of
+    `models` (u16 index, 0xFFFF when a combination is missing). Multipart
+    blocks instead carry one u64 bitmask per state over `parts`.
+    Returns None when the block has a single state (state byte stays 0)
+    or needs more than 255 states.
+    """
+    variants = state.get('variants')
+    if variants is not None:
+        props = {}
+        for key in variants.keys():
+            for a, b in parse_key(key):
+                props.setdefault(a, set()).add(b)
+        if not props:
+            return None
+        names = sorted(props)
+        domains = [sorted(props[n]) for n in names]
+        count = 1
+        for dom in domains:
+            count *= len(dom)
+        if count <= 1 or count > 255:
+            return None
+        by_key = {}
+        for key, value in variants.items():
+            entry = value[0] if isinstance(value, list) else value
+            if isinstance(entry, dict) and 'model' in entry:
+                by_key[tuple(sorted(parse_key(key)))] = model_ref(entry)
+        models = []
+        model_index = {}
+        state_model = []
+        for combo in _states(names, domains):
+            ref = by_key.get(tuple(zip(names, combo)))
+            if ref is None:
+                state_model.append(0xFFFF)
+                continue
+            if ref not in model_index:
+                model_index[ref] = len(models)
+                models.append(ref)
+            state_model.append(model_index[ref])
+        return {
+            'props': list(zip(names, domains)),
+            'models': models,
+            'state_model': state_model,
+            'parts': [],
+            'state_mask': [],
+            'count': count,
+        }
+    multipart = state.get('multipart')
+    if not multipart:
+        return None
+    acc = {}
+    for case in multipart:
+        when_props(case.get('when'), acc)
+    names = sorted(acc)
+    if not names:
+        # Single state made of the always-applied layers.
+        props = []
+        domains = []
+    else:
+        props = [(n, complete_domain(acc[n])) for n in names]
+        domains = [dom for _, dom in props]
+    count = 1
+    for dom in domains:
+        count *= len(dom)
+    if count > 255:
+        return None
+    parts = []
+    part_index = {}
+    state_mask = []
+    for combo in _states(names, domains):
+        assign = dict(zip(names, combo))
+        mask = 0
+        for case in multipart:
+            if not eval_when(case.get('when'), assign):
+                continue
+            apply = case.get('apply')
+            entries = apply if isinstance(apply, list) else [apply]
+            for e in entries:
+                if not isinstance(e, dict) or 'model' not in e:
+                    continue
+                ref = model_ref(e)
+                if ref not in part_index:
+                    part_index[ref] = len(parts)
+                    parts.append(ref)
+                mask |= 1 << part_index[ref]
+        state_mask.append(mask)
+    return {
+        'props': props,
+        'models': [],
+        'state_model': [],
+        'parts': parts,
+        'state_mask': state_mask,
+        'count': count,
+    }
+
+
+def _states(names, domains):
+    """Value tuples for state indexes 0..count-1: prop 0 least significant
+    (index = sum(value_idx * stride), stride_0 = 1)."""
+    count = 1
+    for dom in domains:
+        count *= len(dom)
+    out = []
+    for idx in range(count):
+        combo = []
+        stride = 1
+        for dom in domains:
+            combo.append(dom[(idx // stride) % len(dom)])
+            stride *= len(dom)
+        out.append(tuple(combo))
+    return out
+
+
+def emit_state_tables(missing, state_rows):
+    """Rust source for GENERATED_STATE_TABLES (one entry per generated block)."""
+    lines = []
+    lines.append('')
+    lines.append('/// A blockstate variant model reference: normalized model name')
+    lines.append('/// (no namespace) plus its rotation in 90-degree steps.')
+    lines.append('#[derive(Clone, Copy, Debug, PartialEq, Eq)]')
+    lines.append('pub struct GenModelRef {')
+    lines.append("    pub model: &'static str,")
+    lines.append('    pub x: u8,')
+    lines.append('    pub y: u8,')
+    lines.append('}')
+    lines.append('')
+    lines.append('/// Per-block state table generated from the jar blockstate: property')
+    lines.append('/// domain (sorted names and values; state index is mixed-radix with')
+    lines.append('/// prop 0 least significant) and either variant models (state_model')
+    lines.append('/// indexes `models`, 0xFFFF = fall back to the block default) or')
+    lines.append('/// multipart parts (state_mask bit i selects parts[i]).')
+    lines.append('pub struct GenStateTable {')
+    lines.append("    pub props: &'static [(&'static str, &'static [&'static str])],")
+    lines.append("    pub models: &'static [GenModelRef],")
+    lines.append("    pub state_model: &'static [u16],")
+    lines.append("    pub parts: &'static [GenModelRef],")
+    lines.append("    pub state_mask: &'static [u64],")
+    lines.append('    pub state_count: u16,')
+    lines.append('}')
+    lines.append('')
+    lines.append('/// State tables for `Block::Other(n)` (None = single-state block).')
+    lines.append('pub static GENERATED_STATE_TABLES: &[Option<GenStateTable>] = &[')
+    emitted = 0
+    for name, table in zip([r['name'] for r in missing], state_rows):
+        if table is None:
+            lines.append(f'    None, // {name}')
+            continue
+        emitted += 1
+        props = ', '.join(
+            '("%s", &[%s])' % (pn, ', '.join('"%s"' % v for v in vals))
+            for pn, vals in table['props']
+        )
+        models = ', '.join(
+            'GenModelRef { model: "%s", x: %d, y: %d }' % ref for ref in table['models']
+        )
+        parts = ', '.join(
+            'GenModelRef { model: "%s", x: %d, y: %d }' % ref for ref in table['parts']
+        )
+        state_model = ', '.join(
+            'u16::MAX' if v == 0xFFFF else str(v) for v in table['state_model']
+        )
+        state_mask = ', '.join(str(m) for m in table['state_mask'])
+        lines.append('    Some(GenStateTable {')
+        lines.append(f'        props: &[{props}],')
+        lines.append(f'        models: &[{models}],')
+        lines.append(f'        state_model: &[{state_model}],')
+        lines.append(f'        parts: &[{parts}],')
+        lines.append(f'        state_mask: &[{state_mask}],')
+        lines.append(f'        state_count: {table["count"]},')
+        lines.append(f'    }}), // {name}')
+    lines.append('];')
+    return lines, emitted
+
+
 def main():
     existing = existing_names()
     emit = len(sys.argv) > 1 and sys.argv[1] == 'emit'
@@ -173,6 +455,7 @@ def main():
         if p is not None and p not in tile_index:
             tile_index[p] = i
     rows = []
+    state_by_name = {}
     textures = set()
     for name in sorted(os.listdir(BLOCKSTATES)):
         if not name.endswith('.json'):
@@ -180,9 +463,17 @@ def main():
         block = name[:-5]
         with open(os.path.join(BLOCKSTATES, name), encoding='utf-8') as f:
             state = json.load(f)
+        state_by_name[block] = state_table(state)
+        if state_by_name[block] is None and block.endswith('_bed'):
+            state_by_name[block] = synth_bed_table()
         model_id = default_model(state)
         model = load_model(model_id) if model_id else None
         faces = face_textures(model)
+        if block.endswith('_bed'):
+            # Bed models carry only a particle texture (geometry is a
+            # block-entity renderer in vanilla): use the colour wool.
+            wool = 'block/%s_wool' % block[:-4]
+            faces = {f: wool for f in ['Top', 'Bottom', 'North', 'South', 'East', 'West']}
         for key in faces.values():
             textures.add(normalize_tex(key))
         rows.append({
@@ -191,6 +482,7 @@ def main():
             'model': model_id,
             'faces': {k: normalize_tex(v) for k, v in faces.items()},
             'item': os.path.exists(os.path.join(MODELS, 'item', block + '.json')),
+            'full': is_full_cube(model),
         })
     json.dump(rows, open(OUT, 'w', encoding='utf-8'), indent=1)
     missing = [r for r in rows if not r['exists']]
@@ -244,8 +536,18 @@ def main():
     for r in missing:
         lines.append(f'    {"true" if r["item"] else "false"}, // {r["name"]}')
     lines.append('];')
+    lines.append('')
+    lines.append('/// Single 0..16 cube default geometry (from the resolved jar model).')
+    lines.append('pub static GENERATED_BLOCK_FULL_CUBE: &[bool] = &[')
+    for r in missing:
+        lines.append(f'    {"true" if r["full"] else "false"}, // {r["name"]}')
+    lines.append('];')
+    state_lines, state_emitted = emit_state_tables(
+        missing, [state_by_name[r['name']] for r in missing])
+    lines.extend(state_lines)
     generated = r'C:\Users\atale\OneDrive\Documentos\Projeto Padrão\voxel-skeleton\src\block_data.rs'
     open(generated, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
+    print(f'emitted state tables for {state_emitted} generated blocks')
     tail = []
     for tex in appended:
         tail.append(f'    Some("{tex}"),')

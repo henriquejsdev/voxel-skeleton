@@ -1101,7 +1101,7 @@ pub static GENERATED_BLOCK_TILES: &[[u16; 6]] = &[
     [75, 75, 75, 75, 75, 75], // birch_wall_sign
     [73, 73, 73, 73, 73, 73], // birch_wood
     [4, 4, 4, 4, 4, 4], // black_banner
-    [4, 4, 4, 4, 4, 4], // black_bed
+    [565, 565, 565, 565, 565, 565], // black_bed
     [557, 557, 557, 557, 557, 557], // black_candle
     [604, 604, 605, 605, 605, 605], // black_candle_cake
     [565, 565, 565, 565, 565, 565], // black_carpet
@@ -1120,7 +1120,7 @@ pub static GENERATED_BLOCK_TILES: &[[u16; 6]] = &[
     [566, 566, 566, 566, 566, 566], // blackstone_wall
     [570, 570, 568, 569, 569, 569], // blast_furnace
     [4, 4, 4, 4, 4, 4], // blue_banner
-    [4, 4, 4, 4, 4, 4], // blue_bed
+    [581, 581, 581, 581, 581, 581], // blue_bed
     [571, 571, 571, 571, 571, 571], // blue_candle
     [604, 604, 605, 605, 605, 605], // blue_candle_cake
     [581, 581, 581, 581, 581, 581], // blue_carpet
@@ -1146,7 +1146,7 @@ pub static GENERATED_BLOCK_TILES: &[[u16; 6]] = &[
     [588, 588, 588, 588, 588, 588], // brick_wall
     [588, 588, 588, 588, 588, 588], // bricks
     [4, 4, 4, 4, 4, 4], // brown_banner
-    [4, 4, 4, 4, 4, 4], // brown_bed
+    [598, 598, 598, 598, 598, 598], // brown_bed
     [589, 589, 589, 589, 589, 589], // brown_candle
     [604, 604, 605, 605, 605, 605], // brown_candle_cake
     [598, 598, 598, 598, 598, 598], // brown_carpet
@@ -1270,7 +1270,7 @@ pub static GENERATED_BLOCK_TILES: &[[u16; 6]] = &[
     [982, 982, 686, 686, 686, 686], // cut_red_sandstone_slab
     [45, 45, 268, 268, 268, 268], // cut_sandstone_slab
     [4, 4, 4, 4, 4, 4], // cyan_banner
-    [4, 4, 4, 4, 4, 4], // cyan_bed
+    [695, 695, 695, 695, 695, 695], // cyan_bed
     [687, 687, 687, 687, 687, 687], // cyan_candle
     [604, 604, 605, 605, 605, 605], // cyan_candle_cake
     [695, 695, 695, 695, 695, 695], // cyan_carpet
@@ -1393,7 +1393,7 @@ pub static GENERATED_BLOCK_TILES: &[[u16; 6]] = &[
     [195, 195, 195, 195, 195, 195], // granite_stairs
     [195, 195, 195, 195, 195, 195], // granite_wall
     [4, 4, 4, 4, 4, 4], // gray_banner
-    [4, 4, 4, 4, 4, 4], // gray_bed
+    [775, 775, 775, 775, 775, 775], // gray_bed
     [767, 767, 767, 767, 767, 767], // gray_candle
     [604, 604, 605, 605, 605, 605], // gray_candle_cake
     [775, 775, 775, 775, 775, 775], // gray_carpet
@@ -1407,7 +1407,7 @@ pub static GENERATED_BLOCK_TILES: &[[u16; 6]] = &[
     [4, 4, 4, 4, 4, 4], // gray_wall_banner
     [775, 775, 775, 775, 775, 775], // gray_wool
     [4, 4, 4, 4, 4, 4], // green_banner
-    [4, 4, 4, 4, 4, 4], // green_bed
+    [784, 784, 784, 784, 784, 784], // green_bed
     [776, 776, 776, 776, 776, 776], // green_candle
     [604, 604, 605, 605, 605, 605], // green_candle_cake
     [784, 784, 784, 784, 784, 784], // green_carpet
@@ -1466,7 +1466,7 @@ pub static GENERATED_BLOCK_TILES: &[[u16; 6]] = &[
     [4, 4, 816, 816, 816, 816], // lectern
     [1145, 1145, 1145, 1145, 1145, 1145], // light
     [4, 4, 4, 4, 4, 4], // light_blue_banner
-    [4, 4, 4, 4, 4, 4], // light_blue_bed
+    [825, 825, 825, 825, 825, 825], // light_blue_bed
     [817, 817, 817, 817, 817, 817], // light_blue_candle
     [604, 604, 605, 605, 605, 605], // light_blue_candle_cake
     [825, 825, 825, 825, 825, 825], // light_blue_carpet
@@ -1480,7 +1480,7 @@ pub static GENERATED_BLOCK_TILES: &[[u16; 6]] = &[
     [4, 4, 4, 4, 4, 4], // light_blue_wall_banner
     [825, 825, 825, 825, 825, 825], // light_blue_wool
     [4, 4, 4, 4, 4, 4], // light_gray_banner
-    [4, 4, 4, 4, 4, 4], // light_gray_bed
+    [833, 833, 833, 833, 833, 833], // light_gray_bed
     [826, 826, 826, 826, 826, 826], // light_gray_candle
     [604, 604, 605, 605, 605, 605], // light_gray_candle_cake
     [833, 833, 833, 833, 833, 833], // light_gray_carpet
@@ -1498,7 +1498,7 @@ pub static GENERATED_BLOCK_TILES: &[[u16; 6]] = &[
     [836, 836, 836, 836, 836, 836], // lily_of_the_valley
     [837, 837, 837, 837, 837, 837], // lily_pad
     [4, 4, 4, 4, 4, 4], // lime_banner
-    [4, 4, 4, 4, 4, 4], // lime_bed
+    [846, 846, 846, 846, 846, 846], // lime_bed
     [838, 838, 838, 838, 838, 838], // lime_candle
     [604, 604, 605, 605, 605, 605], // lime_candle_cake
     [846, 846, 846, 846, 846, 846], // lime_carpet
@@ -1514,7 +1514,7 @@ pub static GENERATED_BLOCK_TILES: &[[u16; 6]] = &[
     [848, 848, 847, 847, 847, 847], // lodestone
     [849, 849, 850, 851, 851, 851], // loom
     [4, 4, 4, 4, 4, 4], // magenta_banner
-    [4, 4, 4, 4, 4, 4], // magenta_bed
+    [860, 860, 860, 860, 860, 860], // magenta_bed
     [852, 852, 852, 852, 852, 852], // magenta_candle
     [604, 604, 605, 605, 605, 605], // magenta_candle_cake
     [860, 860, 860, 860, 860, 860], // magenta_carpet
@@ -1590,7 +1590,7 @@ pub static GENERATED_BLOCK_TILES: &[[u16; 6]] = &[
     [895, 895, 894, 894, 894, 894], // ochre_froglight
     [896, 896, 896, 896, 896, 896], // open_eyeblossom
     [4, 4, 4, 4, 4, 4], // orange_banner
-    [4, 4, 4, 4, 4, 4], // orange_bed
+    [904, 904, 904, 904, 904, 904], // orange_bed
     [604, 604, 605, 605, 605, 605], // orange_candle_cake
     [904, 904, 904, 904, 904, 904], // orange_carpet
     [897, 897, 897, 897, 897, 897], // orange_concrete
@@ -1646,7 +1646,7 @@ pub static GENERATED_BLOCK_TILES: &[[u16; 6]] = &[
     [67, 67, 67, 67, 67, 67], // piglin_head
     [67, 67, 67, 67, 67, 67], // piglin_wall_head
     [4, 4, 4, 4, 4, 4], // pink_banner
-    [4, 4, 4, 4, 4, 4], // pink_bed
+    [943, 943, 943, 943, 943, 943], // pink_bed
     [932, 932, 932, 932, 932, 932], // pink_candle
     [604, 604, 605, 605, 605, 605], // pink_candle_cake
     [943, 943, 943, 943, 943, 943], // pink_carpet
@@ -1739,7 +1739,7 @@ pub static GENERATED_BLOCK_TILES: &[[u16; 6]] = &[
     [956, 956, 956, 956, 956, 956], // prismarine_wall
     [958, 958, 958, 958, 958, 958], // pumpkin_stem
     [4, 4, 4, 4, 4, 4], // purple_banner
-    [4, 4, 4, 4, 4, 4], // purple_bed
+    [967, 967, 967, 967, 967, 967], // purple_bed
     [959, 959, 959, 959, 959, 959], // purple_candle
     [604, 604, 605, 605, 605, 605], // purple_candle_cake
     [967, 967, 967, 967, 967, 967], // purple_carpet
@@ -2033,7 +2033,7 @@ pub static GENERATED_BLOCK_TILES: &[[u16; 6]] = &[
     [67, 67, 67, 67, 67, 67], // wither_skeleton_skull
     [67, 67, 67, 67, 67, 67], // wither_skeleton_wall_skull
     [4, 4, 4, 4, 4, 4], // yellow_banner
-    [4, 4, 4, 4, 4, 4], // yellow_bed
+    [1143, 1143, 1143, 1143, 1143, 1143], // yellow_bed
     [1136, 1136, 1136, 1136, 1136, 1136], // yellow_candle
     [604, 604, 605, 605, 605, 605], // yellow_candle_cake
     [1143, 1143, 1143, 1143, 1143, 1143], // yellow_carpet
@@ -3070,4 +3070,5741 @@ pub static GENERATED_BLOCK_HAS_ITEM: &[bool] = &[
     false, // yellow_wool
     false, // zombie_head
     false, // zombie_wall_head
+];
+
+/// Single 0..16 cube default geometry (from the resolved jar model).
+pub static GENERATED_BLOCK_FULL_CUBE: &[bool] = &[
+    false, // acacia_button
+    false, // acacia_door
+    false, // acacia_fence
+    false, // acacia_fence_gate
+    false, // acacia_hanging_sign
+    true, // acacia_leaves
+    true, // acacia_log
+    true, // acacia_planks
+    false, // acacia_pressure_plate
+    false, // acacia_sapling
+    false, // acacia_shelf
+    false, // acacia_sign
+    false, // acacia_slab
+    false, // acacia_stairs
+    false, // acacia_trapdoor
+    false, // acacia_wall_hanging_sign
+    false, // acacia_wall_sign
+    true, // acacia_wood
+    false, // activator_rail
+    false, // allium
+    true, // ancient_debris
+    false, // andesite_slab
+    false, // andesite_stairs
+    false, // andesite_wall
+    false, // anvil
+    false, // attached_melon_stem
+    false, // attached_pumpkin_stem
+    false, // azalea
+    true, // azalea_leaves
+    false, // azure_bluet
+    false, // bamboo
+    true, // bamboo_block
+    false, // bamboo_button
+    false, // bamboo_door
+    false, // bamboo_fence
+    false, // bamboo_fence_gate
+    false, // bamboo_hanging_sign
+    true, // bamboo_mosaic
+    false, // bamboo_mosaic_slab
+    false, // bamboo_mosaic_stairs
+    true, // bamboo_planks
+    false, // bamboo_pressure_plate
+    false, // bamboo_sapling
+    false, // bamboo_shelf
+    false, // bamboo_sign
+    false, // bamboo_slab
+    false, // bamboo_stairs
+    false, // bamboo_trapdoor
+    false, // bamboo_wall_hanging_sign
+    false, // bamboo_wall_sign
+    false, // barrier
+    true, // basalt
+    true, // beacon
+    true, // bee_nest
+    true, // beehive
+    false, // beetroots
+    false, // bell
+    false, // big_dripleaf
+    false, // big_dripleaf_stem
+    false, // birch_button
+    false, // birch_fence_gate
+    false, // birch_hanging_sign
+    true, // birch_leaves
+    false, // birch_pressure_plate
+    false, // birch_sapling
+    false, // birch_shelf
+    false, // birch_sign
+    false, // birch_slab
+    false, // birch_stairs
+    false, // birch_wall_hanging_sign
+    false, // birch_wall_sign
+    true, // birch_wood
+    false, // black_banner
+    false, // black_bed
+    false, // black_candle
+    false, // black_candle_cake
+    false, // black_carpet
+    true, // black_concrete
+    true, // black_concrete_powder
+    true, // black_glazed_terracotta
+    false, // black_shulker_box
+    true, // black_stained_glass
+    false, // black_stained_glass_pane
+    true, // black_terracotta
+    false, // black_wall_banner
+    true, // black_wool
+    true, // blackstone
+    false, // blackstone_slab
+    false, // blackstone_stairs
+    false, // blackstone_wall
+    true, // blast_furnace
+    false, // blue_banner
+    false, // blue_bed
+    false, // blue_candle
+    false, // blue_candle_cake
+    false, // blue_carpet
+    true, // blue_concrete
+    true, // blue_concrete_powder
+    true, // blue_glazed_terracotta
+    true, // blue_ice
+    false, // blue_orchid
+    false, // blue_shulker_box
+    true, // blue_stained_glass
+    false, // blue_stained_glass_pane
+    true, // blue_terracotta
+    false, // blue_wall_banner
+    true, // blue_wool
+    true, // bone_block
+    false, // brain_coral
+    true, // brain_coral_block
+    false, // brain_coral_fan
+    false, // brain_coral_wall_fan
+    false, // brewing_stand
+    false, // brick_slab
+    false, // brick_stairs
+    false, // brick_wall
+    true, // bricks
+    false, // brown_banner
+    false, // brown_bed
+    false, // brown_candle
+    false, // brown_candle_cake
+    false, // brown_carpet
+    true, // brown_concrete
+    true, // brown_concrete_powder
+    true, // brown_glazed_terracotta
+    false, // brown_mushroom
+    false, // brown_mushroom_block
+    false, // brown_shulker_box
+    true, // brown_stained_glass
+    false, // brown_stained_glass_pane
+    false, // brown_wall_banner
+    true, // brown_wool
+    false, // bubble_column
+    false, // bubble_coral
+    true, // bubble_coral_block
+    false, // bubble_coral_fan
+    false, // bubble_coral_wall_fan
+    false, // bush
+    false, // cactus_flower
+    false, // cake
+    false, // calibrated_sculk_sensor
+    false, // campfire
+    false, // candle_cake
+    false, // carrots
+    true, // cartography_table
+    true, // carved_pumpkin
+    false, // cauldron
+    false, // cave_air
+    false, // cave_vines
+    false, // cave_vines_plant
+    true, // chain_command_block
+    false, // cherry_button
+    false, // cherry_door
+    false, // cherry_fence
+    false, // cherry_fence_gate
+    false, // cherry_hanging_sign
+    true, // cherry_leaves
+    true, // cherry_log
+    true, // cherry_planks
+    false, // cherry_pressure_plate
+    false, // cherry_sapling
+    false, // cherry_shelf
+    false, // cherry_sign
+    false, // cherry_slab
+    false, // cherry_stairs
+    false, // cherry_trapdoor
+    false, // cherry_wall_hanging_sign
+    false, // cherry_wall_sign
+    true, // cherry_wood
+    false, // chest
+    false, // chipped_anvil
+    false, // chiseled_bookshelf
+    true, // chiseled_copper
+    true, // chiseled_deepslate
+    true, // chiseled_nether_bricks
+    true, // chiseled_polished_blackstone
+    true, // chiseled_quartz_block
+    true, // chiseled_red_sandstone
+    true, // chiseled_resin_bricks
+    true, // chiseled_stone_bricks
+    true, // chiseled_tuff
+    true, // chiseled_tuff_bricks
+    false, // chorus_flower
+    false, // chorus_plant
+    false, // closed_eyeblossom
+    true, // coal_block
+    false, // cobbled_deepslate_slab
+    false, // cobbled_deepslate_stairs
+    false, // cobbled_deepslate_wall
+    false, // cocoa
+    true, // command_block
+    false, // composter
+    false, // conduit
+    false, // copper_bars
+    true, // copper_block
+    true, // copper_bulb
+    false, // copper_chain
+    false, // copper_chest
+    false, // copper_door
+    false, // copper_golem_statue
+    true, // copper_grate
+    false, // copper_lantern
+    false, // copper_torch
+    false, // copper_trapdoor
+    false, // copper_wall_torch
+    false, // cornflower
+    true, // cracked_deepslate_bricks
+    true, // cracked_deepslate_tiles
+    true, // cracked_nether_bricks
+    true, // cracked_polished_blackstone_bricks
+    true, // cracked_stone_bricks
+    true, // crafter
+    true, // creaking_heart
+    false, // creeper_head
+    false, // creeper_wall_head
+    false, // crimson_button
+    false, // crimson_door
+    false, // crimson_fence
+    false, // crimson_fence_gate
+    false, // crimson_fungus
+    false, // crimson_hanging_sign
+    true, // crimson_hyphae
+    true, // crimson_nylium
+    true, // crimson_planks
+    false, // crimson_pressure_plate
+    false, // crimson_roots
+    false, // crimson_shelf
+    false, // crimson_sign
+    false, // crimson_slab
+    false, // crimson_stairs
+    true, // crimson_stem
+    false, // crimson_trapdoor
+    false, // crimson_wall_hanging_sign
+    false, // crimson_wall_sign
+    true, // crying_obsidian
+    true, // cut_copper
+    false, // cut_copper_slab
+    false, // cut_copper_stairs
+    true, // cut_red_sandstone
+    false, // cut_red_sandstone_slab
+    false, // cut_sandstone_slab
+    false, // cyan_banner
+    false, // cyan_bed
+    false, // cyan_candle
+    false, // cyan_candle_cake
+    false, // cyan_carpet
+    true, // cyan_concrete
+    true, // cyan_concrete_powder
+    true, // cyan_glazed_terracotta
+    false, // cyan_shulker_box
+    true, // cyan_stained_glass
+    false, // cyan_stained_glass_pane
+    true, // cyan_terracotta
+    false, // cyan_wall_banner
+    true, // cyan_wool
+    false, // damaged_anvil
+    false, // dandelion
+    false, // dark_oak_button
+    false, // dark_oak_door
+    false, // dark_oak_fence_gate
+    false, // dark_oak_hanging_sign
+    true, // dark_oak_leaves
+    true, // dark_oak_log
+    false, // dark_oak_pressure_plate
+    false, // dark_oak_sapling
+    false, // dark_oak_shelf
+    false, // dark_oak_sign
+    false, // dark_oak_slab
+    false, // dark_oak_stairs
+    false, // dark_oak_trapdoor
+    false, // dark_oak_wall_hanging_sign
+    false, // dark_oak_wall_sign
+    true, // dark_oak_wood
+    true, // dark_prismarine
+    false, // dark_prismarine_slab
+    false, // dark_prismarine_stairs
+    false, // daylight_detector
+    false, // dead_brain_coral
+    true, // dead_brain_coral_block
+    false, // dead_brain_coral_fan
+    false, // dead_brain_coral_wall_fan
+    false, // dead_bubble_coral
+    true, // dead_bubble_coral_block
+    false, // dead_bubble_coral_fan
+    false, // dead_bubble_coral_wall_fan
+    false, // dead_bush
+    false, // dead_fire_coral
+    true, // dead_fire_coral_block
+    false, // dead_fire_coral_fan
+    false, // dead_fire_coral_wall_fan
+    false, // dead_horn_coral
+    true, // dead_horn_coral_block
+    false, // dead_horn_coral_fan
+    false, // dead_horn_coral_wall_fan
+    false, // dead_tube_coral
+    true, // dead_tube_coral_block
+    false, // dead_tube_coral_fan
+    false, // dead_tube_coral_wall_fan
+    false, // decorated_pot
+    false, // deepslate_brick_slab
+    false, // deepslate_brick_stairs
+    false, // deepslate_brick_wall
+    false, // deepslate_tile_slab
+    false, // deepslate_tile_stairs
+    false, // deepslate_tile_wall
+    false, // detector_rail
+    true, // diamond_block
+    false, // diorite_slab
+    false, // diorite_stairs
+    false, // diorite_wall
+    false, // dirt_path
+    true, // dispenser
+    false, // dragon_egg
+    false, // dragon_head
+    false, // dragon_wall_head
+    false, // dried_ghast
+    true, // dried_kelp_block
+    true, // dropper
+    true, // emerald_block
+    false, // enchanting_table
+    false, // end_gateway
+    false, // end_portal
+    false, // end_portal_frame
+    false, // end_rod
+    false, // end_stone_brick_slab
+    false, // end_stone_brick_stairs
+    false, // end_stone_brick_wall
+    true, // end_stone_bricks
+    false, // ender_chest
+    true, // exposed_chiseled_copper
+    true, // exposed_copper
+    false, // exposed_copper_bars
+    true, // exposed_copper_bulb
+    false, // exposed_copper_chain
+    false, // exposed_copper_chest
+    false, // exposed_copper_door
+    false, // exposed_copper_golem_statue
+    true, // exposed_copper_grate
+    false, // exposed_copper_lantern
+    false, // exposed_copper_trapdoor
+    true, // exposed_cut_copper
+    false, // exposed_cut_copper_slab
+    false, // exposed_cut_copper_stairs
+    false, // exposed_lightning_rod
+    false, // farmland
+    false, // fern
+    false, // fire_coral
+    true, // fire_coral_block
+    false, // fire_coral_fan
+    false, // fire_coral_wall_fan
+    false, // firefly_bush
+    true, // fletching_table
+    false, // flower_pot
+    false, // flowering_azalea
+    true, // flowering_azalea_leaves
+    false, // frogspawn
+    true, // frosted_ice
+    true, // gilded_blackstone
+    false, // glass_pane
+    false, // glow_item_frame
+    true, // gold_block
+    false, // granite_slab
+    false, // granite_stairs
+    false, // granite_wall
+    false, // gray_banner
+    false, // gray_bed
+    false, // gray_candle
+    false, // gray_candle_cake
+    false, // gray_carpet
+    true, // gray_concrete
+    true, // gray_concrete_powder
+    true, // gray_glazed_terracotta
+    false, // gray_shulker_box
+    true, // gray_stained_glass
+    false, // gray_stained_glass_pane
+    true, // gray_terracotta
+    false, // gray_wall_banner
+    true, // gray_wool
+    false, // green_banner
+    false, // green_bed
+    false, // green_candle
+    false, // green_candle_cake
+    false, // green_carpet
+    true, // green_concrete
+    true, // green_concrete_powder
+    true, // green_glazed_terracotta
+    false, // green_shulker_box
+    true, // green_stained_glass
+    false, // green_stained_glass_pane
+    true, // green_terracotta
+    false, // green_wall_banner
+    true, // green_wool
+    false, // grindstone
+    false, // hanging_roots
+    false, // heavy_core
+    false, // heavy_weighted_pressure_plate
+    true, // honey_block
+    true, // honeycomb_block
+    false, // hopper
+    false, // horn_coral
+    true, // horn_coral_block
+    false, // horn_coral_fan
+    false, // horn_coral_wall_fan
+    true, // infested_chiseled_stone_bricks
+    true, // infested_cobblestone
+    true, // infested_cracked_stone_bricks
+    true, // infested_mossy_stone_bricks
+    true, // infested_stone_bricks
+    false, // iron_bars
+    true, // iron_block
+    false, // iron_chain
+    false, // iron_door
+    false, // iron_trapdoor
+    false, // item_frame
+    true, // jack_o_lantern
+    true, // jigsaw
+    true, // jukebox
+    false, // jungle_button
+    false, // jungle_fence_gate
+    false, // jungle_hanging_sign
+    true, // jungle_leaves
+    false, // jungle_pressure_plate
+    false, // jungle_sapling
+    false, // jungle_shelf
+    false, // jungle_sign
+    false, // jungle_wall_hanging_sign
+    false, // jungle_wall_sign
+    false, // kelp
+    false, // kelp_plant
+    false, // ladder
+    false, // lantern
+    true, // lapis_block
+    false, // large_fern
+    false, // lava_cauldron
+    false, // leaf_litter
+    false, // lectern
+    false, // light
+    false, // light_blue_banner
+    false, // light_blue_bed
+    false, // light_blue_candle
+    false, // light_blue_candle_cake
+    false, // light_blue_carpet
+    true, // light_blue_concrete
+    true, // light_blue_concrete_powder
+    true, // light_blue_glazed_terracotta
+    false, // light_blue_shulker_box
+    true, // light_blue_stained_glass
+    false, // light_blue_stained_glass_pane
+    true, // light_blue_terracotta
+    false, // light_blue_wall_banner
+    true, // light_blue_wool
+    false, // light_gray_banner
+    false, // light_gray_bed
+    false, // light_gray_candle
+    false, // light_gray_candle_cake
+    false, // light_gray_carpet
+    true, // light_gray_concrete
+    true, // light_gray_concrete_powder
+    true, // light_gray_glazed_terracotta
+    false, // light_gray_shulker_box
+    true, // light_gray_stained_glass
+    false, // light_gray_stained_glass_pane
+    false, // light_gray_wall_banner
+    true, // light_gray_wool
+    false, // light_weighted_pressure_plate
+    false, // lightning_rod
+    false, // lilac
+    false, // lily_of_the_valley
+    false, // lily_pad
+    false, // lime_banner
+    false, // lime_bed
+    false, // lime_candle
+    false, // lime_candle_cake
+    false, // lime_carpet
+    true, // lime_concrete
+    true, // lime_concrete_powder
+    true, // lime_glazed_terracotta
+    false, // lime_shulker_box
+    true, // lime_stained_glass
+    false, // lime_stained_glass_pane
+    true, // lime_terracotta
+    false, // lime_wall_banner
+    true, // lime_wool
+    true, // lodestone
+    true, // loom
+    false, // magenta_banner
+    false, // magenta_bed
+    false, // magenta_candle
+    false, // magenta_candle_cake
+    false, // magenta_carpet
+    true, // magenta_concrete
+    true, // magenta_concrete_powder
+    true, // magenta_glazed_terracotta
+    false, // magenta_shulker_box
+    true, // magenta_stained_glass
+    false, // magenta_stained_glass_pane
+    true, // magenta_terracotta
+    false, // magenta_wall_banner
+    true, // magenta_wool
+    true, // magma_block
+    false, // mangrove_button
+    false, // mangrove_door
+    false, // mangrove_fence
+    false, // mangrove_fence_gate
+    false, // mangrove_hanging_sign
+    true, // mangrove_leaves
+    true, // mangrove_log
+    true, // mangrove_planks
+    false, // mangrove_pressure_plate
+    false, // mangrove_propagule
+    false, // mangrove_roots
+    false, // mangrove_shelf
+    false, // mangrove_sign
+    false, // mangrove_slab
+    false, // mangrove_stairs
+    false, // mangrove_trapdoor
+    false, // mangrove_wall_hanging_sign
+    false, // mangrove_wall_sign
+    true, // mangrove_wood
+    false, // melon_stem
+    false, // moss_carpet
+    true, // mossy_cobblestone
+    false, // mossy_cobblestone_slab
+    false, // mossy_cobblestone_stairs
+    false, // mossy_cobblestone_wall
+    false, // mossy_stone_brick_slab
+    false, // mossy_stone_brick_stairs
+    false, // mossy_stone_brick_wall
+    true, // mossy_stone_bricks
+    false, // moving_piston
+    false, // mud_brick_slab
+    false, // mud_brick_stairs
+    false, // mud_brick_wall
+    true, // mud_bricks
+    true, // muddy_mangrove_roots
+    false, // mushroom_stem
+    false, // nether_brick_fence
+    false, // nether_brick_slab
+    false, // nether_brick_stairs
+    false, // nether_brick_wall
+    true, // nether_bricks
+    true, // nether_gold_ore
+    false, // nether_portal
+    true, // nether_quartz_ore
+    false, // nether_sprouts
+    false, // nether_wart
+    true, // nether_wart_block
+    true, // netherite_block
+    true, // note_block
+    false, // oak_fence_gate
+    false, // oak_hanging_sign
+    false, // oak_pressure_plate
+    false, // oak_sapling
+    false, // oak_shelf
+    false, // oak_sign
+    false, // oak_wall_hanging_sign
+    false, // oak_wall_sign
+    true, // oak_wood
+    true, // observer
+    true, // ochre_froglight
+    false, // open_eyeblossom
+    false, // orange_banner
+    false, // orange_bed
+    false, // orange_candle_cake
+    false, // orange_carpet
+    true, // orange_concrete
+    true, // orange_concrete_powder
+    true, // orange_glazed_terracotta
+    false, // orange_shulker_box
+    true, // orange_stained_glass
+    false, // orange_stained_glass_pane
+    false, // orange_tulip
+    false, // orange_wall_banner
+    true, // orange_wool
+    false, // oxeye_daisy
+    true, // oxidized_chiseled_copper
+    true, // oxidized_copper
+    false, // oxidized_copper_bars
+    true, // oxidized_copper_bulb
+    false, // oxidized_copper_chain
+    false, // oxidized_copper_chest
+    false, // oxidized_copper_door
+    false, // oxidized_copper_golem_statue
+    true, // oxidized_copper_grate
+    false, // oxidized_copper_lantern
+    false, // oxidized_copper_trapdoor
+    true, // oxidized_cut_copper
+    false, // oxidized_cut_copper_slab
+    false, // oxidized_cut_copper_stairs
+    false, // oxidized_lightning_rod
+    true, // packed_mud
+    false, // pale_hanging_moss
+    true, // pale_moss_block
+    false, // pale_moss_carpet
+    false, // pale_oak_button
+    false, // pale_oak_door
+    false, // pale_oak_fence
+    false, // pale_oak_fence_gate
+    false, // pale_oak_hanging_sign
+    true, // pale_oak_leaves
+    true, // pale_oak_log
+    true, // pale_oak_planks
+    false, // pale_oak_pressure_plate
+    false, // pale_oak_sapling
+    false, // pale_oak_shelf
+    false, // pale_oak_sign
+    false, // pale_oak_slab
+    false, // pale_oak_stairs
+    false, // pale_oak_trapdoor
+    false, // pale_oak_wall_hanging_sign
+    false, // pale_oak_wall_sign
+    true, // pale_oak_wood
+    true, // pearlescent_froglight
+    false, // peony
+    false, // petrified_oak_slab
+    false, // piglin_head
+    false, // piglin_wall_head
+    false, // pink_banner
+    false, // pink_bed
+    false, // pink_candle
+    false, // pink_candle_cake
+    false, // pink_carpet
+    true, // pink_concrete
+    true, // pink_concrete_powder
+    true, // pink_glazed_terracotta
+    false, // pink_petals
+    false, // pink_shulker_box
+    true, // pink_stained_glass
+    false, // pink_stained_glass_pane
+    true, // pink_terracotta
+    false, // pink_tulip
+    false, // pink_wall_banner
+    true, // pink_wool
+    false, // pitcher_crop
+    false, // pitcher_plant
+    false, // player_head
+    false, // player_wall_head
+    false, // polished_andesite_slab
+    false, // polished_andesite_stairs
+    true, // polished_basalt
+    true, // polished_blackstone
+    false, // polished_blackstone_brick_slab
+    false, // polished_blackstone_brick_stairs
+    false, // polished_blackstone_brick_wall
+    true, // polished_blackstone_bricks
+    false, // polished_blackstone_button
+    false, // polished_blackstone_pressure_plate
+    false, // polished_blackstone_slab
+    false, // polished_blackstone_stairs
+    false, // polished_blackstone_wall
+    false, // polished_deepslate_slab
+    false, // polished_deepslate_stairs
+    false, // polished_deepslate_wall
+    false, // polished_diorite_slab
+    false, // polished_diorite_stairs
+    false, // polished_granite_slab
+    false, // polished_granite_stairs
+    true, // polished_tuff
+    false, // polished_tuff_slab
+    false, // polished_tuff_stairs
+    false, // polished_tuff_wall
+    false, // poppy
+    false, // potatoes
+    false, // potted_acacia_sapling
+    false, // potted_allium
+    false, // potted_azalea_bush
+    false, // potted_azure_bluet
+    false, // potted_bamboo
+    false, // potted_birch_sapling
+    false, // potted_blue_orchid
+    false, // potted_brown_mushroom
+    false, // potted_cactus
+    false, // potted_cherry_sapling
+    false, // potted_closed_eyeblossom
+    false, // potted_cornflower
+    false, // potted_crimson_fungus
+    false, // potted_crimson_roots
+    false, // potted_dandelion
+    false, // potted_dark_oak_sapling
+    false, // potted_dead_bush
+    false, // potted_fern
+    false, // potted_flowering_azalea_bush
+    false, // potted_jungle_sapling
+    false, // potted_lily_of_the_valley
+    false, // potted_mangrove_propagule
+    false, // potted_oak_sapling
+    false, // potted_open_eyeblossom
+    false, // potted_orange_tulip
+    false, // potted_oxeye_daisy
+    false, // potted_pale_oak_sapling
+    false, // potted_pink_tulip
+    false, // potted_poppy
+    false, // potted_red_mushroom
+    false, // potted_red_tulip
+    false, // potted_spruce_sapling
+    false, // potted_torchflower
+    false, // potted_warped_fungus
+    false, // potted_warped_roots
+    false, // potted_white_tulip
+    false, // potted_wither_rose
+    false, // powder_snow_cauldron
+    false, // powered_rail
+    true, // prismarine
+    false, // prismarine_brick_slab
+    false, // prismarine_brick_stairs
+    true, // prismarine_bricks
+    false, // prismarine_slab
+    false, // prismarine_stairs
+    false, // prismarine_wall
+    false, // pumpkin_stem
+    false, // purple_banner
+    false, // purple_bed
+    false, // purple_candle
+    false, // purple_candle_cake
+    false, // purple_carpet
+    true, // purple_concrete
+    true, // purple_concrete_powder
+    true, // purple_glazed_terracotta
+    false, // purple_shulker_box
+    true, // purple_stained_glass
+    false, // purple_stained_glass_pane
+    true, // purple_terracotta
+    false, // purple_wall_banner
+    true, // purple_wool
+    true, // purpur_pillar
+    false, // purpur_slab
+    false, // purpur_stairs
+    true, // quartz_bricks
+    true, // quartz_pillar
+    false, // quartz_slab
+    false, // quartz_stairs
+    true, // raw_gold_block
+    false, // red_banner
+    false, // red_candle
+    false, // red_candle_cake
+    false, // red_carpet
+    true, // red_concrete
+    true, // red_concrete_powder
+    true, // red_glazed_terracotta
+    false, // red_mushroom
+    false, // red_mushroom_block
+    false, // red_nether_brick_slab
+    false, // red_nether_brick_stairs
+    false, // red_nether_brick_wall
+    true, // red_nether_bricks
+    false, // red_sandstone_slab
+    false, // red_sandstone_stairs
+    false, // red_sandstone_wall
+    false, // red_shulker_box
+    true, // red_stained_glass
+    false, // red_stained_glass_pane
+    false, // red_tulip
+    false, // red_wall_banner
+    true, // redstone_block
+    false, // redstone_wall_torch
+    true, // reinforced_deepslate
+    true, // repeating_command_block
+    true, // resin_block
+    false, // resin_brick_slab
+    false, // resin_brick_stairs
+    false, // resin_brick_wall
+    true, // resin_bricks
+    false, // resin_clump
+    true, // respawn_anchor
+    true, // rooted_dirt
+    false, // rose_bush
+    false, // sandstone_stairs
+    false, // sandstone_wall
+    false, // scaffolding
+    true, // sculk_catalyst
+    false, // sculk_sensor
+    false, // sculk_shrieker
+    false, // sculk_vein
+    true, // sea_lantern
+    false, // sea_pickle
+    false, // seagrass
+    false, // short_dry_grass
+    false, // short_grass
+    true, // shroomlight
+    false, // shulker_box
+    false, // skeleton_skull
+    false, // skeleton_wall_skull
+    true, // slime_block
+    false, // small_dripleaf
+    true, // smithing_table
+    true, // smoker
+    true, // smooth_quartz
+    false, // smooth_quartz_slab
+    false, // smooth_quartz_stairs
+    true, // smooth_red_sandstone
+    false, // smooth_red_sandstone_slab
+    false, // smooth_red_sandstone_stairs
+    true, // smooth_sandstone
+    false, // smooth_sandstone_slab
+    false, // smooth_sandstone_stairs
+    false, // smooth_stone_slab
+    false, // sniffer_egg
+    false, // snow
+    false, // soul_campfire
+    false, // soul_fire
+    false, // soul_lantern
+    true, // soul_soil
+    false, // soul_torch
+    false, // soul_wall_torch
+    true, // spawner
+    true, // sponge
+    false, // spore_blossom
+    false, // spruce_button
+    false, // spruce_fence_gate
+    false, // spruce_hanging_sign
+    true, // spruce_leaves
+    false, // spruce_pressure_plate
+    false, // spruce_sapling
+    false, // spruce_shelf
+    false, // spruce_sign
+    false, // spruce_slab
+    false, // spruce_stairs
+    false, // spruce_wall_hanging_sign
+    false, // spruce_wall_sign
+    true, // spruce_wood
+    false, // stone_brick_slab
+    false, // stone_brick_stairs
+    false, // stone_brick_wall
+    false, // stone_pressure_plate
+    false, // stone_slab
+    false, // stone_stairs
+    false, // stonecutter
+    true, // stripped_acacia_log
+    true, // stripped_acacia_wood
+    true, // stripped_bamboo_block
+    true, // stripped_birch_log
+    true, // stripped_birch_wood
+    true, // stripped_cherry_log
+    true, // stripped_cherry_wood
+    true, // stripped_crimson_hyphae
+    true, // stripped_crimson_stem
+    true, // stripped_dark_oak_log
+    true, // stripped_dark_oak_wood
+    true, // stripped_jungle_log
+    true, // stripped_jungle_wood
+    true, // stripped_mangrove_log
+    true, // stripped_mangrove_wood
+    true, // stripped_oak_log
+    true, // stripped_oak_wood
+    true, // stripped_pale_oak_log
+    true, // stripped_pale_oak_wood
+    true, // stripped_spruce_log
+    true, // stripped_spruce_wood
+    true, // stripped_warped_hyphae
+    true, // stripped_warped_stem
+    true, // structure_block
+    false, // structure_void
+    false, // sugar_cane
+    false, // sunflower
+    true, // suspicious_gravel
+    true, // suspicious_sand
+    false, // sweet_berry_bush
+    false, // tall_dry_grass
+    false, // tall_grass
+    false, // tall_seagrass
+    true, // target
+    true, // test_block
+    true, // test_instance_block
+    true, // tinted_glass
+    false, // torch
+    false, // torchflower
+    false, // torchflower_crop
+    true, // trial_spawner
+    false, // tripwire
+    false, // tripwire_hook
+    false, // tube_coral
+    true, // tube_coral_block
+    false, // tube_coral_fan
+    false, // tube_coral_wall_fan
+    false, // tuff_brick_slab
+    false, // tuff_brick_stairs
+    false, // tuff_brick_wall
+    true, // tuff_bricks
+    false, // tuff_slab
+    false, // tuff_stairs
+    false, // tuff_wall
+    false, // turtle_egg
+    false, // twisting_vines
+    false, // twisting_vines_plant
+    true, // vault
+    true, // verdant_froglight
+    false, // vine
+    false, // void_air
+    false, // wall_torch
+    false, // warped_button
+    false, // warped_door
+    false, // warped_fence
+    false, // warped_fence_gate
+    false, // warped_fungus
+    false, // warped_hanging_sign
+    true, // warped_hyphae
+    true, // warped_nylium
+    true, // warped_planks
+    false, // warped_pressure_plate
+    false, // warped_roots
+    false, // warped_shelf
+    false, // warped_sign
+    false, // warped_slab
+    false, // warped_stairs
+    true, // warped_stem
+    false, // warped_trapdoor
+    false, // warped_wall_hanging_sign
+    false, // warped_wall_sign
+    true, // warped_wart_block
+    false, // water_cauldron
+    true, // waxed_chiseled_copper
+    false, // waxed_copper_bars
+    true, // waxed_copper_block
+    true, // waxed_copper_bulb
+    false, // waxed_copper_chain
+    false, // waxed_copper_chest
+    false, // waxed_copper_door
+    false, // waxed_copper_golem_statue
+    true, // waxed_copper_grate
+    false, // waxed_copper_lantern
+    false, // waxed_copper_trapdoor
+    true, // waxed_cut_copper
+    false, // waxed_cut_copper_slab
+    false, // waxed_cut_copper_stairs
+    true, // waxed_exposed_chiseled_copper
+    true, // waxed_exposed_copper
+    false, // waxed_exposed_copper_bars
+    true, // waxed_exposed_copper_bulb
+    false, // waxed_exposed_copper_chain
+    false, // waxed_exposed_copper_chest
+    false, // waxed_exposed_copper_door
+    false, // waxed_exposed_copper_golem_statue
+    true, // waxed_exposed_copper_grate
+    false, // waxed_exposed_copper_lantern
+    false, // waxed_exposed_copper_trapdoor
+    true, // waxed_exposed_cut_copper
+    false, // waxed_exposed_cut_copper_slab
+    false, // waxed_exposed_cut_copper_stairs
+    false, // waxed_exposed_lightning_rod
+    false, // waxed_lightning_rod
+    true, // waxed_oxidized_chiseled_copper
+    true, // waxed_oxidized_copper
+    false, // waxed_oxidized_copper_bars
+    true, // waxed_oxidized_copper_bulb
+    false, // waxed_oxidized_copper_chain
+    false, // waxed_oxidized_copper_chest
+    false, // waxed_oxidized_copper_door
+    false, // waxed_oxidized_copper_golem_statue
+    true, // waxed_oxidized_copper_grate
+    false, // waxed_oxidized_copper_lantern
+    false, // waxed_oxidized_copper_trapdoor
+    true, // waxed_oxidized_cut_copper
+    false, // waxed_oxidized_cut_copper_slab
+    false, // waxed_oxidized_cut_copper_stairs
+    false, // waxed_oxidized_lightning_rod
+    true, // waxed_weathered_chiseled_copper
+    true, // waxed_weathered_copper
+    false, // waxed_weathered_copper_bars
+    true, // waxed_weathered_copper_bulb
+    false, // waxed_weathered_copper_chain
+    false, // waxed_weathered_copper_chest
+    false, // waxed_weathered_copper_door
+    false, // waxed_weathered_copper_golem_statue
+    true, // waxed_weathered_copper_grate
+    false, // waxed_weathered_copper_lantern
+    false, // waxed_weathered_copper_trapdoor
+    true, // waxed_weathered_cut_copper
+    false, // waxed_weathered_cut_copper_slab
+    false, // waxed_weathered_cut_copper_stairs
+    false, // waxed_weathered_lightning_rod
+    true, // weathered_chiseled_copper
+    true, // weathered_copper
+    false, // weathered_copper_bars
+    true, // weathered_copper_bulb
+    false, // weathered_copper_chain
+    false, // weathered_copper_chest
+    false, // weathered_copper_door
+    false, // weathered_copper_golem_statue
+    true, // weathered_copper_grate
+    false, // weathered_copper_lantern
+    false, // weathered_copper_trapdoor
+    true, // weathered_cut_copper
+    false, // weathered_cut_copper_slab
+    false, // weathered_cut_copper_stairs
+    false, // weathered_lightning_rod
+    false, // weeping_vines
+    false, // weeping_vines_plant
+    true, // wet_sponge
+    false, // wheat
+    false, // white_banner
+    false, // white_candle_cake
+    false, // white_carpet
+    true, // white_concrete
+    true, // white_concrete_powder
+    true, // white_glazed_terracotta
+    false, // white_shulker_box
+    true, // white_stained_glass
+    false, // white_stained_glass_pane
+    false, // white_tulip
+    false, // white_wall_banner
+    false, // wildflowers
+    false, // wither_rose
+    false, // wither_skeleton_skull
+    false, // wither_skeleton_wall_skull
+    false, // yellow_banner
+    false, // yellow_bed
+    false, // yellow_candle
+    false, // yellow_candle_cake
+    false, // yellow_carpet
+    true, // yellow_concrete
+    true, // yellow_concrete_powder
+    true, // yellow_glazed_terracotta
+    false, // yellow_shulker_box
+    true, // yellow_stained_glass
+    false, // yellow_stained_glass_pane
+    false, // yellow_wall_banner
+    true, // yellow_wool
+    false, // zombie_head
+    false, // zombie_wall_head
+];
+
+/// A blockstate variant model reference: normalized model name
+/// (no namespace) plus its rotation in 90-degree steps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GenModelRef {
+    pub model: &'static str,
+    pub x: u8,
+    pub y: u8,
+}
+
+/// Per-block state table generated from the jar blockstate: property
+/// domain (sorted names and values; state index is mixed-radix with
+/// prop 0 least significant) and either variant models (state_model
+/// indexes `models`, 0xFFFF = fall back to the block default) or
+/// multipart parts (state_mask bit i selects parts[i]).
+pub struct GenStateTable {
+    pub props: &'static [(&'static str, &'static [&'static str])],
+    pub models: &'static [GenModelRef],
+    pub state_model: &'static [u16],
+    pub parts: &'static [GenModelRef],
+    pub state_mask: &'static [u64],
+    pub state_count: u16,
+}
+
+/// State tables for `Block::Other(n)` (None = single-state block).
+pub static GENERATED_STATE_TABLES: &[Option<GenStateTable>] = &[
+    Some(GenStateTable {
+        props: &[("face", &["ceiling", "floor", "wall"]), ("facing", &["east", "north", "south", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/acacia_button", x: 2, y: 3 }, GenModelRef { model: "block/acacia_button", x: 0, y: 1 }, GenModelRef { model: "block/acacia_button", x: 1, y: 1 }, GenModelRef { model: "block/acacia_button", x: 2, y: 2 }, GenModelRef { model: "block/acacia_button", x: 0, y: 0 }, GenModelRef { model: "block/acacia_button", x: 1, y: 0 }, GenModelRef { model: "block/acacia_button", x: 2, y: 0 }, GenModelRef { model: "block/acacia_button", x: 0, y: 2 }, GenModelRef { model: "block/acacia_button", x: 1, y: 2 }, GenModelRef { model: "block/acacia_button", x: 2, y: 1 }, GenModelRef { model: "block/acacia_button", x: 0, y: 3 }, GenModelRef { model: "block/acacia_button", x: 1, y: 3 }, GenModelRef { model: "block/acacia_button_pressed", x: 2, y: 3 }, GenModelRef { model: "block/acacia_button_pressed", x: 0, y: 1 }, GenModelRef { model: "block/acacia_button_pressed", x: 1, y: 1 }, GenModelRef { model: "block/acacia_button_pressed", x: 2, y: 2 }, GenModelRef { model: "block/acacia_button_pressed", x: 0, y: 0 }, GenModelRef { model: "block/acacia_button_pressed", x: 1, y: 0 }, GenModelRef { model: "block/acacia_button_pressed", x: 2, y: 0 }, GenModelRef { model: "block/acacia_button_pressed", x: 0, y: 2 }, GenModelRef { model: "block/acacia_button_pressed", x: 1, y: 2 }, GenModelRef { model: "block/acacia_button_pressed", x: 2, y: 1 }, GenModelRef { model: "block/acacia_button_pressed", x: 0, y: 3 }, GenModelRef { model: "block/acacia_button_pressed", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 24,
+    }), // acacia_button
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"]), ("hinge", &["left", "right"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/acacia_door_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/acacia_door_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/acacia_door_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/acacia_door_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/acacia_door_top_left", x: 0, y: 0 }, GenModelRef { model: "block/acacia_door_top_left", x: 0, y: 3 }, GenModelRef { model: "block/acacia_door_top_left", x: 0, y: 1 }, GenModelRef { model: "block/acacia_door_top_left", x: 0, y: 2 }, GenModelRef { model: "block/acacia_door_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/acacia_door_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/acacia_door_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/acacia_door_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/acacia_door_top_right", x: 0, y: 0 }, GenModelRef { model: "block/acacia_door_top_right", x: 0, y: 3 }, GenModelRef { model: "block/acacia_door_top_right", x: 0, y: 1 }, GenModelRef { model: "block/acacia_door_top_right", x: 0, y: 2 }, GenModelRef { model: "block/acacia_door_bottom_left_open", x: 0, y: 1 }, GenModelRef { model: "block/acacia_door_bottom_left_open", x: 0, y: 0 }, GenModelRef { model: "block/acacia_door_bottom_left_open", x: 0, y: 2 }, GenModelRef { model: "block/acacia_door_bottom_left_open", x: 0, y: 3 }, GenModelRef { model: "block/acacia_door_top_left_open", x: 0, y: 1 }, GenModelRef { model: "block/acacia_door_top_left_open", x: 0, y: 0 }, GenModelRef { model: "block/acacia_door_top_left_open", x: 0, y: 2 }, GenModelRef { model: "block/acacia_door_top_left_open", x: 0, y: 3 }, GenModelRef { model: "block/acacia_door_bottom_right_open", x: 0, y: 3 }, GenModelRef { model: "block/acacia_door_bottom_right_open", x: 0, y: 2 }, GenModelRef { model: "block/acacia_door_bottom_right_open", x: 0, y: 0 }, GenModelRef { model: "block/acacia_door_bottom_right_open", x: 0, y: 1 }, GenModelRef { model: "block/acacia_door_top_right_open", x: 0, y: 3 }, GenModelRef { model: "block/acacia_door_top_right_open", x: 0, y: 2 }, GenModelRef { model: "block/acacia_door_top_right_open", x: 0, y: 0 }, GenModelRef { model: "block/acacia_door_top_right_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // acacia_door
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/acacia_fence_post", x: 0, y: 0 }, GenModelRef { model: "block/acacia_fence_side", x: 0, y: 1 }, GenModelRef { model: "block/acacia_fence_side", x: 0, y: 0 }, GenModelRef { model: "block/acacia_fence_side", x: 0, y: 2 }, GenModelRef { model: "block/acacia_fence_side", x: 0, y: 3 }],
+        state_mask: &[1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31],
+        state_count: 16,
+    }), // acacia_fence
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("in_wall", &["false", "true"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/acacia_fence_gate", x: 0, y: 3 }, GenModelRef { model: "block/acacia_fence_gate", x: 0, y: 2 }, GenModelRef { model: "block/acacia_fence_gate", x: 0, y: 0 }, GenModelRef { model: "block/acacia_fence_gate", x: 0, y: 1 }, GenModelRef { model: "block/acacia_fence_gate_wall", x: 0, y: 3 }, GenModelRef { model: "block/acacia_fence_gate_wall", x: 0, y: 2 }, GenModelRef { model: "block/acacia_fence_gate_wall", x: 0, y: 0 }, GenModelRef { model: "block/acacia_fence_gate_wall", x: 0, y: 1 }, GenModelRef { model: "block/acacia_fence_gate_open", x: 0, y: 3 }, GenModelRef { model: "block/acacia_fence_gate_open", x: 0, y: 2 }, GenModelRef { model: "block/acacia_fence_gate_open", x: 0, y: 0 }, GenModelRef { model: "block/acacia_fence_gate_open", x: 0, y: 1 }, GenModelRef { model: "block/acacia_fence_gate_wall_open", x: 0, y: 3 }, GenModelRef { model: "block/acacia_fence_gate_wall_open", x: 0, y: 2 }, GenModelRef { model: "block/acacia_fence_gate_wall_open", x: 0, y: 0 }, GenModelRef { model: "block/acacia_fence_gate_wall_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // acacia_fence_gate
+    None, // acacia_hanging_sign
+    None, // acacia_leaves
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/acacia_log_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/acacia_log", x: 0, y: 0 }, GenModelRef { model: "block/acacia_log_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // acacia_log
+    None, // acacia_planks
+    Some(GenStateTable {
+        props: &[("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/acacia_pressure_plate", x: 0, y: 0 }, GenModelRef { model: "block/acacia_pressure_plate_down", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // acacia_pressure_plate
+    None, // acacia_sapling
+    Some(GenStateTable {
+        props: &[("AND", &["{'facing': 'east'}", "{'facing': 'north'}", "{'facing': 'south'}", "{'facing': 'west'}", "{'powered': 'false'}", "{'powered': 'true'}", "{'side_chain': 'center'}", "{'side_chain': 'left'}", "{'side_chain': 'right'}", "{'side_chain': 'unconnected'}"]), ("facing", &["east", "north", "south", "west"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/acacia_shelf", x: 0, y: 1 }, GenModelRef { model: "block/acacia_shelf_unpowered", x: 0, y: 1 }, GenModelRef { model: "block/acacia_shelf_unconnected", x: 0, y: 1 }, GenModelRef { model: "block/acacia_shelf_left", x: 0, y: 1 }, GenModelRef { model: "block/acacia_shelf_center", x: 0, y: 1 }, GenModelRef { model: "block/acacia_shelf_right", x: 0, y: 1 }, GenModelRef { model: "block/acacia_shelf_unpowered", x: 0, y: 0 }, GenModelRef { model: "block/acacia_shelf_unconnected", x: 0, y: 0 }, GenModelRef { model: "block/acacia_shelf_left", x: 0, y: 0 }, GenModelRef { model: "block/acacia_shelf_center", x: 0, y: 0 }, GenModelRef { model: "block/acacia_shelf_right", x: 0, y: 0 }, GenModelRef { model: "block/acacia_shelf_unpowered", x: 0, y: 2 }, GenModelRef { model: "block/acacia_shelf_unconnected", x: 0, y: 2 }, GenModelRef { model: "block/acacia_shelf_left", x: 0, y: 2 }, GenModelRef { model: "block/acacia_shelf_center", x: 0, y: 2 }, GenModelRef { model: "block/acacia_shelf_right", x: 0, y: 2 }, GenModelRef { model: "block/acacia_shelf_unpowered", x: 0, y: 3 }, GenModelRef { model: "block/acacia_shelf_unconnected", x: 0, y: 3 }, GenModelRef { model: "block/acacia_shelf_left", x: 0, y: 3 }, GenModelRef { model: "block/acacia_shelf_center", x: 0, y: 3 }, GenModelRef { model: "block/acacia_shelf_right", x: 0, y: 3 }, GenModelRef { model: "block/acacia_shelf", x: 0, y: 0 }, GenModelRef { model: "block/acacia_shelf", x: 0, y: 2 }, GenModelRef { model: "block/acacia_shelf", x: 0, y: 3 }],
+        state_mask: &[63, 1985, 63489, 2031617, 67651, 2029501, 541201, 270601, 1082401, 135301, 2097214, 2099136, 2160640, 4128768, 2164802, 4126652, 2638352, 2367752, 3179552, 2232452, 4194366, 4196288, 4257792, 6225920, 4261954, 6223804, 4735504, 4464904, 5276704, 4329604, 8388670, 8390592, 8452096, 10420224, 8456258, 10418108, 8929808, 8659208, 9471008, 8523908],
+        state_count: 40,
+    }), // acacia_shelf
+    None, // acacia_sign
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/acacia_slab", x: 0, y: 0 }, GenModelRef { model: "block/acacia_planks", x: 0, y: 0 }, GenModelRef { model: "block/acacia_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // acacia_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/acacia_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/acacia_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/acacia_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/acacia_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/acacia_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/acacia_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/acacia_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/acacia_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/acacia_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/acacia_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/acacia_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/acacia_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/acacia_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/acacia_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/acacia_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/acacia_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/acacia_stairs", x: 0, y: 0 }, GenModelRef { model: "block/acacia_stairs", x: 0, y: 3 }, GenModelRef { model: "block/acacia_stairs", x: 0, y: 1 }, GenModelRef { model: "block/acacia_stairs", x: 0, y: 2 }, GenModelRef { model: "block/acacia_stairs", x: 2, y: 0 }, GenModelRef { model: "block/acacia_stairs", x: 2, y: 3 }, GenModelRef { model: "block/acacia_stairs", x: 2, y: 1 }, GenModelRef { model: "block/acacia_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // acacia_stairs
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/acacia_trapdoor_bottom", x: 0, y: 1 }, GenModelRef { model: "block/acacia_trapdoor_bottom", x: 0, y: 0 }, GenModelRef { model: "block/acacia_trapdoor_bottom", x: 0, y: 2 }, GenModelRef { model: "block/acacia_trapdoor_bottom", x: 0, y: 3 }, GenModelRef { model: "block/acacia_trapdoor_top", x: 0, y: 1 }, GenModelRef { model: "block/acacia_trapdoor_top", x: 0, y: 0 }, GenModelRef { model: "block/acacia_trapdoor_top", x: 0, y: 2 }, GenModelRef { model: "block/acacia_trapdoor_top", x: 0, y: 3 }, GenModelRef { model: "block/acacia_trapdoor_open", x: 0, y: 1 }, GenModelRef { model: "block/acacia_trapdoor_open", x: 0, y: 0 }, GenModelRef { model: "block/acacia_trapdoor_open", x: 0, y: 2 }, GenModelRef { model: "block/acacia_trapdoor_open", x: 0, y: 3 }, GenModelRef { model: "block/acacia_trapdoor_open", x: 2, y: 3 }, GenModelRef { model: "block/acacia_trapdoor_open", x: 2, y: 2 }, GenModelRef { model: "block/acacia_trapdoor_open", x: 2, y: 0 }, GenModelRef { model: "block/acacia_trapdoor_open", x: 2, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // acacia_trapdoor
+    None, // acacia_wall_hanging_sign
+    None, // acacia_wall_sign
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/acacia_wood", x: 1, y: 1 }, GenModelRef { model: "block/acacia_wood", x: 0, y: 0 }, GenModelRef { model: "block/acacia_wood", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // acacia_wood
+    Some(GenStateTable {
+        props: &[("powered", &["false", "true"]), ("shape", &["ascending_east", "ascending_north", "ascending_south", "ascending_west", "east_west", "north_south"])],
+        models: &[GenModelRef { model: "block/activator_rail_raised_ne", x: 0, y: 1 }, GenModelRef { model: "block/activator_rail_on_raised_ne", x: 0, y: 1 }, GenModelRef { model: "block/activator_rail_raised_ne", x: 0, y: 0 }, GenModelRef { model: "block/activator_rail_on_raised_ne", x: 0, y: 0 }, GenModelRef { model: "block/activator_rail_raised_sw", x: 0, y: 0 }, GenModelRef { model: "block/activator_rail_on_raised_sw", x: 0, y: 0 }, GenModelRef { model: "block/activator_rail_raised_sw", x: 0, y: 1 }, GenModelRef { model: "block/activator_rail_on_raised_sw", x: 0, y: 1 }, GenModelRef { model: "block/activator_rail", x: 0, y: 1 }, GenModelRef { model: "block/activator_rail_on", x: 0, y: 1 }, GenModelRef { model: "block/activator_rail", x: 0, y: 0 }, GenModelRef { model: "block/activator_rail_on", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // activator_rail
+    None, // allium
+    None, // ancient_debris
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/andesite_slab", x: 0, y: 0 }, GenModelRef { model: "block/andesite", x: 0, y: 0 }, GenModelRef { model: "block/andesite_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // andesite_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/andesite_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/andesite_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/andesite_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/andesite_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/andesite_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/andesite_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/andesite_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/andesite_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/andesite_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/andesite_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/andesite_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/andesite_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/andesite_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/andesite_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/andesite_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/andesite_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/andesite_stairs", x: 0, y: 0 }, GenModelRef { model: "block/andesite_stairs", x: 0, y: 3 }, GenModelRef { model: "block/andesite_stairs", x: 0, y: 1 }, GenModelRef { model: "block/andesite_stairs", x: 0, y: 2 }, GenModelRef { model: "block/andesite_stairs", x: 2, y: 0 }, GenModelRef { model: "block/andesite_stairs", x: 2, y: 3 }, GenModelRef { model: "block/andesite_stairs", x: 2, y: 1 }, GenModelRef { model: "block/andesite_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // andesite_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/andesite_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/andesite_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/andesite_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/andesite_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/andesite_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/andesite_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/andesite_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/andesite_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/andesite_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // andesite_wall
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/anvil", x: 0, y: 3 }, GenModelRef { model: "block/anvil", x: 0, y: 2 }, GenModelRef { model: "block/anvil", x: 0, y: 0 }, GenModelRef { model: "block/anvil", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // anvil
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/attached_melon_stem", x: 0, y: 2 }, GenModelRef { model: "block/attached_melon_stem", x: 0, y: 1 }, GenModelRef { model: "block/attached_melon_stem", x: 0, y: 3 }, GenModelRef { model: "block/attached_melon_stem", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // attached_melon_stem
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/attached_pumpkin_stem", x: 0, y: 2 }, GenModelRef { model: "block/attached_pumpkin_stem", x: 0, y: 1 }, GenModelRef { model: "block/attached_pumpkin_stem", x: 0, y: 3 }, GenModelRef { model: "block/attached_pumpkin_stem", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // attached_pumpkin_stem
+    None, // azalea
+    None, // azalea_leaves
+    None, // azure_bluet
+    Some(GenStateTable {
+        props: &[("age", &["0", "1"]), ("leaves", &["large", "small"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/bamboo1_age0", x: 0, y: 0 }, GenModelRef { model: "block/bamboo2_age0", x: 0, y: 0 }, GenModelRef { model: "block/bamboo3_age0", x: 0, y: 0 }, GenModelRef { model: "block/bamboo4_age0", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_large_leaves", x: 0, y: 0 }, GenModelRef { model: "block/bamboo1_age1", x: 0, y: 0 }, GenModelRef { model: "block/bamboo2_age1", x: 0, y: 0 }, GenModelRef { model: "block/bamboo3_age1", x: 0, y: 0 }, GenModelRef { model: "block/bamboo4_age1", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_small_leaves", x: 0, y: 0 }],
+        state_mask: &[31, 496, 527, 992],
+        state_count: 4,
+    }), // bamboo
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/bamboo_block_x", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_block_y", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_block_z", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // bamboo_block
+    Some(GenStateTable {
+        props: &[("face", &["ceiling", "floor", "wall"]), ("facing", &["east", "north", "south", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/bamboo_button", x: 2, y: 3 }, GenModelRef { model: "block/bamboo_button", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_button", x: 1, y: 1 }, GenModelRef { model: "block/bamboo_button", x: 2, y: 2 }, GenModelRef { model: "block/bamboo_button", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_button", x: 1, y: 0 }, GenModelRef { model: "block/bamboo_button", x: 2, y: 0 }, GenModelRef { model: "block/bamboo_button", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_button", x: 1, y: 2 }, GenModelRef { model: "block/bamboo_button", x: 2, y: 1 }, GenModelRef { model: "block/bamboo_button", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_button", x: 1, y: 3 }, GenModelRef { model: "block/bamboo_button_pressed", x: 2, y: 3 }, GenModelRef { model: "block/bamboo_button_pressed", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_button_pressed", x: 1, y: 1 }, GenModelRef { model: "block/bamboo_button_pressed", x: 2, y: 2 }, GenModelRef { model: "block/bamboo_button_pressed", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_button_pressed", x: 1, y: 0 }, GenModelRef { model: "block/bamboo_button_pressed", x: 2, y: 0 }, GenModelRef { model: "block/bamboo_button_pressed", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_button_pressed", x: 1, y: 2 }, GenModelRef { model: "block/bamboo_button_pressed", x: 2, y: 1 }, GenModelRef { model: "block/bamboo_button_pressed", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_button_pressed", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 24,
+    }), // bamboo_button
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"]), ("hinge", &["left", "right"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/bamboo_door_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_door_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_door_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_door_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_door_top_left", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_door_top_left", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_door_top_left", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_door_top_left", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_door_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_door_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_door_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_door_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_door_top_right", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_door_top_right", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_door_top_right", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_door_top_right", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_door_bottom_left_open", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_door_bottom_left_open", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_door_bottom_left_open", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_door_bottom_left_open", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_door_top_left_open", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_door_top_left_open", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_door_top_left_open", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_door_top_left_open", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_door_bottom_right_open", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_door_bottom_right_open", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_door_bottom_right_open", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_door_bottom_right_open", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_door_top_right_open", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_door_top_right_open", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_door_top_right_open", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_door_top_right_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // bamboo_door
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/bamboo_fence_post", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_fence_side_east", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_fence_side_north", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_fence_side_south", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_fence_side_west", x: 0, y: 0 }],
+        state_mask: &[1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31],
+        state_count: 16,
+    }), // bamboo_fence
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("in_wall", &["false", "true"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/bamboo_fence_gate", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_fence_gate", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_fence_gate", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_fence_gate", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_fence_gate_wall", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_fence_gate_wall", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_fence_gate_wall", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_fence_gate_wall", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_fence_gate_open", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_fence_gate_open", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_fence_gate_open", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_fence_gate_open", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_fence_gate_wall_open", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_fence_gate_wall_open", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_fence_gate_wall_open", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_fence_gate_wall_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // bamboo_fence_gate
+    None, // bamboo_hanging_sign
+    None, // bamboo_mosaic
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/bamboo_mosaic_slab", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_mosaic", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_mosaic_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // bamboo_mosaic_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/bamboo_mosaic_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_mosaic_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_mosaic_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_mosaic_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_mosaic_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/bamboo_mosaic_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/bamboo_mosaic_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/bamboo_mosaic_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/bamboo_mosaic_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_mosaic_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_mosaic_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_mosaic_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_mosaic_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/bamboo_mosaic_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/bamboo_mosaic_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/bamboo_mosaic_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/bamboo_mosaic_stairs", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_mosaic_stairs", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_mosaic_stairs", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_mosaic_stairs", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_mosaic_stairs", x: 2, y: 0 }, GenModelRef { model: "block/bamboo_mosaic_stairs", x: 2, y: 3 }, GenModelRef { model: "block/bamboo_mosaic_stairs", x: 2, y: 1 }, GenModelRef { model: "block/bamboo_mosaic_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // bamboo_mosaic_stairs
+    None, // bamboo_planks
+    Some(GenStateTable {
+        props: &[("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/bamboo_pressure_plate", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_pressure_plate_down", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // bamboo_pressure_plate
+    None, // bamboo_sapling
+    Some(GenStateTable {
+        props: &[("AND", &["{'facing': 'east'}", "{'facing': 'north'}", "{'facing': 'south'}", "{'facing': 'west'}", "{'powered': 'false'}", "{'powered': 'true'}", "{'side_chain': 'center'}", "{'side_chain': 'left'}", "{'side_chain': 'right'}", "{'side_chain': 'unconnected'}"]), ("facing", &["east", "north", "south", "west"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/bamboo_shelf", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_shelf_unpowered", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_shelf_unconnected", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_shelf_left", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_shelf_center", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_shelf_right", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_shelf_unpowered", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_shelf_unconnected", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_shelf_left", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_shelf_center", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_shelf_right", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_shelf_unpowered", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_shelf_unconnected", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_shelf_left", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_shelf_center", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_shelf_right", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_shelf_unpowered", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_shelf_unconnected", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_shelf_left", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_shelf_center", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_shelf_right", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_shelf", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_shelf", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_shelf", x: 0, y: 3 }],
+        state_mask: &[63, 1985, 63489, 2031617, 67651, 2029501, 541201, 270601, 1082401, 135301, 2097214, 2099136, 2160640, 4128768, 2164802, 4126652, 2638352, 2367752, 3179552, 2232452, 4194366, 4196288, 4257792, 6225920, 4261954, 6223804, 4735504, 4464904, 5276704, 4329604, 8388670, 8390592, 8452096, 10420224, 8456258, 10418108, 8929808, 8659208, 9471008, 8523908],
+        state_count: 40,
+    }), // bamboo_shelf
+    None, // bamboo_sign
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/bamboo_slab", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_planks", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // bamboo_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/bamboo_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/bamboo_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/bamboo_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/bamboo_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/bamboo_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/bamboo_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/bamboo_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/bamboo_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/bamboo_stairs", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_stairs", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_stairs", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_stairs", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_stairs", x: 2, y: 0 }, GenModelRef { model: "block/bamboo_stairs", x: 2, y: 3 }, GenModelRef { model: "block/bamboo_stairs", x: 2, y: 1 }, GenModelRef { model: "block/bamboo_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // bamboo_stairs
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/bamboo_trapdoor_bottom", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_trapdoor_bottom", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_trapdoor_bottom", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_trapdoor_bottom", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_trapdoor_top", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_trapdoor_top", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_trapdoor_top", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_trapdoor_top", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_trapdoor_open", x: 0, y: 1 }, GenModelRef { model: "block/bamboo_trapdoor_open", x: 0, y: 0 }, GenModelRef { model: "block/bamboo_trapdoor_open", x: 0, y: 2 }, GenModelRef { model: "block/bamboo_trapdoor_open", x: 0, y: 3 }, GenModelRef { model: "block/bamboo_trapdoor_open", x: 2, y: 3 }, GenModelRef { model: "block/bamboo_trapdoor_open", x: 2, y: 2 }, GenModelRef { model: "block/bamboo_trapdoor_open", x: 2, y: 0 }, GenModelRef { model: "block/bamboo_trapdoor_open", x: 2, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // bamboo_trapdoor
+    None, // bamboo_wall_hanging_sign
+    None, // bamboo_wall_sign
+    None, // barrier
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/basalt", x: 1, y: 1 }, GenModelRef { model: "block/basalt", x: 0, y: 0 }, GenModelRef { model: "block/basalt", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // basalt
+    None, // beacon
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("honey_level", &["0", "1", "2", "3", "4", "5"])],
+        models: &[GenModelRef { model: "block/bee_nest_empty", x: 0, y: 1 }, GenModelRef { model: "block/bee_nest_empty", x: 0, y: 0 }, GenModelRef { model: "block/bee_nest_empty", x: 0, y: 2 }, GenModelRef { model: "block/bee_nest_empty", x: 0, y: 3 }, GenModelRef { model: "block/bee_nest_honey", x: 0, y: 1 }, GenModelRef { model: "block/bee_nest_honey", x: 0, y: 0 }, GenModelRef { model: "block/bee_nest_honey", x: 0, y: 2 }, GenModelRef { model: "block/bee_nest_honey", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 24,
+    }), // bee_nest
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("honey_level", &["0", "1", "2", "3", "4", "5"])],
+        models: &[GenModelRef { model: "block/beehive_empty", x: 0, y: 1 }, GenModelRef { model: "block/beehive_empty", x: 0, y: 0 }, GenModelRef { model: "block/beehive_empty", x: 0, y: 2 }, GenModelRef { model: "block/beehive_empty", x: 0, y: 3 }, GenModelRef { model: "block/beehive_honey", x: 0, y: 1 }, GenModelRef { model: "block/beehive_honey", x: 0, y: 0 }, GenModelRef { model: "block/beehive_honey", x: 0, y: 2 }, GenModelRef { model: "block/beehive_honey", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 24,
+    }), // beehive
+    Some(GenStateTable {
+        props: &[("age", &["0", "1", "2", "3"])],
+        models: &[GenModelRef { model: "block/beetroots_stage0", x: 0, y: 0 }, GenModelRef { model: "block/beetroots_stage1", x: 0, y: 0 }, GenModelRef { model: "block/beetroots_stage2", x: 0, y: 0 }, GenModelRef { model: "block/beetroots_stage3", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // beetroots
+    Some(GenStateTable {
+        props: &[("attachment", &["ceiling", "double_wall", "floor", "single_wall"]), ("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/bell_ceiling", x: 0, y: 1 }, GenModelRef { model: "block/bell_between_walls", x: 0, y: 0 }, GenModelRef { model: "block/bell_floor", x: 0, y: 1 }, GenModelRef { model: "block/bell_wall", x: 0, y: 0 }, GenModelRef { model: "block/bell_ceiling", x: 0, y: 0 }, GenModelRef { model: "block/bell_between_walls", x: 0, y: 3 }, GenModelRef { model: "block/bell_floor", x: 0, y: 0 }, GenModelRef { model: "block/bell_wall", x: 0, y: 3 }, GenModelRef { model: "block/bell_ceiling", x: 0, y: 2 }, GenModelRef { model: "block/bell_between_walls", x: 0, y: 1 }, GenModelRef { model: "block/bell_floor", x: 0, y: 2 }, GenModelRef { model: "block/bell_wall", x: 0, y: 1 }, GenModelRef { model: "block/bell_ceiling", x: 0, y: 3 }, GenModelRef { model: "block/bell_between_walls", x: 0, y: 2 }, GenModelRef { model: "block/bell_floor", x: 0, y: 3 }, GenModelRef { model: "block/bell_wall", x: 0, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // bell
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("tilt", &["full", "none", "partial", "unstable"])],
+        models: &[GenModelRef { model: "block/big_dripleaf_full_tilt", x: 0, y: 1 }, GenModelRef { model: "block/big_dripleaf_full_tilt", x: 0, y: 0 }, GenModelRef { model: "block/big_dripleaf_full_tilt", x: 0, y: 2 }, GenModelRef { model: "block/big_dripleaf_full_tilt", x: 0, y: 3 }, GenModelRef { model: "block/big_dripleaf", x: 0, y: 1 }, GenModelRef { model: "block/big_dripleaf", x: 0, y: 0 }, GenModelRef { model: "block/big_dripleaf", x: 0, y: 2 }, GenModelRef { model: "block/big_dripleaf", x: 0, y: 3 }, GenModelRef { model: "block/big_dripleaf_partial_tilt", x: 0, y: 1 }, GenModelRef { model: "block/big_dripleaf_partial_tilt", x: 0, y: 0 }, GenModelRef { model: "block/big_dripleaf_partial_tilt", x: 0, y: 2 }, GenModelRef { model: "block/big_dripleaf_partial_tilt", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // big_dripleaf
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/big_dripleaf_stem", x: 0, y: 1 }, GenModelRef { model: "block/big_dripleaf_stem", x: 0, y: 0 }, GenModelRef { model: "block/big_dripleaf_stem", x: 0, y: 2 }, GenModelRef { model: "block/big_dripleaf_stem", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // big_dripleaf_stem
+    Some(GenStateTable {
+        props: &[("face", &["ceiling", "floor", "wall"]), ("facing", &["east", "north", "south", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/birch_button", x: 2, y: 3 }, GenModelRef { model: "block/birch_button", x: 0, y: 1 }, GenModelRef { model: "block/birch_button", x: 1, y: 1 }, GenModelRef { model: "block/birch_button", x: 2, y: 2 }, GenModelRef { model: "block/birch_button", x: 0, y: 0 }, GenModelRef { model: "block/birch_button", x: 1, y: 0 }, GenModelRef { model: "block/birch_button", x: 2, y: 0 }, GenModelRef { model: "block/birch_button", x: 0, y: 2 }, GenModelRef { model: "block/birch_button", x: 1, y: 2 }, GenModelRef { model: "block/birch_button", x: 2, y: 1 }, GenModelRef { model: "block/birch_button", x: 0, y: 3 }, GenModelRef { model: "block/birch_button", x: 1, y: 3 }, GenModelRef { model: "block/birch_button_pressed", x: 2, y: 3 }, GenModelRef { model: "block/birch_button_pressed", x: 0, y: 1 }, GenModelRef { model: "block/birch_button_pressed", x: 1, y: 1 }, GenModelRef { model: "block/birch_button_pressed", x: 2, y: 2 }, GenModelRef { model: "block/birch_button_pressed", x: 0, y: 0 }, GenModelRef { model: "block/birch_button_pressed", x: 1, y: 0 }, GenModelRef { model: "block/birch_button_pressed", x: 2, y: 0 }, GenModelRef { model: "block/birch_button_pressed", x: 0, y: 2 }, GenModelRef { model: "block/birch_button_pressed", x: 1, y: 2 }, GenModelRef { model: "block/birch_button_pressed", x: 2, y: 1 }, GenModelRef { model: "block/birch_button_pressed", x: 0, y: 3 }, GenModelRef { model: "block/birch_button_pressed", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 24,
+    }), // birch_button
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("in_wall", &["false", "true"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/birch_fence_gate", x: 0, y: 3 }, GenModelRef { model: "block/birch_fence_gate", x: 0, y: 2 }, GenModelRef { model: "block/birch_fence_gate", x: 0, y: 0 }, GenModelRef { model: "block/birch_fence_gate", x: 0, y: 1 }, GenModelRef { model: "block/birch_fence_gate_wall", x: 0, y: 3 }, GenModelRef { model: "block/birch_fence_gate_wall", x: 0, y: 2 }, GenModelRef { model: "block/birch_fence_gate_wall", x: 0, y: 0 }, GenModelRef { model: "block/birch_fence_gate_wall", x: 0, y: 1 }, GenModelRef { model: "block/birch_fence_gate_open", x: 0, y: 3 }, GenModelRef { model: "block/birch_fence_gate_open", x: 0, y: 2 }, GenModelRef { model: "block/birch_fence_gate_open", x: 0, y: 0 }, GenModelRef { model: "block/birch_fence_gate_open", x: 0, y: 1 }, GenModelRef { model: "block/birch_fence_gate_wall_open", x: 0, y: 3 }, GenModelRef { model: "block/birch_fence_gate_wall_open", x: 0, y: 2 }, GenModelRef { model: "block/birch_fence_gate_wall_open", x: 0, y: 0 }, GenModelRef { model: "block/birch_fence_gate_wall_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // birch_fence_gate
+    None, // birch_hanging_sign
+    None, // birch_leaves
+    Some(GenStateTable {
+        props: &[("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/birch_pressure_plate", x: 0, y: 0 }, GenModelRef { model: "block/birch_pressure_plate_down", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // birch_pressure_plate
+    None, // birch_sapling
+    Some(GenStateTable {
+        props: &[("AND", &["{'facing': 'east'}", "{'facing': 'north'}", "{'facing': 'south'}", "{'facing': 'west'}", "{'powered': 'false'}", "{'powered': 'true'}", "{'side_chain': 'center'}", "{'side_chain': 'left'}", "{'side_chain': 'right'}", "{'side_chain': 'unconnected'}"]), ("facing", &["east", "north", "south", "west"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/birch_shelf", x: 0, y: 1 }, GenModelRef { model: "block/birch_shelf_unpowered", x: 0, y: 1 }, GenModelRef { model: "block/birch_shelf_unconnected", x: 0, y: 1 }, GenModelRef { model: "block/birch_shelf_left", x: 0, y: 1 }, GenModelRef { model: "block/birch_shelf_center", x: 0, y: 1 }, GenModelRef { model: "block/birch_shelf_right", x: 0, y: 1 }, GenModelRef { model: "block/birch_shelf_unpowered", x: 0, y: 0 }, GenModelRef { model: "block/birch_shelf_unconnected", x: 0, y: 0 }, GenModelRef { model: "block/birch_shelf_left", x: 0, y: 0 }, GenModelRef { model: "block/birch_shelf_center", x: 0, y: 0 }, GenModelRef { model: "block/birch_shelf_right", x: 0, y: 0 }, GenModelRef { model: "block/birch_shelf_unpowered", x: 0, y: 2 }, GenModelRef { model: "block/birch_shelf_unconnected", x: 0, y: 2 }, GenModelRef { model: "block/birch_shelf_left", x: 0, y: 2 }, GenModelRef { model: "block/birch_shelf_center", x: 0, y: 2 }, GenModelRef { model: "block/birch_shelf_right", x: 0, y: 2 }, GenModelRef { model: "block/birch_shelf_unpowered", x: 0, y: 3 }, GenModelRef { model: "block/birch_shelf_unconnected", x: 0, y: 3 }, GenModelRef { model: "block/birch_shelf_left", x: 0, y: 3 }, GenModelRef { model: "block/birch_shelf_center", x: 0, y: 3 }, GenModelRef { model: "block/birch_shelf_right", x: 0, y: 3 }, GenModelRef { model: "block/birch_shelf", x: 0, y: 0 }, GenModelRef { model: "block/birch_shelf", x: 0, y: 2 }, GenModelRef { model: "block/birch_shelf", x: 0, y: 3 }],
+        state_mask: &[63, 1985, 63489, 2031617, 67651, 2029501, 541201, 270601, 1082401, 135301, 2097214, 2099136, 2160640, 4128768, 2164802, 4126652, 2638352, 2367752, 3179552, 2232452, 4194366, 4196288, 4257792, 6225920, 4261954, 6223804, 4735504, 4464904, 5276704, 4329604, 8388670, 8390592, 8452096, 10420224, 8456258, 10418108, 8929808, 8659208, 9471008, 8523908],
+        state_count: 40,
+    }), // birch_shelf
+    None, // birch_sign
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/birch_slab", x: 0, y: 0 }, GenModelRef { model: "block/birch_planks", x: 0, y: 0 }, GenModelRef { model: "block/birch_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // birch_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/birch_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/birch_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/birch_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/birch_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/birch_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/birch_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/birch_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/birch_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/birch_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/birch_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/birch_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/birch_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/birch_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/birch_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/birch_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/birch_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/birch_stairs", x: 0, y: 0 }, GenModelRef { model: "block/birch_stairs", x: 0, y: 3 }, GenModelRef { model: "block/birch_stairs", x: 0, y: 1 }, GenModelRef { model: "block/birch_stairs", x: 0, y: 2 }, GenModelRef { model: "block/birch_stairs", x: 2, y: 0 }, GenModelRef { model: "block/birch_stairs", x: 2, y: 3 }, GenModelRef { model: "block/birch_stairs", x: 2, y: 1 }, GenModelRef { model: "block/birch_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // birch_stairs
+    None, // birch_wall_hanging_sign
+    None, // birch_wall_sign
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/birch_wood", x: 1, y: 1 }, GenModelRef { model: "block/birch_wood", x: 0, y: 0 }, GenModelRef { model: "block/birch_wood", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // birch_wood
+    None, // black_banner
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("occupied", &["false", "true"]), ("part", &["foot", "head"])],
+        models: &[],
+        state_model: &[u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // black_bed
+    Some(GenStateTable {
+        props: &[("candles", &["1", "2", "3", "4"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/black_candle_one_candle", x: 0, y: 0 }, GenModelRef { model: "block/black_candle_two_candles", x: 0, y: 0 }, GenModelRef { model: "block/black_candle_three_candles", x: 0, y: 0 }, GenModelRef { model: "block/black_candle_four_candles", x: 0, y: 0 }, GenModelRef { model: "block/black_candle_one_candle_lit", x: 0, y: 0 }, GenModelRef { model: "block/black_candle_two_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/black_candle_three_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/black_candle_four_candles_lit", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // black_candle
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/black_candle_cake", x: 0, y: 0 }, GenModelRef { model: "block/black_candle_cake_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // black_candle_cake
+    None, // black_carpet
+    None, // black_concrete
+    None, // black_concrete_powder
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/black_glazed_terracotta", x: 0, y: 3 }, GenModelRef { model: "block/black_glazed_terracotta", x: 0, y: 2 }, GenModelRef { model: "block/black_glazed_terracotta", x: 0, y: 0 }, GenModelRef { model: "block/black_glazed_terracotta", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // black_glazed_terracotta
+    None, // black_shulker_box
+    None, // black_stained_glass
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/black_stained_glass_pane_post", x: 0, y: 0 }, GenModelRef { model: "block/black_stained_glass_pane_noside", x: 0, y: 0 }, GenModelRef { model: "block/black_stained_glass_pane_noside_alt", x: 0, y: 0 }, GenModelRef { model: "block/black_stained_glass_pane_noside_alt", x: 0, y: 1 }, GenModelRef { model: "block/black_stained_glass_pane_noside", x: 0, y: 3 }, GenModelRef { model: "block/black_stained_glass_pane_side", x: 0, y: 1 }, GenModelRef { model: "block/black_stained_glass_pane_side", x: 0, y: 0 }, GenModelRef { model: "block/black_stained_glass_pane_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/black_stained_glass_pane_side_alt", x: 0, y: 1 }],
+        state_mask: &[31, 59, 93, 121, 151, 179, 213, 241, 271, 299, 333, 361, 391, 419, 453, 481],
+        state_count: 16,
+    }), // black_stained_glass_pane
+    None, // black_terracotta
+    None, // black_wall_banner
+    None, // black_wool
+    None, // blackstone
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/blackstone_slab", x: 0, y: 0 }, GenModelRef { model: "block/blackstone", x: 0, y: 0 }, GenModelRef { model: "block/blackstone_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // blackstone_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/blackstone_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/blackstone_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/blackstone_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/blackstone_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/blackstone_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/blackstone_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/blackstone_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/blackstone_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/blackstone_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/blackstone_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/blackstone_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/blackstone_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/blackstone_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/blackstone_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/blackstone_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/blackstone_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/blackstone_stairs", x: 0, y: 0 }, GenModelRef { model: "block/blackstone_stairs", x: 0, y: 3 }, GenModelRef { model: "block/blackstone_stairs", x: 0, y: 1 }, GenModelRef { model: "block/blackstone_stairs", x: 0, y: 2 }, GenModelRef { model: "block/blackstone_stairs", x: 2, y: 0 }, GenModelRef { model: "block/blackstone_stairs", x: 2, y: 3 }, GenModelRef { model: "block/blackstone_stairs", x: 2, y: 1 }, GenModelRef { model: "block/blackstone_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // blackstone_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/blackstone_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/blackstone_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/blackstone_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/blackstone_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/blackstone_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/blackstone_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/blackstone_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/blackstone_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/blackstone_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // blackstone_wall
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/blast_furnace", x: 0, y: 1 }, GenModelRef { model: "block/blast_furnace", x: 0, y: 0 }, GenModelRef { model: "block/blast_furnace", x: 0, y: 2 }, GenModelRef { model: "block/blast_furnace", x: 0, y: 3 }, GenModelRef { model: "block/blast_furnace_on", x: 0, y: 1 }, GenModelRef { model: "block/blast_furnace_on", x: 0, y: 0 }, GenModelRef { model: "block/blast_furnace_on", x: 0, y: 2 }, GenModelRef { model: "block/blast_furnace_on", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // blast_furnace
+    None, // blue_banner
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("occupied", &["false", "true"]), ("part", &["foot", "head"])],
+        models: &[],
+        state_model: &[u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // blue_bed
+    Some(GenStateTable {
+        props: &[("candles", &["1", "2", "3", "4"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/blue_candle_one_candle", x: 0, y: 0 }, GenModelRef { model: "block/blue_candle_two_candles", x: 0, y: 0 }, GenModelRef { model: "block/blue_candle_three_candles", x: 0, y: 0 }, GenModelRef { model: "block/blue_candle_four_candles", x: 0, y: 0 }, GenModelRef { model: "block/blue_candle_one_candle_lit", x: 0, y: 0 }, GenModelRef { model: "block/blue_candle_two_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/blue_candle_three_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/blue_candle_four_candles_lit", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // blue_candle
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/blue_candle_cake", x: 0, y: 0 }, GenModelRef { model: "block/blue_candle_cake_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // blue_candle_cake
+    None, // blue_carpet
+    None, // blue_concrete
+    None, // blue_concrete_powder
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/blue_glazed_terracotta", x: 0, y: 3 }, GenModelRef { model: "block/blue_glazed_terracotta", x: 0, y: 2 }, GenModelRef { model: "block/blue_glazed_terracotta", x: 0, y: 0 }, GenModelRef { model: "block/blue_glazed_terracotta", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // blue_glazed_terracotta
+    None, // blue_ice
+    None, // blue_orchid
+    None, // blue_shulker_box
+    None, // blue_stained_glass
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/blue_stained_glass_pane_post", x: 0, y: 0 }, GenModelRef { model: "block/blue_stained_glass_pane_noside", x: 0, y: 0 }, GenModelRef { model: "block/blue_stained_glass_pane_noside_alt", x: 0, y: 0 }, GenModelRef { model: "block/blue_stained_glass_pane_noside_alt", x: 0, y: 1 }, GenModelRef { model: "block/blue_stained_glass_pane_noside", x: 0, y: 3 }, GenModelRef { model: "block/blue_stained_glass_pane_side", x: 0, y: 1 }, GenModelRef { model: "block/blue_stained_glass_pane_side", x: 0, y: 0 }, GenModelRef { model: "block/blue_stained_glass_pane_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/blue_stained_glass_pane_side_alt", x: 0, y: 1 }],
+        state_mask: &[31, 59, 93, 121, 151, 179, 213, 241, 271, 299, 333, 361, 391, 419, 453, 481],
+        state_count: 16,
+    }), // blue_stained_glass_pane
+    None, // blue_terracotta
+    None, // blue_wall_banner
+    None, // blue_wool
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/bone_block", x: 1, y: 1 }, GenModelRef { model: "block/bone_block", x: 0, y: 0 }, GenModelRef { model: "block/bone_block", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // bone_block
+    None, // brain_coral
+    None, // brain_coral_block
+    None, // brain_coral_fan
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/brain_coral_wall_fan", x: 0, y: 1 }, GenModelRef { model: "block/brain_coral_wall_fan", x: 0, y: 0 }, GenModelRef { model: "block/brain_coral_wall_fan", x: 0, y: 2 }, GenModelRef { model: "block/brain_coral_wall_fan", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // brain_coral_wall_fan
+    Some(GenStateTable {
+        props: &[("has_bottle_0", &["false", "true"]), ("has_bottle_1", &["false", "true"]), ("has_bottle_2", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/brewing_stand", x: 0, y: 0 }, GenModelRef { model: "block/brewing_stand_empty0", x: 0, y: 0 }, GenModelRef { model: "block/brewing_stand_empty1", x: 0, y: 0 }, GenModelRef { model: "block/brewing_stand_empty2", x: 0, y: 0 }, GenModelRef { model: "block/brewing_stand_bottle0", x: 0, y: 0 }, GenModelRef { model: "block/brewing_stand_bottle1", x: 0, y: 0 }, GenModelRef { model: "block/brewing_stand_bottle2", x: 0, y: 0 }],
+        state_mask: &[15, 29, 43, 57, 71, 85, 99, 113],
+        state_count: 8,
+    }), // brewing_stand
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/brick_slab", x: 0, y: 0 }, GenModelRef { model: "block/bricks", x: 0, y: 0 }, GenModelRef { model: "block/brick_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // brick_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/brick_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/brick_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/brick_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/brick_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/brick_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/brick_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/brick_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/brick_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/brick_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/brick_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/brick_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/brick_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/brick_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/brick_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/brick_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/brick_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/brick_stairs", x: 0, y: 0 }, GenModelRef { model: "block/brick_stairs", x: 0, y: 3 }, GenModelRef { model: "block/brick_stairs", x: 0, y: 1 }, GenModelRef { model: "block/brick_stairs", x: 0, y: 2 }, GenModelRef { model: "block/brick_stairs", x: 2, y: 0 }, GenModelRef { model: "block/brick_stairs", x: 2, y: 3 }, GenModelRef { model: "block/brick_stairs", x: 2, y: 1 }, GenModelRef { model: "block/brick_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // brick_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/brick_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/brick_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/brick_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/brick_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/brick_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/brick_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/brick_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/brick_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/brick_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // brick_wall
+    None, // bricks
+    None, // brown_banner
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("occupied", &["false", "true"]), ("part", &["foot", "head"])],
+        models: &[],
+        state_model: &[u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // brown_bed
+    Some(GenStateTable {
+        props: &[("candles", &["1", "2", "3", "4"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/brown_candle_one_candle", x: 0, y: 0 }, GenModelRef { model: "block/brown_candle_two_candles", x: 0, y: 0 }, GenModelRef { model: "block/brown_candle_three_candles", x: 0, y: 0 }, GenModelRef { model: "block/brown_candle_four_candles", x: 0, y: 0 }, GenModelRef { model: "block/brown_candle_one_candle_lit", x: 0, y: 0 }, GenModelRef { model: "block/brown_candle_two_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/brown_candle_three_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/brown_candle_four_candles_lit", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // brown_candle
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/brown_candle_cake", x: 0, y: 0 }, GenModelRef { model: "block/brown_candle_cake_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // brown_candle_cake
+    None, // brown_carpet
+    None, // brown_concrete
+    None, // brown_concrete_powder
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/brown_glazed_terracotta", x: 0, y: 3 }, GenModelRef { model: "block/brown_glazed_terracotta", x: 0, y: 2 }, GenModelRef { model: "block/brown_glazed_terracotta", x: 0, y: 0 }, GenModelRef { model: "block/brown_glazed_terracotta", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // brown_glazed_terracotta
+    None, // brown_mushroom
+    Some(GenStateTable {
+        props: &[("down", &["false", "true"]), ("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("up", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/mushroom_block_inside", x: 0, y: 0 }, GenModelRef { model: "block/mushroom_block_inside", x: 0, y: 1 }, GenModelRef { model: "block/mushroom_block_inside", x: 0, y: 2 }, GenModelRef { model: "block/mushroom_block_inside", x: 0, y: 3 }, GenModelRef { model: "block/mushroom_block_inside", x: 3, y: 0 }, GenModelRef { model: "block/mushroom_block_inside", x: 1, y: 0 }, GenModelRef { model: "block/brown_mushroom_block", x: 1, y: 0 }, GenModelRef { model: "block/brown_mushroom_block", x: 0, y: 1 }, GenModelRef { model: "block/brown_mushroom_block", x: 0, y: 0 }, GenModelRef { model: "block/brown_mushroom_block", x: 0, y: 2 }, GenModelRef { model: "block/brown_mushroom_block", x: 3, y: 0 }, GenModelRef { model: "block/brown_mushroom_block", x: 0, y: 3 }],
+        state_mask: &[63, 95, 189, 221, 318, 350, 444, 476, 571, 603, 697, 729, 826, 858, 952, 984, 1071, 1103, 1197, 1229, 1326, 1358, 1452, 1484, 1579, 1611, 1705, 1737, 1834, 1866, 1960, 1992, 2103, 2135, 2229, 2261, 2358, 2390, 2484, 2516, 2611, 2643, 2737, 2769, 2866, 2898, 2992, 3024, 3111, 3143, 3237, 3269, 3366, 3398, 3492, 3524, 3619, 3651, 3745, 3777, 3874, 3906, 4000, 4032],
+        state_count: 64,
+    }), // brown_mushroom_block
+    None, // brown_shulker_box
+    None, // brown_stained_glass
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/brown_stained_glass_pane_post", x: 0, y: 0 }, GenModelRef { model: "block/brown_stained_glass_pane_noside", x: 0, y: 0 }, GenModelRef { model: "block/brown_stained_glass_pane_noside_alt", x: 0, y: 0 }, GenModelRef { model: "block/brown_stained_glass_pane_noside_alt", x: 0, y: 1 }, GenModelRef { model: "block/brown_stained_glass_pane_noside", x: 0, y: 3 }, GenModelRef { model: "block/brown_stained_glass_pane_side", x: 0, y: 1 }, GenModelRef { model: "block/brown_stained_glass_pane_side", x: 0, y: 0 }, GenModelRef { model: "block/brown_stained_glass_pane_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/brown_stained_glass_pane_side_alt", x: 0, y: 1 }],
+        state_mask: &[31, 59, 93, 121, 151, 179, 213, 241, 271, 299, 333, 361, 391, 419, 453, 481],
+        state_count: 16,
+    }), // brown_stained_glass_pane
+    None, // brown_wall_banner
+    None, // brown_wool
+    None, // bubble_column
+    None, // bubble_coral
+    None, // bubble_coral_block
+    None, // bubble_coral_fan
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/bubble_coral_wall_fan", x: 0, y: 1 }, GenModelRef { model: "block/bubble_coral_wall_fan", x: 0, y: 0 }, GenModelRef { model: "block/bubble_coral_wall_fan", x: 0, y: 2 }, GenModelRef { model: "block/bubble_coral_wall_fan", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // bubble_coral_wall_fan
+    None, // bush
+    None, // cactus_flower
+    Some(GenStateTable {
+        props: &[("bites", &["0", "1", "2", "3", "4", "5", "6"])],
+        models: &[GenModelRef { model: "block/cake", x: 0, y: 0 }, GenModelRef { model: "block/cake_slice1", x: 0, y: 0 }, GenModelRef { model: "block/cake_slice2", x: 0, y: 0 }, GenModelRef { model: "block/cake_slice3", x: 0, y: 0 }, GenModelRef { model: "block/cake_slice4", x: 0, y: 0 }, GenModelRef { model: "block/cake_slice5", x: 0, y: 0 }, GenModelRef { model: "block/cake_slice6", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6],
+        parts: &[],
+        state_mask: &[],
+        state_count: 7,
+    }), // cake
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("sculk_sensor_phase", &["active", "cooldown", "inactive"])],
+        models: &[GenModelRef { model: "block/calibrated_sculk_sensor_active", x: 0, y: 1 }, GenModelRef { model: "block/calibrated_sculk_sensor_active", x: 0, y: 0 }, GenModelRef { model: "block/calibrated_sculk_sensor_active", x: 0, y: 2 }, GenModelRef { model: "block/calibrated_sculk_sensor_active", x: 0, y: 3 }, GenModelRef { model: "block/calibrated_sculk_sensor_inactive", x: 0, y: 1 }, GenModelRef { model: "block/calibrated_sculk_sensor_inactive", x: 0, y: 0 }, GenModelRef { model: "block/calibrated_sculk_sensor_inactive", x: 0, y: 2 }, GenModelRef { model: "block/calibrated_sculk_sensor_inactive", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // calibrated_sculk_sensor
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/campfire_off", x: 0, y: 3 }, GenModelRef { model: "block/campfire_off", x: 0, y: 2 }, GenModelRef { model: "block/campfire_off", x: 0, y: 0 }, GenModelRef { model: "block/campfire_off", x: 0, y: 1 }, GenModelRef { model: "block/campfire", x: 0, y: 3 }, GenModelRef { model: "block/campfire", x: 0, y: 2 }, GenModelRef { model: "block/campfire", x: 0, y: 0 }, GenModelRef { model: "block/campfire", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // campfire
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/candle_cake", x: 0, y: 0 }, GenModelRef { model: "block/candle_cake_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // candle_cake
+    Some(GenStateTable {
+        props: &[("age", &["0", "1", "2", "3", "4", "5", "6", "7"])],
+        models: &[GenModelRef { model: "block/carrots_stage0", x: 0, y: 0 }, GenModelRef { model: "block/carrots_stage1", x: 0, y: 0 }, GenModelRef { model: "block/carrots_stage2", x: 0, y: 0 }, GenModelRef { model: "block/carrots_stage3", x: 0, y: 0 }],
+        state_model: &[0, 0, 1, 1, 2, 2, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // carrots
+    None, // cartography_table
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/carved_pumpkin", x: 0, y: 1 }, GenModelRef { model: "block/carved_pumpkin", x: 0, y: 0 }, GenModelRef { model: "block/carved_pumpkin", x: 0, y: 2 }, GenModelRef { model: "block/carved_pumpkin", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // carved_pumpkin
+    None, // cauldron
+    None, // cave_air
+    Some(GenStateTable {
+        props: &[("berries", &["false", "true"])],
+        models: &[GenModelRef { model: "block/cave_vines", x: 0, y: 0 }, GenModelRef { model: "block/cave_vines_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // cave_vines
+    Some(GenStateTable {
+        props: &[("berries", &["false", "true"])],
+        models: &[GenModelRef { model: "block/cave_vines_plant", x: 0, y: 0 }, GenModelRef { model: "block/cave_vines_plant_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // cave_vines_plant
+    Some(GenStateTable {
+        props: &[("conditional", &["false", "true"]), ("facing", &["down", "east", "north", "south", "up", "west"])],
+        models: &[GenModelRef { model: "block/chain_command_block", x: 1, y: 0 }, GenModelRef { model: "block/chain_command_block_conditional", x: 1, y: 0 }, GenModelRef { model: "block/chain_command_block", x: 0, y: 1 }, GenModelRef { model: "block/chain_command_block_conditional", x: 0, y: 1 }, GenModelRef { model: "block/chain_command_block", x: 0, y: 0 }, GenModelRef { model: "block/chain_command_block_conditional", x: 0, y: 0 }, GenModelRef { model: "block/chain_command_block", x: 0, y: 2 }, GenModelRef { model: "block/chain_command_block_conditional", x: 0, y: 2 }, GenModelRef { model: "block/chain_command_block", x: 3, y: 0 }, GenModelRef { model: "block/chain_command_block_conditional", x: 3, y: 0 }, GenModelRef { model: "block/chain_command_block", x: 0, y: 3 }, GenModelRef { model: "block/chain_command_block_conditional", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // chain_command_block
+    Some(GenStateTable {
+        props: &[("face", &["ceiling", "floor", "wall"]), ("facing", &["east", "north", "south", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/cherry_button", x: 2, y: 3 }, GenModelRef { model: "block/cherry_button", x: 0, y: 1 }, GenModelRef { model: "block/cherry_button", x: 1, y: 1 }, GenModelRef { model: "block/cherry_button", x: 2, y: 2 }, GenModelRef { model: "block/cherry_button", x: 0, y: 0 }, GenModelRef { model: "block/cherry_button", x: 1, y: 0 }, GenModelRef { model: "block/cherry_button", x: 2, y: 0 }, GenModelRef { model: "block/cherry_button", x: 0, y: 2 }, GenModelRef { model: "block/cherry_button", x: 1, y: 2 }, GenModelRef { model: "block/cherry_button", x: 2, y: 1 }, GenModelRef { model: "block/cherry_button", x: 0, y: 3 }, GenModelRef { model: "block/cherry_button", x: 1, y: 3 }, GenModelRef { model: "block/cherry_button_pressed", x: 2, y: 3 }, GenModelRef { model: "block/cherry_button_pressed", x: 0, y: 1 }, GenModelRef { model: "block/cherry_button_pressed", x: 1, y: 1 }, GenModelRef { model: "block/cherry_button_pressed", x: 2, y: 2 }, GenModelRef { model: "block/cherry_button_pressed", x: 0, y: 0 }, GenModelRef { model: "block/cherry_button_pressed", x: 1, y: 0 }, GenModelRef { model: "block/cherry_button_pressed", x: 2, y: 0 }, GenModelRef { model: "block/cherry_button_pressed", x: 0, y: 2 }, GenModelRef { model: "block/cherry_button_pressed", x: 1, y: 2 }, GenModelRef { model: "block/cherry_button_pressed", x: 2, y: 1 }, GenModelRef { model: "block/cherry_button_pressed", x: 0, y: 3 }, GenModelRef { model: "block/cherry_button_pressed", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 24,
+    }), // cherry_button
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"]), ("hinge", &["left", "right"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/cherry_door_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/cherry_door_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/cherry_door_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/cherry_door_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/cherry_door_top_left", x: 0, y: 0 }, GenModelRef { model: "block/cherry_door_top_left", x: 0, y: 3 }, GenModelRef { model: "block/cherry_door_top_left", x: 0, y: 1 }, GenModelRef { model: "block/cherry_door_top_left", x: 0, y: 2 }, GenModelRef { model: "block/cherry_door_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/cherry_door_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/cherry_door_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/cherry_door_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/cherry_door_top_right", x: 0, y: 0 }, GenModelRef { model: "block/cherry_door_top_right", x: 0, y: 3 }, GenModelRef { model: "block/cherry_door_top_right", x: 0, y: 1 }, GenModelRef { model: "block/cherry_door_top_right", x: 0, y: 2 }, GenModelRef { model: "block/cherry_door_bottom_left_open", x: 0, y: 1 }, GenModelRef { model: "block/cherry_door_bottom_left_open", x: 0, y: 0 }, GenModelRef { model: "block/cherry_door_bottom_left_open", x: 0, y: 2 }, GenModelRef { model: "block/cherry_door_bottom_left_open", x: 0, y: 3 }, GenModelRef { model: "block/cherry_door_top_left_open", x: 0, y: 1 }, GenModelRef { model: "block/cherry_door_top_left_open", x: 0, y: 0 }, GenModelRef { model: "block/cherry_door_top_left_open", x: 0, y: 2 }, GenModelRef { model: "block/cherry_door_top_left_open", x: 0, y: 3 }, GenModelRef { model: "block/cherry_door_bottom_right_open", x: 0, y: 3 }, GenModelRef { model: "block/cherry_door_bottom_right_open", x: 0, y: 2 }, GenModelRef { model: "block/cherry_door_bottom_right_open", x: 0, y: 0 }, GenModelRef { model: "block/cherry_door_bottom_right_open", x: 0, y: 1 }, GenModelRef { model: "block/cherry_door_top_right_open", x: 0, y: 3 }, GenModelRef { model: "block/cherry_door_top_right_open", x: 0, y: 2 }, GenModelRef { model: "block/cherry_door_top_right_open", x: 0, y: 0 }, GenModelRef { model: "block/cherry_door_top_right_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // cherry_door
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/cherry_fence_post", x: 0, y: 0 }, GenModelRef { model: "block/cherry_fence_side", x: 0, y: 1 }, GenModelRef { model: "block/cherry_fence_side", x: 0, y: 0 }, GenModelRef { model: "block/cherry_fence_side", x: 0, y: 2 }, GenModelRef { model: "block/cherry_fence_side", x: 0, y: 3 }],
+        state_mask: &[1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31],
+        state_count: 16,
+    }), // cherry_fence
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("in_wall", &["false", "true"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/cherry_fence_gate", x: 0, y: 3 }, GenModelRef { model: "block/cherry_fence_gate", x: 0, y: 2 }, GenModelRef { model: "block/cherry_fence_gate", x: 0, y: 0 }, GenModelRef { model: "block/cherry_fence_gate", x: 0, y: 1 }, GenModelRef { model: "block/cherry_fence_gate_wall", x: 0, y: 3 }, GenModelRef { model: "block/cherry_fence_gate_wall", x: 0, y: 2 }, GenModelRef { model: "block/cherry_fence_gate_wall", x: 0, y: 0 }, GenModelRef { model: "block/cherry_fence_gate_wall", x: 0, y: 1 }, GenModelRef { model: "block/cherry_fence_gate_open", x: 0, y: 3 }, GenModelRef { model: "block/cherry_fence_gate_open", x: 0, y: 2 }, GenModelRef { model: "block/cherry_fence_gate_open", x: 0, y: 0 }, GenModelRef { model: "block/cherry_fence_gate_open", x: 0, y: 1 }, GenModelRef { model: "block/cherry_fence_gate_wall_open", x: 0, y: 3 }, GenModelRef { model: "block/cherry_fence_gate_wall_open", x: 0, y: 2 }, GenModelRef { model: "block/cherry_fence_gate_wall_open", x: 0, y: 0 }, GenModelRef { model: "block/cherry_fence_gate_wall_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // cherry_fence_gate
+    None, // cherry_hanging_sign
+    None, // cherry_leaves
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/cherry_log_x", x: 0, y: 0 }, GenModelRef { model: "block/cherry_log_y", x: 0, y: 0 }, GenModelRef { model: "block/cherry_log_z", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // cherry_log
+    None, // cherry_planks
+    Some(GenStateTable {
+        props: &[("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/cherry_pressure_plate", x: 0, y: 0 }, GenModelRef { model: "block/cherry_pressure_plate_down", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // cherry_pressure_plate
+    None, // cherry_sapling
+    Some(GenStateTable {
+        props: &[("AND", &["{'facing': 'east'}", "{'facing': 'north'}", "{'facing': 'south'}", "{'facing': 'west'}", "{'powered': 'false'}", "{'powered': 'true'}", "{'side_chain': 'center'}", "{'side_chain': 'left'}", "{'side_chain': 'right'}", "{'side_chain': 'unconnected'}"]), ("facing", &["east", "north", "south", "west"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/cherry_shelf", x: 0, y: 1 }, GenModelRef { model: "block/cherry_shelf_unpowered", x: 0, y: 1 }, GenModelRef { model: "block/cherry_shelf_unconnected", x: 0, y: 1 }, GenModelRef { model: "block/cherry_shelf_left", x: 0, y: 1 }, GenModelRef { model: "block/cherry_shelf_center", x: 0, y: 1 }, GenModelRef { model: "block/cherry_shelf_right", x: 0, y: 1 }, GenModelRef { model: "block/cherry_shelf_unpowered", x: 0, y: 0 }, GenModelRef { model: "block/cherry_shelf_unconnected", x: 0, y: 0 }, GenModelRef { model: "block/cherry_shelf_left", x: 0, y: 0 }, GenModelRef { model: "block/cherry_shelf_center", x: 0, y: 0 }, GenModelRef { model: "block/cherry_shelf_right", x: 0, y: 0 }, GenModelRef { model: "block/cherry_shelf_unpowered", x: 0, y: 2 }, GenModelRef { model: "block/cherry_shelf_unconnected", x: 0, y: 2 }, GenModelRef { model: "block/cherry_shelf_left", x: 0, y: 2 }, GenModelRef { model: "block/cherry_shelf_center", x: 0, y: 2 }, GenModelRef { model: "block/cherry_shelf_right", x: 0, y: 2 }, GenModelRef { model: "block/cherry_shelf_unpowered", x: 0, y: 3 }, GenModelRef { model: "block/cherry_shelf_unconnected", x: 0, y: 3 }, GenModelRef { model: "block/cherry_shelf_left", x: 0, y: 3 }, GenModelRef { model: "block/cherry_shelf_center", x: 0, y: 3 }, GenModelRef { model: "block/cherry_shelf_right", x: 0, y: 3 }, GenModelRef { model: "block/cherry_shelf", x: 0, y: 0 }, GenModelRef { model: "block/cherry_shelf", x: 0, y: 2 }, GenModelRef { model: "block/cherry_shelf", x: 0, y: 3 }],
+        state_mask: &[63, 1985, 63489, 2031617, 67651, 2029501, 541201, 270601, 1082401, 135301, 2097214, 2099136, 2160640, 4128768, 2164802, 4126652, 2638352, 2367752, 3179552, 2232452, 4194366, 4196288, 4257792, 6225920, 4261954, 6223804, 4735504, 4464904, 5276704, 4329604, 8388670, 8390592, 8452096, 10420224, 8456258, 10418108, 8929808, 8659208, 9471008, 8523908],
+        state_count: 40,
+    }), // cherry_shelf
+    None, // cherry_sign
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/cherry_slab", x: 0, y: 0 }, GenModelRef { model: "block/cherry_planks", x: 0, y: 0 }, GenModelRef { model: "block/cherry_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // cherry_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/cherry_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/cherry_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/cherry_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/cherry_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/cherry_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/cherry_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/cherry_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/cherry_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/cherry_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/cherry_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/cherry_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/cherry_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/cherry_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/cherry_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/cherry_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/cherry_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/cherry_stairs", x: 0, y: 0 }, GenModelRef { model: "block/cherry_stairs", x: 0, y: 3 }, GenModelRef { model: "block/cherry_stairs", x: 0, y: 1 }, GenModelRef { model: "block/cherry_stairs", x: 0, y: 2 }, GenModelRef { model: "block/cherry_stairs", x: 2, y: 0 }, GenModelRef { model: "block/cherry_stairs", x: 2, y: 3 }, GenModelRef { model: "block/cherry_stairs", x: 2, y: 1 }, GenModelRef { model: "block/cherry_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // cherry_stairs
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/cherry_trapdoor_bottom", x: 0, y: 1 }, GenModelRef { model: "block/cherry_trapdoor_bottom", x: 0, y: 0 }, GenModelRef { model: "block/cherry_trapdoor_bottom", x: 0, y: 2 }, GenModelRef { model: "block/cherry_trapdoor_bottom", x: 0, y: 3 }, GenModelRef { model: "block/cherry_trapdoor_top", x: 0, y: 1 }, GenModelRef { model: "block/cherry_trapdoor_top", x: 0, y: 0 }, GenModelRef { model: "block/cherry_trapdoor_top", x: 0, y: 2 }, GenModelRef { model: "block/cherry_trapdoor_top", x: 0, y: 3 }, GenModelRef { model: "block/cherry_trapdoor_open", x: 0, y: 1 }, GenModelRef { model: "block/cherry_trapdoor_open", x: 0, y: 0 }, GenModelRef { model: "block/cherry_trapdoor_open", x: 0, y: 2 }, GenModelRef { model: "block/cherry_trapdoor_open", x: 0, y: 3 }, GenModelRef { model: "block/cherry_trapdoor_open", x: 2, y: 3 }, GenModelRef { model: "block/cherry_trapdoor_open", x: 2, y: 2 }, GenModelRef { model: "block/cherry_trapdoor_open", x: 2, y: 0 }, GenModelRef { model: "block/cherry_trapdoor_open", x: 2, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // cherry_trapdoor
+    None, // cherry_wall_hanging_sign
+    None, // cherry_wall_sign
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/cherry_wood", x: 1, y: 1 }, GenModelRef { model: "block/cherry_wood", x: 0, y: 0 }, GenModelRef { model: "block/cherry_wood", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // cherry_wood
+    None, // chest
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/chipped_anvil", x: 0, y: 3 }, GenModelRef { model: "block/chipped_anvil", x: 0, y: 2 }, GenModelRef { model: "block/chipped_anvil", x: 0, y: 0 }, GenModelRef { model: "block/chipped_anvil", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // chipped_anvil
+    Some(GenStateTable {
+        props: &[("AND", &["{'facing': 'east'}", "{'facing': 'north'}", "{'facing': 'south'}", "{'facing': 'west'}", "{'slot_0_occupied': 'false'}", "{'slot_0_occupied': 'true'}", "{'slot_1_occupied': 'false'}", "{'slot_1_occupied': 'true'}", "{'slot_2_occupied': 'false'}", "{'slot_2_occupied': 'true'}", "{'slot_3_occupied': 'false'}", "{'slot_3_occupied': 'true'}", "{'slot_4_occupied': 'false'}", "{'slot_4_occupied': 'true'}", "{'slot_5_occupied': 'false'}", "{'slot_5_occupied': 'true'}"]), ("facing", &["east", "north", "south", "west"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/chiseled_bookshelf", x: 0, y: 1 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_top_left", x: 0, y: 1 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_top_left", x: 0, y: 1 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_top_mid", x: 0, y: 1 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_top_mid", x: 0, y: 1 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_top_right", x: 0, y: 1 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_top_right", x: 0, y: 1 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_bottom_mid", x: 0, y: 1 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_bottom_mid", x: 0, y: 1 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_top_left", x: 0, y: 0 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_top_left", x: 0, y: 0 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_top_mid", x: 0, y: 0 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_top_mid", x: 0, y: 0 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_top_right", x: 0, y: 0 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_top_right", x: 0, y: 0 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_bottom_mid", x: 0, y: 0 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_bottom_mid", x: 0, y: 0 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_top_left", x: 0, y: 2 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_top_left", x: 0, y: 2 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_top_mid", x: 0, y: 2 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_top_mid", x: 0, y: 2 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_top_right", x: 0, y: 2 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_top_right", x: 0, y: 2 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_bottom_mid", x: 0, y: 2 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_bottom_mid", x: 0, y: 2 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_top_left", x: 0, y: 3 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_top_left", x: 0, y: 3 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_top_mid", x: 0, y: 3 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_top_mid", x: 0, y: 3 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_top_right", x: 0, y: 3 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_top_right", x: 0, y: 3 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_bottom_mid", x: 0, y: 3 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_bottom_mid", x: 0, y: 3 }, GenModelRef { model: "block/chiseled_bookshelf_occupied_slot_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/chiseled_bookshelf_empty_slot_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/chiseled_bookshelf", x: 0, y: 0 }, GenModelRef { model: "block/chiseled_bookshelf", x: 0, y: 2 }, GenModelRef { model: "block/chiseled_bookshelf", x: 0, y: 3 }],
+        state_mask: &[8191, 33546241, 137405399041, 562812514467841, 274945032197, 137472516099, 1099780128785, 549890064393, 4399120515137, 2199560257569, 17596482060545, 8798241030273, 70385928242177, 35192964121089, 281543712968705, 140771856484353, 562949953429502, 562949986967552, 563087358820352, 1125762467889152, 563224898453508, 563087425937410, 564049733550096, 563499843485704, 567349073936448, 565149513678880, 580546435481856, 571748194451584, 633335881663488, 598142917542400, 844493666390016, 703721809905664, 1125899906850814, 1125899940388864, 1126037312241664, 1688712421310464, 1126174851874820, 1126037379358722, 1126999686971408, 1126449796907016, 1130299027357760, 1128099467100192, 1143496388903168, 1134698147872896, 1196285835084800, 1161092870963712, 1407443619811328, 1266671763326976, 2251799813693438, 2251799847231488, 2251937219084288, 2814612328153088, 2252074758717444, 2251937286201346, 2252899593814032, 2252349703749640, 2256198934200384, 2253999373942816, 2269396295745792, 2260598054715520, 2322185741927424, 2286992777806336, 2533343526653952, 2392571670169600],
+        state_count: 64,
+    }), // chiseled_bookshelf
+    None, // chiseled_copper
+    None, // chiseled_deepslate
+    None, // chiseled_nether_bricks
+    None, // chiseled_polished_blackstone
+    None, // chiseled_quartz_block
+    None, // chiseled_red_sandstone
+    None, // chiseled_resin_bricks
+    None, // chiseled_stone_bricks
+    None, // chiseled_tuff
+    None, // chiseled_tuff_bricks
+    Some(GenStateTable {
+        props: &[("age", &["0", "1", "2", "3", "4", "5"])],
+        models: &[GenModelRef { model: "block/chorus_flower", x: 0, y: 0 }, GenModelRef { model: "block/chorus_flower_dead", x: 0, y: 0 }],
+        state_model: &[0, 0, 0, 0, 0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 6,
+    }), // chorus_flower
+    Some(GenStateTable {
+        props: &[("down", &["false", "true"]), ("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("up", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/chorus_plant_noside", x: 0, y: 0 }, GenModelRef { model: "block/chorus_plant_noside1", x: 0, y: 0 }, GenModelRef { model: "block/chorus_plant_noside2", x: 0, y: 0 }, GenModelRef { model: "block/chorus_plant_noside3", x: 0, y: 0 }, GenModelRef { model: "block/chorus_plant_noside1", x: 0, y: 1 }, GenModelRef { model: "block/chorus_plant_noside2", x: 0, y: 1 }, GenModelRef { model: "block/chorus_plant_noside3", x: 0, y: 1 }, GenModelRef { model: "block/chorus_plant_noside", x: 0, y: 1 }, GenModelRef { model: "block/chorus_plant_noside2", x: 0, y: 2 }, GenModelRef { model: "block/chorus_plant_noside3", x: 0, y: 2 }, GenModelRef { model: "block/chorus_plant_noside", x: 0, y: 2 }, GenModelRef { model: "block/chorus_plant_noside1", x: 0, y: 2 }, GenModelRef { model: "block/chorus_plant_noside3", x: 0, y: 3 }, GenModelRef { model: "block/chorus_plant_noside", x: 0, y: 3 }, GenModelRef { model: "block/chorus_plant_noside1", x: 0, y: 3 }, GenModelRef { model: "block/chorus_plant_noside2", x: 0, y: 3 }, GenModelRef { model: "block/chorus_plant_noside", x: 3, y: 0 }, GenModelRef { model: "block/chorus_plant_noside3", x: 3, y: 0 }, GenModelRef { model: "block/chorus_plant_noside1", x: 3, y: 0 }, GenModelRef { model: "block/chorus_plant_noside2", x: 3, y: 0 }, GenModelRef { model: "block/chorus_plant_noside3", x: 1, y: 0 }, GenModelRef { model: "block/chorus_plant_noside2", x: 1, y: 0 }, GenModelRef { model: "block/chorus_plant_noside1", x: 1, y: 0 }, GenModelRef { model: "block/chorus_plant_noside", x: 1, y: 0 }, GenModelRef { model: "block/chorus_plant_side", x: 1, y: 0 }, GenModelRef { model: "block/chorus_plant_side", x: 0, y: 1 }, GenModelRef { model: "block/chorus_plant_side", x: 0, y: 0 }, GenModelRef { model: "block/chorus_plant_side", x: 0, y: 2 }, GenModelRef { model: "block/chorus_plant_side", x: 3, y: 0 }, GenModelRef { model: "block/chorus_plant_side", x: 0, y: 3 }],
+        state_mask: &[16777215, 17825791, 50331407, 51379983, 83886064, 84934640, 117440256, 118488832, 150991103, 152039679, 184545295, 185593871, 218099952, 219148528, 251654144, 252702720, 284229631, 285278207, 317783823, 318832399, 351338480, 352387056, 384892672, 385941248, 418443519, 419492095, 451997711, 453046287, 485552368, 486600944, 519106560, 520155136, 553586687, 554635263, 587140879, 588189455, 620695536, 621744112, 654249728, 655298304, 687800575, 688849151, 721354767, 722403343, 754909424, 755958000, 788463616, 789512192, 821039103, 822087679, 854593295, 855641871, 888147952, 889196528, 921702144, 922750720, 955252991, 956301567, 988807183, 989855759, 1022361840, 1023410416, 1055916032, 1056964608],
+        state_count: 64,
+    }), // chorus_plant
+    None, // closed_eyeblossom
+    None, // coal_block
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/cobbled_deepslate_slab", x: 0, y: 0 }, GenModelRef { model: "block/cobbled_deepslate", x: 0, y: 0 }, GenModelRef { model: "block/cobbled_deepslate_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // cobbled_deepslate_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/cobbled_deepslate_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/cobbled_deepslate_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/cobbled_deepslate_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/cobbled_deepslate_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/cobbled_deepslate_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/cobbled_deepslate_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/cobbled_deepslate_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/cobbled_deepslate_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/cobbled_deepslate_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/cobbled_deepslate_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/cobbled_deepslate_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/cobbled_deepslate_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/cobbled_deepslate_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/cobbled_deepslate_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/cobbled_deepslate_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/cobbled_deepslate_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/cobbled_deepslate_stairs", x: 0, y: 0 }, GenModelRef { model: "block/cobbled_deepslate_stairs", x: 0, y: 3 }, GenModelRef { model: "block/cobbled_deepslate_stairs", x: 0, y: 1 }, GenModelRef { model: "block/cobbled_deepslate_stairs", x: 0, y: 2 }, GenModelRef { model: "block/cobbled_deepslate_stairs", x: 2, y: 0 }, GenModelRef { model: "block/cobbled_deepslate_stairs", x: 2, y: 3 }, GenModelRef { model: "block/cobbled_deepslate_stairs", x: 2, y: 1 }, GenModelRef { model: "block/cobbled_deepslate_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // cobbled_deepslate_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/cobbled_deepslate_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/cobbled_deepslate_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/cobbled_deepslate_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/cobbled_deepslate_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/cobbled_deepslate_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/cobbled_deepslate_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/cobbled_deepslate_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/cobbled_deepslate_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/cobbled_deepslate_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // cobbled_deepslate_wall
+    Some(GenStateTable {
+        props: &[("age", &["0", "1", "2"]), ("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/cocoa_stage0", x: 0, y: 3 }, GenModelRef { model: "block/cocoa_stage1", x: 0, y: 3 }, GenModelRef { model: "block/cocoa_stage2", x: 0, y: 3 }, GenModelRef { model: "block/cocoa_stage0", x: 0, y: 2 }, GenModelRef { model: "block/cocoa_stage1", x: 0, y: 2 }, GenModelRef { model: "block/cocoa_stage2", x: 0, y: 2 }, GenModelRef { model: "block/cocoa_stage0", x: 0, y: 0 }, GenModelRef { model: "block/cocoa_stage1", x: 0, y: 0 }, GenModelRef { model: "block/cocoa_stage2", x: 0, y: 0 }, GenModelRef { model: "block/cocoa_stage0", x: 0, y: 1 }, GenModelRef { model: "block/cocoa_stage1", x: 0, y: 1 }, GenModelRef { model: "block/cocoa_stage2", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // cocoa
+    Some(GenStateTable {
+        props: &[("conditional", &["false", "true"]), ("facing", &["down", "east", "north", "south", "up", "west"])],
+        models: &[GenModelRef { model: "block/command_block", x: 1, y: 0 }, GenModelRef { model: "block/command_block_conditional", x: 1, y: 0 }, GenModelRef { model: "block/command_block", x: 0, y: 1 }, GenModelRef { model: "block/command_block_conditional", x: 0, y: 1 }, GenModelRef { model: "block/command_block", x: 0, y: 0 }, GenModelRef { model: "block/command_block_conditional", x: 0, y: 0 }, GenModelRef { model: "block/command_block", x: 0, y: 2 }, GenModelRef { model: "block/command_block_conditional", x: 0, y: 2 }, GenModelRef { model: "block/command_block", x: 3, y: 0 }, GenModelRef { model: "block/command_block_conditional", x: 3, y: 0 }, GenModelRef { model: "block/command_block", x: 0, y: 3 }, GenModelRef { model: "block/command_block_conditional", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // command_block
+    Some(GenStateTable {
+        props: &[("level", &["1", "2", "3", "4", "5", "6", "7", "8"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/composter", x: 0, y: 0 }, GenModelRef { model: "block/composter_contents1", x: 0, y: 0 }, GenModelRef { model: "block/composter_contents2", x: 0, y: 0 }, GenModelRef { model: "block/composter_contents3", x: 0, y: 0 }, GenModelRef { model: "block/composter_contents4", x: 0, y: 0 }, GenModelRef { model: "block/composter_contents5", x: 0, y: 0 }, GenModelRef { model: "block/composter_contents6", x: 0, y: 0 }, GenModelRef { model: "block/composter_contents7", x: 0, y: 0 }, GenModelRef { model: "block/composter_contents_ready", x: 0, y: 0 }],
+        state_mask: &[3, 5, 9, 17, 33, 65, 129, 257],
+        state_count: 8,
+    }), // composter
+    None, // conduit
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/copper_bars_post_ends", x: 0, y: 0 }, GenModelRef { model: "block/copper_bars_post", x: 0, y: 0 }, GenModelRef { model: "block/copper_bars_cap", x: 0, y: 1 }, GenModelRef { model: "block/copper_bars_side", x: 0, y: 1 }, GenModelRef { model: "block/copper_bars_cap", x: 0, y: 0 }, GenModelRef { model: "block/copper_bars_side", x: 0, y: 0 }, GenModelRef { model: "block/copper_bars_cap_alt", x: 0, y: 0 }, GenModelRef { model: "block/copper_bars_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/copper_bars_cap_alt", x: 0, y: 1 }, GenModelRef { model: "block/copper_bars_side_alt", x: 0, y: 1 }],
+        state_mask: &[3, 13, 49, 41, 193, 137, 161, 169, 769, 521, 545, 553, 641, 649, 673, 681],
+        state_count: 16,
+    }), // copper_bars
+    None, // copper_block
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/copper_bulb", x: 0, y: 0 }, GenModelRef { model: "block/copper_bulb_lit", x: 0, y: 0 }, GenModelRef { model: "block/copper_bulb_powered", x: 0, y: 0 }, GenModelRef { model: "block/copper_bulb_lit_powered", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // copper_bulb
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/copper_chain", x: 1, y: 1 }, GenModelRef { model: "block/copper_chain", x: 0, y: 0 }, GenModelRef { model: "block/copper_chain", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // copper_chain
+    None, // copper_chest
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"]), ("hinge", &["left", "right"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/copper_door_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/copper_door_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/copper_door_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/copper_door_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/copper_door_top_left", x: 0, y: 0 }, GenModelRef { model: "block/copper_door_top_left", x: 0, y: 3 }, GenModelRef { model: "block/copper_door_top_left", x: 0, y: 1 }, GenModelRef { model: "block/copper_door_top_left", x: 0, y: 2 }, GenModelRef { model: "block/copper_door_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/copper_door_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/copper_door_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/copper_door_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/copper_door_top_right", x: 0, y: 0 }, GenModelRef { model: "block/copper_door_top_right", x: 0, y: 3 }, GenModelRef { model: "block/copper_door_top_right", x: 0, y: 1 }, GenModelRef { model: "block/copper_door_top_right", x: 0, y: 2 }, GenModelRef { model: "block/copper_door_bottom_left_open", x: 0, y: 1 }, GenModelRef { model: "block/copper_door_bottom_left_open", x: 0, y: 0 }, GenModelRef { model: "block/copper_door_bottom_left_open", x: 0, y: 2 }, GenModelRef { model: "block/copper_door_bottom_left_open", x: 0, y: 3 }, GenModelRef { model: "block/copper_door_top_left_open", x: 0, y: 1 }, GenModelRef { model: "block/copper_door_top_left_open", x: 0, y: 0 }, GenModelRef { model: "block/copper_door_top_left_open", x: 0, y: 2 }, GenModelRef { model: "block/copper_door_top_left_open", x: 0, y: 3 }, GenModelRef { model: "block/copper_door_bottom_right_open", x: 0, y: 3 }, GenModelRef { model: "block/copper_door_bottom_right_open", x: 0, y: 2 }, GenModelRef { model: "block/copper_door_bottom_right_open", x: 0, y: 0 }, GenModelRef { model: "block/copper_door_bottom_right_open", x: 0, y: 1 }, GenModelRef { model: "block/copper_door_top_right_open", x: 0, y: 3 }, GenModelRef { model: "block/copper_door_top_right_open", x: 0, y: 2 }, GenModelRef { model: "block/copper_door_top_right_open", x: 0, y: 0 }, GenModelRef { model: "block/copper_door_top_right_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // copper_door
+    None, // copper_golem_statue
+    None, // copper_grate
+    Some(GenStateTable {
+        props: &[("hanging", &["false", "true"])],
+        models: &[GenModelRef { model: "block/copper_lantern", x: 0, y: 0 }, GenModelRef { model: "block/copper_lantern_hanging", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // copper_lantern
+    None, // copper_torch
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/copper_trapdoor_bottom", x: 0, y: 0 }, GenModelRef { model: "block/copper_trapdoor_top", x: 0, y: 0 }, GenModelRef { model: "block/copper_trapdoor_open", x: 0, y: 1 }, GenModelRef { model: "block/copper_trapdoor_open", x: 0, y: 0 }, GenModelRef { model: "block/copper_trapdoor_open", x: 0, y: 2 }, GenModelRef { model: "block/copper_trapdoor_open", x: 0, y: 3 }],
+        state_model: &[0, 0, 0, 0, 1, 1, 1, 1, 2, 3, 4, 5, 2, 3, 4, 5],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // copper_trapdoor
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/copper_wall_torch", x: 0, y: 0 }, GenModelRef { model: "block/copper_wall_torch", x: 0, y: 3 }, GenModelRef { model: "block/copper_wall_torch", x: 0, y: 1 }, GenModelRef { model: "block/copper_wall_torch", x: 0, y: 2 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // copper_wall_torch
+    None, // cornflower
+    None, // cracked_deepslate_bricks
+    None, // cracked_deepslate_tiles
+    None, // cracked_nether_bricks
+    None, // cracked_polished_blackstone_bricks
+    None, // cracked_stone_bricks
+    Some(GenStateTable {
+        props: &[("crafting", &["false", "true"]), ("orientation", &["down_east", "down_north", "down_south", "down_west", "east_up", "north_up", "south_up", "up_east", "up_north", "up_south", "up_west", "west_up"]), ("triggered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/crafter", x: 1, y: 1 }, GenModelRef { model: "block/crafter_crafting", x: 1, y: 1 }, GenModelRef { model: "block/crafter", x: 1, y: 0 }, GenModelRef { model: "block/crafter_crafting", x: 1, y: 0 }, GenModelRef { model: "block/crafter", x: 1, y: 2 }, GenModelRef { model: "block/crafter_crafting", x: 1, y: 2 }, GenModelRef { model: "block/crafter", x: 1, y: 3 }, GenModelRef { model: "block/crafter_crafting", x: 1, y: 3 }, GenModelRef { model: "block/crafter", x: 0, y: 1 }, GenModelRef { model: "block/crafter_crafting", x: 0, y: 1 }, GenModelRef { model: "block/crafter", x: 0, y: 0 }, GenModelRef { model: "block/crafter_crafting", x: 0, y: 0 }, GenModelRef { model: "block/crafter", x: 0, y: 2 }, GenModelRef { model: "block/crafter_crafting", x: 0, y: 2 }, GenModelRef { model: "block/crafter", x: 3, y: 3 }, GenModelRef { model: "block/crafter_crafting", x: 3, y: 3 }, GenModelRef { model: "block/crafter", x: 3, y: 2 }, GenModelRef { model: "block/crafter_crafting", x: 3, y: 2 }, GenModelRef { model: "block/crafter", x: 3, y: 0 }, GenModelRef { model: "block/crafter_crafting", x: 3, y: 0 }, GenModelRef { model: "block/crafter", x: 3, y: 1 }, GenModelRef { model: "block/crafter_crafting", x: 3, y: 1 }, GenModelRef { model: "block/crafter", x: 0, y: 3 }, GenModelRef { model: "block/crafter_crafting", x: 0, y: 3 }, GenModelRef { model: "block/crafter_triggered", x: 1, y: 1 }, GenModelRef { model: "block/crafter_crafting_triggered", x: 1, y: 1 }, GenModelRef { model: "block/crafter_triggered", x: 1, y: 0 }, GenModelRef { model: "block/crafter_crafting_triggered", x: 1, y: 0 }, GenModelRef { model: "block/crafter_triggered", x: 1, y: 2 }, GenModelRef { model: "block/crafter_crafting_triggered", x: 1, y: 2 }, GenModelRef { model: "block/crafter_triggered", x: 1, y: 3 }, GenModelRef { model: "block/crafter_crafting_triggered", x: 1, y: 3 }, GenModelRef { model: "block/crafter_triggered", x: 0, y: 1 }, GenModelRef { model: "block/crafter_crafting_triggered", x: 0, y: 1 }, GenModelRef { model: "block/crafter_triggered", x: 0, y: 0 }, GenModelRef { model: "block/crafter_crafting_triggered", x: 0, y: 0 }, GenModelRef { model: "block/crafter_triggered", x: 0, y: 2 }, GenModelRef { model: "block/crafter_crafting_triggered", x: 0, y: 2 }, GenModelRef { model: "block/crafter_triggered", x: 3, y: 3 }, GenModelRef { model: "block/crafter_crafting_triggered", x: 3, y: 3 }, GenModelRef { model: "block/crafter_triggered", x: 3, y: 2 }, GenModelRef { model: "block/crafter_crafting_triggered", x: 3, y: 2 }, GenModelRef { model: "block/crafter_triggered", x: 3, y: 0 }, GenModelRef { model: "block/crafter_crafting_triggered", x: 3, y: 0 }, GenModelRef { model: "block/crafter_triggered", x: 3, y: 1 }, GenModelRef { model: "block/crafter_crafting_triggered", x: 3, y: 1 }, GenModelRef { model: "block/crafter_triggered", x: 0, y: 3 }, GenModelRef { model: "block/crafter_crafting_triggered", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47],
+        parts: &[],
+        state_mask: &[],
+        state_count: 48,
+    }), // crafter
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"]), ("creaking_heart_state", &["awake", "dormant", "uprooted"])],
+        models: &[GenModelRef { model: "block/creaking_heart_awake_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/creaking_heart_awake", x: 0, y: 0 }, GenModelRef { model: "block/creaking_heart_awake_horizontal", x: 1, y: 0 }, GenModelRef { model: "block/creaking_heart_dormant_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/creaking_heart_dormant", x: 0, y: 0 }, GenModelRef { model: "block/creaking_heart_dormant_horizontal", x: 1, y: 0 }, GenModelRef { model: "block/creaking_heart_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/creaking_heart", x: 0, y: 0 }, GenModelRef { model: "block/creaking_heart_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8],
+        parts: &[],
+        state_mask: &[],
+        state_count: 9,
+    }), // creaking_heart
+    None, // creeper_head
+    None, // creeper_wall_head
+    Some(GenStateTable {
+        props: &[("face", &["ceiling", "floor", "wall"]), ("facing", &["east", "north", "south", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/crimson_button", x: 2, y: 3 }, GenModelRef { model: "block/crimson_button", x: 0, y: 1 }, GenModelRef { model: "block/crimson_button", x: 1, y: 1 }, GenModelRef { model: "block/crimson_button", x: 2, y: 2 }, GenModelRef { model: "block/crimson_button", x: 0, y: 0 }, GenModelRef { model: "block/crimson_button", x: 1, y: 0 }, GenModelRef { model: "block/crimson_button", x: 2, y: 0 }, GenModelRef { model: "block/crimson_button", x: 0, y: 2 }, GenModelRef { model: "block/crimson_button", x: 1, y: 2 }, GenModelRef { model: "block/crimson_button", x: 2, y: 1 }, GenModelRef { model: "block/crimson_button", x: 0, y: 3 }, GenModelRef { model: "block/crimson_button", x: 1, y: 3 }, GenModelRef { model: "block/crimson_button_pressed", x: 2, y: 3 }, GenModelRef { model: "block/crimson_button_pressed", x: 0, y: 1 }, GenModelRef { model: "block/crimson_button_pressed", x: 1, y: 1 }, GenModelRef { model: "block/crimson_button_pressed", x: 2, y: 2 }, GenModelRef { model: "block/crimson_button_pressed", x: 0, y: 0 }, GenModelRef { model: "block/crimson_button_pressed", x: 1, y: 0 }, GenModelRef { model: "block/crimson_button_pressed", x: 2, y: 0 }, GenModelRef { model: "block/crimson_button_pressed", x: 0, y: 2 }, GenModelRef { model: "block/crimson_button_pressed", x: 1, y: 2 }, GenModelRef { model: "block/crimson_button_pressed", x: 2, y: 1 }, GenModelRef { model: "block/crimson_button_pressed", x: 0, y: 3 }, GenModelRef { model: "block/crimson_button_pressed", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 24,
+    }), // crimson_button
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"]), ("hinge", &["left", "right"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/crimson_door_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/crimson_door_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/crimson_door_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/crimson_door_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/crimson_door_top_left", x: 0, y: 0 }, GenModelRef { model: "block/crimson_door_top_left", x: 0, y: 3 }, GenModelRef { model: "block/crimson_door_top_left", x: 0, y: 1 }, GenModelRef { model: "block/crimson_door_top_left", x: 0, y: 2 }, GenModelRef { model: "block/crimson_door_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/crimson_door_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/crimson_door_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/crimson_door_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/crimson_door_top_right", x: 0, y: 0 }, GenModelRef { model: "block/crimson_door_top_right", x: 0, y: 3 }, GenModelRef { model: "block/crimson_door_top_right", x: 0, y: 1 }, GenModelRef { model: "block/crimson_door_top_right", x: 0, y: 2 }, GenModelRef { model: "block/crimson_door_bottom_left_open", x: 0, y: 1 }, GenModelRef { model: "block/crimson_door_bottom_left_open", x: 0, y: 0 }, GenModelRef { model: "block/crimson_door_bottom_left_open", x: 0, y: 2 }, GenModelRef { model: "block/crimson_door_bottom_left_open", x: 0, y: 3 }, GenModelRef { model: "block/crimson_door_top_left_open", x: 0, y: 1 }, GenModelRef { model: "block/crimson_door_top_left_open", x: 0, y: 0 }, GenModelRef { model: "block/crimson_door_top_left_open", x: 0, y: 2 }, GenModelRef { model: "block/crimson_door_top_left_open", x: 0, y: 3 }, GenModelRef { model: "block/crimson_door_bottom_right_open", x: 0, y: 3 }, GenModelRef { model: "block/crimson_door_bottom_right_open", x: 0, y: 2 }, GenModelRef { model: "block/crimson_door_bottom_right_open", x: 0, y: 0 }, GenModelRef { model: "block/crimson_door_bottom_right_open", x: 0, y: 1 }, GenModelRef { model: "block/crimson_door_top_right_open", x: 0, y: 3 }, GenModelRef { model: "block/crimson_door_top_right_open", x: 0, y: 2 }, GenModelRef { model: "block/crimson_door_top_right_open", x: 0, y: 0 }, GenModelRef { model: "block/crimson_door_top_right_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // crimson_door
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/crimson_fence_post", x: 0, y: 0 }, GenModelRef { model: "block/crimson_fence_side", x: 0, y: 1 }, GenModelRef { model: "block/crimson_fence_side", x: 0, y: 0 }, GenModelRef { model: "block/crimson_fence_side", x: 0, y: 2 }, GenModelRef { model: "block/crimson_fence_side", x: 0, y: 3 }],
+        state_mask: &[1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31],
+        state_count: 16,
+    }), // crimson_fence
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("in_wall", &["false", "true"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/crimson_fence_gate", x: 0, y: 3 }, GenModelRef { model: "block/crimson_fence_gate", x: 0, y: 2 }, GenModelRef { model: "block/crimson_fence_gate", x: 0, y: 0 }, GenModelRef { model: "block/crimson_fence_gate", x: 0, y: 1 }, GenModelRef { model: "block/crimson_fence_gate_wall", x: 0, y: 3 }, GenModelRef { model: "block/crimson_fence_gate_wall", x: 0, y: 2 }, GenModelRef { model: "block/crimson_fence_gate_wall", x: 0, y: 0 }, GenModelRef { model: "block/crimson_fence_gate_wall", x: 0, y: 1 }, GenModelRef { model: "block/crimson_fence_gate_open", x: 0, y: 3 }, GenModelRef { model: "block/crimson_fence_gate_open", x: 0, y: 2 }, GenModelRef { model: "block/crimson_fence_gate_open", x: 0, y: 0 }, GenModelRef { model: "block/crimson_fence_gate_open", x: 0, y: 1 }, GenModelRef { model: "block/crimson_fence_gate_wall_open", x: 0, y: 3 }, GenModelRef { model: "block/crimson_fence_gate_wall_open", x: 0, y: 2 }, GenModelRef { model: "block/crimson_fence_gate_wall_open", x: 0, y: 0 }, GenModelRef { model: "block/crimson_fence_gate_wall_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // crimson_fence_gate
+    None, // crimson_fungus
+    None, // crimson_hanging_sign
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/crimson_hyphae", x: 1, y: 1 }, GenModelRef { model: "block/crimson_hyphae", x: 0, y: 0 }, GenModelRef { model: "block/crimson_hyphae", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // crimson_hyphae
+    None, // crimson_nylium
+    None, // crimson_planks
+    Some(GenStateTable {
+        props: &[("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/crimson_pressure_plate", x: 0, y: 0 }, GenModelRef { model: "block/crimson_pressure_plate_down", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // crimson_pressure_plate
+    None, // crimson_roots
+    Some(GenStateTable {
+        props: &[("AND", &["{'facing': 'east'}", "{'facing': 'north'}", "{'facing': 'south'}", "{'facing': 'west'}", "{'powered': 'false'}", "{'powered': 'true'}", "{'side_chain': 'center'}", "{'side_chain': 'left'}", "{'side_chain': 'right'}", "{'side_chain': 'unconnected'}"]), ("facing", &["east", "north", "south", "west"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/crimson_shelf", x: 0, y: 1 }, GenModelRef { model: "block/crimson_shelf_unpowered", x: 0, y: 1 }, GenModelRef { model: "block/crimson_shelf_unconnected", x: 0, y: 1 }, GenModelRef { model: "block/crimson_shelf_left", x: 0, y: 1 }, GenModelRef { model: "block/crimson_shelf_center", x: 0, y: 1 }, GenModelRef { model: "block/crimson_shelf_right", x: 0, y: 1 }, GenModelRef { model: "block/crimson_shelf_unpowered", x: 0, y: 0 }, GenModelRef { model: "block/crimson_shelf_unconnected", x: 0, y: 0 }, GenModelRef { model: "block/crimson_shelf_left", x: 0, y: 0 }, GenModelRef { model: "block/crimson_shelf_center", x: 0, y: 0 }, GenModelRef { model: "block/crimson_shelf_right", x: 0, y: 0 }, GenModelRef { model: "block/crimson_shelf_unpowered", x: 0, y: 2 }, GenModelRef { model: "block/crimson_shelf_unconnected", x: 0, y: 2 }, GenModelRef { model: "block/crimson_shelf_left", x: 0, y: 2 }, GenModelRef { model: "block/crimson_shelf_center", x: 0, y: 2 }, GenModelRef { model: "block/crimson_shelf_right", x: 0, y: 2 }, GenModelRef { model: "block/crimson_shelf_unpowered", x: 0, y: 3 }, GenModelRef { model: "block/crimson_shelf_unconnected", x: 0, y: 3 }, GenModelRef { model: "block/crimson_shelf_left", x: 0, y: 3 }, GenModelRef { model: "block/crimson_shelf_center", x: 0, y: 3 }, GenModelRef { model: "block/crimson_shelf_right", x: 0, y: 3 }, GenModelRef { model: "block/crimson_shelf", x: 0, y: 0 }, GenModelRef { model: "block/crimson_shelf", x: 0, y: 2 }, GenModelRef { model: "block/crimson_shelf", x: 0, y: 3 }],
+        state_mask: &[63, 1985, 63489, 2031617, 67651, 2029501, 541201, 270601, 1082401, 135301, 2097214, 2099136, 2160640, 4128768, 2164802, 4126652, 2638352, 2367752, 3179552, 2232452, 4194366, 4196288, 4257792, 6225920, 4261954, 6223804, 4735504, 4464904, 5276704, 4329604, 8388670, 8390592, 8452096, 10420224, 8456258, 10418108, 8929808, 8659208, 9471008, 8523908],
+        state_count: 40,
+    }), // crimson_shelf
+    None, // crimson_sign
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/crimson_slab", x: 0, y: 0 }, GenModelRef { model: "block/crimson_planks", x: 0, y: 0 }, GenModelRef { model: "block/crimson_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // crimson_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/crimson_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/crimson_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/crimson_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/crimson_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/crimson_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/crimson_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/crimson_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/crimson_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/crimson_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/crimson_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/crimson_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/crimson_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/crimson_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/crimson_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/crimson_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/crimson_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/crimson_stairs", x: 0, y: 0 }, GenModelRef { model: "block/crimson_stairs", x: 0, y: 3 }, GenModelRef { model: "block/crimson_stairs", x: 0, y: 1 }, GenModelRef { model: "block/crimson_stairs", x: 0, y: 2 }, GenModelRef { model: "block/crimson_stairs", x: 2, y: 0 }, GenModelRef { model: "block/crimson_stairs", x: 2, y: 3 }, GenModelRef { model: "block/crimson_stairs", x: 2, y: 1 }, GenModelRef { model: "block/crimson_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // crimson_stairs
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/crimson_stem", x: 1, y: 1 }, GenModelRef { model: "block/crimson_stem", x: 0, y: 0 }, GenModelRef { model: "block/crimson_stem", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // crimson_stem
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/crimson_trapdoor_bottom", x: 0, y: 1 }, GenModelRef { model: "block/crimson_trapdoor_bottom", x: 0, y: 0 }, GenModelRef { model: "block/crimson_trapdoor_bottom", x: 0, y: 2 }, GenModelRef { model: "block/crimson_trapdoor_bottom", x: 0, y: 3 }, GenModelRef { model: "block/crimson_trapdoor_top", x: 0, y: 1 }, GenModelRef { model: "block/crimson_trapdoor_top", x: 0, y: 0 }, GenModelRef { model: "block/crimson_trapdoor_top", x: 0, y: 2 }, GenModelRef { model: "block/crimson_trapdoor_top", x: 0, y: 3 }, GenModelRef { model: "block/crimson_trapdoor_open", x: 0, y: 1 }, GenModelRef { model: "block/crimson_trapdoor_open", x: 0, y: 0 }, GenModelRef { model: "block/crimson_trapdoor_open", x: 0, y: 2 }, GenModelRef { model: "block/crimson_trapdoor_open", x: 0, y: 3 }, GenModelRef { model: "block/crimson_trapdoor_open", x: 2, y: 3 }, GenModelRef { model: "block/crimson_trapdoor_open", x: 2, y: 2 }, GenModelRef { model: "block/crimson_trapdoor_open", x: 2, y: 0 }, GenModelRef { model: "block/crimson_trapdoor_open", x: 2, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // crimson_trapdoor
+    None, // crimson_wall_hanging_sign
+    None, // crimson_wall_sign
+    None, // crying_obsidian
+    None, // cut_copper
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/cut_copper_slab", x: 0, y: 0 }, GenModelRef { model: "block/cut_copper", x: 0, y: 0 }, GenModelRef { model: "block/cut_copper_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // cut_copper_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/cut_copper_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/cut_copper_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/cut_copper_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/cut_copper_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/cut_copper_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/cut_copper_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/cut_copper_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/cut_copper_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/cut_copper_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/cut_copper_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/cut_copper_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/cut_copper_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/cut_copper_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/cut_copper_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/cut_copper_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/cut_copper_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/cut_copper_stairs", x: 0, y: 0 }, GenModelRef { model: "block/cut_copper_stairs", x: 0, y: 3 }, GenModelRef { model: "block/cut_copper_stairs", x: 0, y: 1 }, GenModelRef { model: "block/cut_copper_stairs", x: 0, y: 2 }, GenModelRef { model: "block/cut_copper_stairs", x: 2, y: 0 }, GenModelRef { model: "block/cut_copper_stairs", x: 2, y: 3 }, GenModelRef { model: "block/cut_copper_stairs", x: 2, y: 1 }, GenModelRef { model: "block/cut_copper_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // cut_copper_stairs
+    None, // cut_red_sandstone
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/cut_red_sandstone_slab", x: 0, y: 0 }, GenModelRef { model: "block/cut_red_sandstone", x: 0, y: 0 }, GenModelRef { model: "block/cut_red_sandstone_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // cut_red_sandstone_slab
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/cut_sandstone_slab", x: 0, y: 0 }, GenModelRef { model: "block/cut_sandstone", x: 0, y: 0 }, GenModelRef { model: "block/cut_sandstone_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // cut_sandstone_slab
+    None, // cyan_banner
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("occupied", &["false", "true"]), ("part", &["foot", "head"])],
+        models: &[],
+        state_model: &[u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // cyan_bed
+    Some(GenStateTable {
+        props: &[("candles", &["1", "2", "3", "4"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/cyan_candle_one_candle", x: 0, y: 0 }, GenModelRef { model: "block/cyan_candle_two_candles", x: 0, y: 0 }, GenModelRef { model: "block/cyan_candle_three_candles", x: 0, y: 0 }, GenModelRef { model: "block/cyan_candle_four_candles", x: 0, y: 0 }, GenModelRef { model: "block/cyan_candle_one_candle_lit", x: 0, y: 0 }, GenModelRef { model: "block/cyan_candle_two_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/cyan_candle_three_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/cyan_candle_four_candles_lit", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // cyan_candle
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/cyan_candle_cake", x: 0, y: 0 }, GenModelRef { model: "block/cyan_candle_cake_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // cyan_candle_cake
+    None, // cyan_carpet
+    None, // cyan_concrete
+    None, // cyan_concrete_powder
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/cyan_glazed_terracotta", x: 0, y: 3 }, GenModelRef { model: "block/cyan_glazed_terracotta", x: 0, y: 2 }, GenModelRef { model: "block/cyan_glazed_terracotta", x: 0, y: 0 }, GenModelRef { model: "block/cyan_glazed_terracotta", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // cyan_glazed_terracotta
+    None, // cyan_shulker_box
+    None, // cyan_stained_glass
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/cyan_stained_glass_pane_post", x: 0, y: 0 }, GenModelRef { model: "block/cyan_stained_glass_pane_noside", x: 0, y: 0 }, GenModelRef { model: "block/cyan_stained_glass_pane_noside_alt", x: 0, y: 0 }, GenModelRef { model: "block/cyan_stained_glass_pane_noside_alt", x: 0, y: 1 }, GenModelRef { model: "block/cyan_stained_glass_pane_noside", x: 0, y: 3 }, GenModelRef { model: "block/cyan_stained_glass_pane_side", x: 0, y: 1 }, GenModelRef { model: "block/cyan_stained_glass_pane_side", x: 0, y: 0 }, GenModelRef { model: "block/cyan_stained_glass_pane_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/cyan_stained_glass_pane_side_alt", x: 0, y: 1 }],
+        state_mask: &[31, 59, 93, 121, 151, 179, 213, 241, 271, 299, 333, 361, 391, 419, 453, 481],
+        state_count: 16,
+    }), // cyan_stained_glass_pane
+    None, // cyan_terracotta
+    None, // cyan_wall_banner
+    None, // cyan_wool
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/damaged_anvil", x: 0, y: 3 }, GenModelRef { model: "block/damaged_anvil", x: 0, y: 2 }, GenModelRef { model: "block/damaged_anvil", x: 0, y: 0 }, GenModelRef { model: "block/damaged_anvil", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // damaged_anvil
+    None, // dandelion
+    Some(GenStateTable {
+        props: &[("face", &["ceiling", "floor", "wall"]), ("facing", &["east", "north", "south", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/dark_oak_button", x: 2, y: 3 }, GenModelRef { model: "block/dark_oak_button", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_button", x: 1, y: 1 }, GenModelRef { model: "block/dark_oak_button", x: 2, y: 2 }, GenModelRef { model: "block/dark_oak_button", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_button", x: 1, y: 0 }, GenModelRef { model: "block/dark_oak_button", x: 2, y: 0 }, GenModelRef { model: "block/dark_oak_button", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_button", x: 1, y: 2 }, GenModelRef { model: "block/dark_oak_button", x: 2, y: 1 }, GenModelRef { model: "block/dark_oak_button", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_button", x: 1, y: 3 }, GenModelRef { model: "block/dark_oak_button_pressed", x: 2, y: 3 }, GenModelRef { model: "block/dark_oak_button_pressed", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_button_pressed", x: 1, y: 1 }, GenModelRef { model: "block/dark_oak_button_pressed", x: 2, y: 2 }, GenModelRef { model: "block/dark_oak_button_pressed", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_button_pressed", x: 1, y: 0 }, GenModelRef { model: "block/dark_oak_button_pressed", x: 2, y: 0 }, GenModelRef { model: "block/dark_oak_button_pressed", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_button_pressed", x: 1, y: 2 }, GenModelRef { model: "block/dark_oak_button_pressed", x: 2, y: 1 }, GenModelRef { model: "block/dark_oak_button_pressed", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_button_pressed", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 24,
+    }), // dark_oak_button
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"]), ("hinge", &["left", "right"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/dark_oak_door_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_door_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_door_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_door_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_door_top_left", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_door_top_left", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_door_top_left", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_door_top_left", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_door_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_door_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_door_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_door_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_door_top_right", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_door_top_right", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_door_top_right", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_door_top_right", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_door_bottom_left_open", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_door_bottom_left_open", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_door_bottom_left_open", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_door_bottom_left_open", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_door_top_left_open", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_door_top_left_open", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_door_top_left_open", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_door_top_left_open", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_door_bottom_right_open", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_door_bottom_right_open", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_door_bottom_right_open", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_door_bottom_right_open", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_door_top_right_open", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_door_top_right_open", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_door_top_right_open", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_door_top_right_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // dark_oak_door
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("in_wall", &["false", "true"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/dark_oak_fence_gate", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_fence_gate", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_fence_gate", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_fence_gate", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_fence_gate_wall", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_fence_gate_wall", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_fence_gate_wall", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_fence_gate_wall", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_fence_gate_open", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_fence_gate_open", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_fence_gate_open", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_fence_gate_open", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_fence_gate_wall_open", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_fence_gate_wall_open", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_fence_gate_wall_open", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_fence_gate_wall_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // dark_oak_fence_gate
+    None, // dark_oak_hanging_sign
+    None, // dark_oak_leaves
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/dark_oak_log_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/dark_oak_log", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_log_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // dark_oak_log
+    Some(GenStateTable {
+        props: &[("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/dark_oak_pressure_plate", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_pressure_plate_down", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // dark_oak_pressure_plate
+    None, // dark_oak_sapling
+    Some(GenStateTable {
+        props: &[("AND", &["{'facing': 'east'}", "{'facing': 'north'}", "{'facing': 'south'}", "{'facing': 'west'}", "{'powered': 'false'}", "{'powered': 'true'}", "{'side_chain': 'center'}", "{'side_chain': 'left'}", "{'side_chain': 'right'}", "{'side_chain': 'unconnected'}"]), ("facing", &["east", "north", "south", "west"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/dark_oak_shelf", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_shelf_unpowered", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_shelf_unconnected", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_shelf_left", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_shelf_center", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_shelf_right", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_shelf_unpowered", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_shelf_unconnected", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_shelf_left", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_shelf_center", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_shelf_right", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_shelf_unpowered", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_shelf_unconnected", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_shelf_left", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_shelf_center", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_shelf_right", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_shelf_unpowered", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_shelf_unconnected", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_shelf_left", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_shelf_center", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_shelf_right", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_shelf", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_shelf", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_shelf", x: 0, y: 3 }],
+        state_mask: &[63, 1985, 63489, 2031617, 67651, 2029501, 541201, 270601, 1082401, 135301, 2097214, 2099136, 2160640, 4128768, 2164802, 4126652, 2638352, 2367752, 3179552, 2232452, 4194366, 4196288, 4257792, 6225920, 4261954, 6223804, 4735504, 4464904, 5276704, 4329604, 8388670, 8390592, 8452096, 10420224, 8456258, 10418108, 8929808, 8659208, 9471008, 8523908],
+        state_count: 40,
+    }), // dark_oak_shelf
+    None, // dark_oak_sign
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/dark_oak_slab", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_planks", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // dark_oak_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/dark_oak_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/dark_oak_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/dark_oak_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/dark_oak_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/dark_oak_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/dark_oak_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/dark_oak_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/dark_oak_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/dark_oak_stairs", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_stairs", x: 0, y: 3 }, GenModelRef { model: "block/dark_oak_stairs", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_stairs", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_stairs", x: 2, y: 0 }, GenModelRef { model: "block/dark_oak_stairs", x: 2, y: 3 }, GenModelRef { model: "block/dark_oak_stairs", x: 2, y: 1 }, GenModelRef { model: "block/dark_oak_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // dark_oak_stairs
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/dark_oak_trapdoor_bottom", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_trapdoor_top", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_trapdoor_open", x: 0, y: 1 }, GenModelRef { model: "block/dark_oak_trapdoor_open", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_trapdoor_open", x: 0, y: 2 }, GenModelRef { model: "block/dark_oak_trapdoor_open", x: 0, y: 3 }],
+        state_model: &[0, 0, 0, 0, 1, 1, 1, 1, 2, 3, 4, 5, 2, 3, 4, 5],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // dark_oak_trapdoor
+    None, // dark_oak_wall_hanging_sign
+    None, // dark_oak_wall_sign
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/dark_oak_wood", x: 1, y: 1 }, GenModelRef { model: "block/dark_oak_wood", x: 0, y: 0 }, GenModelRef { model: "block/dark_oak_wood", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // dark_oak_wood
+    None, // dark_prismarine
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/dark_prismarine_slab", x: 0, y: 0 }, GenModelRef { model: "block/dark_prismarine", x: 0, y: 0 }, GenModelRef { model: "block/dark_prismarine_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // dark_prismarine_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/dark_prismarine_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/dark_prismarine_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/dark_prismarine_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/dark_prismarine_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/dark_prismarine_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/dark_prismarine_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/dark_prismarine_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/dark_prismarine_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/dark_prismarine_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/dark_prismarine_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/dark_prismarine_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/dark_prismarine_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/dark_prismarine_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/dark_prismarine_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/dark_prismarine_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/dark_prismarine_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/dark_prismarine_stairs", x: 0, y: 0 }, GenModelRef { model: "block/dark_prismarine_stairs", x: 0, y: 3 }, GenModelRef { model: "block/dark_prismarine_stairs", x: 0, y: 1 }, GenModelRef { model: "block/dark_prismarine_stairs", x: 0, y: 2 }, GenModelRef { model: "block/dark_prismarine_stairs", x: 2, y: 0 }, GenModelRef { model: "block/dark_prismarine_stairs", x: 2, y: 3 }, GenModelRef { model: "block/dark_prismarine_stairs", x: 2, y: 1 }, GenModelRef { model: "block/dark_prismarine_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // dark_prismarine_stairs
+    Some(GenStateTable {
+        props: &[("inverted", &["false", "true"])],
+        models: &[GenModelRef { model: "block/daylight_detector", x: 0, y: 0 }, GenModelRef { model: "block/daylight_detector_inverted", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // daylight_detector
+    None, // dead_brain_coral
+    None, // dead_brain_coral_block
+    None, // dead_brain_coral_fan
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/dead_brain_coral_wall_fan", x: 0, y: 1 }, GenModelRef { model: "block/dead_brain_coral_wall_fan", x: 0, y: 0 }, GenModelRef { model: "block/dead_brain_coral_wall_fan", x: 0, y: 2 }, GenModelRef { model: "block/dead_brain_coral_wall_fan", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // dead_brain_coral_wall_fan
+    None, // dead_bubble_coral
+    None, // dead_bubble_coral_block
+    None, // dead_bubble_coral_fan
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/dead_bubble_coral_wall_fan", x: 0, y: 1 }, GenModelRef { model: "block/dead_bubble_coral_wall_fan", x: 0, y: 0 }, GenModelRef { model: "block/dead_bubble_coral_wall_fan", x: 0, y: 2 }, GenModelRef { model: "block/dead_bubble_coral_wall_fan", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // dead_bubble_coral_wall_fan
+    None, // dead_bush
+    None, // dead_fire_coral
+    None, // dead_fire_coral_block
+    None, // dead_fire_coral_fan
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/dead_fire_coral_wall_fan", x: 0, y: 1 }, GenModelRef { model: "block/dead_fire_coral_wall_fan", x: 0, y: 0 }, GenModelRef { model: "block/dead_fire_coral_wall_fan", x: 0, y: 2 }, GenModelRef { model: "block/dead_fire_coral_wall_fan", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // dead_fire_coral_wall_fan
+    None, // dead_horn_coral
+    None, // dead_horn_coral_block
+    None, // dead_horn_coral_fan
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/dead_horn_coral_wall_fan", x: 0, y: 1 }, GenModelRef { model: "block/dead_horn_coral_wall_fan", x: 0, y: 0 }, GenModelRef { model: "block/dead_horn_coral_wall_fan", x: 0, y: 2 }, GenModelRef { model: "block/dead_horn_coral_wall_fan", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // dead_horn_coral_wall_fan
+    None, // dead_tube_coral
+    None, // dead_tube_coral_block
+    None, // dead_tube_coral_fan
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/dead_tube_coral_wall_fan", x: 0, y: 1 }, GenModelRef { model: "block/dead_tube_coral_wall_fan", x: 0, y: 0 }, GenModelRef { model: "block/dead_tube_coral_wall_fan", x: 0, y: 2 }, GenModelRef { model: "block/dead_tube_coral_wall_fan", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // dead_tube_coral_wall_fan
+    None, // decorated_pot
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/deepslate_brick_slab", x: 0, y: 0 }, GenModelRef { model: "block/deepslate_bricks", x: 0, y: 0 }, GenModelRef { model: "block/deepslate_brick_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // deepslate_brick_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/deepslate_brick_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/deepslate_brick_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/deepslate_brick_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/deepslate_brick_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/deepslate_brick_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/deepslate_brick_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/deepslate_brick_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/deepslate_brick_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/deepslate_brick_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/deepslate_brick_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/deepslate_brick_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/deepslate_brick_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/deepslate_brick_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/deepslate_brick_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/deepslate_brick_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/deepslate_brick_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/deepslate_brick_stairs", x: 0, y: 0 }, GenModelRef { model: "block/deepslate_brick_stairs", x: 0, y: 3 }, GenModelRef { model: "block/deepslate_brick_stairs", x: 0, y: 1 }, GenModelRef { model: "block/deepslate_brick_stairs", x: 0, y: 2 }, GenModelRef { model: "block/deepslate_brick_stairs", x: 2, y: 0 }, GenModelRef { model: "block/deepslate_brick_stairs", x: 2, y: 3 }, GenModelRef { model: "block/deepslate_brick_stairs", x: 2, y: 1 }, GenModelRef { model: "block/deepslate_brick_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // deepslate_brick_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/deepslate_brick_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/deepslate_brick_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/deepslate_brick_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/deepslate_brick_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/deepslate_brick_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/deepslate_brick_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/deepslate_brick_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/deepslate_brick_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/deepslate_brick_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // deepslate_brick_wall
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/deepslate_tile_slab", x: 0, y: 0 }, GenModelRef { model: "block/deepslate_tiles", x: 0, y: 0 }, GenModelRef { model: "block/deepslate_tile_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // deepslate_tile_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/deepslate_tile_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/deepslate_tile_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/deepslate_tile_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/deepslate_tile_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/deepslate_tile_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/deepslate_tile_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/deepslate_tile_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/deepslate_tile_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/deepslate_tile_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/deepslate_tile_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/deepslate_tile_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/deepslate_tile_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/deepslate_tile_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/deepslate_tile_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/deepslate_tile_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/deepslate_tile_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/deepslate_tile_stairs", x: 0, y: 0 }, GenModelRef { model: "block/deepslate_tile_stairs", x: 0, y: 3 }, GenModelRef { model: "block/deepslate_tile_stairs", x: 0, y: 1 }, GenModelRef { model: "block/deepslate_tile_stairs", x: 0, y: 2 }, GenModelRef { model: "block/deepslate_tile_stairs", x: 2, y: 0 }, GenModelRef { model: "block/deepslate_tile_stairs", x: 2, y: 3 }, GenModelRef { model: "block/deepslate_tile_stairs", x: 2, y: 1 }, GenModelRef { model: "block/deepslate_tile_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // deepslate_tile_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/deepslate_tile_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/deepslate_tile_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/deepslate_tile_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/deepslate_tile_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/deepslate_tile_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/deepslate_tile_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/deepslate_tile_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/deepslate_tile_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/deepslate_tile_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // deepslate_tile_wall
+    Some(GenStateTable {
+        props: &[("powered", &["false", "true"]), ("shape", &["ascending_east", "ascending_north", "ascending_south", "ascending_west", "east_west", "north_south"])],
+        models: &[GenModelRef { model: "block/detector_rail_raised_ne", x: 0, y: 1 }, GenModelRef { model: "block/detector_rail_on_raised_ne", x: 0, y: 1 }, GenModelRef { model: "block/detector_rail_raised_ne", x: 0, y: 0 }, GenModelRef { model: "block/detector_rail_on_raised_ne", x: 0, y: 0 }, GenModelRef { model: "block/detector_rail_raised_sw", x: 0, y: 0 }, GenModelRef { model: "block/detector_rail_on_raised_sw", x: 0, y: 0 }, GenModelRef { model: "block/detector_rail_raised_sw", x: 0, y: 1 }, GenModelRef { model: "block/detector_rail_on_raised_sw", x: 0, y: 1 }, GenModelRef { model: "block/detector_rail", x: 0, y: 1 }, GenModelRef { model: "block/detector_rail_on", x: 0, y: 1 }, GenModelRef { model: "block/detector_rail", x: 0, y: 0 }, GenModelRef { model: "block/detector_rail_on", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // detector_rail
+    None, // diamond_block
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/diorite_slab", x: 0, y: 0 }, GenModelRef { model: "block/diorite", x: 0, y: 0 }, GenModelRef { model: "block/diorite_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // diorite_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/diorite_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/diorite_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/diorite_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/diorite_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/diorite_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/diorite_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/diorite_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/diorite_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/diorite_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/diorite_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/diorite_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/diorite_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/diorite_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/diorite_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/diorite_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/diorite_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/diorite_stairs", x: 0, y: 0 }, GenModelRef { model: "block/diorite_stairs", x: 0, y: 3 }, GenModelRef { model: "block/diorite_stairs", x: 0, y: 1 }, GenModelRef { model: "block/diorite_stairs", x: 0, y: 2 }, GenModelRef { model: "block/diorite_stairs", x: 2, y: 0 }, GenModelRef { model: "block/diorite_stairs", x: 2, y: 3 }, GenModelRef { model: "block/diorite_stairs", x: 2, y: 1 }, GenModelRef { model: "block/diorite_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // diorite_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/diorite_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/diorite_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/diorite_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/diorite_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/diorite_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/diorite_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/diorite_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/diorite_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/diorite_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // diorite_wall
+    None, // dirt_path
+    Some(GenStateTable {
+        props: &[("facing", &["down", "east", "north", "south", "up", "west"])],
+        models: &[GenModelRef { model: "block/dispenser_vertical", x: 2, y: 0 }, GenModelRef { model: "block/dispenser", x: 0, y: 1 }, GenModelRef { model: "block/dispenser", x: 0, y: 0 }, GenModelRef { model: "block/dispenser", x: 0, y: 2 }, GenModelRef { model: "block/dispenser_vertical", x: 0, y: 0 }, GenModelRef { model: "block/dispenser", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5],
+        parts: &[],
+        state_mask: &[],
+        state_count: 6,
+    }), // dispenser
+    None, // dragon_egg
+    None, // dragon_head
+    None, // dragon_wall_head
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("hydration", &["0", "1", "2", "3"])],
+        models: &[GenModelRef { model: "block/dried_ghast_hydration_0", x: 0, y: 1 }, GenModelRef { model: "block/dried_ghast_hydration_0", x: 0, y: 0 }, GenModelRef { model: "block/dried_ghast_hydration_0", x: 0, y: 2 }, GenModelRef { model: "block/dried_ghast_hydration_0", x: 0, y: 3 }, GenModelRef { model: "block/dried_ghast_hydration_1", x: 0, y: 1 }, GenModelRef { model: "block/dried_ghast_hydration_1", x: 0, y: 0 }, GenModelRef { model: "block/dried_ghast_hydration_1", x: 0, y: 2 }, GenModelRef { model: "block/dried_ghast_hydration_1", x: 0, y: 3 }, GenModelRef { model: "block/dried_ghast_hydration_2", x: 0, y: 1 }, GenModelRef { model: "block/dried_ghast_hydration_2", x: 0, y: 0 }, GenModelRef { model: "block/dried_ghast_hydration_2", x: 0, y: 2 }, GenModelRef { model: "block/dried_ghast_hydration_2", x: 0, y: 3 }, GenModelRef { model: "block/dried_ghast_hydration_3", x: 0, y: 1 }, GenModelRef { model: "block/dried_ghast_hydration_3", x: 0, y: 0 }, GenModelRef { model: "block/dried_ghast_hydration_3", x: 0, y: 2 }, GenModelRef { model: "block/dried_ghast_hydration_3", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // dried_ghast
+    None, // dried_kelp_block
+    Some(GenStateTable {
+        props: &[("facing", &["down", "east", "north", "south", "up", "west"])],
+        models: &[GenModelRef { model: "block/dropper_vertical", x: 2, y: 0 }, GenModelRef { model: "block/dropper", x: 0, y: 1 }, GenModelRef { model: "block/dropper", x: 0, y: 0 }, GenModelRef { model: "block/dropper", x: 0, y: 2 }, GenModelRef { model: "block/dropper_vertical", x: 0, y: 0 }, GenModelRef { model: "block/dropper", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5],
+        parts: &[],
+        state_mask: &[],
+        state_count: 6,
+    }), // dropper
+    None, // emerald_block
+    None, // enchanting_table
+    None, // end_gateway
+    None, // end_portal
+    Some(GenStateTable {
+        props: &[("eye", &["false", "true"]), ("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/end_portal_frame", x: 0, y: 3 }, GenModelRef { model: "block/end_portal_frame_filled", x: 0, y: 3 }, GenModelRef { model: "block/end_portal_frame", x: 0, y: 2 }, GenModelRef { model: "block/end_portal_frame_filled", x: 0, y: 2 }, GenModelRef { model: "block/end_portal_frame", x: 0, y: 0 }, GenModelRef { model: "block/end_portal_frame_filled", x: 0, y: 0 }, GenModelRef { model: "block/end_portal_frame", x: 0, y: 1 }, GenModelRef { model: "block/end_portal_frame_filled", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // end_portal_frame
+    Some(GenStateTable {
+        props: &[("facing", &["down", "east", "north", "south", "up", "west"])],
+        models: &[GenModelRef { model: "block/end_rod", x: 2, y: 0 }, GenModelRef { model: "block/end_rod", x: 1, y: 1 }, GenModelRef { model: "block/end_rod", x: 1, y: 0 }, GenModelRef { model: "block/end_rod", x: 1, y: 2 }, GenModelRef { model: "block/end_rod", x: 0, y: 0 }, GenModelRef { model: "block/end_rod", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5],
+        parts: &[],
+        state_mask: &[],
+        state_count: 6,
+    }), // end_rod
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/end_stone_brick_slab", x: 0, y: 0 }, GenModelRef { model: "block/end_stone_bricks", x: 0, y: 0 }, GenModelRef { model: "block/end_stone_brick_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // end_stone_brick_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/end_stone_brick_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/end_stone_brick_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/end_stone_brick_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/end_stone_brick_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/end_stone_brick_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/end_stone_brick_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/end_stone_brick_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/end_stone_brick_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/end_stone_brick_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/end_stone_brick_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/end_stone_brick_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/end_stone_brick_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/end_stone_brick_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/end_stone_brick_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/end_stone_brick_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/end_stone_brick_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/end_stone_brick_stairs", x: 0, y: 0 }, GenModelRef { model: "block/end_stone_brick_stairs", x: 0, y: 3 }, GenModelRef { model: "block/end_stone_brick_stairs", x: 0, y: 1 }, GenModelRef { model: "block/end_stone_brick_stairs", x: 0, y: 2 }, GenModelRef { model: "block/end_stone_brick_stairs", x: 2, y: 0 }, GenModelRef { model: "block/end_stone_brick_stairs", x: 2, y: 3 }, GenModelRef { model: "block/end_stone_brick_stairs", x: 2, y: 1 }, GenModelRef { model: "block/end_stone_brick_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // end_stone_brick_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/end_stone_brick_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/end_stone_brick_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/end_stone_brick_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/end_stone_brick_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/end_stone_brick_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/end_stone_brick_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/end_stone_brick_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/end_stone_brick_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/end_stone_brick_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // end_stone_brick_wall
+    None, // end_stone_bricks
+    None, // ender_chest
+    None, // exposed_chiseled_copper
+    None, // exposed_copper
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/exposed_copper_bars_post_ends", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bars_post", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bars_cap", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_bars_side", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_bars_cap", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bars_side", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bars_cap_alt", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bars_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bars_cap_alt", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_bars_side_alt", x: 0, y: 1 }],
+        state_mask: &[3, 13, 49, 41, 193, 137, 161, 169, 769, 521, 545, 553, 641, 649, 673, 681],
+        state_count: 16,
+    }), // exposed_copper_bars
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/exposed_copper_bulb", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bulb_lit", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bulb_powered", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bulb_lit_powered", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // exposed_copper_bulb
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/exposed_copper_chain", x: 1, y: 1 }, GenModelRef { model: "block/exposed_copper_chain", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_chain", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // exposed_copper_chain
+    None, // exposed_copper_chest
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"]), ("hinge", &["left", "right"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/exposed_copper_door_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_door_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/exposed_copper_door_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_door_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_door_top_left", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_door_top_left", x: 0, y: 3 }, GenModelRef { model: "block/exposed_copper_door_top_left", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_door_top_left", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_door_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_door_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/exposed_copper_door_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_door_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_door_top_right", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_door_top_right", x: 0, y: 3 }, GenModelRef { model: "block/exposed_copper_door_top_right", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_door_top_right", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_door_bottom_left_open", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_door_bottom_left_open", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_door_bottom_left_open", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_door_bottom_left_open", x: 0, y: 3 }, GenModelRef { model: "block/exposed_copper_door_top_left_open", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_door_top_left_open", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_door_top_left_open", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_door_top_left_open", x: 0, y: 3 }, GenModelRef { model: "block/exposed_copper_door_bottom_right_open", x: 0, y: 3 }, GenModelRef { model: "block/exposed_copper_door_bottom_right_open", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_door_bottom_right_open", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_door_bottom_right_open", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_door_top_right_open", x: 0, y: 3 }, GenModelRef { model: "block/exposed_copper_door_top_right_open", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_door_top_right_open", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_door_top_right_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // exposed_copper_door
+    None, // exposed_copper_golem_statue
+    None, // exposed_copper_grate
+    Some(GenStateTable {
+        props: &[("hanging", &["false", "true"])],
+        models: &[GenModelRef { model: "block/exposed_copper_lantern", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_lantern_hanging", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // exposed_copper_lantern
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/exposed_copper_trapdoor_bottom", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_trapdoor_top", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_trapdoor_open", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_trapdoor_open", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_trapdoor_open", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_trapdoor_open", x: 0, y: 3 }],
+        state_model: &[0, 0, 0, 0, 1, 1, 1, 1, 2, 3, 4, 5, 2, 3, 4, 5],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // exposed_copper_trapdoor
+    None, // exposed_cut_copper
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/exposed_cut_copper_slab", x: 0, y: 0 }, GenModelRef { model: "block/exposed_cut_copper", x: 0, y: 0 }, GenModelRef { model: "block/exposed_cut_copper_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // exposed_cut_copper_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/exposed_cut_copper_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/exposed_cut_copper_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/exposed_cut_copper_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/exposed_cut_copper_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/exposed_cut_copper_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/exposed_cut_copper_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/exposed_cut_copper_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/exposed_cut_copper_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/exposed_cut_copper_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/exposed_cut_copper_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/exposed_cut_copper_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/exposed_cut_copper_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/exposed_cut_copper_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/exposed_cut_copper_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/exposed_cut_copper_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/exposed_cut_copper_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/exposed_cut_copper_stairs", x: 0, y: 0 }, GenModelRef { model: "block/exposed_cut_copper_stairs", x: 0, y: 3 }, GenModelRef { model: "block/exposed_cut_copper_stairs", x: 0, y: 1 }, GenModelRef { model: "block/exposed_cut_copper_stairs", x: 0, y: 2 }, GenModelRef { model: "block/exposed_cut_copper_stairs", x: 2, y: 0 }, GenModelRef { model: "block/exposed_cut_copper_stairs", x: 2, y: 3 }, GenModelRef { model: "block/exposed_cut_copper_stairs", x: 2, y: 1 }, GenModelRef { model: "block/exposed_cut_copper_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // exposed_cut_copper_stairs
+    Some(GenStateTable {
+        props: &[("facing", &["down", "east", "north", "south", "up", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/exposed_lightning_rod", x: 2, y: 0 }, GenModelRef { model: "block/exposed_lightning_rod", x: 1, y: 1 }, GenModelRef { model: "block/exposed_lightning_rod", x: 1, y: 0 }, GenModelRef { model: "block/exposed_lightning_rod", x: 1, y: 2 }, GenModelRef { model: "block/exposed_lightning_rod", x: 0, y: 0 }, GenModelRef { model: "block/exposed_lightning_rod", x: 1, y: 3 }, GenModelRef { model: "block/lightning_rod_on", x: 2, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 1 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 2 }, GenModelRef { model: "block/lightning_rod_on", x: 0, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // exposed_lightning_rod
+    Some(GenStateTable {
+        props: &[("moisture", &["0", "1", "2", "3", "4", "5", "6", "7"])],
+        models: &[GenModelRef { model: "block/farmland", x: 0, y: 0 }, GenModelRef { model: "block/farmland_moist", x: 0, y: 0 }],
+        state_model: &[0, 0, 0, 0, 0, 0, 0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // farmland
+    None, // fern
+    None, // fire_coral
+    None, // fire_coral_block
+    None, // fire_coral_fan
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/fire_coral_wall_fan", x: 0, y: 1 }, GenModelRef { model: "block/fire_coral_wall_fan", x: 0, y: 0 }, GenModelRef { model: "block/fire_coral_wall_fan", x: 0, y: 2 }, GenModelRef { model: "block/fire_coral_wall_fan", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // fire_coral_wall_fan
+    None, // firefly_bush
+    None, // fletching_table
+    None, // flower_pot
+    None, // flowering_azalea
+    None, // flowering_azalea_leaves
+    None, // frogspawn
+    Some(GenStateTable {
+        props: &[("age", &["0", "1", "2", "3"])],
+        models: &[GenModelRef { model: "block/frosted_ice_0", x: 0, y: 0 }, GenModelRef { model: "block/frosted_ice_1", x: 0, y: 0 }, GenModelRef { model: "block/frosted_ice_2", x: 0, y: 0 }, GenModelRef { model: "block/frosted_ice_3", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // frosted_ice
+    None, // gilded_blackstone
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/glass_pane_post", x: 0, y: 0 }, GenModelRef { model: "block/glass_pane_noside", x: 0, y: 0 }, GenModelRef { model: "block/glass_pane_noside_alt", x: 0, y: 0 }, GenModelRef { model: "block/glass_pane_noside_alt", x: 0, y: 1 }, GenModelRef { model: "block/glass_pane_noside", x: 0, y: 3 }, GenModelRef { model: "block/glass_pane_side", x: 0, y: 1 }, GenModelRef { model: "block/glass_pane_side", x: 0, y: 0 }, GenModelRef { model: "block/glass_pane_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/glass_pane_side_alt", x: 0, y: 1 }],
+        state_mask: &[31, 59, 93, 121, 151, 179, 213, 241, 271, 299, 333, 361, 391, 419, 453, 481],
+        state_count: 16,
+    }), // glass_pane
+    Some(GenStateTable {
+        props: &[("map", &["false", "true"])],
+        models: &[GenModelRef { model: "block/glow_item_frame", x: 0, y: 0 }, GenModelRef { model: "block/glow_item_frame_map", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // glow_item_frame
+    None, // gold_block
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/granite_slab", x: 0, y: 0 }, GenModelRef { model: "block/granite", x: 0, y: 0 }, GenModelRef { model: "block/granite_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // granite_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/granite_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/granite_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/granite_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/granite_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/granite_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/granite_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/granite_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/granite_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/granite_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/granite_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/granite_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/granite_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/granite_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/granite_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/granite_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/granite_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/granite_stairs", x: 0, y: 0 }, GenModelRef { model: "block/granite_stairs", x: 0, y: 3 }, GenModelRef { model: "block/granite_stairs", x: 0, y: 1 }, GenModelRef { model: "block/granite_stairs", x: 0, y: 2 }, GenModelRef { model: "block/granite_stairs", x: 2, y: 0 }, GenModelRef { model: "block/granite_stairs", x: 2, y: 3 }, GenModelRef { model: "block/granite_stairs", x: 2, y: 1 }, GenModelRef { model: "block/granite_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // granite_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/granite_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/granite_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/granite_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/granite_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/granite_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/granite_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/granite_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/granite_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/granite_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // granite_wall
+    None, // gray_banner
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("occupied", &["false", "true"]), ("part", &["foot", "head"])],
+        models: &[],
+        state_model: &[u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // gray_bed
+    Some(GenStateTable {
+        props: &[("candles", &["1", "2", "3", "4"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/gray_candle_one_candle", x: 0, y: 0 }, GenModelRef { model: "block/gray_candle_two_candles", x: 0, y: 0 }, GenModelRef { model: "block/gray_candle_three_candles", x: 0, y: 0 }, GenModelRef { model: "block/gray_candle_four_candles", x: 0, y: 0 }, GenModelRef { model: "block/gray_candle_one_candle_lit", x: 0, y: 0 }, GenModelRef { model: "block/gray_candle_two_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/gray_candle_three_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/gray_candle_four_candles_lit", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // gray_candle
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/gray_candle_cake", x: 0, y: 0 }, GenModelRef { model: "block/gray_candle_cake_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // gray_candle_cake
+    None, // gray_carpet
+    None, // gray_concrete
+    None, // gray_concrete_powder
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/gray_glazed_terracotta", x: 0, y: 3 }, GenModelRef { model: "block/gray_glazed_terracotta", x: 0, y: 2 }, GenModelRef { model: "block/gray_glazed_terracotta", x: 0, y: 0 }, GenModelRef { model: "block/gray_glazed_terracotta", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // gray_glazed_terracotta
+    None, // gray_shulker_box
+    None, // gray_stained_glass
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/gray_stained_glass_pane_post", x: 0, y: 0 }, GenModelRef { model: "block/gray_stained_glass_pane_noside", x: 0, y: 0 }, GenModelRef { model: "block/gray_stained_glass_pane_noside_alt", x: 0, y: 0 }, GenModelRef { model: "block/gray_stained_glass_pane_noside_alt", x: 0, y: 1 }, GenModelRef { model: "block/gray_stained_glass_pane_noside", x: 0, y: 3 }, GenModelRef { model: "block/gray_stained_glass_pane_side", x: 0, y: 1 }, GenModelRef { model: "block/gray_stained_glass_pane_side", x: 0, y: 0 }, GenModelRef { model: "block/gray_stained_glass_pane_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/gray_stained_glass_pane_side_alt", x: 0, y: 1 }],
+        state_mask: &[31, 59, 93, 121, 151, 179, 213, 241, 271, 299, 333, 361, 391, 419, 453, 481],
+        state_count: 16,
+    }), // gray_stained_glass_pane
+    None, // gray_terracotta
+    None, // gray_wall_banner
+    None, // gray_wool
+    None, // green_banner
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("occupied", &["false", "true"]), ("part", &["foot", "head"])],
+        models: &[],
+        state_model: &[u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // green_bed
+    Some(GenStateTable {
+        props: &[("candles", &["1", "2", "3", "4"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/green_candle_one_candle", x: 0, y: 0 }, GenModelRef { model: "block/green_candle_two_candles", x: 0, y: 0 }, GenModelRef { model: "block/green_candle_three_candles", x: 0, y: 0 }, GenModelRef { model: "block/green_candle_four_candles", x: 0, y: 0 }, GenModelRef { model: "block/green_candle_one_candle_lit", x: 0, y: 0 }, GenModelRef { model: "block/green_candle_two_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/green_candle_three_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/green_candle_four_candles_lit", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // green_candle
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/green_candle_cake", x: 0, y: 0 }, GenModelRef { model: "block/green_candle_cake_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // green_candle_cake
+    None, // green_carpet
+    None, // green_concrete
+    None, // green_concrete_powder
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/green_glazed_terracotta", x: 0, y: 3 }, GenModelRef { model: "block/green_glazed_terracotta", x: 0, y: 2 }, GenModelRef { model: "block/green_glazed_terracotta", x: 0, y: 0 }, GenModelRef { model: "block/green_glazed_terracotta", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // green_glazed_terracotta
+    None, // green_shulker_box
+    None, // green_stained_glass
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/green_stained_glass_pane_post", x: 0, y: 0 }, GenModelRef { model: "block/green_stained_glass_pane_noside", x: 0, y: 0 }, GenModelRef { model: "block/green_stained_glass_pane_noside_alt", x: 0, y: 0 }, GenModelRef { model: "block/green_stained_glass_pane_noside_alt", x: 0, y: 1 }, GenModelRef { model: "block/green_stained_glass_pane_noside", x: 0, y: 3 }, GenModelRef { model: "block/green_stained_glass_pane_side", x: 0, y: 1 }, GenModelRef { model: "block/green_stained_glass_pane_side", x: 0, y: 0 }, GenModelRef { model: "block/green_stained_glass_pane_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/green_stained_glass_pane_side_alt", x: 0, y: 1 }],
+        state_mask: &[31, 59, 93, 121, 151, 179, 213, 241, 271, 299, 333, 361, 391, 419, 453, 481],
+        state_count: 16,
+    }), // green_stained_glass_pane
+    None, // green_terracotta
+    None, // green_wall_banner
+    None, // green_wool
+    Some(GenStateTable {
+        props: &[("face", &["ceiling", "floor", "wall"]), ("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/grindstone", x: 2, y: 3 }, GenModelRef { model: "block/grindstone", x: 0, y: 1 }, GenModelRef { model: "block/grindstone", x: 1, y: 1 }, GenModelRef { model: "block/grindstone", x: 2, y: 2 }, GenModelRef { model: "block/grindstone", x: 0, y: 0 }, GenModelRef { model: "block/grindstone", x: 1, y: 0 }, GenModelRef { model: "block/grindstone", x: 2, y: 0 }, GenModelRef { model: "block/grindstone", x: 0, y: 2 }, GenModelRef { model: "block/grindstone", x: 1, y: 2 }, GenModelRef { model: "block/grindstone", x: 2, y: 1 }, GenModelRef { model: "block/grindstone", x: 0, y: 3 }, GenModelRef { model: "block/grindstone", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // grindstone
+    None, // hanging_roots
+    None, // heavy_core
+    Some(GenStateTable {
+        props: &[("power", &["0", "1", "10", "11", "12", "13", "14", "15", "2", "3", "4", "5", "6", "7", "8", "9"])],
+        models: &[GenModelRef { model: "block/heavy_weighted_pressure_plate", x: 0, y: 0 }, GenModelRef { model: "block/heavy_weighted_pressure_plate_down", x: 0, y: 0 }],
+        state_model: &[0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // heavy_weighted_pressure_plate
+    None, // honey_block
+    None, // honeycomb_block
+    Some(GenStateTable {
+        props: &[("facing", &["down", "east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/hopper", x: 0, y: 0 }, GenModelRef { model: "block/hopper_side", x: 0, y: 1 }, GenModelRef { model: "block/hopper_side", x: 0, y: 0 }, GenModelRef { model: "block/hopper_side", x: 0, y: 2 }, GenModelRef { model: "block/hopper_side", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4],
+        parts: &[],
+        state_mask: &[],
+        state_count: 5,
+    }), // hopper
+    None, // horn_coral
+    None, // horn_coral_block
+    None, // horn_coral_fan
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/horn_coral_wall_fan", x: 0, y: 1 }, GenModelRef { model: "block/horn_coral_wall_fan", x: 0, y: 0 }, GenModelRef { model: "block/horn_coral_wall_fan", x: 0, y: 2 }, GenModelRef { model: "block/horn_coral_wall_fan", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // horn_coral_wall_fan
+    None, // infested_chiseled_stone_bricks
+    None, // infested_cobblestone
+    None, // infested_cracked_stone_bricks
+    None, // infested_mossy_stone_bricks
+    None, // infested_stone_bricks
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/iron_bars_post_ends", x: 0, y: 0 }, GenModelRef { model: "block/iron_bars_post", x: 0, y: 0 }, GenModelRef { model: "block/iron_bars_cap", x: 0, y: 1 }, GenModelRef { model: "block/iron_bars_side", x: 0, y: 1 }, GenModelRef { model: "block/iron_bars_cap", x: 0, y: 0 }, GenModelRef { model: "block/iron_bars_side", x: 0, y: 0 }, GenModelRef { model: "block/iron_bars_cap_alt", x: 0, y: 0 }, GenModelRef { model: "block/iron_bars_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/iron_bars_cap_alt", x: 0, y: 1 }, GenModelRef { model: "block/iron_bars_side_alt", x: 0, y: 1 }],
+        state_mask: &[3, 13, 49, 41, 193, 137, 161, 169, 769, 521, 545, 553, 641, 649, 673, 681],
+        state_count: 16,
+    }), // iron_bars
+    None, // iron_block
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/iron_chain", x: 1, y: 1 }, GenModelRef { model: "block/iron_chain", x: 0, y: 0 }, GenModelRef { model: "block/iron_chain", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // iron_chain
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"]), ("hinge", &["left", "right"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/iron_door_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/iron_door_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/iron_door_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/iron_door_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/iron_door_top_left", x: 0, y: 0 }, GenModelRef { model: "block/iron_door_top_left", x: 0, y: 3 }, GenModelRef { model: "block/iron_door_top_left", x: 0, y: 1 }, GenModelRef { model: "block/iron_door_top_left", x: 0, y: 2 }, GenModelRef { model: "block/iron_door_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/iron_door_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/iron_door_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/iron_door_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/iron_door_top_right", x: 0, y: 0 }, GenModelRef { model: "block/iron_door_top_right", x: 0, y: 3 }, GenModelRef { model: "block/iron_door_top_right", x: 0, y: 1 }, GenModelRef { model: "block/iron_door_top_right", x: 0, y: 2 }, GenModelRef { model: "block/iron_door_bottom_left_open", x: 0, y: 1 }, GenModelRef { model: "block/iron_door_bottom_left_open", x: 0, y: 0 }, GenModelRef { model: "block/iron_door_bottom_left_open", x: 0, y: 2 }, GenModelRef { model: "block/iron_door_bottom_left_open", x: 0, y: 3 }, GenModelRef { model: "block/iron_door_top_left_open", x: 0, y: 1 }, GenModelRef { model: "block/iron_door_top_left_open", x: 0, y: 0 }, GenModelRef { model: "block/iron_door_top_left_open", x: 0, y: 2 }, GenModelRef { model: "block/iron_door_top_left_open", x: 0, y: 3 }, GenModelRef { model: "block/iron_door_bottom_right_open", x: 0, y: 3 }, GenModelRef { model: "block/iron_door_bottom_right_open", x: 0, y: 2 }, GenModelRef { model: "block/iron_door_bottom_right_open", x: 0, y: 0 }, GenModelRef { model: "block/iron_door_bottom_right_open", x: 0, y: 1 }, GenModelRef { model: "block/iron_door_top_right_open", x: 0, y: 3 }, GenModelRef { model: "block/iron_door_top_right_open", x: 0, y: 2 }, GenModelRef { model: "block/iron_door_top_right_open", x: 0, y: 0 }, GenModelRef { model: "block/iron_door_top_right_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // iron_door
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/iron_trapdoor_bottom", x: 0, y: 0 }, GenModelRef { model: "block/iron_trapdoor_top", x: 0, y: 0 }, GenModelRef { model: "block/iron_trapdoor_open", x: 0, y: 1 }, GenModelRef { model: "block/iron_trapdoor_open", x: 0, y: 0 }, GenModelRef { model: "block/iron_trapdoor_open", x: 0, y: 2 }, GenModelRef { model: "block/iron_trapdoor_open", x: 0, y: 3 }],
+        state_model: &[0, 0, 0, 0, 1, 1, 1, 1, 2, 3, 4, 5, 2, 3, 4, 5],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // iron_trapdoor
+    Some(GenStateTable {
+        props: &[("map", &["false", "true"])],
+        models: &[GenModelRef { model: "block/item_frame", x: 0, y: 0 }, GenModelRef { model: "block/item_frame_map", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // item_frame
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/jack_o_lantern", x: 0, y: 1 }, GenModelRef { model: "block/jack_o_lantern", x: 0, y: 0 }, GenModelRef { model: "block/jack_o_lantern", x: 0, y: 2 }, GenModelRef { model: "block/jack_o_lantern", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // jack_o_lantern
+    Some(GenStateTable {
+        props: &[("orientation", &["down_east", "down_north", "down_south", "down_west", "east_up", "north_up", "south_up", "up_east", "up_north", "up_south", "up_west", "west_up"])],
+        models: &[GenModelRef { model: "block/jigsaw", x: 1, y: 1 }, GenModelRef { model: "block/jigsaw", x: 1, y: 0 }, GenModelRef { model: "block/jigsaw", x: 1, y: 2 }, GenModelRef { model: "block/jigsaw", x: 1, y: 3 }, GenModelRef { model: "block/jigsaw", x: 0, y: 1 }, GenModelRef { model: "block/jigsaw", x: 0, y: 0 }, GenModelRef { model: "block/jigsaw", x: 0, y: 2 }, GenModelRef { model: "block/jigsaw", x: 3, y: 3 }, GenModelRef { model: "block/jigsaw", x: 3, y: 2 }, GenModelRef { model: "block/jigsaw", x: 3, y: 0 }, GenModelRef { model: "block/jigsaw", x: 3, y: 1 }, GenModelRef { model: "block/jigsaw", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // jigsaw
+    None, // jukebox
+    Some(GenStateTable {
+        props: &[("face", &["ceiling", "floor", "wall"]), ("facing", &["east", "north", "south", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/jungle_button", x: 2, y: 3 }, GenModelRef { model: "block/jungle_button", x: 0, y: 1 }, GenModelRef { model: "block/jungle_button", x: 1, y: 1 }, GenModelRef { model: "block/jungle_button", x: 2, y: 2 }, GenModelRef { model: "block/jungle_button", x: 0, y: 0 }, GenModelRef { model: "block/jungle_button", x: 1, y: 0 }, GenModelRef { model: "block/jungle_button", x: 2, y: 0 }, GenModelRef { model: "block/jungle_button", x: 0, y: 2 }, GenModelRef { model: "block/jungle_button", x: 1, y: 2 }, GenModelRef { model: "block/jungle_button", x: 2, y: 1 }, GenModelRef { model: "block/jungle_button", x: 0, y: 3 }, GenModelRef { model: "block/jungle_button", x: 1, y: 3 }, GenModelRef { model: "block/jungle_button_pressed", x: 2, y: 3 }, GenModelRef { model: "block/jungle_button_pressed", x: 0, y: 1 }, GenModelRef { model: "block/jungle_button_pressed", x: 1, y: 1 }, GenModelRef { model: "block/jungle_button_pressed", x: 2, y: 2 }, GenModelRef { model: "block/jungle_button_pressed", x: 0, y: 0 }, GenModelRef { model: "block/jungle_button_pressed", x: 1, y: 0 }, GenModelRef { model: "block/jungle_button_pressed", x: 2, y: 0 }, GenModelRef { model: "block/jungle_button_pressed", x: 0, y: 2 }, GenModelRef { model: "block/jungle_button_pressed", x: 1, y: 2 }, GenModelRef { model: "block/jungle_button_pressed", x: 2, y: 1 }, GenModelRef { model: "block/jungle_button_pressed", x: 0, y: 3 }, GenModelRef { model: "block/jungle_button_pressed", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 24,
+    }), // jungle_button
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("in_wall", &["false", "true"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/jungle_fence_gate", x: 0, y: 3 }, GenModelRef { model: "block/jungle_fence_gate", x: 0, y: 2 }, GenModelRef { model: "block/jungle_fence_gate", x: 0, y: 0 }, GenModelRef { model: "block/jungle_fence_gate", x: 0, y: 1 }, GenModelRef { model: "block/jungle_fence_gate_wall", x: 0, y: 3 }, GenModelRef { model: "block/jungle_fence_gate_wall", x: 0, y: 2 }, GenModelRef { model: "block/jungle_fence_gate_wall", x: 0, y: 0 }, GenModelRef { model: "block/jungle_fence_gate_wall", x: 0, y: 1 }, GenModelRef { model: "block/jungle_fence_gate_open", x: 0, y: 3 }, GenModelRef { model: "block/jungle_fence_gate_open", x: 0, y: 2 }, GenModelRef { model: "block/jungle_fence_gate_open", x: 0, y: 0 }, GenModelRef { model: "block/jungle_fence_gate_open", x: 0, y: 1 }, GenModelRef { model: "block/jungle_fence_gate_wall_open", x: 0, y: 3 }, GenModelRef { model: "block/jungle_fence_gate_wall_open", x: 0, y: 2 }, GenModelRef { model: "block/jungle_fence_gate_wall_open", x: 0, y: 0 }, GenModelRef { model: "block/jungle_fence_gate_wall_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // jungle_fence_gate
+    None, // jungle_hanging_sign
+    None, // jungle_leaves
+    Some(GenStateTable {
+        props: &[("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/jungle_pressure_plate", x: 0, y: 0 }, GenModelRef { model: "block/jungle_pressure_plate_down", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // jungle_pressure_plate
+    None, // jungle_sapling
+    Some(GenStateTable {
+        props: &[("AND", &["{'facing': 'east'}", "{'facing': 'north'}", "{'facing': 'south'}", "{'facing': 'west'}", "{'powered': 'false'}", "{'powered': 'true'}", "{'side_chain': 'center'}", "{'side_chain': 'left'}", "{'side_chain': 'right'}", "{'side_chain': 'unconnected'}"]), ("facing", &["east", "north", "south", "west"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/jungle_shelf", x: 0, y: 1 }, GenModelRef { model: "block/jungle_shelf_unpowered", x: 0, y: 1 }, GenModelRef { model: "block/jungle_shelf_unconnected", x: 0, y: 1 }, GenModelRef { model: "block/jungle_shelf_left", x: 0, y: 1 }, GenModelRef { model: "block/jungle_shelf_center", x: 0, y: 1 }, GenModelRef { model: "block/jungle_shelf_right", x: 0, y: 1 }, GenModelRef { model: "block/jungle_shelf_unpowered", x: 0, y: 0 }, GenModelRef { model: "block/jungle_shelf_unconnected", x: 0, y: 0 }, GenModelRef { model: "block/jungle_shelf_left", x: 0, y: 0 }, GenModelRef { model: "block/jungle_shelf_center", x: 0, y: 0 }, GenModelRef { model: "block/jungle_shelf_right", x: 0, y: 0 }, GenModelRef { model: "block/jungle_shelf_unpowered", x: 0, y: 2 }, GenModelRef { model: "block/jungle_shelf_unconnected", x: 0, y: 2 }, GenModelRef { model: "block/jungle_shelf_left", x: 0, y: 2 }, GenModelRef { model: "block/jungle_shelf_center", x: 0, y: 2 }, GenModelRef { model: "block/jungle_shelf_right", x: 0, y: 2 }, GenModelRef { model: "block/jungle_shelf_unpowered", x: 0, y: 3 }, GenModelRef { model: "block/jungle_shelf_unconnected", x: 0, y: 3 }, GenModelRef { model: "block/jungle_shelf_left", x: 0, y: 3 }, GenModelRef { model: "block/jungle_shelf_center", x: 0, y: 3 }, GenModelRef { model: "block/jungle_shelf_right", x: 0, y: 3 }, GenModelRef { model: "block/jungle_shelf", x: 0, y: 0 }, GenModelRef { model: "block/jungle_shelf", x: 0, y: 2 }, GenModelRef { model: "block/jungle_shelf", x: 0, y: 3 }],
+        state_mask: &[63, 1985, 63489, 2031617, 67651, 2029501, 541201, 270601, 1082401, 135301, 2097214, 2099136, 2160640, 4128768, 2164802, 4126652, 2638352, 2367752, 3179552, 2232452, 4194366, 4196288, 4257792, 6225920, 4261954, 6223804, 4735504, 4464904, 5276704, 4329604, 8388670, 8390592, 8452096, 10420224, 8456258, 10418108, 8929808, 8659208, 9471008, 8523908],
+        state_count: 40,
+    }), // jungle_shelf
+    None, // jungle_sign
+    None, // jungle_wall_hanging_sign
+    None, // jungle_wall_sign
+    None, // kelp
+    None, // kelp_plant
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/ladder", x: 0, y: 1 }, GenModelRef { model: "block/ladder", x: 0, y: 0 }, GenModelRef { model: "block/ladder", x: 0, y: 2 }, GenModelRef { model: "block/ladder", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // ladder
+    Some(GenStateTable {
+        props: &[("hanging", &["false", "true"])],
+        models: &[GenModelRef { model: "block/lantern", x: 0, y: 0 }, GenModelRef { model: "block/lantern_hanging", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // lantern
+    None, // lapis_block
+    Some(GenStateTable {
+        props: &[("half", &["lower", "upper"])],
+        models: &[GenModelRef { model: "block/large_fern_bottom", x: 0, y: 0 }, GenModelRef { model: "block/large_fern_top", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // large_fern
+    None, // lava_cauldron
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("segment_amount", &["1", "2", "3", "4"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/leaf_litter_1", x: 0, y: 1 }, GenModelRef { model: "block/leaf_litter_1", x: 0, y: 0 }, GenModelRef { model: "block/leaf_litter_1", x: 0, y: 2 }, GenModelRef { model: "block/leaf_litter_1", x: 0, y: 3 }, GenModelRef { model: "block/leaf_litter_2", x: 0, y: 1 }, GenModelRef { model: "block/leaf_litter_2", x: 0, y: 0 }, GenModelRef { model: "block/leaf_litter_2", x: 0, y: 2 }, GenModelRef { model: "block/leaf_litter_2", x: 0, y: 3 }, GenModelRef { model: "block/leaf_litter_3", x: 0, y: 1 }, GenModelRef { model: "block/leaf_litter_3", x: 0, y: 0 }, GenModelRef { model: "block/leaf_litter_3", x: 0, y: 2 }, GenModelRef { model: "block/leaf_litter_3", x: 0, y: 3 }, GenModelRef { model: "block/leaf_litter_4", x: 0, y: 1 }, GenModelRef { model: "block/leaf_litter_4", x: 0, y: 0 }, GenModelRef { model: "block/leaf_litter_4", x: 0, y: 2 }, GenModelRef { model: "block/leaf_litter_4", x: 0, y: 3 }],
+        state_mask: &[1, 2, 4, 8, 16, 32, 64, 128, 272, 544, 1088, 2176, 4096, 8192, 16384, 32768],
+        state_count: 16,
+    }), // leaf_litter
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/lectern", x: 0, y: 1 }, GenModelRef { model: "block/lectern", x: 0, y: 0 }, GenModelRef { model: "block/lectern", x: 0, y: 2 }, GenModelRef { model: "block/lectern", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // lectern
+    Some(GenStateTable {
+        props: &[("level", &["0", "1", "10", "11", "12", "13", "14", "15", "2", "3", "4", "5", "6", "7", "8", "9"])],
+        models: &[GenModelRef { model: "block/light_00", x: 0, y: 0 }, GenModelRef { model: "block/light_01", x: 0, y: 0 }, GenModelRef { model: "block/light_10", x: 0, y: 0 }, GenModelRef { model: "block/light_11", x: 0, y: 0 }, GenModelRef { model: "block/light_12", x: 0, y: 0 }, GenModelRef { model: "block/light_13", x: 0, y: 0 }, GenModelRef { model: "block/light_14", x: 0, y: 0 }, GenModelRef { model: "block/light_15", x: 0, y: 0 }, GenModelRef { model: "block/light_02", x: 0, y: 0 }, GenModelRef { model: "block/light_03", x: 0, y: 0 }, GenModelRef { model: "block/light_04", x: 0, y: 0 }, GenModelRef { model: "block/light_05", x: 0, y: 0 }, GenModelRef { model: "block/light_06", x: 0, y: 0 }, GenModelRef { model: "block/light_07", x: 0, y: 0 }, GenModelRef { model: "block/light_08", x: 0, y: 0 }, GenModelRef { model: "block/light_09", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // light
+    None, // light_blue_banner
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("occupied", &["false", "true"]), ("part", &["foot", "head"])],
+        models: &[],
+        state_model: &[u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // light_blue_bed
+    Some(GenStateTable {
+        props: &[("candles", &["1", "2", "3", "4"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/light_blue_candle_one_candle", x: 0, y: 0 }, GenModelRef { model: "block/light_blue_candle_two_candles", x: 0, y: 0 }, GenModelRef { model: "block/light_blue_candle_three_candles", x: 0, y: 0 }, GenModelRef { model: "block/light_blue_candle_four_candles", x: 0, y: 0 }, GenModelRef { model: "block/light_blue_candle_one_candle_lit", x: 0, y: 0 }, GenModelRef { model: "block/light_blue_candle_two_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/light_blue_candle_three_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/light_blue_candle_four_candles_lit", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // light_blue_candle
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/light_blue_candle_cake", x: 0, y: 0 }, GenModelRef { model: "block/light_blue_candle_cake_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // light_blue_candle_cake
+    None, // light_blue_carpet
+    None, // light_blue_concrete
+    None, // light_blue_concrete_powder
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/light_blue_glazed_terracotta", x: 0, y: 3 }, GenModelRef { model: "block/light_blue_glazed_terracotta", x: 0, y: 2 }, GenModelRef { model: "block/light_blue_glazed_terracotta", x: 0, y: 0 }, GenModelRef { model: "block/light_blue_glazed_terracotta", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // light_blue_glazed_terracotta
+    None, // light_blue_shulker_box
+    None, // light_blue_stained_glass
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/light_blue_stained_glass_pane_post", x: 0, y: 0 }, GenModelRef { model: "block/light_blue_stained_glass_pane_noside", x: 0, y: 0 }, GenModelRef { model: "block/light_blue_stained_glass_pane_noside_alt", x: 0, y: 0 }, GenModelRef { model: "block/light_blue_stained_glass_pane_noside_alt", x: 0, y: 1 }, GenModelRef { model: "block/light_blue_stained_glass_pane_noside", x: 0, y: 3 }, GenModelRef { model: "block/light_blue_stained_glass_pane_side", x: 0, y: 1 }, GenModelRef { model: "block/light_blue_stained_glass_pane_side", x: 0, y: 0 }, GenModelRef { model: "block/light_blue_stained_glass_pane_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/light_blue_stained_glass_pane_side_alt", x: 0, y: 1 }],
+        state_mask: &[31, 59, 93, 121, 151, 179, 213, 241, 271, 299, 333, 361, 391, 419, 453, 481],
+        state_count: 16,
+    }), // light_blue_stained_glass_pane
+    None, // light_blue_terracotta
+    None, // light_blue_wall_banner
+    None, // light_blue_wool
+    None, // light_gray_banner
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("occupied", &["false", "true"]), ("part", &["foot", "head"])],
+        models: &[],
+        state_model: &[u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // light_gray_bed
+    Some(GenStateTable {
+        props: &[("candles", &["1", "2", "3", "4"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/light_gray_candle_one_candle", x: 0, y: 0 }, GenModelRef { model: "block/light_gray_candle_two_candles", x: 0, y: 0 }, GenModelRef { model: "block/light_gray_candle_three_candles", x: 0, y: 0 }, GenModelRef { model: "block/light_gray_candle_four_candles", x: 0, y: 0 }, GenModelRef { model: "block/light_gray_candle_one_candle_lit", x: 0, y: 0 }, GenModelRef { model: "block/light_gray_candle_two_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/light_gray_candle_three_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/light_gray_candle_four_candles_lit", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // light_gray_candle
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/light_gray_candle_cake", x: 0, y: 0 }, GenModelRef { model: "block/light_gray_candle_cake_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // light_gray_candle_cake
+    None, // light_gray_carpet
+    None, // light_gray_concrete
+    None, // light_gray_concrete_powder
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/light_gray_glazed_terracotta", x: 0, y: 3 }, GenModelRef { model: "block/light_gray_glazed_terracotta", x: 0, y: 2 }, GenModelRef { model: "block/light_gray_glazed_terracotta", x: 0, y: 0 }, GenModelRef { model: "block/light_gray_glazed_terracotta", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // light_gray_glazed_terracotta
+    None, // light_gray_shulker_box
+    None, // light_gray_stained_glass
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/light_gray_stained_glass_pane_post", x: 0, y: 0 }, GenModelRef { model: "block/light_gray_stained_glass_pane_noside", x: 0, y: 0 }, GenModelRef { model: "block/light_gray_stained_glass_pane_noside_alt", x: 0, y: 0 }, GenModelRef { model: "block/light_gray_stained_glass_pane_noside_alt", x: 0, y: 1 }, GenModelRef { model: "block/light_gray_stained_glass_pane_noside", x: 0, y: 3 }, GenModelRef { model: "block/light_gray_stained_glass_pane_side", x: 0, y: 1 }, GenModelRef { model: "block/light_gray_stained_glass_pane_side", x: 0, y: 0 }, GenModelRef { model: "block/light_gray_stained_glass_pane_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/light_gray_stained_glass_pane_side_alt", x: 0, y: 1 }],
+        state_mask: &[31, 59, 93, 121, 151, 179, 213, 241, 271, 299, 333, 361, 391, 419, 453, 481],
+        state_count: 16,
+    }), // light_gray_stained_glass_pane
+    None, // light_gray_wall_banner
+    None, // light_gray_wool
+    Some(GenStateTable {
+        props: &[("power", &["0", "1", "10", "11", "12", "13", "14", "15", "2", "3", "4", "5", "6", "7", "8", "9"])],
+        models: &[GenModelRef { model: "block/light_weighted_pressure_plate", x: 0, y: 0 }, GenModelRef { model: "block/light_weighted_pressure_plate_down", x: 0, y: 0 }],
+        state_model: &[0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // light_weighted_pressure_plate
+    Some(GenStateTable {
+        props: &[("facing", &["down", "east", "north", "south", "up", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/lightning_rod", x: 2, y: 0 }, GenModelRef { model: "block/lightning_rod", x: 1, y: 1 }, GenModelRef { model: "block/lightning_rod", x: 1, y: 0 }, GenModelRef { model: "block/lightning_rod", x: 1, y: 2 }, GenModelRef { model: "block/lightning_rod", x: 0, y: 0 }, GenModelRef { model: "block/lightning_rod", x: 1, y: 3 }, GenModelRef { model: "block/lightning_rod_on", x: 2, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 1 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 2 }, GenModelRef { model: "block/lightning_rod_on", x: 0, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // lightning_rod
+    Some(GenStateTable {
+        props: &[("half", &["lower", "upper"])],
+        models: &[GenModelRef { model: "block/lilac_bottom", x: 0, y: 0 }, GenModelRef { model: "block/lilac_top", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // lilac
+    None, // lily_of_the_valley
+    None, // lily_pad
+    None, // lime_banner
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("occupied", &["false", "true"]), ("part", &["foot", "head"])],
+        models: &[],
+        state_model: &[u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // lime_bed
+    Some(GenStateTable {
+        props: &[("candles", &["1", "2", "3", "4"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/lime_candle_one_candle", x: 0, y: 0 }, GenModelRef { model: "block/lime_candle_two_candles", x: 0, y: 0 }, GenModelRef { model: "block/lime_candle_three_candles", x: 0, y: 0 }, GenModelRef { model: "block/lime_candle_four_candles", x: 0, y: 0 }, GenModelRef { model: "block/lime_candle_one_candle_lit", x: 0, y: 0 }, GenModelRef { model: "block/lime_candle_two_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/lime_candle_three_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/lime_candle_four_candles_lit", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // lime_candle
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/lime_candle_cake", x: 0, y: 0 }, GenModelRef { model: "block/lime_candle_cake_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // lime_candle_cake
+    None, // lime_carpet
+    None, // lime_concrete
+    None, // lime_concrete_powder
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/lime_glazed_terracotta", x: 0, y: 3 }, GenModelRef { model: "block/lime_glazed_terracotta", x: 0, y: 2 }, GenModelRef { model: "block/lime_glazed_terracotta", x: 0, y: 0 }, GenModelRef { model: "block/lime_glazed_terracotta", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // lime_glazed_terracotta
+    None, // lime_shulker_box
+    None, // lime_stained_glass
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/lime_stained_glass_pane_post", x: 0, y: 0 }, GenModelRef { model: "block/lime_stained_glass_pane_noside", x: 0, y: 0 }, GenModelRef { model: "block/lime_stained_glass_pane_noside_alt", x: 0, y: 0 }, GenModelRef { model: "block/lime_stained_glass_pane_noside_alt", x: 0, y: 1 }, GenModelRef { model: "block/lime_stained_glass_pane_noside", x: 0, y: 3 }, GenModelRef { model: "block/lime_stained_glass_pane_side", x: 0, y: 1 }, GenModelRef { model: "block/lime_stained_glass_pane_side", x: 0, y: 0 }, GenModelRef { model: "block/lime_stained_glass_pane_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/lime_stained_glass_pane_side_alt", x: 0, y: 1 }],
+        state_mask: &[31, 59, 93, 121, 151, 179, 213, 241, 271, 299, 333, 361, 391, 419, 453, 481],
+        state_count: 16,
+    }), // lime_stained_glass_pane
+    None, // lime_terracotta
+    None, // lime_wall_banner
+    None, // lime_wool
+    None, // lodestone
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/loom", x: 0, y: 1 }, GenModelRef { model: "block/loom", x: 0, y: 0 }, GenModelRef { model: "block/loom", x: 0, y: 2 }, GenModelRef { model: "block/loom", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // loom
+    None, // magenta_banner
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("occupied", &["false", "true"]), ("part", &["foot", "head"])],
+        models: &[],
+        state_model: &[u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // magenta_bed
+    Some(GenStateTable {
+        props: &[("candles", &["1", "2", "3", "4"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/magenta_candle_one_candle", x: 0, y: 0 }, GenModelRef { model: "block/magenta_candle_two_candles", x: 0, y: 0 }, GenModelRef { model: "block/magenta_candle_three_candles", x: 0, y: 0 }, GenModelRef { model: "block/magenta_candle_four_candles", x: 0, y: 0 }, GenModelRef { model: "block/magenta_candle_one_candle_lit", x: 0, y: 0 }, GenModelRef { model: "block/magenta_candle_two_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/magenta_candle_three_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/magenta_candle_four_candles_lit", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // magenta_candle
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/magenta_candle_cake", x: 0, y: 0 }, GenModelRef { model: "block/magenta_candle_cake_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // magenta_candle_cake
+    None, // magenta_carpet
+    None, // magenta_concrete
+    None, // magenta_concrete_powder
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/magenta_glazed_terracotta", x: 0, y: 3 }, GenModelRef { model: "block/magenta_glazed_terracotta", x: 0, y: 2 }, GenModelRef { model: "block/magenta_glazed_terracotta", x: 0, y: 0 }, GenModelRef { model: "block/magenta_glazed_terracotta", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // magenta_glazed_terracotta
+    None, // magenta_shulker_box
+    None, // magenta_stained_glass
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/magenta_stained_glass_pane_post", x: 0, y: 0 }, GenModelRef { model: "block/magenta_stained_glass_pane_noside", x: 0, y: 0 }, GenModelRef { model: "block/magenta_stained_glass_pane_noside_alt", x: 0, y: 0 }, GenModelRef { model: "block/magenta_stained_glass_pane_noside_alt", x: 0, y: 1 }, GenModelRef { model: "block/magenta_stained_glass_pane_noside", x: 0, y: 3 }, GenModelRef { model: "block/magenta_stained_glass_pane_side", x: 0, y: 1 }, GenModelRef { model: "block/magenta_stained_glass_pane_side", x: 0, y: 0 }, GenModelRef { model: "block/magenta_stained_glass_pane_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/magenta_stained_glass_pane_side_alt", x: 0, y: 1 }],
+        state_mask: &[31, 59, 93, 121, 151, 179, 213, 241, 271, 299, 333, 361, 391, 419, 453, 481],
+        state_count: 16,
+    }), // magenta_stained_glass_pane
+    None, // magenta_terracotta
+    None, // magenta_wall_banner
+    None, // magenta_wool
+    None, // magma_block
+    Some(GenStateTable {
+        props: &[("face", &["ceiling", "floor", "wall"]), ("facing", &["east", "north", "south", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/mangrove_button", x: 2, y: 3 }, GenModelRef { model: "block/mangrove_button", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_button", x: 1, y: 1 }, GenModelRef { model: "block/mangrove_button", x: 2, y: 2 }, GenModelRef { model: "block/mangrove_button", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_button", x: 1, y: 0 }, GenModelRef { model: "block/mangrove_button", x: 2, y: 0 }, GenModelRef { model: "block/mangrove_button", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_button", x: 1, y: 2 }, GenModelRef { model: "block/mangrove_button", x: 2, y: 1 }, GenModelRef { model: "block/mangrove_button", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_button", x: 1, y: 3 }, GenModelRef { model: "block/mangrove_button_pressed", x: 2, y: 3 }, GenModelRef { model: "block/mangrove_button_pressed", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_button_pressed", x: 1, y: 1 }, GenModelRef { model: "block/mangrove_button_pressed", x: 2, y: 2 }, GenModelRef { model: "block/mangrove_button_pressed", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_button_pressed", x: 1, y: 0 }, GenModelRef { model: "block/mangrove_button_pressed", x: 2, y: 0 }, GenModelRef { model: "block/mangrove_button_pressed", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_button_pressed", x: 1, y: 2 }, GenModelRef { model: "block/mangrove_button_pressed", x: 2, y: 1 }, GenModelRef { model: "block/mangrove_button_pressed", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_button_pressed", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 24,
+    }), // mangrove_button
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"]), ("hinge", &["left", "right"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/mangrove_door_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_door_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_door_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_door_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_door_top_left", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_door_top_left", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_door_top_left", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_door_top_left", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_door_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_door_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_door_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_door_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_door_top_right", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_door_top_right", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_door_top_right", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_door_top_right", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_door_bottom_left_open", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_door_bottom_left_open", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_door_bottom_left_open", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_door_bottom_left_open", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_door_top_left_open", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_door_top_left_open", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_door_top_left_open", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_door_top_left_open", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_door_bottom_right_open", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_door_bottom_right_open", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_door_bottom_right_open", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_door_bottom_right_open", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_door_top_right_open", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_door_top_right_open", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_door_top_right_open", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_door_top_right_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // mangrove_door
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/mangrove_fence_post", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_fence_side", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_fence_side", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_fence_side", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_fence_side", x: 0, y: 3 }],
+        state_mask: &[1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31],
+        state_count: 16,
+    }), // mangrove_fence
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("in_wall", &["false", "true"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/mangrove_fence_gate", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_fence_gate", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_fence_gate", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_fence_gate", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_fence_gate_wall", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_fence_gate_wall", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_fence_gate_wall", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_fence_gate_wall", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_fence_gate_open", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_fence_gate_open", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_fence_gate_open", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_fence_gate_open", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_fence_gate_wall_open", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_fence_gate_wall_open", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_fence_gate_wall_open", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_fence_gate_wall_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // mangrove_fence_gate
+    None, // mangrove_hanging_sign
+    None, // mangrove_leaves
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/mangrove_log_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/mangrove_log", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_log_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // mangrove_log
+    None, // mangrove_planks
+    Some(GenStateTable {
+        props: &[("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/mangrove_pressure_plate", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_pressure_plate_down", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // mangrove_pressure_plate
+    Some(GenStateTable {
+        props: &[("age", &["0", "1", "2", "3", "4"]), ("hanging", &["false", "true"])],
+        models: &[GenModelRef { model: "block/mangrove_propagule", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_propagule_hanging_0", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_propagule_hanging_1", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_propagule_hanging_2", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_propagule_hanging_3", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_propagule_hanging_4", x: 0, y: 0 }],
+        state_model: &[0, 0, 0, 0, 0, 1, 2, 3, 4, 5],
+        parts: &[],
+        state_mask: &[],
+        state_count: 10,
+    }), // mangrove_propagule
+    None, // mangrove_roots
+    Some(GenStateTable {
+        props: &[("AND", &["{'facing': 'east'}", "{'facing': 'north'}", "{'facing': 'south'}", "{'facing': 'west'}", "{'powered': 'false'}", "{'powered': 'true'}", "{'side_chain': 'center'}", "{'side_chain': 'left'}", "{'side_chain': 'right'}", "{'side_chain': 'unconnected'}"]), ("facing", &["east", "north", "south", "west"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/mangrove_shelf", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_shelf_unpowered", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_shelf_unconnected", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_shelf_left", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_shelf_center", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_shelf_right", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_shelf_unpowered", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_shelf_unconnected", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_shelf_left", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_shelf_center", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_shelf_right", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_shelf_unpowered", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_shelf_unconnected", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_shelf_left", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_shelf_center", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_shelf_right", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_shelf_unpowered", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_shelf_unconnected", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_shelf_left", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_shelf_center", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_shelf_right", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_shelf", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_shelf", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_shelf", x: 0, y: 3 }],
+        state_mask: &[63, 1985, 63489, 2031617, 67651, 2029501, 541201, 270601, 1082401, 135301, 2097214, 2099136, 2160640, 4128768, 2164802, 4126652, 2638352, 2367752, 3179552, 2232452, 4194366, 4196288, 4257792, 6225920, 4261954, 6223804, 4735504, 4464904, 5276704, 4329604, 8388670, 8390592, 8452096, 10420224, 8456258, 10418108, 8929808, 8659208, 9471008, 8523908],
+        state_count: 40,
+    }), // mangrove_shelf
+    None, // mangrove_sign
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/mangrove_slab", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_planks", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // mangrove_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/mangrove_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/mangrove_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/mangrove_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/mangrove_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/mangrove_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/mangrove_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/mangrove_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/mangrove_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/mangrove_stairs", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_stairs", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_stairs", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_stairs", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_stairs", x: 2, y: 0 }, GenModelRef { model: "block/mangrove_stairs", x: 2, y: 3 }, GenModelRef { model: "block/mangrove_stairs", x: 2, y: 1 }, GenModelRef { model: "block/mangrove_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // mangrove_stairs
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/mangrove_trapdoor_bottom", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_trapdoor_bottom", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_trapdoor_bottom", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_trapdoor_bottom", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_trapdoor_top", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_trapdoor_top", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_trapdoor_top", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_trapdoor_top", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_trapdoor_open", x: 0, y: 1 }, GenModelRef { model: "block/mangrove_trapdoor_open", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_trapdoor_open", x: 0, y: 2 }, GenModelRef { model: "block/mangrove_trapdoor_open", x: 0, y: 3 }, GenModelRef { model: "block/mangrove_trapdoor_open", x: 2, y: 3 }, GenModelRef { model: "block/mangrove_trapdoor_open", x: 2, y: 2 }, GenModelRef { model: "block/mangrove_trapdoor_open", x: 2, y: 0 }, GenModelRef { model: "block/mangrove_trapdoor_open", x: 2, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // mangrove_trapdoor
+    None, // mangrove_wall_hanging_sign
+    None, // mangrove_wall_sign
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/mangrove_wood", x: 1, y: 1 }, GenModelRef { model: "block/mangrove_wood", x: 0, y: 0 }, GenModelRef { model: "block/mangrove_wood", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // mangrove_wood
+    Some(GenStateTable {
+        props: &[("age", &["0", "1", "2", "3", "4", "5", "6", "7"])],
+        models: &[GenModelRef { model: "block/melon_stem_stage0", x: 0, y: 0 }, GenModelRef { model: "block/melon_stem_stage1", x: 0, y: 0 }, GenModelRef { model: "block/melon_stem_stage2", x: 0, y: 0 }, GenModelRef { model: "block/melon_stem_stage3", x: 0, y: 0 }, GenModelRef { model: "block/melon_stem_stage4", x: 0, y: 0 }, GenModelRef { model: "block/melon_stem_stage5", x: 0, y: 0 }, GenModelRef { model: "block/melon_stem_stage6", x: 0, y: 0 }, GenModelRef { model: "block/melon_stem_stage7", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // melon_stem
+    None, // moss_carpet
+    None, // mossy_cobblestone
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/mossy_cobblestone_slab", x: 0, y: 0 }, GenModelRef { model: "block/mossy_cobblestone", x: 0, y: 0 }, GenModelRef { model: "block/mossy_cobblestone_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // mossy_cobblestone_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/mossy_cobblestone_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/mossy_cobblestone_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/mossy_cobblestone_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/mossy_cobblestone_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/mossy_cobblestone_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/mossy_cobblestone_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/mossy_cobblestone_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/mossy_cobblestone_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/mossy_cobblestone_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/mossy_cobblestone_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/mossy_cobblestone_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/mossy_cobblestone_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/mossy_cobblestone_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/mossy_cobblestone_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/mossy_cobblestone_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/mossy_cobblestone_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/mossy_cobblestone_stairs", x: 0, y: 0 }, GenModelRef { model: "block/mossy_cobblestone_stairs", x: 0, y: 3 }, GenModelRef { model: "block/mossy_cobblestone_stairs", x: 0, y: 1 }, GenModelRef { model: "block/mossy_cobblestone_stairs", x: 0, y: 2 }, GenModelRef { model: "block/mossy_cobblestone_stairs", x: 2, y: 0 }, GenModelRef { model: "block/mossy_cobblestone_stairs", x: 2, y: 3 }, GenModelRef { model: "block/mossy_cobblestone_stairs", x: 2, y: 1 }, GenModelRef { model: "block/mossy_cobblestone_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // mossy_cobblestone_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/mossy_cobblestone_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/mossy_cobblestone_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/mossy_cobblestone_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/mossy_cobblestone_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/mossy_cobblestone_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/mossy_cobblestone_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/mossy_cobblestone_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/mossy_cobblestone_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/mossy_cobblestone_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // mossy_cobblestone_wall
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/mossy_stone_brick_slab", x: 0, y: 0 }, GenModelRef { model: "block/mossy_stone_bricks", x: 0, y: 0 }, GenModelRef { model: "block/mossy_stone_brick_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // mossy_stone_brick_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/mossy_stone_brick_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/mossy_stone_brick_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/mossy_stone_brick_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/mossy_stone_brick_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/mossy_stone_brick_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/mossy_stone_brick_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/mossy_stone_brick_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/mossy_stone_brick_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/mossy_stone_brick_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/mossy_stone_brick_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/mossy_stone_brick_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/mossy_stone_brick_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/mossy_stone_brick_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/mossy_stone_brick_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/mossy_stone_brick_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/mossy_stone_brick_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/mossy_stone_brick_stairs", x: 0, y: 0 }, GenModelRef { model: "block/mossy_stone_brick_stairs", x: 0, y: 3 }, GenModelRef { model: "block/mossy_stone_brick_stairs", x: 0, y: 1 }, GenModelRef { model: "block/mossy_stone_brick_stairs", x: 0, y: 2 }, GenModelRef { model: "block/mossy_stone_brick_stairs", x: 2, y: 0 }, GenModelRef { model: "block/mossy_stone_brick_stairs", x: 2, y: 3 }, GenModelRef { model: "block/mossy_stone_brick_stairs", x: 2, y: 1 }, GenModelRef { model: "block/mossy_stone_brick_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // mossy_stone_brick_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/mossy_stone_brick_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/mossy_stone_brick_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/mossy_stone_brick_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/mossy_stone_brick_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/mossy_stone_brick_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/mossy_stone_brick_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/mossy_stone_brick_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/mossy_stone_brick_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/mossy_stone_brick_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // mossy_stone_brick_wall
+    None, // mossy_stone_bricks
+    None, // moving_piston
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/mud_brick_slab", x: 0, y: 0 }, GenModelRef { model: "block/mud_bricks", x: 0, y: 0 }, GenModelRef { model: "block/mud_brick_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // mud_brick_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/mud_brick_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/mud_brick_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/mud_brick_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/mud_brick_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/mud_brick_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/mud_brick_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/mud_brick_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/mud_brick_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/mud_brick_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/mud_brick_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/mud_brick_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/mud_brick_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/mud_brick_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/mud_brick_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/mud_brick_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/mud_brick_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/mud_brick_stairs", x: 0, y: 0 }, GenModelRef { model: "block/mud_brick_stairs", x: 0, y: 3 }, GenModelRef { model: "block/mud_brick_stairs", x: 0, y: 1 }, GenModelRef { model: "block/mud_brick_stairs", x: 0, y: 2 }, GenModelRef { model: "block/mud_brick_stairs", x: 2, y: 0 }, GenModelRef { model: "block/mud_brick_stairs", x: 2, y: 3 }, GenModelRef { model: "block/mud_brick_stairs", x: 2, y: 1 }, GenModelRef { model: "block/mud_brick_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // mud_brick_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/mud_brick_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/mud_brick_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/mud_brick_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/mud_brick_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/mud_brick_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/mud_brick_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/mud_brick_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/mud_brick_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/mud_brick_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // mud_brick_wall
+    None, // mud_bricks
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/muddy_mangrove_roots", x: 1, y: 1 }, GenModelRef { model: "block/muddy_mangrove_roots", x: 0, y: 0 }, GenModelRef { model: "block/muddy_mangrove_roots", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // muddy_mangrove_roots
+    Some(GenStateTable {
+        props: &[("down", &["false", "true"]), ("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("up", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/mushroom_block_inside", x: 0, y: 0 }, GenModelRef { model: "block/mushroom_block_inside", x: 0, y: 1 }, GenModelRef { model: "block/mushroom_block_inside", x: 0, y: 2 }, GenModelRef { model: "block/mushroom_block_inside", x: 0, y: 3 }, GenModelRef { model: "block/mushroom_block_inside", x: 3, y: 0 }, GenModelRef { model: "block/mushroom_block_inside", x: 1, y: 0 }, GenModelRef { model: "block/mushroom_stem", x: 1, y: 0 }, GenModelRef { model: "block/mushroom_stem", x: 0, y: 1 }, GenModelRef { model: "block/mushroom_stem", x: 0, y: 0 }, GenModelRef { model: "block/mushroom_stem", x: 0, y: 2 }, GenModelRef { model: "block/mushroom_stem", x: 3, y: 0 }, GenModelRef { model: "block/mushroom_stem", x: 0, y: 3 }],
+        state_mask: &[63, 95, 189, 221, 318, 350, 444, 476, 571, 603, 697, 729, 826, 858, 952, 984, 1071, 1103, 1197, 1229, 1326, 1358, 1452, 1484, 1579, 1611, 1705, 1737, 1834, 1866, 1960, 1992, 2103, 2135, 2229, 2261, 2358, 2390, 2484, 2516, 2611, 2643, 2737, 2769, 2866, 2898, 2992, 3024, 3111, 3143, 3237, 3269, 3366, 3398, 3492, 3524, 3619, 3651, 3745, 3777, 3874, 3906, 4000, 4032],
+        state_count: 64,
+    }), // mushroom_stem
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/nether_brick_fence_post", x: 0, y: 0 }, GenModelRef { model: "block/nether_brick_fence_side", x: 0, y: 1 }, GenModelRef { model: "block/nether_brick_fence_side", x: 0, y: 0 }, GenModelRef { model: "block/nether_brick_fence_side", x: 0, y: 2 }, GenModelRef { model: "block/nether_brick_fence_side", x: 0, y: 3 }],
+        state_mask: &[1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31],
+        state_count: 16,
+    }), // nether_brick_fence
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/nether_brick_slab", x: 0, y: 0 }, GenModelRef { model: "block/nether_bricks", x: 0, y: 0 }, GenModelRef { model: "block/nether_brick_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // nether_brick_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/nether_brick_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/nether_brick_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/nether_brick_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/nether_brick_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/nether_brick_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/nether_brick_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/nether_brick_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/nether_brick_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/nether_brick_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/nether_brick_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/nether_brick_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/nether_brick_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/nether_brick_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/nether_brick_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/nether_brick_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/nether_brick_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/nether_brick_stairs", x: 0, y: 0 }, GenModelRef { model: "block/nether_brick_stairs", x: 0, y: 3 }, GenModelRef { model: "block/nether_brick_stairs", x: 0, y: 1 }, GenModelRef { model: "block/nether_brick_stairs", x: 0, y: 2 }, GenModelRef { model: "block/nether_brick_stairs", x: 2, y: 0 }, GenModelRef { model: "block/nether_brick_stairs", x: 2, y: 3 }, GenModelRef { model: "block/nether_brick_stairs", x: 2, y: 1 }, GenModelRef { model: "block/nether_brick_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // nether_brick_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/nether_brick_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/nether_brick_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/nether_brick_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/nether_brick_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/nether_brick_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/nether_brick_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/nether_brick_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/nether_brick_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/nether_brick_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // nether_brick_wall
+    None, // nether_bricks
+    None, // nether_gold_ore
+    Some(GenStateTable {
+        props: &[("axis", &["x", "z"])],
+        models: &[GenModelRef { model: "block/nether_portal_ns", x: 0, y: 0 }, GenModelRef { model: "block/nether_portal_ew", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // nether_portal
+    None, // nether_quartz_ore
+    None, // nether_sprouts
+    Some(GenStateTable {
+        props: &[("age", &["0", "1", "2", "3"])],
+        models: &[GenModelRef { model: "block/nether_wart_stage0", x: 0, y: 0 }, GenModelRef { model: "block/nether_wart_stage1", x: 0, y: 0 }, GenModelRef { model: "block/nether_wart_stage2", x: 0, y: 0 }],
+        state_model: &[0, 1, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // nether_wart
+    None, // nether_wart_block
+    None, // netherite_block
+    None, // note_block
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("in_wall", &["false", "true"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/oak_fence_gate", x: 0, y: 3 }, GenModelRef { model: "block/oak_fence_gate", x: 0, y: 2 }, GenModelRef { model: "block/oak_fence_gate", x: 0, y: 0 }, GenModelRef { model: "block/oak_fence_gate", x: 0, y: 1 }, GenModelRef { model: "block/oak_fence_gate_wall", x: 0, y: 3 }, GenModelRef { model: "block/oak_fence_gate_wall", x: 0, y: 2 }, GenModelRef { model: "block/oak_fence_gate_wall", x: 0, y: 0 }, GenModelRef { model: "block/oak_fence_gate_wall", x: 0, y: 1 }, GenModelRef { model: "block/oak_fence_gate_open", x: 0, y: 3 }, GenModelRef { model: "block/oak_fence_gate_open", x: 0, y: 2 }, GenModelRef { model: "block/oak_fence_gate_open", x: 0, y: 0 }, GenModelRef { model: "block/oak_fence_gate_open", x: 0, y: 1 }, GenModelRef { model: "block/oak_fence_gate_wall_open", x: 0, y: 3 }, GenModelRef { model: "block/oak_fence_gate_wall_open", x: 0, y: 2 }, GenModelRef { model: "block/oak_fence_gate_wall_open", x: 0, y: 0 }, GenModelRef { model: "block/oak_fence_gate_wall_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // oak_fence_gate
+    None, // oak_hanging_sign
+    Some(GenStateTable {
+        props: &[("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/oak_pressure_plate", x: 0, y: 0 }, GenModelRef { model: "block/oak_pressure_plate_down", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // oak_pressure_plate
+    None, // oak_sapling
+    Some(GenStateTable {
+        props: &[("AND", &["{'facing': 'east'}", "{'facing': 'north'}", "{'facing': 'south'}", "{'facing': 'west'}", "{'powered': 'false'}", "{'powered': 'true'}", "{'side_chain': 'center'}", "{'side_chain': 'left'}", "{'side_chain': 'right'}", "{'side_chain': 'unconnected'}"]), ("facing", &["east", "north", "south", "west"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/oak_shelf", x: 0, y: 1 }, GenModelRef { model: "block/oak_shelf_unpowered", x: 0, y: 1 }, GenModelRef { model: "block/oak_shelf_unconnected", x: 0, y: 1 }, GenModelRef { model: "block/oak_shelf_left", x: 0, y: 1 }, GenModelRef { model: "block/oak_shelf_center", x: 0, y: 1 }, GenModelRef { model: "block/oak_shelf_right", x: 0, y: 1 }, GenModelRef { model: "block/oak_shelf_unpowered", x: 0, y: 0 }, GenModelRef { model: "block/oak_shelf_unconnected", x: 0, y: 0 }, GenModelRef { model: "block/oak_shelf_left", x: 0, y: 0 }, GenModelRef { model: "block/oak_shelf_center", x: 0, y: 0 }, GenModelRef { model: "block/oak_shelf_right", x: 0, y: 0 }, GenModelRef { model: "block/oak_shelf_unpowered", x: 0, y: 2 }, GenModelRef { model: "block/oak_shelf_unconnected", x: 0, y: 2 }, GenModelRef { model: "block/oak_shelf_left", x: 0, y: 2 }, GenModelRef { model: "block/oak_shelf_center", x: 0, y: 2 }, GenModelRef { model: "block/oak_shelf_right", x: 0, y: 2 }, GenModelRef { model: "block/oak_shelf_unpowered", x: 0, y: 3 }, GenModelRef { model: "block/oak_shelf_unconnected", x: 0, y: 3 }, GenModelRef { model: "block/oak_shelf_left", x: 0, y: 3 }, GenModelRef { model: "block/oak_shelf_center", x: 0, y: 3 }, GenModelRef { model: "block/oak_shelf_right", x: 0, y: 3 }, GenModelRef { model: "block/oak_shelf", x: 0, y: 0 }, GenModelRef { model: "block/oak_shelf", x: 0, y: 2 }, GenModelRef { model: "block/oak_shelf", x: 0, y: 3 }],
+        state_mask: &[63, 1985, 63489, 2031617, 67651, 2029501, 541201, 270601, 1082401, 135301, 2097214, 2099136, 2160640, 4128768, 2164802, 4126652, 2638352, 2367752, 3179552, 2232452, 4194366, 4196288, 4257792, 6225920, 4261954, 6223804, 4735504, 4464904, 5276704, 4329604, 8388670, 8390592, 8452096, 10420224, 8456258, 10418108, 8929808, 8659208, 9471008, 8523908],
+        state_count: 40,
+    }), // oak_shelf
+    None, // oak_sign
+    None, // oak_wall_hanging_sign
+    None, // oak_wall_sign
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/oak_wood", x: 1, y: 1 }, GenModelRef { model: "block/oak_wood", x: 0, y: 0 }, GenModelRef { model: "block/oak_wood", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // oak_wood
+    Some(GenStateTable {
+        props: &[("facing", &["down", "east", "north", "south", "up", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/observer", x: 1, y: 0 }, GenModelRef { model: "block/observer", x: 0, y: 1 }, GenModelRef { model: "block/observer", x: 0, y: 0 }, GenModelRef { model: "block/observer", x: 0, y: 2 }, GenModelRef { model: "block/observer", x: 3, y: 0 }, GenModelRef { model: "block/observer", x: 0, y: 3 }, GenModelRef { model: "block/observer_on", x: 1, y: 0 }, GenModelRef { model: "block/observer_on", x: 0, y: 1 }, GenModelRef { model: "block/observer_on", x: 0, y: 0 }, GenModelRef { model: "block/observer_on", x: 0, y: 2 }, GenModelRef { model: "block/observer_on", x: 3, y: 0 }, GenModelRef { model: "block/observer_on", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // observer
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/ochre_froglight_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/ochre_froglight", x: 0, y: 0 }, GenModelRef { model: "block/ochre_froglight_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // ochre_froglight
+    None, // open_eyeblossom
+    None, // orange_banner
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("occupied", &["false", "true"]), ("part", &["foot", "head"])],
+        models: &[],
+        state_model: &[u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // orange_bed
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/orange_candle_cake", x: 0, y: 0 }, GenModelRef { model: "block/orange_candle_cake_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // orange_candle_cake
+    None, // orange_carpet
+    None, // orange_concrete
+    None, // orange_concrete_powder
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/orange_glazed_terracotta", x: 0, y: 3 }, GenModelRef { model: "block/orange_glazed_terracotta", x: 0, y: 2 }, GenModelRef { model: "block/orange_glazed_terracotta", x: 0, y: 0 }, GenModelRef { model: "block/orange_glazed_terracotta", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // orange_glazed_terracotta
+    None, // orange_shulker_box
+    None, // orange_stained_glass
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/orange_stained_glass_pane_post", x: 0, y: 0 }, GenModelRef { model: "block/orange_stained_glass_pane_noside", x: 0, y: 0 }, GenModelRef { model: "block/orange_stained_glass_pane_noside_alt", x: 0, y: 0 }, GenModelRef { model: "block/orange_stained_glass_pane_noside_alt", x: 0, y: 1 }, GenModelRef { model: "block/orange_stained_glass_pane_noside", x: 0, y: 3 }, GenModelRef { model: "block/orange_stained_glass_pane_side", x: 0, y: 1 }, GenModelRef { model: "block/orange_stained_glass_pane_side", x: 0, y: 0 }, GenModelRef { model: "block/orange_stained_glass_pane_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/orange_stained_glass_pane_side_alt", x: 0, y: 1 }],
+        state_mask: &[31, 59, 93, 121, 151, 179, 213, 241, 271, 299, 333, 361, 391, 419, 453, 481],
+        state_count: 16,
+    }), // orange_stained_glass_pane
+    None, // orange_tulip
+    None, // orange_wall_banner
+    None, // orange_wool
+    None, // oxeye_daisy
+    None, // oxidized_chiseled_copper
+    None, // oxidized_copper
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/oxidized_copper_bars_post_ends", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bars_post", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bars_cap", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_bars_side", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_bars_cap", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bars_side", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bars_cap_alt", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bars_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bars_cap_alt", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_bars_side_alt", x: 0, y: 1 }],
+        state_mask: &[3, 13, 49, 41, 193, 137, 161, 169, 769, 521, 545, 553, 641, 649, 673, 681],
+        state_count: 16,
+    }), // oxidized_copper_bars
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/oxidized_copper_bulb", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bulb_lit", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bulb_powered", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bulb_lit_powered", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // oxidized_copper_bulb
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/oxidized_copper_chain", x: 1, y: 1 }, GenModelRef { model: "block/oxidized_copper_chain", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_chain", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // oxidized_copper_chain
+    None, // oxidized_copper_chest
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"]), ("hinge", &["left", "right"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/oxidized_copper_door_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_door_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_copper_door_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_door_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_door_top_left", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_door_top_left", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_copper_door_top_left", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_door_top_left", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_door_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_door_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_copper_door_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_door_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_door_top_right", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_door_top_right", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_copper_door_top_right", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_door_top_right", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_door_bottom_left_open", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_door_bottom_left_open", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_door_bottom_left_open", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_door_bottom_left_open", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_copper_door_top_left_open", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_door_top_left_open", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_door_top_left_open", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_door_top_left_open", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_copper_door_bottom_right_open", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_copper_door_bottom_right_open", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_door_bottom_right_open", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_door_bottom_right_open", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_door_top_right_open", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_copper_door_top_right_open", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_door_top_right_open", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_door_top_right_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // oxidized_copper_door
+    None, // oxidized_copper_golem_statue
+    None, // oxidized_copper_grate
+    Some(GenStateTable {
+        props: &[("hanging", &["false", "true"])],
+        models: &[GenModelRef { model: "block/oxidized_copper_lantern", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_lantern_hanging", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // oxidized_copper_lantern
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/oxidized_copper_trapdoor_bottom", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_trapdoor_top", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_trapdoor_open", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_trapdoor_open", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_trapdoor_open", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_trapdoor_open", x: 0, y: 3 }],
+        state_model: &[0, 0, 0, 0, 1, 1, 1, 1, 2, 3, 4, 5, 2, 3, 4, 5],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // oxidized_copper_trapdoor
+    None, // oxidized_cut_copper
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/oxidized_cut_copper_slab", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_cut_copper", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_cut_copper_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // oxidized_cut_copper_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/oxidized_cut_copper_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/oxidized_cut_copper_stairs", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_cut_copper_stairs", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_cut_copper_stairs", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_cut_copper_stairs", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_cut_copper_stairs", x: 2, y: 0 }, GenModelRef { model: "block/oxidized_cut_copper_stairs", x: 2, y: 3 }, GenModelRef { model: "block/oxidized_cut_copper_stairs", x: 2, y: 1 }, GenModelRef { model: "block/oxidized_cut_copper_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // oxidized_cut_copper_stairs
+    Some(GenStateTable {
+        props: &[("facing", &["down", "east", "north", "south", "up", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/oxidized_lightning_rod", x: 2, y: 0 }, GenModelRef { model: "block/oxidized_lightning_rod", x: 1, y: 1 }, GenModelRef { model: "block/oxidized_lightning_rod", x: 1, y: 0 }, GenModelRef { model: "block/oxidized_lightning_rod", x: 1, y: 2 }, GenModelRef { model: "block/oxidized_lightning_rod", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_lightning_rod", x: 1, y: 3 }, GenModelRef { model: "block/lightning_rod_on", x: 2, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 1 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 2 }, GenModelRef { model: "block/lightning_rod_on", x: 0, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // oxidized_lightning_rod
+    None, // packed_mud
+    Some(GenStateTable {
+        props: &[("tip", &["false", "true"])],
+        models: &[GenModelRef { model: "block/pale_hanging_moss", x: 0, y: 0 }, GenModelRef { model: "block/pale_hanging_moss_tip", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // pale_hanging_moss
+    None, // pale_moss_block
+    Some(GenStateTable {
+        props: &[("bottom", &["false", "true"]), ("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/pale_moss_carpet_side_small", x: 0, y: 0 }, GenModelRef { model: "block/pale_moss_carpet_side_small", x: 0, y: 1 }, GenModelRef { model: "block/pale_moss_carpet_side_small", x: 0, y: 2 }, GenModelRef { model: "block/pale_moss_carpet_side_small", x: 0, y: 3 }, GenModelRef { model: "block/pale_moss_carpet", x: 0, y: 0 }, GenModelRef { model: "block/pale_moss_carpet_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/pale_moss_carpet_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/pale_moss_carpet_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/pale_moss_carpet_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 31, 13, 29, 45, 61, 14, 30, 12, 28, 44, 60, 78, 94, 76, 92, 108, 124, 11, 27, 9, 25, 41, 57, 10, 26, 8, 24, 40, 56, 74, 90, 72, 88, 104, 120, 139, 155, 137, 153, 169, 185, 138, 154, 136, 152, 168, 184, 202, 218, 200, 216, 232, 248, 7, 23, 5, 21, 37, 53, 6, 22, 4, 20, 36, 52, 70, 86, 68, 84, 100, 116, 3, 19, 1, 17, 33, 49, 2, 18, 496, 16, 32, 48, 66, 82, 64, 80, 96, 112, 131, 147, 129, 145, 161, 177, 130, 146, 128, 144, 160, 176, 194, 210, 192, 208, 224, 240, 263, 279, 261, 277, 293, 309, 262, 278, 260, 276, 292, 308, 326, 342, 324, 340, 356, 372, 259, 275, 257, 273, 289, 305, 258, 274, 256, 272, 288, 304, 322, 338, 320, 336, 352, 368, 387, 403, 385, 401, 417, 433, 386, 402, 384, 400, 416, 432, 450, 466, 448, 464, 480, 496],
+        state_count: 162,
+    }), // pale_moss_carpet
+    Some(GenStateTable {
+        props: &[("face", &["ceiling", "floor", "wall"]), ("facing", &["east", "north", "south", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/pale_oak_button", x: 2, y: 3 }, GenModelRef { model: "block/pale_oak_button", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_button", x: 1, y: 1 }, GenModelRef { model: "block/pale_oak_button", x: 2, y: 2 }, GenModelRef { model: "block/pale_oak_button", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_button", x: 1, y: 0 }, GenModelRef { model: "block/pale_oak_button", x: 2, y: 0 }, GenModelRef { model: "block/pale_oak_button", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_button", x: 1, y: 2 }, GenModelRef { model: "block/pale_oak_button", x: 2, y: 1 }, GenModelRef { model: "block/pale_oak_button", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_button", x: 1, y: 3 }, GenModelRef { model: "block/pale_oak_button_pressed", x: 2, y: 3 }, GenModelRef { model: "block/pale_oak_button_pressed", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_button_pressed", x: 1, y: 1 }, GenModelRef { model: "block/pale_oak_button_pressed", x: 2, y: 2 }, GenModelRef { model: "block/pale_oak_button_pressed", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_button_pressed", x: 1, y: 0 }, GenModelRef { model: "block/pale_oak_button_pressed", x: 2, y: 0 }, GenModelRef { model: "block/pale_oak_button_pressed", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_button_pressed", x: 1, y: 2 }, GenModelRef { model: "block/pale_oak_button_pressed", x: 2, y: 1 }, GenModelRef { model: "block/pale_oak_button_pressed", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_button_pressed", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 24,
+    }), // pale_oak_button
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"]), ("hinge", &["left", "right"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/pale_oak_door_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_door_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_door_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_door_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_door_top_left", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_door_top_left", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_door_top_left", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_door_top_left", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_door_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_door_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_door_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_door_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_door_top_right", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_door_top_right", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_door_top_right", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_door_top_right", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_door_bottom_left_open", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_door_bottom_left_open", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_door_bottom_left_open", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_door_bottom_left_open", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_door_top_left_open", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_door_top_left_open", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_door_top_left_open", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_door_top_left_open", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_door_bottom_right_open", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_door_bottom_right_open", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_door_bottom_right_open", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_door_bottom_right_open", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_door_top_right_open", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_door_top_right_open", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_door_top_right_open", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_door_top_right_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // pale_oak_door
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/pale_oak_fence_post", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_fence_side", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_fence_side", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_fence_side", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_fence_side", x: 0, y: 3 }],
+        state_mask: &[1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31],
+        state_count: 16,
+    }), // pale_oak_fence
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("in_wall", &["false", "true"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/pale_oak_fence_gate", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_fence_gate", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_fence_gate", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_fence_gate", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_fence_gate_wall", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_fence_gate_wall", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_fence_gate_wall", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_fence_gate_wall", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_fence_gate_open", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_fence_gate_open", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_fence_gate_open", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_fence_gate_open", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_fence_gate_wall_open", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_fence_gate_wall_open", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_fence_gate_wall_open", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_fence_gate_wall_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // pale_oak_fence_gate
+    None, // pale_oak_hanging_sign
+    None, // pale_oak_leaves
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/pale_oak_log_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/pale_oak_log", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_log_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // pale_oak_log
+    None, // pale_oak_planks
+    Some(GenStateTable {
+        props: &[("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/pale_oak_pressure_plate", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_pressure_plate_down", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // pale_oak_pressure_plate
+    None, // pale_oak_sapling
+    Some(GenStateTable {
+        props: &[("AND", &["{'facing': 'east'}", "{'facing': 'north'}", "{'facing': 'south'}", "{'facing': 'west'}", "{'powered': 'false'}", "{'powered': 'true'}", "{'side_chain': 'center'}", "{'side_chain': 'left'}", "{'side_chain': 'right'}", "{'side_chain': 'unconnected'}"]), ("facing", &["east", "north", "south", "west"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/pale_oak_shelf", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_shelf_unpowered", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_shelf_unconnected", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_shelf_left", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_shelf_center", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_shelf_right", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_shelf_unpowered", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_shelf_unconnected", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_shelf_left", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_shelf_center", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_shelf_right", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_shelf_unpowered", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_shelf_unconnected", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_shelf_left", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_shelf_center", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_shelf_right", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_shelf_unpowered", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_shelf_unconnected", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_shelf_left", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_shelf_center", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_shelf_right", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_shelf", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_shelf", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_shelf", x: 0, y: 3 }],
+        state_mask: &[63, 1985, 63489, 2031617, 67651, 2029501, 541201, 270601, 1082401, 135301, 2097214, 2099136, 2160640, 4128768, 2164802, 4126652, 2638352, 2367752, 3179552, 2232452, 4194366, 4196288, 4257792, 6225920, 4261954, 6223804, 4735504, 4464904, 5276704, 4329604, 8388670, 8390592, 8452096, 10420224, 8456258, 10418108, 8929808, 8659208, 9471008, 8523908],
+        state_count: 40,
+    }), // pale_oak_shelf
+    None, // pale_oak_sign
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/pale_oak_slab", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_planks", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // pale_oak_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/pale_oak_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/pale_oak_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/pale_oak_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/pale_oak_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/pale_oak_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/pale_oak_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/pale_oak_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/pale_oak_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/pale_oak_stairs", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_stairs", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_stairs", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_stairs", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_stairs", x: 2, y: 0 }, GenModelRef { model: "block/pale_oak_stairs", x: 2, y: 3 }, GenModelRef { model: "block/pale_oak_stairs", x: 2, y: 1 }, GenModelRef { model: "block/pale_oak_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // pale_oak_stairs
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/pale_oak_trapdoor_bottom", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_trapdoor_bottom", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_trapdoor_bottom", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_trapdoor_bottom", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_trapdoor_top", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_trapdoor_top", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_trapdoor_top", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_trapdoor_top", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_trapdoor_open", x: 0, y: 1 }, GenModelRef { model: "block/pale_oak_trapdoor_open", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_trapdoor_open", x: 0, y: 2 }, GenModelRef { model: "block/pale_oak_trapdoor_open", x: 0, y: 3 }, GenModelRef { model: "block/pale_oak_trapdoor_open", x: 2, y: 3 }, GenModelRef { model: "block/pale_oak_trapdoor_open", x: 2, y: 2 }, GenModelRef { model: "block/pale_oak_trapdoor_open", x: 2, y: 0 }, GenModelRef { model: "block/pale_oak_trapdoor_open", x: 2, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // pale_oak_trapdoor
+    None, // pale_oak_wall_hanging_sign
+    None, // pale_oak_wall_sign
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/pale_oak_wood", x: 1, y: 1 }, GenModelRef { model: "block/pale_oak_wood", x: 0, y: 0 }, GenModelRef { model: "block/pale_oak_wood", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // pale_oak_wood
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/pearlescent_froglight_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/pearlescent_froglight", x: 0, y: 0 }, GenModelRef { model: "block/pearlescent_froglight_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // pearlescent_froglight
+    Some(GenStateTable {
+        props: &[("half", &["lower", "upper"])],
+        models: &[GenModelRef { model: "block/peony_bottom", x: 0, y: 0 }, GenModelRef { model: "block/peony_top", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // peony
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/petrified_oak_slab", x: 0, y: 0 }, GenModelRef { model: "block/oak_planks", x: 0, y: 0 }, GenModelRef { model: "block/petrified_oak_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // petrified_oak_slab
+    None, // piglin_head
+    None, // piglin_wall_head
+    None, // pink_banner
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("occupied", &["false", "true"]), ("part", &["foot", "head"])],
+        models: &[],
+        state_model: &[u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // pink_bed
+    Some(GenStateTable {
+        props: &[("candles", &["1", "2", "3", "4"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/pink_candle_one_candle", x: 0, y: 0 }, GenModelRef { model: "block/pink_candle_two_candles", x: 0, y: 0 }, GenModelRef { model: "block/pink_candle_three_candles", x: 0, y: 0 }, GenModelRef { model: "block/pink_candle_four_candles", x: 0, y: 0 }, GenModelRef { model: "block/pink_candle_one_candle_lit", x: 0, y: 0 }, GenModelRef { model: "block/pink_candle_two_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/pink_candle_three_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/pink_candle_four_candles_lit", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // pink_candle
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/pink_candle_cake", x: 0, y: 0 }, GenModelRef { model: "block/pink_candle_cake_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // pink_candle_cake
+    None, // pink_carpet
+    None, // pink_concrete
+    None, // pink_concrete_powder
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/pink_glazed_terracotta", x: 0, y: 3 }, GenModelRef { model: "block/pink_glazed_terracotta", x: 0, y: 2 }, GenModelRef { model: "block/pink_glazed_terracotta", x: 0, y: 0 }, GenModelRef { model: "block/pink_glazed_terracotta", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // pink_glazed_terracotta
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("flower_amount", &["2", "3", "4"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/pink_petals_1", x: 0, y: 1 }, GenModelRef { model: "block/pink_petals_2", x: 0, y: 1 }, GenModelRef { model: "block/pink_petals_1", x: 0, y: 0 }, GenModelRef { model: "block/pink_petals_2", x: 0, y: 0 }, GenModelRef { model: "block/pink_petals_1", x: 0, y: 2 }, GenModelRef { model: "block/pink_petals_2", x: 0, y: 2 }, GenModelRef { model: "block/pink_petals_1", x: 0, y: 3 }, GenModelRef { model: "block/pink_petals_2", x: 0, y: 3 }, GenModelRef { model: "block/pink_petals_3", x: 0, y: 1 }, GenModelRef { model: "block/pink_petals_3", x: 0, y: 0 }, GenModelRef { model: "block/pink_petals_3", x: 0, y: 2 }, GenModelRef { model: "block/pink_petals_3", x: 0, y: 3 }, GenModelRef { model: "block/pink_petals_4", x: 0, y: 1 }, GenModelRef { model: "block/pink_petals_4", x: 0, y: 0 }, GenModelRef { model: "block/pink_petals_4", x: 0, y: 2 }, GenModelRef { model: "block/pink_petals_4", x: 0, y: 3 }],
+        state_mask: &[3, 12, 48, 192, 259, 524, 1072, 2240, 4355, 8716, 17456, 35008],
+        state_count: 12,
+    }), // pink_petals
+    None, // pink_shulker_box
+    None, // pink_stained_glass
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/pink_stained_glass_pane_post", x: 0, y: 0 }, GenModelRef { model: "block/pink_stained_glass_pane_noside", x: 0, y: 0 }, GenModelRef { model: "block/pink_stained_glass_pane_noside_alt", x: 0, y: 0 }, GenModelRef { model: "block/pink_stained_glass_pane_noside_alt", x: 0, y: 1 }, GenModelRef { model: "block/pink_stained_glass_pane_noside", x: 0, y: 3 }, GenModelRef { model: "block/pink_stained_glass_pane_side", x: 0, y: 1 }, GenModelRef { model: "block/pink_stained_glass_pane_side", x: 0, y: 0 }, GenModelRef { model: "block/pink_stained_glass_pane_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/pink_stained_glass_pane_side_alt", x: 0, y: 1 }],
+        state_mask: &[31, 59, 93, 121, 151, 179, 213, 241, 271, 299, 333, 361, 391, 419, 453, 481],
+        state_count: 16,
+    }), // pink_stained_glass_pane
+    None, // pink_terracotta
+    None, // pink_tulip
+    None, // pink_wall_banner
+    None, // pink_wool
+    Some(GenStateTable {
+        props: &[("age", &["0", "1", "2", "3", "4"]), ("half", &["lower", "upper"])],
+        models: &[GenModelRef { model: "block/pitcher_crop_bottom_stage_0", x: 0, y: 0 }, GenModelRef { model: "block/pitcher_crop_bottom_stage_1", x: 0, y: 0 }, GenModelRef { model: "block/pitcher_crop_bottom_stage_2", x: 0, y: 0 }, GenModelRef { model: "block/pitcher_crop_bottom_stage_3", x: 0, y: 0 }, GenModelRef { model: "block/pitcher_crop_bottom_stage_4", x: 0, y: 0 }, GenModelRef { model: "block/pitcher_crop_top_stage_0", x: 0, y: 0 }, GenModelRef { model: "block/pitcher_crop_top_stage_1", x: 0, y: 0 }, GenModelRef { model: "block/pitcher_crop_top_stage_2", x: 0, y: 0 }, GenModelRef { model: "block/pitcher_crop_top_stage_3", x: 0, y: 0 }, GenModelRef { model: "block/pitcher_crop_top_stage_4", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        parts: &[],
+        state_mask: &[],
+        state_count: 10,
+    }), // pitcher_crop
+    Some(GenStateTable {
+        props: &[("half", &["lower", "upper"])],
+        models: &[GenModelRef { model: "block/pitcher_plant_bottom", x: 0, y: 0 }, GenModelRef { model: "block/pitcher_plant_top", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // pitcher_plant
+    None, // player_head
+    None, // player_wall_head
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/polished_andesite_slab", x: 0, y: 0 }, GenModelRef { model: "block/polished_andesite", x: 0, y: 0 }, GenModelRef { model: "block/polished_andesite_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // polished_andesite_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/polished_andesite_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/polished_andesite_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/polished_andesite_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/polished_andesite_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/polished_andesite_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/polished_andesite_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/polished_andesite_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/polished_andesite_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/polished_andesite_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/polished_andesite_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/polished_andesite_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/polished_andesite_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/polished_andesite_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/polished_andesite_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/polished_andesite_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/polished_andesite_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/polished_andesite_stairs", x: 0, y: 0 }, GenModelRef { model: "block/polished_andesite_stairs", x: 0, y: 3 }, GenModelRef { model: "block/polished_andesite_stairs", x: 0, y: 1 }, GenModelRef { model: "block/polished_andesite_stairs", x: 0, y: 2 }, GenModelRef { model: "block/polished_andesite_stairs", x: 2, y: 0 }, GenModelRef { model: "block/polished_andesite_stairs", x: 2, y: 3 }, GenModelRef { model: "block/polished_andesite_stairs", x: 2, y: 1 }, GenModelRef { model: "block/polished_andesite_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // polished_andesite_stairs
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/polished_basalt", x: 1, y: 1 }, GenModelRef { model: "block/polished_basalt", x: 0, y: 0 }, GenModelRef { model: "block/polished_basalt", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // polished_basalt
+    None, // polished_blackstone
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/polished_blackstone_brick_slab", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_bricks", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_brick_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // polished_blackstone_brick_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/polished_blackstone_brick_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/polished_blackstone_brick_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/polished_blackstone_brick_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_brick_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/polished_blackstone_brick_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/polished_blackstone_brick_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/polished_blackstone_brick_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/polished_blackstone_brick_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/polished_blackstone_brick_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/polished_blackstone_brick_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/polished_blackstone_brick_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_brick_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/polished_blackstone_brick_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/polished_blackstone_brick_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/polished_blackstone_brick_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/polished_blackstone_brick_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/polished_blackstone_brick_stairs", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_brick_stairs", x: 0, y: 3 }, GenModelRef { model: "block/polished_blackstone_brick_stairs", x: 0, y: 1 }, GenModelRef { model: "block/polished_blackstone_brick_stairs", x: 0, y: 2 }, GenModelRef { model: "block/polished_blackstone_brick_stairs", x: 2, y: 0 }, GenModelRef { model: "block/polished_blackstone_brick_stairs", x: 2, y: 3 }, GenModelRef { model: "block/polished_blackstone_brick_stairs", x: 2, y: 1 }, GenModelRef { model: "block/polished_blackstone_brick_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // polished_blackstone_brick_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/polished_blackstone_brick_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_brick_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/polished_blackstone_brick_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/polished_blackstone_brick_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/polished_blackstone_brick_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/polished_blackstone_brick_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_brick_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/polished_blackstone_brick_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_brick_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // polished_blackstone_brick_wall
+    None, // polished_blackstone_bricks
+    Some(GenStateTable {
+        props: &[("face", &["ceiling", "floor", "wall"]), ("facing", &["east", "north", "south", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/polished_blackstone_button", x: 2, y: 3 }, GenModelRef { model: "block/polished_blackstone_button", x: 0, y: 1 }, GenModelRef { model: "block/polished_blackstone_button", x: 1, y: 1 }, GenModelRef { model: "block/polished_blackstone_button", x: 2, y: 2 }, GenModelRef { model: "block/polished_blackstone_button", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_button", x: 1, y: 0 }, GenModelRef { model: "block/polished_blackstone_button", x: 2, y: 0 }, GenModelRef { model: "block/polished_blackstone_button", x: 0, y: 2 }, GenModelRef { model: "block/polished_blackstone_button", x: 1, y: 2 }, GenModelRef { model: "block/polished_blackstone_button", x: 2, y: 1 }, GenModelRef { model: "block/polished_blackstone_button", x: 0, y: 3 }, GenModelRef { model: "block/polished_blackstone_button", x: 1, y: 3 }, GenModelRef { model: "block/polished_blackstone_button_pressed", x: 2, y: 3 }, GenModelRef { model: "block/polished_blackstone_button_pressed", x: 0, y: 1 }, GenModelRef { model: "block/polished_blackstone_button_pressed", x: 1, y: 1 }, GenModelRef { model: "block/polished_blackstone_button_pressed", x: 2, y: 2 }, GenModelRef { model: "block/polished_blackstone_button_pressed", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_button_pressed", x: 1, y: 0 }, GenModelRef { model: "block/polished_blackstone_button_pressed", x: 2, y: 0 }, GenModelRef { model: "block/polished_blackstone_button_pressed", x: 0, y: 2 }, GenModelRef { model: "block/polished_blackstone_button_pressed", x: 1, y: 2 }, GenModelRef { model: "block/polished_blackstone_button_pressed", x: 2, y: 1 }, GenModelRef { model: "block/polished_blackstone_button_pressed", x: 0, y: 3 }, GenModelRef { model: "block/polished_blackstone_button_pressed", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 24,
+    }), // polished_blackstone_button
+    Some(GenStateTable {
+        props: &[("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/polished_blackstone_pressure_plate", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_pressure_plate_down", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // polished_blackstone_pressure_plate
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/polished_blackstone_slab", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // polished_blackstone_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/polished_blackstone_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/polished_blackstone_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/polished_blackstone_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/polished_blackstone_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/polished_blackstone_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/polished_blackstone_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/polished_blackstone_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/polished_blackstone_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/polished_blackstone_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/polished_blackstone_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/polished_blackstone_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/polished_blackstone_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/polished_blackstone_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/polished_blackstone_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/polished_blackstone_stairs", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_stairs", x: 0, y: 3 }, GenModelRef { model: "block/polished_blackstone_stairs", x: 0, y: 1 }, GenModelRef { model: "block/polished_blackstone_stairs", x: 0, y: 2 }, GenModelRef { model: "block/polished_blackstone_stairs", x: 2, y: 0 }, GenModelRef { model: "block/polished_blackstone_stairs", x: 2, y: 3 }, GenModelRef { model: "block/polished_blackstone_stairs", x: 2, y: 1 }, GenModelRef { model: "block/polished_blackstone_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // polished_blackstone_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/polished_blackstone_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/polished_blackstone_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/polished_blackstone_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/polished_blackstone_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/polished_blackstone_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/polished_blackstone_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/polished_blackstone_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // polished_blackstone_wall
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/polished_deepslate_slab", x: 0, y: 0 }, GenModelRef { model: "block/polished_deepslate", x: 0, y: 0 }, GenModelRef { model: "block/polished_deepslate_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // polished_deepslate_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/polished_deepslate_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/polished_deepslate_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/polished_deepslate_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/polished_deepslate_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/polished_deepslate_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/polished_deepslate_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/polished_deepslate_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/polished_deepslate_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/polished_deepslate_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/polished_deepslate_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/polished_deepslate_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/polished_deepslate_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/polished_deepslate_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/polished_deepslate_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/polished_deepslate_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/polished_deepslate_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/polished_deepslate_stairs", x: 0, y: 0 }, GenModelRef { model: "block/polished_deepslate_stairs", x: 0, y: 3 }, GenModelRef { model: "block/polished_deepslate_stairs", x: 0, y: 1 }, GenModelRef { model: "block/polished_deepslate_stairs", x: 0, y: 2 }, GenModelRef { model: "block/polished_deepslate_stairs", x: 2, y: 0 }, GenModelRef { model: "block/polished_deepslate_stairs", x: 2, y: 3 }, GenModelRef { model: "block/polished_deepslate_stairs", x: 2, y: 1 }, GenModelRef { model: "block/polished_deepslate_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // polished_deepslate_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/polished_deepslate_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/polished_deepslate_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/polished_deepslate_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/polished_deepslate_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/polished_deepslate_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/polished_deepslate_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/polished_deepslate_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/polished_deepslate_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/polished_deepslate_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // polished_deepslate_wall
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/polished_diorite_slab", x: 0, y: 0 }, GenModelRef { model: "block/polished_diorite", x: 0, y: 0 }, GenModelRef { model: "block/polished_diorite_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // polished_diorite_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/polished_diorite_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/polished_diorite_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/polished_diorite_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/polished_diorite_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/polished_diorite_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/polished_diorite_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/polished_diorite_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/polished_diorite_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/polished_diorite_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/polished_diorite_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/polished_diorite_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/polished_diorite_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/polished_diorite_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/polished_diorite_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/polished_diorite_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/polished_diorite_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/polished_diorite_stairs", x: 0, y: 0 }, GenModelRef { model: "block/polished_diorite_stairs", x: 0, y: 3 }, GenModelRef { model: "block/polished_diorite_stairs", x: 0, y: 1 }, GenModelRef { model: "block/polished_diorite_stairs", x: 0, y: 2 }, GenModelRef { model: "block/polished_diorite_stairs", x: 2, y: 0 }, GenModelRef { model: "block/polished_diorite_stairs", x: 2, y: 3 }, GenModelRef { model: "block/polished_diorite_stairs", x: 2, y: 1 }, GenModelRef { model: "block/polished_diorite_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // polished_diorite_stairs
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/polished_granite_slab", x: 0, y: 0 }, GenModelRef { model: "block/polished_granite", x: 0, y: 0 }, GenModelRef { model: "block/polished_granite_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // polished_granite_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/polished_granite_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/polished_granite_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/polished_granite_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/polished_granite_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/polished_granite_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/polished_granite_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/polished_granite_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/polished_granite_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/polished_granite_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/polished_granite_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/polished_granite_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/polished_granite_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/polished_granite_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/polished_granite_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/polished_granite_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/polished_granite_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/polished_granite_stairs", x: 0, y: 0 }, GenModelRef { model: "block/polished_granite_stairs", x: 0, y: 3 }, GenModelRef { model: "block/polished_granite_stairs", x: 0, y: 1 }, GenModelRef { model: "block/polished_granite_stairs", x: 0, y: 2 }, GenModelRef { model: "block/polished_granite_stairs", x: 2, y: 0 }, GenModelRef { model: "block/polished_granite_stairs", x: 2, y: 3 }, GenModelRef { model: "block/polished_granite_stairs", x: 2, y: 1 }, GenModelRef { model: "block/polished_granite_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // polished_granite_stairs
+    None, // polished_tuff
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/polished_tuff_slab", x: 0, y: 0 }, GenModelRef { model: "block/polished_tuff", x: 0, y: 0 }, GenModelRef { model: "block/polished_tuff_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // polished_tuff_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/polished_tuff_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/polished_tuff_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/polished_tuff_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/polished_tuff_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/polished_tuff_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/polished_tuff_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/polished_tuff_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/polished_tuff_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/polished_tuff_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/polished_tuff_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/polished_tuff_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/polished_tuff_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/polished_tuff_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/polished_tuff_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/polished_tuff_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/polished_tuff_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/polished_tuff_stairs", x: 0, y: 0 }, GenModelRef { model: "block/polished_tuff_stairs", x: 0, y: 3 }, GenModelRef { model: "block/polished_tuff_stairs", x: 0, y: 1 }, GenModelRef { model: "block/polished_tuff_stairs", x: 0, y: 2 }, GenModelRef { model: "block/polished_tuff_stairs", x: 2, y: 0 }, GenModelRef { model: "block/polished_tuff_stairs", x: 2, y: 3 }, GenModelRef { model: "block/polished_tuff_stairs", x: 2, y: 1 }, GenModelRef { model: "block/polished_tuff_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // polished_tuff_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/polished_tuff_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/polished_tuff_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/polished_tuff_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/polished_tuff_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/polished_tuff_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/polished_tuff_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/polished_tuff_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/polished_tuff_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/polished_tuff_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // polished_tuff_wall
+    None, // poppy
+    Some(GenStateTable {
+        props: &[("age", &["0", "1", "2", "3", "4", "5", "6", "7"])],
+        models: &[GenModelRef { model: "block/potatoes_stage0", x: 0, y: 0 }, GenModelRef { model: "block/potatoes_stage1", x: 0, y: 0 }, GenModelRef { model: "block/potatoes_stage2", x: 0, y: 0 }, GenModelRef { model: "block/potatoes_stage3", x: 0, y: 0 }],
+        state_model: &[0, 0, 1, 1, 2, 2, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // potatoes
+    None, // potted_acacia_sapling
+    None, // potted_allium
+    None, // potted_azalea_bush
+    None, // potted_azure_bluet
+    None, // potted_bamboo
+    None, // potted_birch_sapling
+    None, // potted_blue_orchid
+    None, // potted_brown_mushroom
+    None, // potted_cactus
+    None, // potted_cherry_sapling
+    None, // potted_closed_eyeblossom
+    None, // potted_cornflower
+    None, // potted_crimson_fungus
+    None, // potted_crimson_roots
+    None, // potted_dandelion
+    None, // potted_dark_oak_sapling
+    None, // potted_dead_bush
+    None, // potted_fern
+    None, // potted_flowering_azalea_bush
+    None, // potted_jungle_sapling
+    None, // potted_lily_of_the_valley
+    None, // potted_mangrove_propagule
+    None, // potted_oak_sapling
+    None, // potted_open_eyeblossom
+    None, // potted_orange_tulip
+    None, // potted_oxeye_daisy
+    None, // potted_pale_oak_sapling
+    None, // potted_pink_tulip
+    None, // potted_poppy
+    None, // potted_red_mushroom
+    None, // potted_red_tulip
+    None, // potted_spruce_sapling
+    None, // potted_torchflower
+    None, // potted_warped_fungus
+    None, // potted_warped_roots
+    None, // potted_white_tulip
+    None, // potted_wither_rose
+    Some(GenStateTable {
+        props: &[("level", &["1", "2", "3"])],
+        models: &[GenModelRef { model: "block/powder_snow_cauldron_level1", x: 0, y: 0 }, GenModelRef { model: "block/powder_snow_cauldron_level2", x: 0, y: 0 }, GenModelRef { model: "block/powder_snow_cauldron_full", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // powder_snow_cauldron
+    Some(GenStateTable {
+        props: &[("powered", &["false", "true"]), ("shape", &["ascending_east", "ascending_north", "ascending_south", "ascending_west", "east_west", "north_south"])],
+        models: &[GenModelRef { model: "block/powered_rail_raised_ne", x: 0, y: 1 }, GenModelRef { model: "block/powered_rail_on_raised_ne", x: 0, y: 1 }, GenModelRef { model: "block/powered_rail_raised_ne", x: 0, y: 0 }, GenModelRef { model: "block/powered_rail_on_raised_ne", x: 0, y: 0 }, GenModelRef { model: "block/powered_rail_raised_sw", x: 0, y: 0 }, GenModelRef { model: "block/powered_rail_on_raised_sw", x: 0, y: 0 }, GenModelRef { model: "block/powered_rail_raised_sw", x: 0, y: 1 }, GenModelRef { model: "block/powered_rail_on_raised_sw", x: 0, y: 1 }, GenModelRef { model: "block/powered_rail", x: 0, y: 1 }, GenModelRef { model: "block/powered_rail_on", x: 0, y: 1 }, GenModelRef { model: "block/powered_rail", x: 0, y: 0 }, GenModelRef { model: "block/powered_rail_on", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // powered_rail
+    None, // prismarine
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/prismarine_brick_slab", x: 0, y: 0 }, GenModelRef { model: "block/prismarine_bricks", x: 0, y: 0 }, GenModelRef { model: "block/prismarine_brick_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // prismarine_brick_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/prismarine_brick_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/prismarine_brick_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/prismarine_brick_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/prismarine_brick_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/prismarine_brick_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/prismarine_brick_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/prismarine_brick_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/prismarine_brick_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/prismarine_brick_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/prismarine_brick_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/prismarine_brick_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/prismarine_brick_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/prismarine_brick_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/prismarine_brick_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/prismarine_brick_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/prismarine_brick_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/prismarine_brick_stairs", x: 0, y: 0 }, GenModelRef { model: "block/prismarine_brick_stairs", x: 0, y: 3 }, GenModelRef { model: "block/prismarine_brick_stairs", x: 0, y: 1 }, GenModelRef { model: "block/prismarine_brick_stairs", x: 0, y: 2 }, GenModelRef { model: "block/prismarine_brick_stairs", x: 2, y: 0 }, GenModelRef { model: "block/prismarine_brick_stairs", x: 2, y: 3 }, GenModelRef { model: "block/prismarine_brick_stairs", x: 2, y: 1 }, GenModelRef { model: "block/prismarine_brick_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // prismarine_brick_stairs
+    None, // prismarine_bricks
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/prismarine_slab", x: 0, y: 0 }, GenModelRef { model: "block/prismarine", x: 0, y: 0 }, GenModelRef { model: "block/prismarine_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // prismarine_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/prismarine_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/prismarine_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/prismarine_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/prismarine_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/prismarine_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/prismarine_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/prismarine_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/prismarine_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/prismarine_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/prismarine_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/prismarine_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/prismarine_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/prismarine_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/prismarine_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/prismarine_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/prismarine_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/prismarine_stairs", x: 0, y: 0 }, GenModelRef { model: "block/prismarine_stairs", x: 0, y: 3 }, GenModelRef { model: "block/prismarine_stairs", x: 0, y: 1 }, GenModelRef { model: "block/prismarine_stairs", x: 0, y: 2 }, GenModelRef { model: "block/prismarine_stairs", x: 2, y: 0 }, GenModelRef { model: "block/prismarine_stairs", x: 2, y: 3 }, GenModelRef { model: "block/prismarine_stairs", x: 2, y: 1 }, GenModelRef { model: "block/prismarine_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // prismarine_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/prismarine_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/prismarine_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/prismarine_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/prismarine_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/prismarine_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/prismarine_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/prismarine_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/prismarine_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/prismarine_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // prismarine_wall
+    Some(GenStateTable {
+        props: &[("age", &["0", "1", "2", "3", "4", "5", "6", "7"])],
+        models: &[GenModelRef { model: "block/pumpkin_stem_stage0", x: 0, y: 0 }, GenModelRef { model: "block/pumpkin_stem_stage1", x: 0, y: 0 }, GenModelRef { model: "block/pumpkin_stem_stage2", x: 0, y: 0 }, GenModelRef { model: "block/pumpkin_stem_stage3", x: 0, y: 0 }, GenModelRef { model: "block/pumpkin_stem_stage4", x: 0, y: 0 }, GenModelRef { model: "block/pumpkin_stem_stage5", x: 0, y: 0 }, GenModelRef { model: "block/pumpkin_stem_stage6", x: 0, y: 0 }, GenModelRef { model: "block/pumpkin_stem_stage7", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // pumpkin_stem
+    None, // purple_banner
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("occupied", &["false", "true"]), ("part", &["foot", "head"])],
+        models: &[],
+        state_model: &[u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // purple_bed
+    Some(GenStateTable {
+        props: &[("candles", &["1", "2", "3", "4"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/purple_candle_one_candle", x: 0, y: 0 }, GenModelRef { model: "block/purple_candle_two_candles", x: 0, y: 0 }, GenModelRef { model: "block/purple_candle_three_candles", x: 0, y: 0 }, GenModelRef { model: "block/purple_candle_four_candles", x: 0, y: 0 }, GenModelRef { model: "block/purple_candle_one_candle_lit", x: 0, y: 0 }, GenModelRef { model: "block/purple_candle_two_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/purple_candle_three_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/purple_candle_four_candles_lit", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // purple_candle
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/purple_candle_cake", x: 0, y: 0 }, GenModelRef { model: "block/purple_candle_cake_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // purple_candle_cake
+    None, // purple_carpet
+    None, // purple_concrete
+    None, // purple_concrete_powder
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/purple_glazed_terracotta", x: 0, y: 3 }, GenModelRef { model: "block/purple_glazed_terracotta", x: 0, y: 2 }, GenModelRef { model: "block/purple_glazed_terracotta", x: 0, y: 0 }, GenModelRef { model: "block/purple_glazed_terracotta", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // purple_glazed_terracotta
+    None, // purple_shulker_box
+    None, // purple_stained_glass
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/purple_stained_glass_pane_post", x: 0, y: 0 }, GenModelRef { model: "block/purple_stained_glass_pane_noside", x: 0, y: 0 }, GenModelRef { model: "block/purple_stained_glass_pane_noside_alt", x: 0, y: 0 }, GenModelRef { model: "block/purple_stained_glass_pane_noside_alt", x: 0, y: 1 }, GenModelRef { model: "block/purple_stained_glass_pane_noside", x: 0, y: 3 }, GenModelRef { model: "block/purple_stained_glass_pane_side", x: 0, y: 1 }, GenModelRef { model: "block/purple_stained_glass_pane_side", x: 0, y: 0 }, GenModelRef { model: "block/purple_stained_glass_pane_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/purple_stained_glass_pane_side_alt", x: 0, y: 1 }],
+        state_mask: &[31, 59, 93, 121, 151, 179, 213, 241, 271, 299, 333, 361, 391, 419, 453, 481],
+        state_count: 16,
+    }), // purple_stained_glass_pane
+    None, // purple_terracotta
+    None, // purple_wall_banner
+    None, // purple_wool
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/purpur_pillar_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/purpur_pillar", x: 0, y: 0 }, GenModelRef { model: "block/purpur_pillar_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // purpur_pillar
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/purpur_slab", x: 0, y: 0 }, GenModelRef { model: "block/purpur_block", x: 0, y: 0 }, GenModelRef { model: "block/purpur_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // purpur_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/purpur_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/purpur_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/purpur_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/purpur_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/purpur_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/purpur_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/purpur_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/purpur_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/purpur_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/purpur_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/purpur_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/purpur_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/purpur_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/purpur_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/purpur_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/purpur_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/purpur_stairs", x: 0, y: 0 }, GenModelRef { model: "block/purpur_stairs", x: 0, y: 3 }, GenModelRef { model: "block/purpur_stairs", x: 0, y: 1 }, GenModelRef { model: "block/purpur_stairs", x: 0, y: 2 }, GenModelRef { model: "block/purpur_stairs", x: 2, y: 0 }, GenModelRef { model: "block/purpur_stairs", x: 2, y: 3 }, GenModelRef { model: "block/purpur_stairs", x: 2, y: 1 }, GenModelRef { model: "block/purpur_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // purpur_stairs
+    None, // quartz_bricks
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/quartz_pillar_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/quartz_pillar", x: 0, y: 0 }, GenModelRef { model: "block/quartz_pillar_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // quartz_pillar
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/quartz_slab", x: 0, y: 0 }, GenModelRef { model: "block/quartz_block", x: 0, y: 0 }, GenModelRef { model: "block/quartz_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // quartz_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/quartz_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/quartz_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/quartz_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/quartz_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/quartz_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/quartz_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/quartz_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/quartz_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/quartz_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/quartz_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/quartz_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/quartz_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/quartz_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/quartz_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/quartz_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/quartz_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/quartz_stairs", x: 0, y: 0 }, GenModelRef { model: "block/quartz_stairs", x: 0, y: 3 }, GenModelRef { model: "block/quartz_stairs", x: 0, y: 1 }, GenModelRef { model: "block/quartz_stairs", x: 0, y: 2 }, GenModelRef { model: "block/quartz_stairs", x: 2, y: 0 }, GenModelRef { model: "block/quartz_stairs", x: 2, y: 3 }, GenModelRef { model: "block/quartz_stairs", x: 2, y: 1 }, GenModelRef { model: "block/quartz_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // quartz_stairs
+    None, // raw_gold_block
+    None, // red_banner
+    Some(GenStateTable {
+        props: &[("candles", &["1", "2", "3", "4"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/red_candle_one_candle", x: 0, y: 0 }, GenModelRef { model: "block/red_candle_two_candles", x: 0, y: 0 }, GenModelRef { model: "block/red_candle_three_candles", x: 0, y: 0 }, GenModelRef { model: "block/red_candle_four_candles", x: 0, y: 0 }, GenModelRef { model: "block/red_candle_one_candle_lit", x: 0, y: 0 }, GenModelRef { model: "block/red_candle_two_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/red_candle_three_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/red_candle_four_candles_lit", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // red_candle
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/red_candle_cake", x: 0, y: 0 }, GenModelRef { model: "block/red_candle_cake_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // red_candle_cake
+    None, // red_carpet
+    None, // red_concrete
+    None, // red_concrete_powder
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/red_glazed_terracotta", x: 0, y: 3 }, GenModelRef { model: "block/red_glazed_terracotta", x: 0, y: 2 }, GenModelRef { model: "block/red_glazed_terracotta", x: 0, y: 0 }, GenModelRef { model: "block/red_glazed_terracotta", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // red_glazed_terracotta
+    None, // red_mushroom
+    Some(GenStateTable {
+        props: &[("down", &["false", "true"]), ("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("up", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/mushroom_block_inside", x: 0, y: 0 }, GenModelRef { model: "block/mushroom_block_inside", x: 0, y: 1 }, GenModelRef { model: "block/mushroom_block_inside", x: 0, y: 2 }, GenModelRef { model: "block/mushroom_block_inside", x: 0, y: 3 }, GenModelRef { model: "block/mushroom_block_inside", x: 3, y: 0 }, GenModelRef { model: "block/mushroom_block_inside", x: 1, y: 0 }, GenModelRef { model: "block/red_mushroom_block", x: 1, y: 0 }, GenModelRef { model: "block/red_mushroom_block", x: 0, y: 1 }, GenModelRef { model: "block/red_mushroom_block", x: 0, y: 0 }, GenModelRef { model: "block/red_mushroom_block", x: 0, y: 2 }, GenModelRef { model: "block/red_mushroom_block", x: 3, y: 0 }, GenModelRef { model: "block/red_mushroom_block", x: 0, y: 3 }],
+        state_mask: &[63, 95, 189, 221, 318, 350, 444, 476, 571, 603, 697, 729, 826, 858, 952, 984, 1071, 1103, 1197, 1229, 1326, 1358, 1452, 1484, 1579, 1611, 1705, 1737, 1834, 1866, 1960, 1992, 2103, 2135, 2229, 2261, 2358, 2390, 2484, 2516, 2611, 2643, 2737, 2769, 2866, 2898, 2992, 3024, 3111, 3143, 3237, 3269, 3366, 3398, 3492, 3524, 3619, 3651, 3745, 3777, 3874, 3906, 4000, 4032],
+        state_count: 64,
+    }), // red_mushroom_block
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/red_nether_brick_slab", x: 0, y: 0 }, GenModelRef { model: "block/red_nether_bricks", x: 0, y: 0 }, GenModelRef { model: "block/red_nether_brick_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // red_nether_brick_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/red_nether_brick_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/red_nether_brick_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/red_nether_brick_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/red_nether_brick_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/red_nether_brick_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/red_nether_brick_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/red_nether_brick_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/red_nether_brick_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/red_nether_brick_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/red_nether_brick_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/red_nether_brick_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/red_nether_brick_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/red_nether_brick_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/red_nether_brick_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/red_nether_brick_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/red_nether_brick_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/red_nether_brick_stairs", x: 0, y: 0 }, GenModelRef { model: "block/red_nether_brick_stairs", x: 0, y: 3 }, GenModelRef { model: "block/red_nether_brick_stairs", x: 0, y: 1 }, GenModelRef { model: "block/red_nether_brick_stairs", x: 0, y: 2 }, GenModelRef { model: "block/red_nether_brick_stairs", x: 2, y: 0 }, GenModelRef { model: "block/red_nether_brick_stairs", x: 2, y: 3 }, GenModelRef { model: "block/red_nether_brick_stairs", x: 2, y: 1 }, GenModelRef { model: "block/red_nether_brick_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // red_nether_brick_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/red_nether_brick_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/red_nether_brick_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/red_nether_brick_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/red_nether_brick_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/red_nether_brick_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/red_nether_brick_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/red_nether_brick_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/red_nether_brick_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/red_nether_brick_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // red_nether_brick_wall
+    None, // red_nether_bricks
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/red_sandstone_slab", x: 0, y: 0 }, GenModelRef { model: "block/red_sandstone", x: 0, y: 0 }, GenModelRef { model: "block/red_sandstone_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // red_sandstone_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/red_sandstone_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/red_sandstone_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/red_sandstone_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/red_sandstone_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/red_sandstone_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/red_sandstone_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/red_sandstone_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/red_sandstone_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/red_sandstone_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/red_sandstone_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/red_sandstone_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/red_sandstone_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/red_sandstone_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/red_sandstone_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/red_sandstone_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/red_sandstone_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/red_sandstone_stairs", x: 0, y: 0 }, GenModelRef { model: "block/red_sandstone_stairs", x: 0, y: 3 }, GenModelRef { model: "block/red_sandstone_stairs", x: 0, y: 1 }, GenModelRef { model: "block/red_sandstone_stairs", x: 0, y: 2 }, GenModelRef { model: "block/red_sandstone_stairs", x: 2, y: 0 }, GenModelRef { model: "block/red_sandstone_stairs", x: 2, y: 3 }, GenModelRef { model: "block/red_sandstone_stairs", x: 2, y: 1 }, GenModelRef { model: "block/red_sandstone_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // red_sandstone_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/red_sandstone_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/red_sandstone_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/red_sandstone_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/red_sandstone_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/red_sandstone_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/red_sandstone_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/red_sandstone_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/red_sandstone_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/red_sandstone_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // red_sandstone_wall
+    None, // red_shulker_box
+    None, // red_stained_glass
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/red_stained_glass_pane_post", x: 0, y: 0 }, GenModelRef { model: "block/red_stained_glass_pane_noside", x: 0, y: 0 }, GenModelRef { model: "block/red_stained_glass_pane_noside_alt", x: 0, y: 0 }, GenModelRef { model: "block/red_stained_glass_pane_noside_alt", x: 0, y: 1 }, GenModelRef { model: "block/red_stained_glass_pane_noside", x: 0, y: 3 }, GenModelRef { model: "block/red_stained_glass_pane_side", x: 0, y: 1 }, GenModelRef { model: "block/red_stained_glass_pane_side", x: 0, y: 0 }, GenModelRef { model: "block/red_stained_glass_pane_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/red_stained_glass_pane_side_alt", x: 0, y: 1 }],
+        state_mask: &[31, 59, 93, 121, 151, 179, 213, 241, 271, 299, 333, 361, 391, 419, 453, 481],
+        state_count: 16,
+    }), // red_stained_glass_pane
+    None, // red_tulip
+    None, // red_wall_banner
+    None, // redstone_block
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/redstone_wall_torch_off", x: 0, y: 0 }, GenModelRef { model: "block/redstone_wall_torch_off", x: 0, y: 3 }, GenModelRef { model: "block/redstone_wall_torch_off", x: 0, y: 1 }, GenModelRef { model: "block/redstone_wall_torch_off", x: 0, y: 2 }, GenModelRef { model: "block/redstone_wall_torch", x: 0, y: 0 }, GenModelRef { model: "block/redstone_wall_torch", x: 0, y: 3 }, GenModelRef { model: "block/redstone_wall_torch", x: 0, y: 1 }, GenModelRef { model: "block/redstone_wall_torch", x: 0, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // redstone_wall_torch
+    None, // reinforced_deepslate
+    Some(GenStateTable {
+        props: &[("conditional", &["false", "true"]), ("facing", &["down", "east", "north", "south", "up", "west"])],
+        models: &[GenModelRef { model: "block/repeating_command_block", x: 1, y: 0 }, GenModelRef { model: "block/repeating_command_block_conditional", x: 1, y: 0 }, GenModelRef { model: "block/repeating_command_block", x: 0, y: 1 }, GenModelRef { model: "block/repeating_command_block_conditional", x: 0, y: 1 }, GenModelRef { model: "block/repeating_command_block", x: 0, y: 0 }, GenModelRef { model: "block/repeating_command_block_conditional", x: 0, y: 0 }, GenModelRef { model: "block/repeating_command_block", x: 0, y: 2 }, GenModelRef { model: "block/repeating_command_block_conditional", x: 0, y: 2 }, GenModelRef { model: "block/repeating_command_block", x: 3, y: 0 }, GenModelRef { model: "block/repeating_command_block_conditional", x: 3, y: 0 }, GenModelRef { model: "block/repeating_command_block", x: 0, y: 3 }, GenModelRef { model: "block/repeating_command_block_conditional", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // repeating_command_block
+    None, // resin_block
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/resin_brick_slab", x: 0, y: 0 }, GenModelRef { model: "block/resin_bricks", x: 0, y: 0 }, GenModelRef { model: "block/resin_brick_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // resin_brick_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/resin_brick_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/resin_brick_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/resin_brick_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/resin_brick_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/resin_brick_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/resin_brick_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/resin_brick_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/resin_brick_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/resin_brick_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/resin_brick_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/resin_brick_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/resin_brick_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/resin_brick_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/resin_brick_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/resin_brick_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/resin_brick_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/resin_brick_stairs", x: 0, y: 0 }, GenModelRef { model: "block/resin_brick_stairs", x: 0, y: 3 }, GenModelRef { model: "block/resin_brick_stairs", x: 0, y: 1 }, GenModelRef { model: "block/resin_brick_stairs", x: 0, y: 2 }, GenModelRef { model: "block/resin_brick_stairs", x: 2, y: 0 }, GenModelRef { model: "block/resin_brick_stairs", x: 2, y: 3 }, GenModelRef { model: "block/resin_brick_stairs", x: 2, y: 1 }, GenModelRef { model: "block/resin_brick_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // resin_brick_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/resin_brick_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/resin_brick_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/resin_brick_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/resin_brick_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/resin_brick_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/resin_brick_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/resin_brick_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/resin_brick_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/resin_brick_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // resin_brick_wall
+    None, // resin_bricks
+    Some(GenStateTable {
+        props: &[("down", &["false", "true"]), ("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("up", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/resin_clump", x: 0, y: 0 }, GenModelRef { model: "block/resin_clump", x: 0, y: 1 }, GenModelRef { model: "block/resin_clump", x: 0, y: 2 }, GenModelRef { model: "block/resin_clump", x: 0, y: 3 }, GenModelRef { model: "block/resin_clump", x: 3, y: 0 }, GenModelRef { model: "block/resin_clump", x: 1, y: 0 }],
+        state_mask: &[63, 32, 2, 34, 1, 33, 3, 35, 4, 36, 6, 38, 5, 37, 7, 39, 16, 48, 18, 50, 17, 49, 19, 51, 20, 52, 22, 54, 21, 53, 23, 55, 8, 40, 10, 42, 9, 41, 11, 43, 12, 44, 14, 46, 13, 45, 15, 47, 24, 56, 26, 58, 25, 57, 27, 59, 28, 60, 30, 62, 29, 61, 31, 63],
+        state_count: 64,
+    }), // resin_clump
+    Some(GenStateTable {
+        props: &[("charges", &["0", "1", "2", "3", "4"])],
+        models: &[GenModelRef { model: "block/respawn_anchor_0", x: 0, y: 0 }, GenModelRef { model: "block/respawn_anchor_1", x: 0, y: 0 }, GenModelRef { model: "block/respawn_anchor_2", x: 0, y: 0 }, GenModelRef { model: "block/respawn_anchor_3", x: 0, y: 0 }, GenModelRef { model: "block/respawn_anchor_4", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4],
+        parts: &[],
+        state_mask: &[],
+        state_count: 5,
+    }), // respawn_anchor
+    None, // rooted_dirt
+    Some(GenStateTable {
+        props: &[("half", &["lower", "upper"])],
+        models: &[GenModelRef { model: "block/rose_bush_bottom", x: 0, y: 0 }, GenModelRef { model: "block/rose_bush_top", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // rose_bush
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/sandstone_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/sandstone_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/sandstone_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/sandstone_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/sandstone_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/sandstone_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/sandstone_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/sandstone_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/sandstone_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/sandstone_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/sandstone_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/sandstone_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/sandstone_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/sandstone_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/sandstone_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/sandstone_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/sandstone_stairs", x: 0, y: 0 }, GenModelRef { model: "block/sandstone_stairs", x: 0, y: 3 }, GenModelRef { model: "block/sandstone_stairs", x: 0, y: 1 }, GenModelRef { model: "block/sandstone_stairs", x: 0, y: 2 }, GenModelRef { model: "block/sandstone_stairs", x: 2, y: 0 }, GenModelRef { model: "block/sandstone_stairs", x: 2, y: 3 }, GenModelRef { model: "block/sandstone_stairs", x: 2, y: 1 }, GenModelRef { model: "block/sandstone_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // sandstone_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/sandstone_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/sandstone_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/sandstone_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/sandstone_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/sandstone_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/sandstone_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/sandstone_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/sandstone_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/sandstone_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // sandstone_wall
+    Some(GenStateTable {
+        props: &[("bottom", &["false", "true"])],
+        models: &[GenModelRef { model: "block/scaffolding_stable", x: 0, y: 0 }, GenModelRef { model: "block/scaffolding_unstable", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // scaffolding
+    Some(GenStateTable {
+        props: &[("bloom", &["false", "true"])],
+        models: &[GenModelRef { model: "block/sculk_catalyst", x: 0, y: 0 }, GenModelRef { model: "block/sculk_catalyst_bloom", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // sculk_catalyst
+    Some(GenStateTable {
+        props: &[("sculk_sensor_phase", &["active", "cooldown", "inactive"])],
+        models: &[GenModelRef { model: "block/sculk_sensor_active", x: 0, y: 0 }, GenModelRef { model: "block/sculk_sensor_inactive", x: 0, y: 0 }],
+        state_model: &[0, 0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // sculk_sensor
+    Some(GenStateTable {
+        props: &[("can_summon", &["false", "true"])],
+        models: &[GenModelRef { model: "block/sculk_shrieker", x: 0, y: 0 }, GenModelRef { model: "block/sculk_shrieker_can_summon", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // sculk_shrieker
+    Some(GenStateTable {
+        props: &[("down", &["false", "true"]), ("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("up", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/sculk_vein", x: 0, y: 0 }, GenModelRef { model: "block/sculk_vein", x: 0, y: 1 }, GenModelRef { model: "block/sculk_vein", x: 0, y: 2 }, GenModelRef { model: "block/sculk_vein", x: 0, y: 3 }, GenModelRef { model: "block/sculk_vein", x: 3, y: 0 }, GenModelRef { model: "block/sculk_vein", x: 1, y: 0 }],
+        state_mask: &[63, 32, 2, 34, 1, 33, 3, 35, 4, 36, 6, 38, 5, 37, 7, 39, 16, 48, 18, 50, 17, 49, 19, 51, 20, 52, 22, 54, 21, 53, 23, 55, 8, 40, 10, 42, 9, 41, 11, 43, 12, 44, 14, 46, 13, 45, 15, 47, 24, 56, 26, 58, 25, 57, 27, 59, 28, 60, 30, 62, 29, 61, 31, 63],
+        state_count: 64,
+    }), // sculk_vein
+    None, // sea_lantern
+    Some(GenStateTable {
+        props: &[("pickles", &["1", "2", "3", "4"]), ("waterlogged", &["false", "true"])],
+        models: &[GenModelRef { model: "block/dead_sea_pickle", x: 0, y: 0 }, GenModelRef { model: "block/two_dead_sea_pickles", x: 0, y: 0 }, GenModelRef { model: "block/three_dead_sea_pickles", x: 0, y: 0 }, GenModelRef { model: "block/four_dead_sea_pickles", x: 0, y: 0 }, GenModelRef { model: "block/sea_pickle", x: 0, y: 0 }, GenModelRef { model: "block/two_sea_pickles", x: 0, y: 0 }, GenModelRef { model: "block/three_sea_pickles", x: 0, y: 0 }, GenModelRef { model: "block/four_sea_pickles", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // sea_pickle
+    None, // seagrass
+    None, // short_dry_grass
+    None, // short_grass
+    None, // shroomlight
+    None, // shulker_box
+    None, // skeleton_skull
+    None, // skeleton_wall_skull
+    None, // slime_block
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"])],
+        models: &[GenModelRef { model: "block/small_dripleaf_bottom", x: 0, y: 1 }, GenModelRef { model: "block/small_dripleaf_bottom", x: 0, y: 0 }, GenModelRef { model: "block/small_dripleaf_bottom", x: 0, y: 2 }, GenModelRef { model: "block/small_dripleaf_bottom", x: 0, y: 3 }, GenModelRef { model: "block/small_dripleaf_top", x: 0, y: 1 }, GenModelRef { model: "block/small_dripleaf_top", x: 0, y: 0 }, GenModelRef { model: "block/small_dripleaf_top", x: 0, y: 2 }, GenModelRef { model: "block/small_dripleaf_top", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // small_dripleaf
+    None, // smithing_table
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/smoker", x: 0, y: 1 }, GenModelRef { model: "block/smoker", x: 0, y: 0 }, GenModelRef { model: "block/smoker", x: 0, y: 2 }, GenModelRef { model: "block/smoker", x: 0, y: 3 }, GenModelRef { model: "block/smoker_on", x: 0, y: 1 }, GenModelRef { model: "block/smoker_on", x: 0, y: 0 }, GenModelRef { model: "block/smoker_on", x: 0, y: 2 }, GenModelRef { model: "block/smoker_on", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // smoker
+    None, // smooth_quartz
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/smooth_quartz_slab", x: 0, y: 0 }, GenModelRef { model: "block/smooth_quartz", x: 0, y: 0 }, GenModelRef { model: "block/smooth_quartz_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // smooth_quartz_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/smooth_quartz_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/smooth_quartz_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/smooth_quartz_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/smooth_quartz_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/smooth_quartz_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/smooth_quartz_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/smooth_quartz_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/smooth_quartz_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/smooth_quartz_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/smooth_quartz_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/smooth_quartz_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/smooth_quartz_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/smooth_quartz_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/smooth_quartz_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/smooth_quartz_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/smooth_quartz_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/smooth_quartz_stairs", x: 0, y: 0 }, GenModelRef { model: "block/smooth_quartz_stairs", x: 0, y: 3 }, GenModelRef { model: "block/smooth_quartz_stairs", x: 0, y: 1 }, GenModelRef { model: "block/smooth_quartz_stairs", x: 0, y: 2 }, GenModelRef { model: "block/smooth_quartz_stairs", x: 2, y: 0 }, GenModelRef { model: "block/smooth_quartz_stairs", x: 2, y: 3 }, GenModelRef { model: "block/smooth_quartz_stairs", x: 2, y: 1 }, GenModelRef { model: "block/smooth_quartz_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // smooth_quartz_stairs
+    None, // smooth_red_sandstone
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/smooth_red_sandstone_slab", x: 0, y: 0 }, GenModelRef { model: "block/smooth_red_sandstone", x: 0, y: 0 }, GenModelRef { model: "block/smooth_red_sandstone_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // smooth_red_sandstone_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/smooth_red_sandstone_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/smooth_red_sandstone_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/smooth_red_sandstone_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/smooth_red_sandstone_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/smooth_red_sandstone_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/smooth_red_sandstone_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/smooth_red_sandstone_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/smooth_red_sandstone_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/smooth_red_sandstone_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/smooth_red_sandstone_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/smooth_red_sandstone_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/smooth_red_sandstone_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/smooth_red_sandstone_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/smooth_red_sandstone_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/smooth_red_sandstone_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/smooth_red_sandstone_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/smooth_red_sandstone_stairs", x: 0, y: 0 }, GenModelRef { model: "block/smooth_red_sandstone_stairs", x: 0, y: 3 }, GenModelRef { model: "block/smooth_red_sandstone_stairs", x: 0, y: 1 }, GenModelRef { model: "block/smooth_red_sandstone_stairs", x: 0, y: 2 }, GenModelRef { model: "block/smooth_red_sandstone_stairs", x: 2, y: 0 }, GenModelRef { model: "block/smooth_red_sandstone_stairs", x: 2, y: 3 }, GenModelRef { model: "block/smooth_red_sandstone_stairs", x: 2, y: 1 }, GenModelRef { model: "block/smooth_red_sandstone_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // smooth_red_sandstone_stairs
+    None, // smooth_sandstone
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/smooth_sandstone_slab", x: 0, y: 0 }, GenModelRef { model: "block/smooth_sandstone", x: 0, y: 0 }, GenModelRef { model: "block/smooth_sandstone_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // smooth_sandstone_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/smooth_sandstone_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/smooth_sandstone_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/smooth_sandstone_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/smooth_sandstone_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/smooth_sandstone_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/smooth_sandstone_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/smooth_sandstone_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/smooth_sandstone_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/smooth_sandstone_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/smooth_sandstone_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/smooth_sandstone_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/smooth_sandstone_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/smooth_sandstone_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/smooth_sandstone_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/smooth_sandstone_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/smooth_sandstone_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/smooth_sandstone_stairs", x: 0, y: 0 }, GenModelRef { model: "block/smooth_sandstone_stairs", x: 0, y: 3 }, GenModelRef { model: "block/smooth_sandstone_stairs", x: 0, y: 1 }, GenModelRef { model: "block/smooth_sandstone_stairs", x: 0, y: 2 }, GenModelRef { model: "block/smooth_sandstone_stairs", x: 2, y: 0 }, GenModelRef { model: "block/smooth_sandstone_stairs", x: 2, y: 3 }, GenModelRef { model: "block/smooth_sandstone_stairs", x: 2, y: 1 }, GenModelRef { model: "block/smooth_sandstone_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // smooth_sandstone_stairs
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/smooth_stone_slab", x: 0, y: 0 }, GenModelRef { model: "block/smooth_stone_slab_double", x: 0, y: 0 }, GenModelRef { model: "block/smooth_stone_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // smooth_stone_slab
+    Some(GenStateTable {
+        props: &[("hatch", &["0", "1", "2"])],
+        models: &[GenModelRef { model: "block/sniffer_egg_not_cracked", x: 0, y: 0 }, GenModelRef { model: "block/sniffer_egg_slightly_cracked", x: 0, y: 0 }, GenModelRef { model: "block/sniffer_egg_very_cracked", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // sniffer_egg
+    Some(GenStateTable {
+        props: &[("layers", &["1", "2", "3", "4", "5", "6", "7", "8"])],
+        models: &[GenModelRef { model: "block/snow_height2", x: 0, y: 0 }, GenModelRef { model: "block/snow_height4", x: 0, y: 0 }, GenModelRef { model: "block/snow_height6", x: 0, y: 0 }, GenModelRef { model: "block/snow_height8", x: 0, y: 0 }, GenModelRef { model: "block/snow_height10", x: 0, y: 0 }, GenModelRef { model: "block/snow_height12", x: 0, y: 0 }, GenModelRef { model: "block/snow_height14", x: 0, y: 0 }, GenModelRef { model: "block/snow_block", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // snow
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/campfire_off", x: 0, y: 3 }, GenModelRef { model: "block/campfire_off", x: 0, y: 2 }, GenModelRef { model: "block/campfire_off", x: 0, y: 0 }, GenModelRef { model: "block/campfire_off", x: 0, y: 1 }, GenModelRef { model: "block/soul_campfire", x: 0, y: 3 }, GenModelRef { model: "block/soul_campfire", x: 0, y: 2 }, GenModelRef { model: "block/soul_campfire", x: 0, y: 0 }, GenModelRef { model: "block/soul_campfire", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // soul_campfire
+    Some(GenStateTable {
+        props: &[],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/soul_fire_floor0", x: 0, y: 0 }, GenModelRef { model: "block/soul_fire_floor1", x: 0, y: 0 }, GenModelRef { model: "block/soul_fire_side0", x: 0, y: 0 }, GenModelRef { model: "block/soul_fire_side1", x: 0, y: 0 }, GenModelRef { model: "block/soul_fire_side_alt0", x: 0, y: 0 }, GenModelRef { model: "block/soul_fire_side_alt1", x: 0, y: 0 }, GenModelRef { model: "block/soul_fire_side0", x: 0, y: 1 }, GenModelRef { model: "block/soul_fire_side1", x: 0, y: 1 }, GenModelRef { model: "block/soul_fire_side_alt0", x: 0, y: 1 }, GenModelRef { model: "block/soul_fire_side_alt1", x: 0, y: 1 }, GenModelRef { model: "block/soul_fire_side0", x: 0, y: 2 }, GenModelRef { model: "block/soul_fire_side1", x: 0, y: 2 }, GenModelRef { model: "block/soul_fire_side_alt0", x: 0, y: 2 }, GenModelRef { model: "block/soul_fire_side_alt1", x: 0, y: 2 }, GenModelRef { model: "block/soul_fire_side0", x: 0, y: 3 }, GenModelRef { model: "block/soul_fire_side1", x: 0, y: 3 }, GenModelRef { model: "block/soul_fire_side_alt0", x: 0, y: 3 }, GenModelRef { model: "block/soul_fire_side_alt1", x: 0, y: 3 }],
+        state_mask: &[262143],
+        state_count: 1,
+    }), // soul_fire
+    Some(GenStateTable {
+        props: &[("hanging", &["false", "true"])],
+        models: &[GenModelRef { model: "block/soul_lantern", x: 0, y: 0 }, GenModelRef { model: "block/soul_lantern_hanging", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // soul_lantern
+    None, // soul_soil
+    None, // soul_torch
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/soul_wall_torch", x: 0, y: 0 }, GenModelRef { model: "block/soul_wall_torch", x: 0, y: 3 }, GenModelRef { model: "block/soul_wall_torch", x: 0, y: 1 }, GenModelRef { model: "block/soul_wall_torch", x: 0, y: 2 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // soul_wall_torch
+    None, // spawner
+    None, // sponge
+    None, // spore_blossom
+    Some(GenStateTable {
+        props: &[("face", &["ceiling", "floor", "wall"]), ("facing", &["east", "north", "south", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/spruce_button", x: 2, y: 3 }, GenModelRef { model: "block/spruce_button", x: 0, y: 1 }, GenModelRef { model: "block/spruce_button", x: 1, y: 1 }, GenModelRef { model: "block/spruce_button", x: 2, y: 2 }, GenModelRef { model: "block/spruce_button", x: 0, y: 0 }, GenModelRef { model: "block/spruce_button", x: 1, y: 0 }, GenModelRef { model: "block/spruce_button", x: 2, y: 0 }, GenModelRef { model: "block/spruce_button", x: 0, y: 2 }, GenModelRef { model: "block/spruce_button", x: 1, y: 2 }, GenModelRef { model: "block/spruce_button", x: 2, y: 1 }, GenModelRef { model: "block/spruce_button", x: 0, y: 3 }, GenModelRef { model: "block/spruce_button", x: 1, y: 3 }, GenModelRef { model: "block/spruce_button_pressed", x: 2, y: 3 }, GenModelRef { model: "block/spruce_button_pressed", x: 0, y: 1 }, GenModelRef { model: "block/spruce_button_pressed", x: 1, y: 1 }, GenModelRef { model: "block/spruce_button_pressed", x: 2, y: 2 }, GenModelRef { model: "block/spruce_button_pressed", x: 0, y: 0 }, GenModelRef { model: "block/spruce_button_pressed", x: 1, y: 0 }, GenModelRef { model: "block/spruce_button_pressed", x: 2, y: 0 }, GenModelRef { model: "block/spruce_button_pressed", x: 0, y: 2 }, GenModelRef { model: "block/spruce_button_pressed", x: 1, y: 2 }, GenModelRef { model: "block/spruce_button_pressed", x: 2, y: 1 }, GenModelRef { model: "block/spruce_button_pressed", x: 0, y: 3 }, GenModelRef { model: "block/spruce_button_pressed", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 24,
+    }), // spruce_button
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("in_wall", &["false", "true"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/spruce_fence_gate", x: 0, y: 3 }, GenModelRef { model: "block/spruce_fence_gate", x: 0, y: 2 }, GenModelRef { model: "block/spruce_fence_gate", x: 0, y: 0 }, GenModelRef { model: "block/spruce_fence_gate", x: 0, y: 1 }, GenModelRef { model: "block/spruce_fence_gate_wall", x: 0, y: 3 }, GenModelRef { model: "block/spruce_fence_gate_wall", x: 0, y: 2 }, GenModelRef { model: "block/spruce_fence_gate_wall", x: 0, y: 0 }, GenModelRef { model: "block/spruce_fence_gate_wall", x: 0, y: 1 }, GenModelRef { model: "block/spruce_fence_gate_open", x: 0, y: 3 }, GenModelRef { model: "block/spruce_fence_gate_open", x: 0, y: 2 }, GenModelRef { model: "block/spruce_fence_gate_open", x: 0, y: 0 }, GenModelRef { model: "block/spruce_fence_gate_open", x: 0, y: 1 }, GenModelRef { model: "block/spruce_fence_gate_wall_open", x: 0, y: 3 }, GenModelRef { model: "block/spruce_fence_gate_wall_open", x: 0, y: 2 }, GenModelRef { model: "block/spruce_fence_gate_wall_open", x: 0, y: 0 }, GenModelRef { model: "block/spruce_fence_gate_wall_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // spruce_fence_gate
+    None, // spruce_hanging_sign
+    None, // spruce_leaves
+    Some(GenStateTable {
+        props: &[("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/spruce_pressure_plate", x: 0, y: 0 }, GenModelRef { model: "block/spruce_pressure_plate_down", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // spruce_pressure_plate
+    None, // spruce_sapling
+    Some(GenStateTable {
+        props: &[("AND", &["{'facing': 'east'}", "{'facing': 'north'}", "{'facing': 'south'}", "{'facing': 'west'}", "{'powered': 'false'}", "{'powered': 'true'}", "{'side_chain': 'center'}", "{'side_chain': 'left'}", "{'side_chain': 'right'}", "{'side_chain': 'unconnected'}"]), ("facing", &["east", "north", "south", "west"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/spruce_shelf", x: 0, y: 1 }, GenModelRef { model: "block/spruce_shelf_unpowered", x: 0, y: 1 }, GenModelRef { model: "block/spruce_shelf_unconnected", x: 0, y: 1 }, GenModelRef { model: "block/spruce_shelf_left", x: 0, y: 1 }, GenModelRef { model: "block/spruce_shelf_center", x: 0, y: 1 }, GenModelRef { model: "block/spruce_shelf_right", x: 0, y: 1 }, GenModelRef { model: "block/spruce_shelf_unpowered", x: 0, y: 0 }, GenModelRef { model: "block/spruce_shelf_unconnected", x: 0, y: 0 }, GenModelRef { model: "block/spruce_shelf_left", x: 0, y: 0 }, GenModelRef { model: "block/spruce_shelf_center", x: 0, y: 0 }, GenModelRef { model: "block/spruce_shelf_right", x: 0, y: 0 }, GenModelRef { model: "block/spruce_shelf_unpowered", x: 0, y: 2 }, GenModelRef { model: "block/spruce_shelf_unconnected", x: 0, y: 2 }, GenModelRef { model: "block/spruce_shelf_left", x: 0, y: 2 }, GenModelRef { model: "block/spruce_shelf_center", x: 0, y: 2 }, GenModelRef { model: "block/spruce_shelf_right", x: 0, y: 2 }, GenModelRef { model: "block/spruce_shelf_unpowered", x: 0, y: 3 }, GenModelRef { model: "block/spruce_shelf_unconnected", x: 0, y: 3 }, GenModelRef { model: "block/spruce_shelf_left", x: 0, y: 3 }, GenModelRef { model: "block/spruce_shelf_center", x: 0, y: 3 }, GenModelRef { model: "block/spruce_shelf_right", x: 0, y: 3 }, GenModelRef { model: "block/spruce_shelf", x: 0, y: 0 }, GenModelRef { model: "block/spruce_shelf", x: 0, y: 2 }, GenModelRef { model: "block/spruce_shelf", x: 0, y: 3 }],
+        state_mask: &[63, 1985, 63489, 2031617, 67651, 2029501, 541201, 270601, 1082401, 135301, 2097214, 2099136, 2160640, 4128768, 2164802, 4126652, 2638352, 2367752, 3179552, 2232452, 4194366, 4196288, 4257792, 6225920, 4261954, 6223804, 4735504, 4464904, 5276704, 4329604, 8388670, 8390592, 8452096, 10420224, 8456258, 10418108, 8929808, 8659208, 9471008, 8523908],
+        state_count: 40,
+    }), // spruce_shelf
+    None, // spruce_sign
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/spruce_slab", x: 0, y: 0 }, GenModelRef { model: "block/spruce_planks", x: 0, y: 0 }, GenModelRef { model: "block/spruce_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // spruce_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/spruce_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/spruce_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/spruce_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/spruce_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/spruce_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/spruce_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/spruce_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/spruce_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/spruce_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/spruce_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/spruce_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/spruce_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/spruce_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/spruce_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/spruce_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/spruce_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/spruce_stairs", x: 0, y: 0 }, GenModelRef { model: "block/spruce_stairs", x: 0, y: 3 }, GenModelRef { model: "block/spruce_stairs", x: 0, y: 1 }, GenModelRef { model: "block/spruce_stairs", x: 0, y: 2 }, GenModelRef { model: "block/spruce_stairs", x: 2, y: 0 }, GenModelRef { model: "block/spruce_stairs", x: 2, y: 3 }, GenModelRef { model: "block/spruce_stairs", x: 2, y: 1 }, GenModelRef { model: "block/spruce_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // spruce_stairs
+    None, // spruce_wall_hanging_sign
+    None, // spruce_wall_sign
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/spruce_wood", x: 1, y: 1 }, GenModelRef { model: "block/spruce_wood", x: 0, y: 0 }, GenModelRef { model: "block/spruce_wood", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // spruce_wood
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/stone_brick_slab", x: 0, y: 0 }, GenModelRef { model: "block/stone_bricks", x: 0, y: 0 }, GenModelRef { model: "block/stone_brick_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stone_brick_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/stone_brick_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/stone_brick_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/stone_brick_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/stone_brick_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/stone_brick_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/stone_brick_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/stone_brick_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/stone_brick_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/stone_brick_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/stone_brick_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/stone_brick_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/stone_brick_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/stone_brick_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/stone_brick_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/stone_brick_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/stone_brick_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/stone_brick_stairs", x: 0, y: 0 }, GenModelRef { model: "block/stone_brick_stairs", x: 0, y: 3 }, GenModelRef { model: "block/stone_brick_stairs", x: 0, y: 1 }, GenModelRef { model: "block/stone_brick_stairs", x: 0, y: 2 }, GenModelRef { model: "block/stone_brick_stairs", x: 2, y: 0 }, GenModelRef { model: "block/stone_brick_stairs", x: 2, y: 3 }, GenModelRef { model: "block/stone_brick_stairs", x: 2, y: 1 }, GenModelRef { model: "block/stone_brick_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // stone_brick_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/stone_brick_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/stone_brick_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/stone_brick_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/stone_brick_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/stone_brick_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/stone_brick_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/stone_brick_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/stone_brick_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/stone_brick_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // stone_brick_wall
+    Some(GenStateTable {
+        props: &[("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/stone_pressure_plate", x: 0, y: 0 }, GenModelRef { model: "block/stone_pressure_plate_down", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // stone_pressure_plate
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/stone_slab", x: 0, y: 0 }, GenModelRef { model: "block/stone", x: 0, y: 0 }, GenModelRef { model: "block/stone_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stone_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/stone_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/stone_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/stone_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/stone_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/stone_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/stone_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/stone_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/stone_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/stone_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/stone_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/stone_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/stone_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/stone_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/stone_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/stone_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/stone_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/stone_stairs", x: 0, y: 0 }, GenModelRef { model: "block/stone_stairs", x: 0, y: 3 }, GenModelRef { model: "block/stone_stairs", x: 0, y: 1 }, GenModelRef { model: "block/stone_stairs", x: 0, y: 2 }, GenModelRef { model: "block/stone_stairs", x: 2, y: 0 }, GenModelRef { model: "block/stone_stairs", x: 2, y: 3 }, GenModelRef { model: "block/stone_stairs", x: 2, y: 1 }, GenModelRef { model: "block/stone_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // stone_stairs
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/stonecutter", x: 0, y: 1 }, GenModelRef { model: "block/stonecutter", x: 0, y: 0 }, GenModelRef { model: "block/stonecutter", x: 0, y: 2 }, GenModelRef { model: "block/stonecutter", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // stonecutter
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_acacia_log_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/stripped_acacia_log", x: 0, y: 0 }, GenModelRef { model: "block/stripped_acacia_log_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_acacia_log
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_acacia_wood", x: 1, y: 1 }, GenModelRef { model: "block/stripped_acacia_wood", x: 0, y: 0 }, GenModelRef { model: "block/stripped_acacia_wood", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_acacia_wood
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_bamboo_block_x", x: 0, y: 0 }, GenModelRef { model: "block/stripped_bamboo_block_y", x: 0, y: 0 }, GenModelRef { model: "block/stripped_bamboo_block_z", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_bamboo_block
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_birch_log_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/stripped_birch_log", x: 0, y: 0 }, GenModelRef { model: "block/stripped_birch_log_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_birch_log
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_birch_wood", x: 1, y: 1 }, GenModelRef { model: "block/stripped_birch_wood", x: 0, y: 0 }, GenModelRef { model: "block/stripped_birch_wood", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_birch_wood
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_cherry_log_x", x: 0, y: 0 }, GenModelRef { model: "block/stripped_cherry_log_y", x: 0, y: 0 }, GenModelRef { model: "block/stripped_cherry_log_z", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_cherry_log
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_cherry_wood", x: 1, y: 1 }, GenModelRef { model: "block/stripped_cherry_wood", x: 0, y: 0 }, GenModelRef { model: "block/stripped_cherry_wood", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_cherry_wood
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_crimson_hyphae", x: 1, y: 1 }, GenModelRef { model: "block/stripped_crimson_hyphae", x: 0, y: 0 }, GenModelRef { model: "block/stripped_crimson_hyphae", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_crimson_hyphae
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_crimson_stem", x: 1, y: 1 }, GenModelRef { model: "block/stripped_crimson_stem", x: 0, y: 0 }, GenModelRef { model: "block/stripped_crimson_stem", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_crimson_stem
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_dark_oak_log_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/stripped_dark_oak_log", x: 0, y: 0 }, GenModelRef { model: "block/stripped_dark_oak_log_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_dark_oak_log
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_dark_oak_wood", x: 1, y: 1 }, GenModelRef { model: "block/stripped_dark_oak_wood", x: 0, y: 0 }, GenModelRef { model: "block/stripped_dark_oak_wood", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_dark_oak_wood
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_jungle_log_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/stripped_jungle_log", x: 0, y: 0 }, GenModelRef { model: "block/stripped_jungle_log_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_jungle_log
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_jungle_wood", x: 1, y: 1 }, GenModelRef { model: "block/stripped_jungle_wood", x: 0, y: 0 }, GenModelRef { model: "block/stripped_jungle_wood", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_jungle_wood
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_mangrove_log_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/stripped_mangrove_log", x: 0, y: 0 }, GenModelRef { model: "block/stripped_mangrove_log_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_mangrove_log
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_mangrove_wood", x: 1, y: 1 }, GenModelRef { model: "block/stripped_mangrove_wood", x: 0, y: 0 }, GenModelRef { model: "block/stripped_mangrove_wood", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_mangrove_wood
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_oak_log_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/stripped_oak_log", x: 0, y: 0 }, GenModelRef { model: "block/stripped_oak_log_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_oak_log
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_oak_wood", x: 1, y: 1 }, GenModelRef { model: "block/stripped_oak_wood", x: 0, y: 0 }, GenModelRef { model: "block/stripped_oak_wood", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_oak_wood
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_pale_oak_log_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/stripped_pale_oak_log", x: 0, y: 0 }, GenModelRef { model: "block/stripped_pale_oak_log_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_pale_oak_log
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_pale_oak_wood", x: 1, y: 1 }, GenModelRef { model: "block/stripped_pale_oak_wood", x: 0, y: 0 }, GenModelRef { model: "block/stripped_pale_oak_wood", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_pale_oak_wood
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_spruce_log_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/stripped_spruce_log", x: 0, y: 0 }, GenModelRef { model: "block/stripped_spruce_log_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_spruce_log
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_spruce_wood", x: 1, y: 1 }, GenModelRef { model: "block/stripped_spruce_wood", x: 0, y: 0 }, GenModelRef { model: "block/stripped_spruce_wood", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_spruce_wood
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_warped_hyphae", x: 1, y: 1 }, GenModelRef { model: "block/stripped_warped_hyphae", x: 0, y: 0 }, GenModelRef { model: "block/stripped_warped_hyphae", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_warped_hyphae
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/stripped_warped_stem", x: 1, y: 1 }, GenModelRef { model: "block/stripped_warped_stem", x: 0, y: 0 }, GenModelRef { model: "block/stripped_warped_stem", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // stripped_warped_stem
+    Some(GenStateTable {
+        props: &[("mode", &["corner", "data", "load", "save"])],
+        models: &[GenModelRef { model: "block/structure_block_corner", x: 0, y: 0 }, GenModelRef { model: "block/structure_block_data", x: 0, y: 0 }, GenModelRef { model: "block/structure_block_load", x: 0, y: 0 }, GenModelRef { model: "block/structure_block_save", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // structure_block
+    None, // structure_void
+    None, // sugar_cane
+    Some(GenStateTable {
+        props: &[("half", &["lower", "upper"])],
+        models: &[GenModelRef { model: "block/sunflower_bottom", x: 0, y: 0 }, GenModelRef { model: "block/sunflower_top", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // sunflower
+    Some(GenStateTable {
+        props: &[("dusted", &["0", "1", "2", "3"])],
+        models: &[GenModelRef { model: "block/suspicious_gravel_0", x: 0, y: 0 }, GenModelRef { model: "block/suspicious_gravel_1", x: 0, y: 0 }, GenModelRef { model: "block/suspicious_gravel_2", x: 0, y: 0 }, GenModelRef { model: "block/suspicious_gravel_3", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // suspicious_gravel
+    Some(GenStateTable {
+        props: &[("dusted", &["0", "1", "2", "3"])],
+        models: &[GenModelRef { model: "block/suspicious_sand_0", x: 0, y: 0 }, GenModelRef { model: "block/suspicious_sand_1", x: 0, y: 0 }, GenModelRef { model: "block/suspicious_sand_2", x: 0, y: 0 }, GenModelRef { model: "block/suspicious_sand_3", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // suspicious_sand
+    Some(GenStateTable {
+        props: &[("age", &["0", "1", "2", "3"])],
+        models: &[GenModelRef { model: "block/sweet_berry_bush_stage0", x: 0, y: 0 }, GenModelRef { model: "block/sweet_berry_bush_stage1", x: 0, y: 0 }, GenModelRef { model: "block/sweet_berry_bush_stage2", x: 0, y: 0 }, GenModelRef { model: "block/sweet_berry_bush_stage3", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // sweet_berry_bush
+    None, // tall_dry_grass
+    Some(GenStateTable {
+        props: &[("half", &["lower", "upper"])],
+        models: &[GenModelRef { model: "block/tall_grass_bottom", x: 0, y: 0 }, GenModelRef { model: "block/tall_grass_top", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // tall_grass
+    Some(GenStateTable {
+        props: &[("half", &["lower", "upper"])],
+        models: &[GenModelRef { model: "block/tall_seagrass_bottom", x: 0, y: 0 }, GenModelRef { model: "block/tall_seagrass_top", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // tall_seagrass
+    None, // target
+    Some(GenStateTable {
+        props: &[("mode", &["accept", "fail", "log", "start"])],
+        models: &[GenModelRef { model: "block/test_block_accept", x: 0, y: 0 }, GenModelRef { model: "block/test_block_fail", x: 0, y: 0 }, GenModelRef { model: "block/test_block_log", x: 0, y: 0 }, GenModelRef { model: "block/test_block_start", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // test_block
+    None, // test_instance_block
+    None, // tinted_glass
+    None, // torch
+    None, // torchflower
+    Some(GenStateTable {
+        props: &[("age", &["0", "1"])],
+        models: &[GenModelRef { model: "block/torchflower_crop_stage0", x: 0, y: 0 }, GenModelRef { model: "block/torchflower_crop_stage1", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // torchflower_crop
+    Some(GenStateTable {
+        props: &[("ominous", &["false", "true"]), ("trial_spawner_state", &["active", "cooldown", "ejecting_reward", "inactive", "waiting_for_players", "waiting_for_reward_ejection"])],
+        models: &[GenModelRef { model: "block/trial_spawner_active", x: 0, y: 0 }, GenModelRef { model: "block/trial_spawner_active_ominous", x: 0, y: 0 }, GenModelRef { model: "block/trial_spawner", x: 0, y: 0 }, GenModelRef { model: "block/trial_spawner_inactive_ominous", x: 0, y: 0 }, GenModelRef { model: "block/trial_spawner_ejecting_reward", x: 0, y: 0 }, GenModelRef { model: "block/trial_spawner_ejecting_reward_ominous", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 2, 3, 0, 1, 0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // trial_spawner
+    Some(GenStateTable {
+        props: &[("attached", &["false", "true"]), ("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[GenModelRef { model: "block/tripwire_ns", x: 0, y: 0 }, GenModelRef { model: "block/tripwire_attached_ns", x: 0, y: 0 }, GenModelRef { model: "block/tripwire_n", x: 0, y: 1 }, GenModelRef { model: "block/tripwire_attached_n", x: 0, y: 1 }, GenModelRef { model: "block/tripwire_n", x: 0, y: 0 }, GenModelRef { model: "block/tripwire_attached_n", x: 0, y: 0 }, GenModelRef { model: "block/tripwire_ne", x: 0, y: 0 }, GenModelRef { model: "block/tripwire_attached_ne", x: 0, y: 0 }, GenModelRef { model: "block/tripwire_n", x: 0, y: 2 }, GenModelRef { model: "block/tripwire_attached_n", x: 0, y: 2 }, GenModelRef { model: "block/tripwire_ne", x: 0, y: 1 }, GenModelRef { model: "block/tripwire_attached_ne", x: 0, y: 1 }, GenModelRef { model: "block/tripwire_nse", x: 0, y: 0 }, GenModelRef { model: "block/tripwire_attached_nse", x: 0, y: 0 }, GenModelRef { model: "block/tripwire_n", x: 0, y: 3 }, GenModelRef { model: "block/tripwire_attached_n", x: 0, y: 3 }, GenModelRef { model: "block/tripwire_ns", x: 0, y: 1 }, GenModelRef { model: "block/tripwire_attached_ns", x: 0, y: 1 }, GenModelRef { model: "block/tripwire_ne", x: 0, y: 3 }, GenModelRef { model: "block/tripwire_attached_ne", x: 0, y: 3 }, GenModelRef { model: "block/tripwire_nse", x: 0, y: 3 }, GenModelRef { model: "block/tripwire_attached_nse", x: 0, y: 3 }, GenModelRef { model: "block/tripwire_ne", x: 0, y: 2 }, GenModelRef { model: "block/tripwire_attached_ne", x: 0, y: 2 }, GenModelRef { model: "block/tripwire_nse", x: 0, y: 1 }, GenModelRef { model: "block/tripwire_attached_nse", x: 0, y: 1 }, GenModelRef { model: "block/tripwire_nse", x: 0, y: 2 }, GenModelRef { model: "block/tripwire_attached_nse", x: 0, y: 2 }, GenModelRef { model: "block/tripwire_nsew", x: 0, y: 0 }, GenModelRef { model: "block/tripwire_attached_nsew", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // tripwire
+    Some(GenStateTable {
+        props: &[("attached", &["false", "true"]), ("facing", &["east", "north", "south", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/tripwire_hook", x: 0, y: 1 }, GenModelRef { model: "block/tripwire_hook_attached", x: 0, y: 1 }, GenModelRef { model: "block/tripwire_hook", x: 0, y: 0 }, GenModelRef { model: "block/tripwire_hook_attached", x: 0, y: 0 }, GenModelRef { model: "block/tripwire_hook", x: 0, y: 2 }, GenModelRef { model: "block/tripwire_hook_attached", x: 0, y: 2 }, GenModelRef { model: "block/tripwire_hook", x: 0, y: 3 }, GenModelRef { model: "block/tripwire_hook_attached", x: 0, y: 3 }, GenModelRef { model: "block/tripwire_hook_on", x: 0, y: 1 }, GenModelRef { model: "block/tripwire_hook_attached_on", x: 0, y: 1 }, GenModelRef { model: "block/tripwire_hook_on", x: 0, y: 0 }, GenModelRef { model: "block/tripwire_hook_attached_on", x: 0, y: 0 }, GenModelRef { model: "block/tripwire_hook_on", x: 0, y: 2 }, GenModelRef { model: "block/tripwire_hook_attached_on", x: 0, y: 2 }, GenModelRef { model: "block/tripwire_hook_on", x: 0, y: 3 }, GenModelRef { model: "block/tripwire_hook_attached_on", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // tripwire_hook
+    None, // tube_coral
+    None, // tube_coral_block
+    None, // tube_coral_fan
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/tube_coral_wall_fan", x: 0, y: 1 }, GenModelRef { model: "block/tube_coral_wall_fan", x: 0, y: 0 }, GenModelRef { model: "block/tube_coral_wall_fan", x: 0, y: 2 }, GenModelRef { model: "block/tube_coral_wall_fan", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // tube_coral_wall_fan
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/tuff_brick_slab", x: 0, y: 0 }, GenModelRef { model: "block/tuff_bricks", x: 0, y: 0 }, GenModelRef { model: "block/tuff_brick_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // tuff_brick_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/tuff_brick_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/tuff_brick_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/tuff_brick_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/tuff_brick_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/tuff_brick_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/tuff_brick_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/tuff_brick_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/tuff_brick_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/tuff_brick_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/tuff_brick_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/tuff_brick_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/tuff_brick_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/tuff_brick_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/tuff_brick_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/tuff_brick_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/tuff_brick_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/tuff_brick_stairs", x: 0, y: 0 }, GenModelRef { model: "block/tuff_brick_stairs", x: 0, y: 3 }, GenModelRef { model: "block/tuff_brick_stairs", x: 0, y: 1 }, GenModelRef { model: "block/tuff_brick_stairs", x: 0, y: 2 }, GenModelRef { model: "block/tuff_brick_stairs", x: 2, y: 0 }, GenModelRef { model: "block/tuff_brick_stairs", x: 2, y: 3 }, GenModelRef { model: "block/tuff_brick_stairs", x: 2, y: 1 }, GenModelRef { model: "block/tuff_brick_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // tuff_brick_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/tuff_brick_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/tuff_brick_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/tuff_brick_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/tuff_brick_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/tuff_brick_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/tuff_brick_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/tuff_brick_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/tuff_brick_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/tuff_brick_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // tuff_brick_wall
+    None, // tuff_bricks
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/tuff_slab", x: 0, y: 0 }, GenModelRef { model: "block/tuff", x: 0, y: 0 }, GenModelRef { model: "block/tuff_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // tuff_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/tuff_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/tuff_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/tuff_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/tuff_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/tuff_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/tuff_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/tuff_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/tuff_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/tuff_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/tuff_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/tuff_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/tuff_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/tuff_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/tuff_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/tuff_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/tuff_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/tuff_stairs", x: 0, y: 0 }, GenModelRef { model: "block/tuff_stairs", x: 0, y: 3 }, GenModelRef { model: "block/tuff_stairs", x: 0, y: 1 }, GenModelRef { model: "block/tuff_stairs", x: 0, y: 2 }, GenModelRef { model: "block/tuff_stairs", x: 2, y: 0 }, GenModelRef { model: "block/tuff_stairs", x: 2, y: 3 }, GenModelRef { model: "block/tuff_stairs", x: 2, y: 1 }, GenModelRef { model: "block/tuff_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // tuff_stairs
+    Some(GenStateTable {
+        props: &[("east", &["low", "none", "tall"]), ("north", &["low", "none", "tall"]), ("south", &["low", "none", "tall"]), ("up", &["false", "true"]), ("west", &["low", "none", "tall"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/tuff_wall_side", x: 0, y: 0 }, GenModelRef { model: "block/tuff_wall_side", x: 0, y: 1 }, GenModelRef { model: "block/tuff_wall_side", x: 0, y: 2 }, GenModelRef { model: "block/tuff_wall_side", x: 0, y: 3 }, GenModelRef { model: "block/tuff_wall_side_tall", x: 0, y: 1 }, GenModelRef { model: "block/tuff_wall_side_tall", x: 0, y: 0 }, GenModelRef { model: "block/tuff_wall_side_tall", x: 0, y: 2 }, GenModelRef { model: "block/tuff_wall_post", x: 0, y: 0 }, GenModelRef { model: "block/tuff_wall_side_tall", x: 0, y: 3 }],
+        state_mask: &[15, 13, 29, 14, 12, 28, 46, 44, 60, 11, 9, 25, 10, 8, 24, 42, 40, 56, 75, 73, 89, 74, 72, 88, 106, 104, 120, 143, 141, 157, 142, 140, 156, 174, 172, 188, 139, 137, 153, 138, 136, 152, 170, 168, 184, 203, 201, 217, 202, 200, 216, 234, 232, 248, 7, 5, 21, 6, 4, 20, 38, 36, 52, 3, 1, 17, 2, 0, 16, 34, 32, 48, 67, 65, 81, 66, 64, 80, 98, 96, 112, 135, 133, 149, 134, 132, 148, 166, 164, 180, 131, 129, 145, 130, 128, 144, 162, 160, 176, 195, 193, 209, 194, 192, 208, 226, 224, 240, 263, 261, 277, 262, 260, 276, 294, 292, 308, 259, 257, 273, 258, 256, 272, 290, 288, 304, 323, 321, 337, 322, 320, 336, 354, 352, 368, 391, 389, 405, 390, 388, 404, 422, 420, 436, 387, 385, 401, 386, 384, 400, 418, 416, 432, 451, 449, 465, 450, 448, 464, 482, 480, 496],
+        state_count: 162,
+    }), // tuff_wall
+    Some(GenStateTable {
+        props: &[("eggs", &["1", "2", "3", "4"]), ("hatch", &["0", "1", "2"])],
+        models: &[GenModelRef { model: "block/turtle_egg", x: 0, y: 0 }, GenModelRef { model: "block/two_turtle_eggs", x: 0, y: 0 }, GenModelRef { model: "block/three_turtle_eggs", x: 0, y: 0 }, GenModelRef { model: "block/four_turtle_eggs", x: 0, y: 0 }, GenModelRef { model: "block/slightly_cracked_turtle_egg", x: 0, y: 0 }, GenModelRef { model: "block/two_slightly_cracked_turtle_eggs", x: 0, y: 0 }, GenModelRef { model: "block/three_slightly_cracked_turtle_eggs", x: 0, y: 0 }, GenModelRef { model: "block/four_slightly_cracked_turtle_eggs", x: 0, y: 0 }, GenModelRef { model: "block/very_cracked_turtle_egg", x: 0, y: 0 }, GenModelRef { model: "block/two_very_cracked_turtle_eggs", x: 0, y: 0 }, GenModelRef { model: "block/three_very_cracked_turtle_eggs", x: 0, y: 0 }, GenModelRef { model: "block/four_very_cracked_turtle_eggs", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // turtle_egg
+    None, // twisting_vines
+    None, // twisting_vines_plant
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("ominous", &["false", "true"]), ("vault_state", &["active", "ejecting", "inactive", "unlocking"])],
+        models: &[GenModelRef { model: "block/vault_active", x: 0, y: 1 }, GenModelRef { model: "block/vault_active", x: 0, y: 0 }, GenModelRef { model: "block/vault_active", x: 0, y: 2 }, GenModelRef { model: "block/vault_active", x: 0, y: 3 }, GenModelRef { model: "block/vault_active_ominous", x: 0, y: 1 }, GenModelRef { model: "block/vault_active_ominous", x: 0, y: 0 }, GenModelRef { model: "block/vault_active_ominous", x: 0, y: 2 }, GenModelRef { model: "block/vault_active_ominous", x: 0, y: 3 }, GenModelRef { model: "block/vault_ejecting_reward", x: 0, y: 1 }, GenModelRef { model: "block/vault_ejecting_reward", x: 0, y: 0 }, GenModelRef { model: "block/vault_ejecting_reward", x: 0, y: 2 }, GenModelRef { model: "block/vault_ejecting_reward", x: 0, y: 3 }, GenModelRef { model: "block/vault_ejecting_reward_ominous", x: 0, y: 1 }, GenModelRef { model: "block/vault_ejecting_reward_ominous", x: 0, y: 0 }, GenModelRef { model: "block/vault_ejecting_reward_ominous", x: 0, y: 2 }, GenModelRef { model: "block/vault_ejecting_reward_ominous", x: 0, y: 3 }, GenModelRef { model: "block/vault", x: 0, y: 1 }, GenModelRef { model: "block/vault", x: 0, y: 0 }, GenModelRef { model: "block/vault", x: 0, y: 2 }, GenModelRef { model: "block/vault", x: 0, y: 3 }, GenModelRef { model: "block/vault_ominous", x: 0, y: 1 }, GenModelRef { model: "block/vault_ominous", x: 0, y: 0 }, GenModelRef { model: "block/vault_ominous", x: 0, y: 2 }, GenModelRef { model: "block/vault_ominous", x: 0, y: 3 }, GenModelRef { model: "block/vault_unlocking", x: 0, y: 1 }, GenModelRef { model: "block/vault_unlocking", x: 0, y: 0 }, GenModelRef { model: "block/vault_unlocking", x: 0, y: 2 }, GenModelRef { model: "block/vault_unlocking", x: 0, y: 3 }, GenModelRef { model: "block/vault_unlocking_ominous", x: 0, y: 1 }, GenModelRef { model: "block/vault_unlocking_ominous", x: 0, y: 0 }, GenModelRef { model: "block/vault_unlocking_ominous", x: 0, y: 2 }, GenModelRef { model: "block/vault_unlocking_ominous", x: 0, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // vault
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/verdant_froglight_horizontal", x: 1, y: 1 }, GenModelRef { model: "block/verdant_froglight", x: 0, y: 0 }, GenModelRef { model: "block/verdant_froglight_horizontal", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // verdant_froglight
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("up", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/vine", x: 0, y: 0 }, GenModelRef { model: "block/vine", x: 0, y: 1 }, GenModelRef { model: "block/vine", x: 0, y: 2 }, GenModelRef { model: "block/vine", x: 0, y: 3 }, GenModelRef { model: "block/vine", x: 3, y: 0 }],
+        state_mask: &[31, 2, 1, 3, 4, 6, 5, 7, 16, 18, 17, 19, 20, 22, 21, 23, 8, 10, 9, 11, 12, 14, 13, 15, 24, 26, 25, 27, 28, 30, 29, 31],
+        state_count: 32,
+    }), // vine
+    None, // void_air
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/wall_torch", x: 0, y: 0 }, GenModelRef { model: "block/wall_torch", x: 0, y: 3 }, GenModelRef { model: "block/wall_torch", x: 0, y: 1 }, GenModelRef { model: "block/wall_torch", x: 0, y: 2 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // wall_torch
+    Some(GenStateTable {
+        props: &[("face", &["ceiling", "floor", "wall"]), ("facing", &["east", "north", "south", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/warped_button", x: 2, y: 3 }, GenModelRef { model: "block/warped_button", x: 0, y: 1 }, GenModelRef { model: "block/warped_button", x: 1, y: 1 }, GenModelRef { model: "block/warped_button", x: 2, y: 2 }, GenModelRef { model: "block/warped_button", x: 0, y: 0 }, GenModelRef { model: "block/warped_button", x: 1, y: 0 }, GenModelRef { model: "block/warped_button", x: 2, y: 0 }, GenModelRef { model: "block/warped_button", x: 0, y: 2 }, GenModelRef { model: "block/warped_button", x: 1, y: 2 }, GenModelRef { model: "block/warped_button", x: 2, y: 1 }, GenModelRef { model: "block/warped_button", x: 0, y: 3 }, GenModelRef { model: "block/warped_button", x: 1, y: 3 }, GenModelRef { model: "block/warped_button_pressed", x: 2, y: 3 }, GenModelRef { model: "block/warped_button_pressed", x: 0, y: 1 }, GenModelRef { model: "block/warped_button_pressed", x: 1, y: 1 }, GenModelRef { model: "block/warped_button_pressed", x: 2, y: 2 }, GenModelRef { model: "block/warped_button_pressed", x: 0, y: 0 }, GenModelRef { model: "block/warped_button_pressed", x: 1, y: 0 }, GenModelRef { model: "block/warped_button_pressed", x: 2, y: 0 }, GenModelRef { model: "block/warped_button_pressed", x: 0, y: 2 }, GenModelRef { model: "block/warped_button_pressed", x: 1, y: 2 }, GenModelRef { model: "block/warped_button_pressed", x: 2, y: 1 }, GenModelRef { model: "block/warped_button_pressed", x: 0, y: 3 }, GenModelRef { model: "block/warped_button_pressed", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 24,
+    }), // warped_button
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"]), ("hinge", &["left", "right"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/warped_door_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/warped_door_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/warped_door_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/warped_door_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/warped_door_top_left", x: 0, y: 0 }, GenModelRef { model: "block/warped_door_top_left", x: 0, y: 3 }, GenModelRef { model: "block/warped_door_top_left", x: 0, y: 1 }, GenModelRef { model: "block/warped_door_top_left", x: 0, y: 2 }, GenModelRef { model: "block/warped_door_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/warped_door_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/warped_door_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/warped_door_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/warped_door_top_right", x: 0, y: 0 }, GenModelRef { model: "block/warped_door_top_right", x: 0, y: 3 }, GenModelRef { model: "block/warped_door_top_right", x: 0, y: 1 }, GenModelRef { model: "block/warped_door_top_right", x: 0, y: 2 }, GenModelRef { model: "block/warped_door_bottom_left_open", x: 0, y: 1 }, GenModelRef { model: "block/warped_door_bottom_left_open", x: 0, y: 0 }, GenModelRef { model: "block/warped_door_bottom_left_open", x: 0, y: 2 }, GenModelRef { model: "block/warped_door_bottom_left_open", x: 0, y: 3 }, GenModelRef { model: "block/warped_door_top_left_open", x: 0, y: 1 }, GenModelRef { model: "block/warped_door_top_left_open", x: 0, y: 0 }, GenModelRef { model: "block/warped_door_top_left_open", x: 0, y: 2 }, GenModelRef { model: "block/warped_door_top_left_open", x: 0, y: 3 }, GenModelRef { model: "block/warped_door_bottom_right_open", x: 0, y: 3 }, GenModelRef { model: "block/warped_door_bottom_right_open", x: 0, y: 2 }, GenModelRef { model: "block/warped_door_bottom_right_open", x: 0, y: 0 }, GenModelRef { model: "block/warped_door_bottom_right_open", x: 0, y: 1 }, GenModelRef { model: "block/warped_door_top_right_open", x: 0, y: 3 }, GenModelRef { model: "block/warped_door_top_right_open", x: 0, y: 2 }, GenModelRef { model: "block/warped_door_top_right_open", x: 0, y: 0 }, GenModelRef { model: "block/warped_door_top_right_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // warped_door
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/warped_fence_post", x: 0, y: 0 }, GenModelRef { model: "block/warped_fence_side", x: 0, y: 1 }, GenModelRef { model: "block/warped_fence_side", x: 0, y: 0 }, GenModelRef { model: "block/warped_fence_side", x: 0, y: 2 }, GenModelRef { model: "block/warped_fence_side", x: 0, y: 3 }],
+        state_mask: &[1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31],
+        state_count: 16,
+    }), // warped_fence
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("in_wall", &["false", "true"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/warped_fence_gate", x: 0, y: 3 }, GenModelRef { model: "block/warped_fence_gate", x: 0, y: 2 }, GenModelRef { model: "block/warped_fence_gate", x: 0, y: 0 }, GenModelRef { model: "block/warped_fence_gate", x: 0, y: 1 }, GenModelRef { model: "block/warped_fence_gate_wall", x: 0, y: 3 }, GenModelRef { model: "block/warped_fence_gate_wall", x: 0, y: 2 }, GenModelRef { model: "block/warped_fence_gate_wall", x: 0, y: 0 }, GenModelRef { model: "block/warped_fence_gate_wall", x: 0, y: 1 }, GenModelRef { model: "block/warped_fence_gate_open", x: 0, y: 3 }, GenModelRef { model: "block/warped_fence_gate_open", x: 0, y: 2 }, GenModelRef { model: "block/warped_fence_gate_open", x: 0, y: 0 }, GenModelRef { model: "block/warped_fence_gate_open", x: 0, y: 1 }, GenModelRef { model: "block/warped_fence_gate_wall_open", x: 0, y: 3 }, GenModelRef { model: "block/warped_fence_gate_wall_open", x: 0, y: 2 }, GenModelRef { model: "block/warped_fence_gate_wall_open", x: 0, y: 0 }, GenModelRef { model: "block/warped_fence_gate_wall_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // warped_fence_gate
+    None, // warped_fungus
+    None, // warped_hanging_sign
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/warped_hyphae", x: 1, y: 1 }, GenModelRef { model: "block/warped_hyphae", x: 0, y: 0 }, GenModelRef { model: "block/warped_hyphae", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // warped_hyphae
+    None, // warped_nylium
+    None, // warped_planks
+    Some(GenStateTable {
+        props: &[("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/warped_pressure_plate", x: 0, y: 0 }, GenModelRef { model: "block/warped_pressure_plate_down", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // warped_pressure_plate
+    None, // warped_roots
+    Some(GenStateTable {
+        props: &[("AND", &["{'facing': 'east'}", "{'facing': 'north'}", "{'facing': 'south'}", "{'facing': 'west'}", "{'powered': 'false'}", "{'powered': 'true'}", "{'side_chain': 'center'}", "{'side_chain': 'left'}", "{'side_chain': 'right'}", "{'side_chain': 'unconnected'}"]), ("facing", &["east", "north", "south", "west"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/warped_shelf", x: 0, y: 1 }, GenModelRef { model: "block/warped_shelf_unpowered", x: 0, y: 1 }, GenModelRef { model: "block/warped_shelf_unconnected", x: 0, y: 1 }, GenModelRef { model: "block/warped_shelf_left", x: 0, y: 1 }, GenModelRef { model: "block/warped_shelf_center", x: 0, y: 1 }, GenModelRef { model: "block/warped_shelf_right", x: 0, y: 1 }, GenModelRef { model: "block/warped_shelf_unpowered", x: 0, y: 0 }, GenModelRef { model: "block/warped_shelf_unconnected", x: 0, y: 0 }, GenModelRef { model: "block/warped_shelf_left", x: 0, y: 0 }, GenModelRef { model: "block/warped_shelf_center", x: 0, y: 0 }, GenModelRef { model: "block/warped_shelf_right", x: 0, y: 0 }, GenModelRef { model: "block/warped_shelf_unpowered", x: 0, y: 2 }, GenModelRef { model: "block/warped_shelf_unconnected", x: 0, y: 2 }, GenModelRef { model: "block/warped_shelf_left", x: 0, y: 2 }, GenModelRef { model: "block/warped_shelf_center", x: 0, y: 2 }, GenModelRef { model: "block/warped_shelf_right", x: 0, y: 2 }, GenModelRef { model: "block/warped_shelf_unpowered", x: 0, y: 3 }, GenModelRef { model: "block/warped_shelf_unconnected", x: 0, y: 3 }, GenModelRef { model: "block/warped_shelf_left", x: 0, y: 3 }, GenModelRef { model: "block/warped_shelf_center", x: 0, y: 3 }, GenModelRef { model: "block/warped_shelf_right", x: 0, y: 3 }, GenModelRef { model: "block/warped_shelf", x: 0, y: 0 }, GenModelRef { model: "block/warped_shelf", x: 0, y: 2 }, GenModelRef { model: "block/warped_shelf", x: 0, y: 3 }],
+        state_mask: &[63, 1985, 63489, 2031617, 67651, 2029501, 541201, 270601, 1082401, 135301, 2097214, 2099136, 2160640, 4128768, 2164802, 4126652, 2638352, 2367752, 3179552, 2232452, 4194366, 4196288, 4257792, 6225920, 4261954, 6223804, 4735504, 4464904, 5276704, 4329604, 8388670, 8390592, 8452096, 10420224, 8456258, 10418108, 8929808, 8659208, 9471008, 8523908],
+        state_count: 40,
+    }), // warped_shelf
+    None, // warped_sign
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/warped_slab", x: 0, y: 0 }, GenModelRef { model: "block/warped_planks", x: 0, y: 0 }, GenModelRef { model: "block/warped_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // warped_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/warped_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/warped_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/warped_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/warped_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/warped_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/warped_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/warped_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/warped_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/warped_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/warped_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/warped_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/warped_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/warped_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/warped_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/warped_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/warped_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/warped_stairs", x: 0, y: 0 }, GenModelRef { model: "block/warped_stairs", x: 0, y: 3 }, GenModelRef { model: "block/warped_stairs", x: 0, y: 1 }, GenModelRef { model: "block/warped_stairs", x: 0, y: 2 }, GenModelRef { model: "block/warped_stairs", x: 2, y: 0 }, GenModelRef { model: "block/warped_stairs", x: 2, y: 3 }, GenModelRef { model: "block/warped_stairs", x: 2, y: 1 }, GenModelRef { model: "block/warped_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // warped_stairs
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/warped_stem", x: 1, y: 1 }, GenModelRef { model: "block/warped_stem", x: 0, y: 0 }, GenModelRef { model: "block/warped_stem", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // warped_stem
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/warped_trapdoor_bottom", x: 0, y: 1 }, GenModelRef { model: "block/warped_trapdoor_bottom", x: 0, y: 0 }, GenModelRef { model: "block/warped_trapdoor_bottom", x: 0, y: 2 }, GenModelRef { model: "block/warped_trapdoor_bottom", x: 0, y: 3 }, GenModelRef { model: "block/warped_trapdoor_top", x: 0, y: 1 }, GenModelRef { model: "block/warped_trapdoor_top", x: 0, y: 0 }, GenModelRef { model: "block/warped_trapdoor_top", x: 0, y: 2 }, GenModelRef { model: "block/warped_trapdoor_top", x: 0, y: 3 }, GenModelRef { model: "block/warped_trapdoor_open", x: 0, y: 1 }, GenModelRef { model: "block/warped_trapdoor_open", x: 0, y: 0 }, GenModelRef { model: "block/warped_trapdoor_open", x: 0, y: 2 }, GenModelRef { model: "block/warped_trapdoor_open", x: 0, y: 3 }, GenModelRef { model: "block/warped_trapdoor_open", x: 2, y: 3 }, GenModelRef { model: "block/warped_trapdoor_open", x: 2, y: 2 }, GenModelRef { model: "block/warped_trapdoor_open", x: 2, y: 0 }, GenModelRef { model: "block/warped_trapdoor_open", x: 2, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // warped_trapdoor
+    None, // warped_wall_hanging_sign
+    None, // warped_wall_sign
+    None, // warped_wart_block
+    Some(GenStateTable {
+        props: &[("level", &["1", "2", "3"])],
+        models: &[GenModelRef { model: "block/water_cauldron_level1", x: 0, y: 0 }, GenModelRef { model: "block/water_cauldron_level2", x: 0, y: 0 }, GenModelRef { model: "block/water_cauldron_full", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // water_cauldron
+    None, // waxed_chiseled_copper
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/copper_bars_post_ends", x: 0, y: 0 }, GenModelRef { model: "block/copper_bars_post", x: 0, y: 0 }, GenModelRef { model: "block/copper_bars_cap", x: 0, y: 1 }, GenModelRef { model: "block/copper_bars_side", x: 0, y: 1 }, GenModelRef { model: "block/copper_bars_cap", x: 0, y: 0 }, GenModelRef { model: "block/copper_bars_side", x: 0, y: 0 }, GenModelRef { model: "block/copper_bars_cap_alt", x: 0, y: 0 }, GenModelRef { model: "block/copper_bars_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/copper_bars_cap_alt", x: 0, y: 1 }, GenModelRef { model: "block/copper_bars_side_alt", x: 0, y: 1 }],
+        state_mask: &[3, 13, 49, 41, 193, 137, 161, 169, 769, 521, 545, 553, 641, 649, 673, 681],
+        state_count: 16,
+    }), // waxed_copper_bars
+    None, // waxed_copper_block
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/copper_bulb", x: 0, y: 0 }, GenModelRef { model: "block/copper_bulb_lit", x: 0, y: 0 }, GenModelRef { model: "block/copper_bulb_powered", x: 0, y: 0 }, GenModelRef { model: "block/copper_bulb_lit_powered", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // waxed_copper_bulb
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/copper_chain", x: 1, y: 1 }, GenModelRef { model: "block/copper_chain", x: 0, y: 0 }, GenModelRef { model: "block/copper_chain", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // waxed_copper_chain
+    None, // waxed_copper_chest
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"]), ("hinge", &["left", "right"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/copper_door_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/copper_door_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/copper_door_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/copper_door_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/copper_door_top_left", x: 0, y: 0 }, GenModelRef { model: "block/copper_door_top_left", x: 0, y: 3 }, GenModelRef { model: "block/copper_door_top_left", x: 0, y: 1 }, GenModelRef { model: "block/copper_door_top_left", x: 0, y: 2 }, GenModelRef { model: "block/copper_door_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/copper_door_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/copper_door_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/copper_door_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/copper_door_top_right", x: 0, y: 0 }, GenModelRef { model: "block/copper_door_top_right", x: 0, y: 3 }, GenModelRef { model: "block/copper_door_top_right", x: 0, y: 1 }, GenModelRef { model: "block/copper_door_top_right", x: 0, y: 2 }, GenModelRef { model: "block/copper_door_bottom_left_open", x: 0, y: 1 }, GenModelRef { model: "block/copper_door_bottom_left_open", x: 0, y: 0 }, GenModelRef { model: "block/copper_door_bottom_left_open", x: 0, y: 2 }, GenModelRef { model: "block/copper_door_bottom_left_open", x: 0, y: 3 }, GenModelRef { model: "block/copper_door_top_left_open", x: 0, y: 1 }, GenModelRef { model: "block/copper_door_top_left_open", x: 0, y: 0 }, GenModelRef { model: "block/copper_door_top_left_open", x: 0, y: 2 }, GenModelRef { model: "block/copper_door_top_left_open", x: 0, y: 3 }, GenModelRef { model: "block/copper_door_bottom_right_open", x: 0, y: 3 }, GenModelRef { model: "block/copper_door_bottom_right_open", x: 0, y: 2 }, GenModelRef { model: "block/copper_door_bottom_right_open", x: 0, y: 0 }, GenModelRef { model: "block/copper_door_bottom_right_open", x: 0, y: 1 }, GenModelRef { model: "block/copper_door_top_right_open", x: 0, y: 3 }, GenModelRef { model: "block/copper_door_top_right_open", x: 0, y: 2 }, GenModelRef { model: "block/copper_door_top_right_open", x: 0, y: 0 }, GenModelRef { model: "block/copper_door_top_right_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // waxed_copper_door
+    None, // waxed_copper_golem_statue
+    None, // waxed_copper_grate
+    Some(GenStateTable {
+        props: &[("hanging", &["false", "true"])],
+        models: &[GenModelRef { model: "block/copper_lantern", x: 0, y: 0 }, GenModelRef { model: "block/copper_lantern_hanging", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // waxed_copper_lantern
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/copper_trapdoor_bottom", x: 0, y: 0 }, GenModelRef { model: "block/copper_trapdoor_top", x: 0, y: 0 }, GenModelRef { model: "block/copper_trapdoor_open", x: 0, y: 1 }, GenModelRef { model: "block/copper_trapdoor_open", x: 0, y: 0 }, GenModelRef { model: "block/copper_trapdoor_open", x: 0, y: 2 }, GenModelRef { model: "block/copper_trapdoor_open", x: 0, y: 3 }],
+        state_model: &[0, 0, 0, 0, 1, 1, 1, 1, 2, 3, 4, 5, 2, 3, 4, 5],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // waxed_copper_trapdoor
+    None, // waxed_cut_copper
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/cut_copper_slab", x: 0, y: 0 }, GenModelRef { model: "block/cut_copper", x: 0, y: 0 }, GenModelRef { model: "block/cut_copper_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // waxed_cut_copper_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/cut_copper_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/cut_copper_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/cut_copper_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/cut_copper_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/cut_copper_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/cut_copper_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/cut_copper_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/cut_copper_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/cut_copper_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/cut_copper_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/cut_copper_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/cut_copper_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/cut_copper_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/cut_copper_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/cut_copper_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/cut_copper_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/cut_copper_stairs", x: 0, y: 0 }, GenModelRef { model: "block/cut_copper_stairs", x: 0, y: 3 }, GenModelRef { model: "block/cut_copper_stairs", x: 0, y: 1 }, GenModelRef { model: "block/cut_copper_stairs", x: 0, y: 2 }, GenModelRef { model: "block/cut_copper_stairs", x: 2, y: 0 }, GenModelRef { model: "block/cut_copper_stairs", x: 2, y: 3 }, GenModelRef { model: "block/cut_copper_stairs", x: 2, y: 1 }, GenModelRef { model: "block/cut_copper_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // waxed_cut_copper_stairs
+    None, // waxed_exposed_chiseled_copper
+    None, // waxed_exposed_copper
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/exposed_copper_bars_post_ends", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bars_post", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bars_cap", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_bars_side", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_bars_cap", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bars_side", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bars_cap_alt", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bars_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bars_cap_alt", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_bars_side_alt", x: 0, y: 1 }],
+        state_mask: &[3, 13, 49, 41, 193, 137, 161, 169, 769, 521, 545, 553, 641, 649, 673, 681],
+        state_count: 16,
+    }), // waxed_exposed_copper_bars
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/exposed_copper_bulb", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bulb_lit", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bulb_powered", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_bulb_lit_powered", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // waxed_exposed_copper_bulb
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/exposed_copper_chain", x: 1, y: 1 }, GenModelRef { model: "block/exposed_copper_chain", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_chain", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // waxed_exposed_copper_chain
+    None, // waxed_exposed_copper_chest
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"]), ("hinge", &["left", "right"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/exposed_copper_door_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_door_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/exposed_copper_door_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_door_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_door_top_left", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_door_top_left", x: 0, y: 3 }, GenModelRef { model: "block/exposed_copper_door_top_left", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_door_top_left", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_door_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_door_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/exposed_copper_door_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_door_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_door_top_right", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_door_top_right", x: 0, y: 3 }, GenModelRef { model: "block/exposed_copper_door_top_right", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_door_top_right", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_door_bottom_left_open", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_door_bottom_left_open", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_door_bottom_left_open", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_door_bottom_left_open", x: 0, y: 3 }, GenModelRef { model: "block/exposed_copper_door_top_left_open", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_door_top_left_open", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_door_top_left_open", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_door_top_left_open", x: 0, y: 3 }, GenModelRef { model: "block/exposed_copper_door_bottom_right_open", x: 0, y: 3 }, GenModelRef { model: "block/exposed_copper_door_bottom_right_open", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_door_bottom_right_open", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_door_bottom_right_open", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_door_top_right_open", x: 0, y: 3 }, GenModelRef { model: "block/exposed_copper_door_top_right_open", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_door_top_right_open", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_door_top_right_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // waxed_exposed_copper_door
+    None, // waxed_exposed_copper_golem_statue
+    None, // waxed_exposed_copper_grate
+    Some(GenStateTable {
+        props: &[("hanging", &["false", "true"])],
+        models: &[GenModelRef { model: "block/exposed_copper_lantern", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_lantern_hanging", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // waxed_exposed_copper_lantern
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/exposed_copper_trapdoor_bottom", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_trapdoor_top", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_trapdoor_open", x: 0, y: 1 }, GenModelRef { model: "block/exposed_copper_trapdoor_open", x: 0, y: 0 }, GenModelRef { model: "block/exposed_copper_trapdoor_open", x: 0, y: 2 }, GenModelRef { model: "block/exposed_copper_trapdoor_open", x: 0, y: 3 }],
+        state_model: &[0, 0, 0, 0, 1, 1, 1, 1, 2, 3, 4, 5, 2, 3, 4, 5],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // waxed_exposed_copper_trapdoor
+    None, // waxed_exposed_cut_copper
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/exposed_cut_copper_slab", x: 0, y: 0 }, GenModelRef { model: "block/exposed_cut_copper", x: 0, y: 0 }, GenModelRef { model: "block/exposed_cut_copper_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // waxed_exposed_cut_copper_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/exposed_cut_copper_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/exposed_cut_copper_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/exposed_cut_copper_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/exposed_cut_copper_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/exposed_cut_copper_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/exposed_cut_copper_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/exposed_cut_copper_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/exposed_cut_copper_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/exposed_cut_copper_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/exposed_cut_copper_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/exposed_cut_copper_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/exposed_cut_copper_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/exposed_cut_copper_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/exposed_cut_copper_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/exposed_cut_copper_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/exposed_cut_copper_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/exposed_cut_copper_stairs", x: 0, y: 0 }, GenModelRef { model: "block/exposed_cut_copper_stairs", x: 0, y: 3 }, GenModelRef { model: "block/exposed_cut_copper_stairs", x: 0, y: 1 }, GenModelRef { model: "block/exposed_cut_copper_stairs", x: 0, y: 2 }, GenModelRef { model: "block/exposed_cut_copper_stairs", x: 2, y: 0 }, GenModelRef { model: "block/exposed_cut_copper_stairs", x: 2, y: 3 }, GenModelRef { model: "block/exposed_cut_copper_stairs", x: 2, y: 1 }, GenModelRef { model: "block/exposed_cut_copper_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // waxed_exposed_cut_copper_stairs
+    Some(GenStateTable {
+        props: &[("facing", &["down", "east", "north", "south", "up", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/exposed_lightning_rod", x: 2, y: 0 }, GenModelRef { model: "block/exposed_lightning_rod", x: 1, y: 1 }, GenModelRef { model: "block/exposed_lightning_rod", x: 1, y: 0 }, GenModelRef { model: "block/exposed_lightning_rod", x: 1, y: 2 }, GenModelRef { model: "block/exposed_lightning_rod", x: 0, y: 0 }, GenModelRef { model: "block/exposed_lightning_rod", x: 1, y: 3 }, GenModelRef { model: "block/lightning_rod_on", x: 2, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 1 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 2 }, GenModelRef { model: "block/lightning_rod_on", x: 0, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // waxed_exposed_lightning_rod
+    Some(GenStateTable {
+        props: &[("facing", &["down", "east", "north", "south", "up", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/lightning_rod", x: 2, y: 0 }, GenModelRef { model: "block/lightning_rod", x: 1, y: 1 }, GenModelRef { model: "block/lightning_rod", x: 1, y: 0 }, GenModelRef { model: "block/lightning_rod", x: 1, y: 2 }, GenModelRef { model: "block/lightning_rod", x: 0, y: 0 }, GenModelRef { model: "block/lightning_rod", x: 1, y: 3 }, GenModelRef { model: "block/lightning_rod_on", x: 2, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 1 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 2 }, GenModelRef { model: "block/lightning_rod_on", x: 0, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // waxed_lightning_rod
+    None, // waxed_oxidized_chiseled_copper
+    None, // waxed_oxidized_copper
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/oxidized_copper_bars_post_ends", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bars_post", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bars_cap", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_bars_side", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_bars_cap", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bars_side", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bars_cap_alt", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bars_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bars_cap_alt", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_bars_side_alt", x: 0, y: 1 }],
+        state_mask: &[3, 13, 49, 41, 193, 137, 161, 169, 769, 521, 545, 553, 641, 649, 673, 681],
+        state_count: 16,
+    }), // waxed_oxidized_copper_bars
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/oxidized_copper_bulb", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bulb_lit", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bulb_powered", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_bulb_lit_powered", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // waxed_oxidized_copper_bulb
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/oxidized_copper_chain", x: 1, y: 1 }, GenModelRef { model: "block/oxidized_copper_chain", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_chain", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // waxed_oxidized_copper_chain
+    None, // waxed_oxidized_copper_chest
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"]), ("hinge", &["left", "right"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/oxidized_copper_door_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_door_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_copper_door_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_door_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_door_top_left", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_door_top_left", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_copper_door_top_left", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_door_top_left", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_door_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_door_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_copper_door_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_door_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_door_top_right", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_door_top_right", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_copper_door_top_right", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_door_top_right", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_door_bottom_left_open", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_door_bottom_left_open", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_door_bottom_left_open", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_door_bottom_left_open", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_copper_door_top_left_open", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_door_top_left_open", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_door_top_left_open", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_door_top_left_open", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_copper_door_bottom_right_open", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_copper_door_bottom_right_open", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_door_bottom_right_open", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_door_bottom_right_open", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_door_top_right_open", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_copper_door_top_right_open", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_door_top_right_open", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_door_top_right_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // waxed_oxidized_copper_door
+    None, // waxed_oxidized_copper_golem_statue
+    None, // waxed_oxidized_copper_grate
+    Some(GenStateTable {
+        props: &[("hanging", &["false", "true"])],
+        models: &[GenModelRef { model: "block/oxidized_copper_lantern", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_lantern_hanging", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // waxed_oxidized_copper_lantern
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/oxidized_copper_trapdoor_bottom", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_trapdoor_top", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_trapdoor_open", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_copper_trapdoor_open", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_copper_trapdoor_open", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_copper_trapdoor_open", x: 0, y: 3 }],
+        state_model: &[0, 0, 0, 0, 1, 1, 1, 1, 2, 3, 4, 5, 2, 3, 4, 5],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // waxed_oxidized_copper_trapdoor
+    None, // waxed_oxidized_cut_copper
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/oxidized_cut_copper_slab", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_cut_copper", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_cut_copper_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // waxed_oxidized_cut_copper_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/oxidized_cut_copper_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/oxidized_cut_copper_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/oxidized_cut_copper_stairs", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_cut_copper_stairs", x: 0, y: 3 }, GenModelRef { model: "block/oxidized_cut_copper_stairs", x: 0, y: 1 }, GenModelRef { model: "block/oxidized_cut_copper_stairs", x: 0, y: 2 }, GenModelRef { model: "block/oxidized_cut_copper_stairs", x: 2, y: 0 }, GenModelRef { model: "block/oxidized_cut_copper_stairs", x: 2, y: 3 }, GenModelRef { model: "block/oxidized_cut_copper_stairs", x: 2, y: 1 }, GenModelRef { model: "block/oxidized_cut_copper_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // waxed_oxidized_cut_copper_stairs
+    Some(GenStateTable {
+        props: &[("facing", &["down", "east", "north", "south", "up", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/oxidized_lightning_rod", x: 2, y: 0 }, GenModelRef { model: "block/oxidized_lightning_rod", x: 1, y: 1 }, GenModelRef { model: "block/oxidized_lightning_rod", x: 1, y: 0 }, GenModelRef { model: "block/oxidized_lightning_rod", x: 1, y: 2 }, GenModelRef { model: "block/oxidized_lightning_rod", x: 0, y: 0 }, GenModelRef { model: "block/oxidized_lightning_rod", x: 1, y: 3 }, GenModelRef { model: "block/lightning_rod_on", x: 2, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 1 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 2 }, GenModelRef { model: "block/lightning_rod_on", x: 0, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // waxed_oxidized_lightning_rod
+    None, // waxed_weathered_chiseled_copper
+    None, // waxed_weathered_copper
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/weathered_copper_bars_post_ends", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bars_post", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bars_cap", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_bars_side", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_bars_cap", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bars_side", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bars_cap_alt", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bars_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bars_cap_alt", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_bars_side_alt", x: 0, y: 1 }],
+        state_mask: &[3, 13, 49, 41, 193, 137, 161, 169, 769, 521, 545, 553, 641, 649, 673, 681],
+        state_count: 16,
+    }), // waxed_weathered_copper_bars
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/weathered_copper_bulb", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bulb_lit", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bulb_powered", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bulb_lit_powered", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // waxed_weathered_copper_bulb
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/weathered_copper_chain", x: 1, y: 1 }, GenModelRef { model: "block/weathered_copper_chain", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_chain", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // waxed_weathered_copper_chain
+    None, // waxed_weathered_copper_chest
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"]), ("hinge", &["left", "right"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/weathered_copper_door_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_door_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/weathered_copper_door_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_door_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_door_top_left", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_door_top_left", x: 0, y: 3 }, GenModelRef { model: "block/weathered_copper_door_top_left", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_door_top_left", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_door_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_door_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/weathered_copper_door_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_door_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_door_top_right", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_door_top_right", x: 0, y: 3 }, GenModelRef { model: "block/weathered_copper_door_top_right", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_door_top_right", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_door_bottom_left_open", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_door_bottom_left_open", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_door_bottom_left_open", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_door_bottom_left_open", x: 0, y: 3 }, GenModelRef { model: "block/weathered_copper_door_top_left_open", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_door_top_left_open", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_door_top_left_open", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_door_top_left_open", x: 0, y: 3 }, GenModelRef { model: "block/weathered_copper_door_bottom_right_open", x: 0, y: 3 }, GenModelRef { model: "block/weathered_copper_door_bottom_right_open", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_door_bottom_right_open", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_door_bottom_right_open", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_door_top_right_open", x: 0, y: 3 }, GenModelRef { model: "block/weathered_copper_door_top_right_open", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_door_top_right_open", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_door_top_right_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // waxed_weathered_copper_door
+    None, // waxed_weathered_copper_golem_statue
+    None, // waxed_weathered_copper_grate
+    Some(GenStateTable {
+        props: &[("hanging", &["false", "true"])],
+        models: &[GenModelRef { model: "block/weathered_copper_lantern", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_lantern_hanging", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // waxed_weathered_copper_lantern
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/weathered_copper_trapdoor_bottom", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_trapdoor_top", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_trapdoor_open", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_trapdoor_open", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_trapdoor_open", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_trapdoor_open", x: 0, y: 3 }],
+        state_model: &[0, 0, 0, 0, 1, 1, 1, 1, 2, 3, 4, 5, 2, 3, 4, 5],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // waxed_weathered_copper_trapdoor
+    None, // waxed_weathered_cut_copper
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/weathered_cut_copper_slab", x: 0, y: 0 }, GenModelRef { model: "block/weathered_cut_copper", x: 0, y: 0 }, GenModelRef { model: "block/weathered_cut_copper_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // waxed_weathered_cut_copper_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/weathered_cut_copper_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/weathered_cut_copper_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/weathered_cut_copper_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/weathered_cut_copper_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/weathered_cut_copper_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/weathered_cut_copper_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/weathered_cut_copper_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/weathered_cut_copper_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/weathered_cut_copper_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/weathered_cut_copper_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/weathered_cut_copper_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/weathered_cut_copper_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/weathered_cut_copper_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/weathered_cut_copper_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/weathered_cut_copper_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/weathered_cut_copper_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/weathered_cut_copper_stairs", x: 0, y: 0 }, GenModelRef { model: "block/weathered_cut_copper_stairs", x: 0, y: 3 }, GenModelRef { model: "block/weathered_cut_copper_stairs", x: 0, y: 1 }, GenModelRef { model: "block/weathered_cut_copper_stairs", x: 0, y: 2 }, GenModelRef { model: "block/weathered_cut_copper_stairs", x: 2, y: 0 }, GenModelRef { model: "block/weathered_cut_copper_stairs", x: 2, y: 3 }, GenModelRef { model: "block/weathered_cut_copper_stairs", x: 2, y: 1 }, GenModelRef { model: "block/weathered_cut_copper_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // waxed_weathered_cut_copper_stairs
+    Some(GenStateTable {
+        props: &[("facing", &["down", "east", "north", "south", "up", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/weathered_lightning_rod", x: 2, y: 0 }, GenModelRef { model: "block/weathered_lightning_rod", x: 1, y: 1 }, GenModelRef { model: "block/weathered_lightning_rod", x: 1, y: 0 }, GenModelRef { model: "block/weathered_lightning_rod", x: 1, y: 2 }, GenModelRef { model: "block/weathered_lightning_rod", x: 0, y: 0 }, GenModelRef { model: "block/weathered_lightning_rod", x: 1, y: 3 }, GenModelRef { model: "block/lightning_rod_on", x: 2, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 1 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 2 }, GenModelRef { model: "block/lightning_rod_on", x: 0, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // waxed_weathered_lightning_rod
+    None, // weathered_chiseled_copper
+    None, // weathered_copper
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/weathered_copper_bars_post_ends", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bars_post", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bars_cap", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_bars_side", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_bars_cap", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bars_side", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bars_cap_alt", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bars_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bars_cap_alt", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_bars_side_alt", x: 0, y: 1 }],
+        state_mask: &[3, 13, 49, 41, 193, 137, 161, 169, 769, 521, 545, 553, 641, 649, 673, 681],
+        state_count: 16,
+    }), // weathered_copper_bars
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/weathered_copper_bulb", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bulb_lit", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bulb_powered", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_bulb_lit_powered", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // weathered_copper_bulb
+    Some(GenStateTable {
+        props: &[("axis", &["x", "y", "z"])],
+        models: &[GenModelRef { model: "block/weathered_copper_chain", x: 1, y: 1 }, GenModelRef { model: "block/weathered_copper_chain", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_chain", x: 1, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // weathered_copper_chain
+    None, // weathered_copper_chest
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["lower", "upper"]), ("hinge", &["left", "right"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/weathered_copper_door_bottom_left", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_door_bottom_left", x: 0, y: 3 }, GenModelRef { model: "block/weathered_copper_door_bottom_left", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_door_bottom_left", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_door_top_left", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_door_top_left", x: 0, y: 3 }, GenModelRef { model: "block/weathered_copper_door_top_left", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_door_top_left", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_door_bottom_right", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_door_bottom_right", x: 0, y: 3 }, GenModelRef { model: "block/weathered_copper_door_bottom_right", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_door_bottom_right", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_door_top_right", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_door_top_right", x: 0, y: 3 }, GenModelRef { model: "block/weathered_copper_door_top_right", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_door_top_right", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_door_bottom_left_open", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_door_bottom_left_open", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_door_bottom_left_open", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_door_bottom_left_open", x: 0, y: 3 }, GenModelRef { model: "block/weathered_copper_door_top_left_open", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_door_top_left_open", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_door_top_left_open", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_door_top_left_open", x: 0, y: 3 }, GenModelRef { model: "block/weathered_copper_door_bottom_right_open", x: 0, y: 3 }, GenModelRef { model: "block/weathered_copper_door_bottom_right_open", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_door_bottom_right_open", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_door_bottom_right_open", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_door_top_right_open", x: 0, y: 3 }, GenModelRef { model: "block/weathered_copper_door_top_right_open", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_door_top_right_open", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_door_top_right_open", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+        parts: &[],
+        state_mask: &[],
+        state_count: 32,
+    }), // weathered_copper_door
+    None, // weathered_copper_golem_statue
+    None, // weathered_copper_grate
+    Some(GenStateTable {
+        props: &[("hanging", &["false", "true"])],
+        models: &[GenModelRef { model: "block/weathered_copper_lantern", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_lantern_hanging", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // weathered_copper_lantern
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("open", &["false", "true"])],
+        models: &[GenModelRef { model: "block/weathered_copper_trapdoor_bottom", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_trapdoor_top", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_trapdoor_open", x: 0, y: 1 }, GenModelRef { model: "block/weathered_copper_trapdoor_open", x: 0, y: 0 }, GenModelRef { model: "block/weathered_copper_trapdoor_open", x: 0, y: 2 }, GenModelRef { model: "block/weathered_copper_trapdoor_open", x: 0, y: 3 }],
+        state_model: &[0, 0, 0, 0, 1, 1, 1, 1, 2, 3, 4, 5, 2, 3, 4, 5],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // weathered_copper_trapdoor
+    None, // weathered_cut_copper
+    Some(GenStateTable {
+        props: &[("type", &["bottom", "double", "top"])],
+        models: &[GenModelRef { model: "block/weathered_cut_copper_slab", x: 0, y: 0 }, GenModelRef { model: "block/weathered_cut_copper", x: 0, y: 0 }, GenModelRef { model: "block/weathered_cut_copper_slab_top", x: 0, y: 0 }],
+        state_model: &[0, 1, 2],
+        parts: &[],
+        state_mask: &[],
+        state_count: 3,
+    }), // weathered_cut_copper_slab
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("half", &["bottom", "top"]), ("shape", &["inner_left", "inner_right", "outer_left", "outer_right", "straight"])],
+        models: &[GenModelRef { model: "block/weathered_cut_copper_stairs_inner", x: 0, y: 3 }, GenModelRef { model: "block/weathered_cut_copper_stairs_inner", x: 0, y: 2 }, GenModelRef { model: "block/weathered_cut_copper_stairs_inner", x: 0, y: 0 }, GenModelRef { model: "block/weathered_cut_copper_stairs_inner", x: 0, y: 1 }, GenModelRef { model: "block/weathered_cut_copper_stairs_inner", x: 2, y: 0 }, GenModelRef { model: "block/weathered_cut_copper_stairs_inner", x: 2, y: 3 }, GenModelRef { model: "block/weathered_cut_copper_stairs_inner", x: 2, y: 1 }, GenModelRef { model: "block/weathered_cut_copper_stairs_inner", x: 2, y: 2 }, GenModelRef { model: "block/weathered_cut_copper_stairs_outer", x: 0, y: 3 }, GenModelRef { model: "block/weathered_cut_copper_stairs_outer", x: 0, y: 2 }, GenModelRef { model: "block/weathered_cut_copper_stairs_outer", x: 0, y: 0 }, GenModelRef { model: "block/weathered_cut_copper_stairs_outer", x: 0, y: 1 }, GenModelRef { model: "block/weathered_cut_copper_stairs_outer", x: 2, y: 0 }, GenModelRef { model: "block/weathered_cut_copper_stairs_outer", x: 2, y: 3 }, GenModelRef { model: "block/weathered_cut_copper_stairs_outer", x: 2, y: 1 }, GenModelRef { model: "block/weathered_cut_copper_stairs_outer", x: 2, y: 2 }, GenModelRef { model: "block/weathered_cut_copper_stairs", x: 0, y: 0 }, GenModelRef { model: "block/weathered_cut_copper_stairs", x: 0, y: 3 }, GenModelRef { model: "block/weathered_cut_copper_stairs", x: 0, y: 1 }, GenModelRef { model: "block/weathered_cut_copper_stairs", x: 0, y: 2 }, GenModelRef { model: "block/weathered_cut_copper_stairs", x: 2, y: 0 }, GenModelRef { model: "block/weathered_cut_copper_stairs", x: 2, y: 3 }, GenModelRef { model: "block/weathered_cut_copper_stairs", x: 2, y: 1 }, GenModelRef { model: "block/weathered_cut_copper_stairs", x: 2, y: 2 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 2, 0, 3, 1, 6, 4, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 10, 8, 11, 9, 14, 12, 15, 13, 16, 17, 18, 19, 20, 21, 22, 23],
+        parts: &[],
+        state_mask: &[],
+        state_count: 40,
+    }), // weathered_cut_copper_stairs
+    Some(GenStateTable {
+        props: &[("facing", &["down", "east", "north", "south", "up", "west"]), ("powered", &["false", "true"])],
+        models: &[GenModelRef { model: "block/weathered_lightning_rod", x: 2, y: 0 }, GenModelRef { model: "block/weathered_lightning_rod", x: 1, y: 1 }, GenModelRef { model: "block/weathered_lightning_rod", x: 1, y: 0 }, GenModelRef { model: "block/weathered_lightning_rod", x: 1, y: 2 }, GenModelRef { model: "block/weathered_lightning_rod", x: 0, y: 0 }, GenModelRef { model: "block/weathered_lightning_rod", x: 1, y: 3 }, GenModelRef { model: "block/lightning_rod_on", x: 2, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 1 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 2 }, GenModelRef { model: "block/lightning_rod_on", x: 0, y: 0 }, GenModelRef { model: "block/lightning_rod_on", x: 1, y: 3 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        parts: &[],
+        state_mask: &[],
+        state_count: 12,
+    }), // weathered_lightning_rod
+    None, // weeping_vines
+    None, // weeping_vines_plant
+    None, // wet_sponge
+    Some(GenStateTable {
+        props: &[("age", &["0", "1", "2", "3", "4", "5", "6", "7"])],
+        models: &[GenModelRef { model: "block/wheat_stage0", x: 0, y: 0 }, GenModelRef { model: "block/wheat_stage1", x: 0, y: 0 }, GenModelRef { model: "block/wheat_stage2", x: 0, y: 0 }, GenModelRef { model: "block/wheat_stage3", x: 0, y: 0 }, GenModelRef { model: "block/wheat_stage4", x: 0, y: 0 }, GenModelRef { model: "block/wheat_stage5", x: 0, y: 0 }, GenModelRef { model: "block/wheat_stage6", x: 0, y: 0 }, GenModelRef { model: "block/wheat_stage7", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // wheat
+    None, // white_banner
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/white_candle_cake", x: 0, y: 0 }, GenModelRef { model: "block/white_candle_cake_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // white_candle_cake
+    None, // white_carpet
+    None, // white_concrete
+    None, // white_concrete_powder
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/white_glazed_terracotta", x: 0, y: 3 }, GenModelRef { model: "block/white_glazed_terracotta", x: 0, y: 2 }, GenModelRef { model: "block/white_glazed_terracotta", x: 0, y: 0 }, GenModelRef { model: "block/white_glazed_terracotta", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // white_glazed_terracotta
+    None, // white_shulker_box
+    None, // white_stained_glass
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/white_stained_glass_pane_post", x: 0, y: 0 }, GenModelRef { model: "block/white_stained_glass_pane_noside", x: 0, y: 0 }, GenModelRef { model: "block/white_stained_glass_pane_noside_alt", x: 0, y: 0 }, GenModelRef { model: "block/white_stained_glass_pane_noside_alt", x: 0, y: 1 }, GenModelRef { model: "block/white_stained_glass_pane_noside", x: 0, y: 3 }, GenModelRef { model: "block/white_stained_glass_pane_side", x: 0, y: 1 }, GenModelRef { model: "block/white_stained_glass_pane_side", x: 0, y: 0 }, GenModelRef { model: "block/white_stained_glass_pane_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/white_stained_glass_pane_side_alt", x: 0, y: 1 }],
+        state_mask: &[31, 59, 93, 121, 151, 179, 213, 241, 271, 299, 333, 361, 391, 419, 453, 481],
+        state_count: 16,
+    }), // white_stained_glass_pane
+    None, // white_tulip
+    None, // white_wall_banner
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("flower_amount", &["2", "3", "4"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/wildflowers_1", x: 0, y: 1 }, GenModelRef { model: "block/wildflowers_2", x: 0, y: 1 }, GenModelRef { model: "block/wildflowers_1", x: 0, y: 0 }, GenModelRef { model: "block/wildflowers_2", x: 0, y: 0 }, GenModelRef { model: "block/wildflowers_1", x: 0, y: 2 }, GenModelRef { model: "block/wildflowers_2", x: 0, y: 2 }, GenModelRef { model: "block/wildflowers_1", x: 0, y: 3 }, GenModelRef { model: "block/wildflowers_2", x: 0, y: 3 }, GenModelRef { model: "block/wildflowers_3", x: 0, y: 1 }, GenModelRef { model: "block/wildflowers_3", x: 0, y: 0 }, GenModelRef { model: "block/wildflowers_3", x: 0, y: 2 }, GenModelRef { model: "block/wildflowers_3", x: 0, y: 3 }, GenModelRef { model: "block/wildflowers_4", x: 0, y: 1 }, GenModelRef { model: "block/wildflowers_4", x: 0, y: 0 }, GenModelRef { model: "block/wildflowers_4", x: 0, y: 2 }, GenModelRef { model: "block/wildflowers_4", x: 0, y: 3 }],
+        state_mask: &[3, 12, 48, 192, 259, 524, 1072, 2240, 4355, 8716, 17456, 35008],
+        state_count: 12,
+    }), // wildflowers
+    None, // wither_rose
+    None, // wither_skeleton_skull
+    None, // wither_skeleton_wall_skull
+    None, // yellow_banner
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"]), ("occupied", &["false", "true"]), ("part", &["foot", "head"])],
+        models: &[],
+        state_model: &[u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX],
+        parts: &[],
+        state_mask: &[],
+        state_count: 16,
+    }), // yellow_bed
+    Some(GenStateTable {
+        props: &[("candles", &["1", "2", "3", "4"]), ("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/yellow_candle_one_candle", x: 0, y: 0 }, GenModelRef { model: "block/yellow_candle_two_candles", x: 0, y: 0 }, GenModelRef { model: "block/yellow_candle_three_candles", x: 0, y: 0 }, GenModelRef { model: "block/yellow_candle_four_candles", x: 0, y: 0 }, GenModelRef { model: "block/yellow_candle_one_candle_lit", x: 0, y: 0 }, GenModelRef { model: "block/yellow_candle_two_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/yellow_candle_three_candles_lit", x: 0, y: 0 }, GenModelRef { model: "block/yellow_candle_four_candles_lit", x: 0, y: 0 }],
+        state_model: &[0, 1, 2, 3, 4, 5, 6, 7],
+        parts: &[],
+        state_mask: &[],
+        state_count: 8,
+    }), // yellow_candle
+    Some(GenStateTable {
+        props: &[("lit", &["false", "true"])],
+        models: &[GenModelRef { model: "block/yellow_candle_cake", x: 0, y: 0 }, GenModelRef { model: "block/yellow_candle_cake_lit", x: 0, y: 0 }],
+        state_model: &[0, 1],
+        parts: &[],
+        state_mask: &[],
+        state_count: 2,
+    }), // yellow_candle_cake
+    None, // yellow_carpet
+    None, // yellow_concrete
+    None, // yellow_concrete_powder
+    Some(GenStateTable {
+        props: &[("facing", &["east", "north", "south", "west"])],
+        models: &[GenModelRef { model: "block/yellow_glazed_terracotta", x: 0, y: 3 }, GenModelRef { model: "block/yellow_glazed_terracotta", x: 0, y: 2 }, GenModelRef { model: "block/yellow_glazed_terracotta", x: 0, y: 0 }, GenModelRef { model: "block/yellow_glazed_terracotta", x: 0, y: 1 }],
+        state_model: &[0, 1, 2, 3],
+        parts: &[],
+        state_mask: &[],
+        state_count: 4,
+    }), // yellow_glazed_terracotta
+    None, // yellow_shulker_box
+    None, // yellow_stained_glass
+    Some(GenStateTable {
+        props: &[("east", &["false", "true"]), ("north", &["false", "true"]), ("south", &["false", "true"]), ("west", &["false", "true"])],
+        models: &[],
+        state_model: &[],
+        parts: &[GenModelRef { model: "block/yellow_stained_glass_pane_post", x: 0, y: 0 }, GenModelRef { model: "block/yellow_stained_glass_pane_noside", x: 0, y: 0 }, GenModelRef { model: "block/yellow_stained_glass_pane_noside_alt", x: 0, y: 0 }, GenModelRef { model: "block/yellow_stained_glass_pane_noside_alt", x: 0, y: 1 }, GenModelRef { model: "block/yellow_stained_glass_pane_noside", x: 0, y: 3 }, GenModelRef { model: "block/yellow_stained_glass_pane_side", x: 0, y: 1 }, GenModelRef { model: "block/yellow_stained_glass_pane_side", x: 0, y: 0 }, GenModelRef { model: "block/yellow_stained_glass_pane_side_alt", x: 0, y: 0 }, GenModelRef { model: "block/yellow_stained_glass_pane_side_alt", x: 0, y: 1 }],
+        state_mask: &[31, 59, 93, 121, 151, 179, 213, 241, 271, 299, 333, 361, 391, 419, 453, 481],
+        state_count: 16,
+    }), // yellow_stained_glass_pane
+    None, // yellow_wall_banner
+    None, // yellow_wool
+    None, // zombie_head
+    None, // zombie_wall_head
 ];
