@@ -1619,6 +1619,8 @@ impl Renderer {
             (EntityKind::Spider, _) => "entity-spider",
             (EntityKind::Husk, _) => "entity-husk",
             (EntityKind::Wolf, _) => "entity-wolf",
+            (EntityKind::Villager, _) => "entity-villager",
+            (EntityKind::IronGolem, _) => "entity-iron-golem",
             (EntityKind::Drowned, _) => "entity-drowned",
             (EntityKind::Stray, _) => "entity-stray",
             (EntityKind::Bogged, _) => "entity-bogged",

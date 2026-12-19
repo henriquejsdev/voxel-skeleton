@@ -1,0 +1,52 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.10",
+    "previous_version": "1.1.9",
+    "snapshot_date": "2026-12-19",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "B04C3A6ECE189983AFAEEB491C0A5C862F84B1261F37C3D8EDC07F149CA80186",
+        "bytes": 37563345,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "B308DC92273FB90266E5AC7C541D768AE8223CDB0EC398387F3020490F7E78AC",
+                "bytes": 18638745
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Vilager (v1.1.10), jar `VillagerModel.e` transcrito: cabeca 8x10x8@(0,0) com chapeu inflado 0.51@(32,0) e nariz 2x4x2@(24,0), corpo 8x12x6@(16,20) + jaqueta 0.5@(0,38), bracos em (0,3,-1) inclinados -0.75 rad com mangas e maos cruzadas@(40,38), pernas 4x12x4@(0,22) em +-2.",
+        "Golem de ferro (v1.1.10), jar `IronGolemModel.a` transcrito: cabeca 8x10x8@(0,0) + nariz, corpo 18x12x11@(0,40) + overlay 0.5@(0,70), bracos 4x30x6@(60,21)/(60,58), pernas 6x16x5@(37,0)/(60,0), com os pivos do jar.",
+        "Os dois entram no registro com textura do pack, ovo de invocacao, hitbox (1.95 / 2.7), vida (20 / 100), quedas (golem: 3-5 barras de ferro) e animacao de caminhada propria; o vilager entra no pool passivo."
+    ],
+    "mechanics_note": "Empilha v1.1.9 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas.",
+        "Testes de entidade verificam footprint de UV, mesh valida com UV dentro da folha e pose por especie para as duas especies novas; testes do criativo verdes com os novos ovos."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos em Temp/mc-jar e via decompile CFR em Temp/opencode; nenhum asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "Vilager sem IA de aldeia/trocas e golem sem IA de neutralidade contra hostis (comportamento passivo comum); ~35 especies restantes (docs/java-feature-inventory.md); fio/trilho invisiveis em investigacao; menus de opcoes nao 1:1; equipamento faltando no criativo."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

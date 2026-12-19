@@ -1,4 +1,4 @@
-//! Vanilla entity models (temperate pig / cow / sheep / chicken, plus the
+﻿//! Vanilla entity models (temperate pig / cow / sheep / chicken, plus the
 //! §5 wide and slim player) built from the literal geometry tables in
 //! `.superpowers/sdd/2026-12-13-v0.10-engine-models/entity-models-report.md`
 //! (§2 inventory/paths, §3 pig, §4 cow, §5 player, §6 sheep+wool, §7 chicken,
@@ -98,21 +98,24 @@ pub enum EntityKind {
     Phantom,
     Warden,
     Wolf,
+    Villager,
+    IronGolem,
 }
 
 impl EntityKind {
-    pub const ALL: [EntityKind; 5] = [
+    pub const ALL: [EntityKind; 6] = [
         EntityKind::Pig,
         EntityKind::Cow,
         EntityKind::Sheep,
         EntityKind::Chicken,
         EntityKind::Wolf,
+        EntityKind::Villager,
     ];
 
     /// Every modelled mob kind (passives + hostiles, no player):
     /// the texture upload/loader set (beta.5.3 — hostiles were
     /// never uploaded before, so they rendered invisible).
-    pub const ALL_KINDS: [EntityKind; 24] = [
+    pub const ALL_KINDS: [EntityKind; 26] = [
         EntityKind::Pig,
         EntityKind::Cow,
         EntityKind::Sheep,
@@ -137,6 +140,8 @@ impl EntityKind {
         EntityKind::Phantom,
         EntityKind::Warden,
         EntityKind::Wolf,
+        EntityKind::Villager,
+        EntityKind::IronGolem,
     ];
 
     /// 26.x pack aliases for the renamed temperate textures (the
@@ -237,6 +242,8 @@ impl EntityKind {
             | EntityKind::Slime => (64, 32),
             EntityKind::Witch => (64, 128),
             EntityKind::Warden => (128, 128),
+            EntityKind::IronGolem => (128, 128),
+            EntityKind::Villager => (64, 64),
         }
     }
 
@@ -265,6 +272,8 @@ impl EntityKind {
             EntityKind::PlayerWide => &["entity/player/wide/steve.png"],
             EntityKind::Zombie => &["entity/zombie/zombie.png"],
             EntityKind::Wolf => &["entity/wolf/wolf.png"],
+            EntityKind::Villager => &["entity/villager/villager.png"],
+            EntityKind::IronGolem => &["entity/iron_golem/iron_golem.png"],
             EntityKind::Skeleton => &["entity/skeleton/skeleton.png"],
             EntityKind::Creeper => &["entity/creeper/creeper.png"],
             EntityKind::Spider => &["entity/spider/spider.png"],
@@ -306,6 +315,8 @@ impl EntityKind {
             (EntityKind::Spider, _) => [60, 50, 45, 255],
             (EntityKind::Husk, _) => [168, 144, 92, 255],
             (EntityKind::Wolf, _) => [208, 206, 202, 255],
+            (EntityKind::Villager, _) => [150, 110, 90, 255],
+            (EntityKind::IronGolem, _) => [200, 190, 170, 255],
             (EntityKind::Drowned, _) => [92, 138, 122, 255],
             (EntityKind::Stray, _) => [166, 178, 188, 255],
             (EntityKind::Bogged, _) => [104, 126, 84, 255],
@@ -829,6 +840,100 @@ fn wolf_model() -> EntityModel {
     }
 }
 
+/// Villager (v1.2.0), jar `VillagerModel.e` (`hgd.e`, 64x64): head
+/// 8x10x8@(0,0) with 0.51-inflated hat@(32,0) and nose 2x4x2@(24,0),
+/// body 8x12x6@(16,20) + 0.5 jacket@(0,38), arms at (0,3,-1) tilted
+/// -0.75 rad (8x6x4 sleeves plus the crossed 8x4x4 hands@(40,38)),
+/// legs 4x12x4@(0,22) at +-2.
+fn villager_model() -> EntityModel {
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, 0.0, 0.0],
+                NO_ROT,
+                vec![
+                    bx([-4.0, -10.0, -4.0], [8.0, 10.0, 8.0], [0, 0, 32, 18], false),
+                    bx_deformed([-4.0, -10.0, -4.0], [8.0, 10.0, 8.0], [32, 0, 64, 18], 0.51),
+                    bx([-1.0, -1.0, -6.0], [2.0, 4.0, 2.0], [24, 0, 32, 6], false),
+                ],
+            ),
+            part(
+                [0.0, 0.0, 0.0],
+                NO_ROT,
+                vec![
+                    bx([-4.0, 0.0, -3.0], [8.0, 12.0, 6.0], [16, 20, 44, 38], false),
+                    bx_deformed([-4.0, 0.0, -3.0], [8.0, 20.0, 6.0], [0, 38, 28, 64], 0.5),
+                ],
+            ),
+            part(
+                [0.0, 3.0, -1.0],
+                [-0.75, 0.0, 0.0],
+                vec![
+                    bx([-8.0, -2.0, -2.0], [4.0, 8.0, 4.0], [44, 22, 60, 34], false),
+                    bx([4.0, -2.0, -2.0], [4.0, 8.0, 4.0], [44, 22, 60, 34], true),
+                    bx([-4.0, 2.0, -2.0], [8.0, 4.0, 4.0], [40, 38, 64, 46], false),
+                ],
+            ),
+            part(
+                [-2.0, 12.0, 0.0],
+                NO_ROT,
+                vec![bx([-2.0, 0.0, -2.0], [4.0, 12.0, 4.0], [0, 22, 16, 38], false)],
+            ),
+            part(
+                [2.0, 12.0, 0.0],
+                NO_ROT,
+                vec![bx([-2.0, 0.0, -2.0], [4.0, 12.0, 4.0], [0, 22, 16, 38], true)],
+            ),
+        ],
+    }
+}
+
+/// Iron golem (v1.2.0), jar `IronGolemModel.a` (`hbr.a`, 128x128): head
+/// 8x10x8@(0,0) + nose, body 18x12x11@(0,40) + 0.5 overlay@(0,70), arms
+/// 4x30x6@(60,21)/(60,58), legs 6x16x5@(37,0)/(60,0), pivots from the jar.
+fn iron_golem_model() -> EntityModel {
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, -7.0, -2.0],
+                NO_ROT,
+                vec![
+                    bx([-4.0, -12.0, -5.5], [8.0, 10.0, 8.0], [0, 0, 32, 18], false),
+                    bx([-1.0, -5.0, -7.5], [2.0, 4.0, 2.0], [24, 0, 32, 6], false),
+                ],
+            ),
+            part(
+                [0.0, -7.0, 0.0],
+                NO_ROT,
+                vec![
+                    bx([-9.0, -2.0, -6.0], [18.0, 12.0, 11.0], [0, 40, 58, 63], false),
+                    bx_deformed([-4.5, 10.0, -3.0], [9.0, 5.0, 6.0], [0, 70, 30, 81], 0.5),
+                ],
+            ),
+            part(
+                [0.0, -7.0, 0.0],
+                NO_ROT,
+                vec![bx([-13.0, -2.5, -3.0], [4.0, 30.0, 6.0], [60, 21, 80, 57], false)],
+            ),
+            part(
+                [0.0, -7.0, 0.0],
+                NO_ROT,
+                vec![bx([9.0, -2.5, -3.0], [4.0, 30.0, 6.0], [60, 58, 80, 94], true)],
+            ),
+            part(
+                [-4.0, 11.0, 0.0],
+                NO_ROT,
+                vec![bx([-3.5, -3.0, -3.0], [6.0, 16.0, 5.0], [37, 0, 59, 21], false)],
+            ),
+            part(
+                [5.0, 11.0, 0.0],
+                NO_ROT,
+                vec![bx([-3.5, -3.0, -3.0], [6.0, 16.0, 5.0], [60, 0, 82, 21], true)],
+            ),
+        ],
+    }
+}
+
 pub fn model_for(kind: EntityKind) -> EntityModel {
     match kind {
         EntityKind::Pig => pig_model(),
@@ -854,6 +959,8 @@ pub fn model_for(kind: EntityKind) -> EntityModel {
         EntityKind::MagmaCube => magma_cube_model(),
         EntityKind::Phantom => phantom_model(),
         EntityKind::Wolf => wolf_model(),
+        EntityKind::Villager => villager_model(),
+        EntityKind::IronGolem => iron_golem_model(),
     }
 }
 
@@ -1339,6 +1446,21 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
                 pose[l][1] += w[i];
                 pose[l][2] += a[i];
             }
+        }
+        EntityKind::Villager => {
+            // Part order: head, body, arms, right_leg, left_leg.
+            pose[0] = head_rot;
+            pose[3][0] = ph.cos() * 1.4 * s * 0.5;
+            pose[4][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s * 0.5;
+        }
+        EntityKind::IronGolem => {
+            // Part order: head, body, right_arm, left_arm, right_leg,
+            // left_leg (jar IronGolemModel.setupAnim).
+            pose[0] = head_rot;
+            pose[2][0] = (-0.2 + 1.5 * ph.cos()) * s;
+            pose[3][0] = (-0.2 - 1.5 * ph.cos()) * s;
+            pose[4][0] = -1.5 * ph.cos() * s;
+            pose[5][0] = 1.5 * ph.cos() * s;
         }
         EntityKind::Wolf => {
             // Part order: head, body, mane, right_hind, left_hind,
@@ -3522,3 +3644,4 @@ mod tests {
         assert_eq!(plain_player, posed_player);
     }
 }
+
