@@ -1,0 +1,51 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.9",
+    "previous_version": "1.1.8",
+    "snapshot_date": "2026-12-19",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "0DEBD801CE048804A5C3A6FB7F781F8206D44F34FA54FDB424CDBD9A979E12AA",
+        "bytes": 37433654,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "55AC0C3C0DCB843B6D4376AAD2130B726CA3DF0ABAE77E24F461F483F7CEFB95",
+                "bytes": 18505687
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Lobo (v1.1.9): modelo transcrito do `WolfModel.createBodyLayer` do jar 1.21.11 - cabeca 6x6x4@(0,0) em (-1,13.5,-7) com orelhas 2x2x1@(16,14) e focinho 3x3x4@(0,10), corpo 6x9x6@(18,14) inclinado, juba 8x6x7@(21,0), quatro patas 2x8x2@(0,18) e cauda 2x8x2@(9,18) inclinada.",
+        "Lobo integrado ao jogo: textura entity/wolf/wolf.png, hitbox 0.85 de altura, 8 de vida, ovo de invocacao proprio, animacao das patas e cauda na caminhada, entrada no pool passivo."
+    ],
+    "mechanics_note": "Empilha v1.1.8 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas.",
+        "Testes de entidade (37) e do criativo (2) verdes com o lobo no registro, no ovo de invocacao e no pool passivo."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos em Temp/mc-jar e via decompile CFR em Temp/opencode; nenhum asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "O lobo ainda nao tem IA de domesticacao/neutro, coleira ou variantes (anger/tame); comportamento e o passivo comum. Restam ~40 especies ausentes (lista priorizada em docs/java-feature-inventory.md); fio/trilho invisiveis em investigacao; menus de opcoes ainda nao 1:1; equipamento faltando no criativo."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

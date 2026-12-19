@@ -97,20 +97,22 @@ pub enum EntityKind {
     MagmaCube,
     Phantom,
     Warden,
+    Wolf,
 }
 
 impl EntityKind {
-    pub const ALL: [EntityKind; 4] = [
+    pub const ALL: [EntityKind; 5] = [
         EntityKind::Pig,
         EntityKind::Cow,
         EntityKind::Sheep,
         EntityKind::Chicken,
+        EntityKind::Wolf,
     ];
 
     /// Every modelled mob kind (passives + hostiles, no player):
     /// the texture upload/loader set (beta.5.3 — hostiles were
     /// never uploaded before, so they rendered invisible).
-    pub const ALL_KINDS: [EntityKind; 23] = [
+    pub const ALL_KINDS: [EntityKind; 24] = [
         EntityKind::Pig,
         EntityKind::Cow,
         EntityKind::Sheep,
@@ -134,6 +136,7 @@ impl EntityKind {
         EntityKind::MagmaCube,
         EntityKind::Phantom,
         EntityKind::Warden,
+        EntityKind::Wolf,
     ];
 
     /// 26.x pack aliases for the renamed temperate textures (the
@@ -230,6 +233,7 @@ impl EntityKind {
             | EntityKind::Bogged
             | EntityKind::WitherSkeleton
             | EntityKind::Enderman
+            | EntityKind::Wolf
             | EntityKind::Slime => (64, 32),
             EntityKind::Witch => (64, 128),
             EntityKind::Warden => (128, 128),
@@ -260,6 +264,7 @@ impl EntityKind {
             // fallback, so this list is documentation, not the resolver.
             EntityKind::PlayerWide => &["entity/player/wide/steve.png"],
             EntityKind::Zombie => &["entity/zombie/zombie.png"],
+            EntityKind::Wolf => &["entity/wolf/wolf.png"],
             EntityKind::Skeleton => &["entity/skeleton/skeleton.png"],
             EntityKind::Creeper => &["entity/creeper/creeper.png"],
             EntityKind::Spider => &["entity/spider/spider.png"],
@@ -300,6 +305,7 @@ impl EntityKind {
             (EntityKind::Creeper, _) => [70, 140, 60, 255],
             (EntityKind::Spider, _) => [60, 50, 45, 255],
             (EntityKind::Husk, _) => [168, 144, 92, 255],
+            (EntityKind::Wolf, _) => [208, 206, 202, 255],
             (EntityKind::Drowned, _) => [92, 138, 122, 255],
             (EntityKind::Stray, _) => [166, 178, 188, 255],
             (EntityKind::Bogged, _) => [104, 126, 84, 255],
@@ -781,6 +787,48 @@ fn warden_model() -> EntityModel {
     }
 }
 
+/// Wolf (v1.1.9), jar `WolfModel.createBodyLayer` (`hcw.a`, 64x32):
+/// head 6x6x4@(0,0) at (-1,13.5,-7) with ears 2x2x1@(16,14) at x +-2 and
+/// muzzle 3x3x4@(0,10); body 6x9x6@(18,14) pivot (0,14,2) tilted 90deg;
+/// mane 8x6x7@(21,0) pivot (-1,14,-3) tilted 90deg; legs 2x8x2@(0,18) at
+/// (+-?,16,7/-4); tail 2x8x2@(9,18) pivot (-1,12,8) tilted 0.628.
+fn wolf_model() -> EntityModel {
+    let leg = |mirror: bool| bx([0.0, 0.0, -1.0], [2.0, 8.0, 2.0], [0, 18, 8, 28], mirror);
+    EntityModel {
+        parts: vec![
+            part(
+                [-1.0, 13.5, -7.0],
+                NO_ROT,
+                vec![
+                    bx([-2.0, -3.0, -2.0], [6.0, 6.0, 4.0], [0, 0, 20, 10], false),
+                    bx([-2.0, -5.0, 0.0], [2.0, 2.0, 1.0], [16, 14, 22, 17], false),
+                    bx([2.0, -5.0, 0.0], [2.0, 2.0, 1.0], [16, 14, 22, 17], false),
+                    bx([-0.5, -0.001, -5.0], [3.0, 3.0, 4.0], [0, 10, 14, 17], false),
+                ],
+            ),
+            part(
+                [0.0, 14.0, 2.0],
+                [1.5707964, 0.0, 0.0],
+                vec![bx([-3.0, -2.0, -3.0], [6.0, 9.0, 6.0], [18, 14, 42, 29], false)],
+            ),
+            part(
+                [-1.0, 14.0, -3.0],
+                [1.5707964, 0.0, 0.0],
+                vec![bx([-3.0, -3.0, -3.0], [8.0, 6.0, 7.0], [21, 0, 51, 13], false)],
+            ),
+            part([-2.5, 16.0, 7.0], NO_ROT, vec![leg(true)]),
+            part([0.5, 16.0, 7.0], NO_ROT, vec![leg(false)]),
+            part([-2.5, 16.0, -4.0], NO_ROT, vec![leg(true)]),
+            part([0.5, 16.0, -4.0], NO_ROT, vec![leg(false)]),
+            part(
+                [-1.0, 12.0, 8.0],
+                [0.62831855, 0.0, 0.0],
+                vec![bx([0.0, 0.0, -1.0], [2.0, 8.0, 2.0], [9, 18, 17, 28], false)],
+            ),
+        ],
+    }
+}
+
 pub fn model_for(kind: EntityKind) -> EntityModel {
     match kind {
         EntityKind::Pig => pig_model(),
@@ -805,6 +853,7 @@ pub fn model_for(kind: EntityKind) -> EntityModel {
         EntityKind::Slime => slime_model(),
         EntityKind::MagmaCube => magma_cube_model(),
         EntityKind::Phantom => phantom_model(),
+        EntityKind::Wolf => wolf_model(),
     }
 }
 
@@ -1290,6 +1339,16 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
                 pose[l][1] += w[i];
                 pose[l][2] += a[i];
             }
+        }
+        EntityKind::Wolf => {
+            // Part order: head, body, mane, right_hind, left_hind,
+            // right_front, left_front, tail (jar WolfModel).
+            pose[0] = head_rot;
+            pose[3][0] = ph.cos() * 1.4 * s;
+            pose[4][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s;
+            pose[5][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s;
+            pose[6][0] = ph.cos() * 1.4 * s;
+            pose[7][0] = 0.62831855 + ph.cos() * 0.5 * s;
         }
         EntityKind::Pig | EntityKind::Cow | EntityKind::Sheep => {
             // Base order: head, body, right_hind, left_hind, right_front,

@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the F3 debug overlay (kept in
 /// sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.8";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.9";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -9409,6 +9409,9 @@ fn item_name(lang: Lang, item: Item) -> &'static str {
             voxel_skeleton::entity::EntityKind::Warden => {
                 t(lang, "Ovo de Warden", "Warden Spawn Egg")
             }
+            voxel_skeleton::entity::EntityKind::Wolf => {
+                t(lang, "Ovo de Lobo", "Wolf Spawn Egg")
+            }
             voxel_skeleton::entity::EntityKind::PlayerWide => {
                 t(lang, "Ovo de Jogador", "Player Spawn Egg")
             }
@@ -11179,15 +11182,19 @@ mod tests {
         assert_eq!(search[0].count, 64);
 
         let eggs = creative_palette(CreativeTab::Eggs, "", Lang::Pt);
-        assert_eq!(eggs.len(), 23, "one spawn egg per modelled species");
+        assert_eq!(
+            eggs.len(),
+            voxel_skeleton::inventory::SPAWN_EGG_KINDS.len(),
+            "one spawn egg per modelled species"
+        );
         assert_eq!(
             eggs[0].item,
             Item::SpawnEgg(voxel_skeleton::entity::EntityKind::Pig)
         );
         assert_eq!(
-            eggs[22].item,
-            Item::SpawnEgg(voxel_skeleton::entity::EntityKind::Warden),
-            "warden closes the eggs tab"
+            eggs[eggs.len() - 1].item,
+            Item::SpawnEgg(voxel_skeleton::entity::EntityKind::Wolf),
+            "wolf closes the eggs tab"
         );
         let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
         assert!(tools.iter().any(|s| s.item == Item::IronPickaxe));
