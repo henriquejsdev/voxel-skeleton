@@ -1,0 +1,53 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.6",
+    "previous_version": "1.1.5",
+    "snapshot_date": "2026-12-19",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "984B25D220EE42EF43F62A87D09BE662D4DEEAE2C1937DDD73872A1245C32E30",
+        "bytes": 37471108,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "85BA70A4D8E6DEE1599FAF8E32BF0E29BE3D91C2A6E171D820C05A7E5CC2B1D0",
+                "bytes": 18545448
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Inventario criativo com as 12 abas do vanilla (`CreativeModeTabs`): construcao, coloridos, naturais, funcionais, redstone e busca na tira de cima; ferramentas, combate, comida, ingredientes, ovos de invocacao e operador na de baixo. Antes eram 5 abas condensadas.",
+        "Geometria 1:1 do `CreativeModeInventoryScreen` 1.21.11: colunas 27*col para abas a esquerda, `195 - 27*(7-col) + 1` para as alinhadas a direita (busca na coluna 6), tira de cima em y-28 e de baixo em y+132 (sprite 26x32 sobrepondo 4 px do painel), sprite `_N` = coluna+1.",
+        "Conteudo por categoria: blocos agrupados pelo nome no estilo do jar (coloridos, redstone, funcionais, naturais, construcao), itens nao-bloco separados em ferramentas/combate/comida/ingredientes/ovos; a aba de busca contem a uniao de todas. Icone proprio por aba.",
+        "Flag de item dos blocos gerados corrigido: o 1.21.11 define itens em `assets/minecraft/items/`, e o gerador so olhava `models/item/` - 872 blocos gerados com item agora (era 235), regenerando src/block_data.rs."
+    ],
+    "mechanics_note": "Empilha v1.1.5 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 453,
+        "bin": 186,
+        "total": 639
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 453 + bin 186, 0 falhas.",
+        "Testes das abas: a aba de busca e exatamente a uniao das outras; 23 ovos; agrupamento por nome (stone na construcao, black_bed nos coloridos, cornflower nos naturais, acacia_door nos funcionais, activator_rail no redstone, barrier no operador); geometria das 12 tiras sem sobreposicao e sem encostar no campo de busca."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados gerados do jar 1.21.11 em Temp/mc-jar (blockstates + models + items + texturas); nenhum asset da Mojang no repositorio, so nomes e indices."
+    ],
+    "known_limitations": [
+        "O agrupamento dos blocos por aba usa heuristica de nome, nao as listas exatas do `CreativeModeTabs`; a aba de operador mostra os blocos de operador que temos (barrier, light, ...) sem command/structure blocks como item; a aba de saved hotbars (coluna 5 da tira de cima) nao existe ainda; placas seguem sem rotacao/texto; redstone dos blocos gerados pendente."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

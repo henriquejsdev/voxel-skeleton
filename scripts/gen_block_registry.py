@@ -1,4 +1,4 @@
-"""Inventory the 1.21.11 block registry from the client jar.
+﻿"""Inventory the 1.21.11 block registry from the client jar.
 
 Reads every blockstate JSON under Temp/mc-jar, resolves its default
 variant model through the model parent chain, and collects the texture
@@ -20,6 +20,7 @@ BLOCK_RS = r'C:\Users\atale\OneDrive\Documentos\Projeto Padrão\voxel-skeleton\s
 
 BLOCKSTATES = os.path.join(MC_JAR, 'blockstates')
 MODELS = os.path.join(MC_JAR, 'models')
+ITEMS = os.path.join(MC_JAR, 'items')
 
 FACE_ORDER = ['north', 'south', 'west', 'east', 'up', 'down', 'particle']
 
@@ -481,7 +482,7 @@ def main():
             'exists': block in existing,
             'model': model_id,
             'faces': {k: normalize_tex(v) for k, v in faces.items()},
-            'item': os.path.exists(os.path.join(MODELS, 'item', block + '.json')),
+            'item': os.path.exists(os.path.join(ITEMS, block + '.json')) or os.path.exists(os.path.join(MODELS, 'item', block + '.json')),
             'full': is_full_cube(model),
         })
     json.dump(rows, open(OUT, 'w', encoding='utf-8'), indent=1)
@@ -561,3 +562,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+

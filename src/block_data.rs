@@ -2051,430 +2051,430 @@ pub static GENERATED_BLOCK_TILES: &[[u16; 6]] = &[
 
 /// Whether `Block::Other(n)` has an item (item model in the jar).
 pub static GENERATED_BLOCK_HAS_ITEM: &[bool] = &[
-    false, // acacia_button
+    true, // acacia_button
     true, // acacia_door
-    false, // acacia_fence
-    false, // acacia_fence_gate
+    true, // acacia_fence
+    true, // acacia_fence_gate
     true, // acacia_hanging_sign
-    false, // acacia_leaves
-    false, // acacia_log
-    false, // acacia_planks
-    false, // acacia_pressure_plate
+    true, // acacia_leaves
+    true, // acacia_log
+    true, // acacia_planks
+    true, // acacia_pressure_plate
     true, // acacia_sapling
-    false, // acacia_shelf
+    true, // acacia_shelf
     true, // acacia_sign
-    false, // acacia_slab
-    false, // acacia_stairs
-    false, // acacia_trapdoor
+    true, // acacia_slab
+    true, // acacia_stairs
+    true, // acacia_trapdoor
     false, // acacia_wall_hanging_sign
     false, // acacia_wall_sign
-    false, // acacia_wood
+    true, // acacia_wood
     true, // activator_rail
     true, // allium
-    false, // ancient_debris
-    false, // andesite_slab
-    false, // andesite_stairs
-    false, // andesite_wall
-    false, // anvil
+    true, // ancient_debris
+    true, // andesite_slab
+    true, // andesite_stairs
+    true, // andesite_wall
+    true, // anvil
     false, // attached_melon_stem
     false, // attached_pumpkin_stem
-    false, // azalea
-    false, // azalea_leaves
+    true, // azalea
+    true, // azalea_leaves
     true, // azure_bluet
     true, // bamboo
-    false, // bamboo_block
-    false, // bamboo_button
+    true, // bamboo_block
+    true, // bamboo_button
     true, // bamboo_door
-    false, // bamboo_fence
-    false, // bamboo_fence_gate
+    true, // bamboo_fence
+    true, // bamboo_fence_gate
     true, // bamboo_hanging_sign
-    false, // bamboo_mosaic
-    false, // bamboo_mosaic_slab
-    false, // bamboo_mosaic_stairs
-    false, // bamboo_planks
-    false, // bamboo_pressure_plate
+    true, // bamboo_mosaic
+    true, // bamboo_mosaic_slab
+    true, // bamboo_mosaic_stairs
+    true, // bamboo_planks
+    true, // bamboo_pressure_plate
     false, // bamboo_sapling
-    false, // bamboo_shelf
+    true, // bamboo_shelf
     true, // bamboo_sign
-    false, // bamboo_slab
-    false, // bamboo_stairs
-    false, // bamboo_trapdoor
+    true, // bamboo_slab
+    true, // bamboo_stairs
+    true, // bamboo_trapdoor
     false, // bamboo_wall_hanging_sign
     false, // bamboo_wall_sign
     true, // barrier
-    false, // basalt
-    false, // beacon
-    false, // bee_nest
-    false, // beehive
+    true, // basalt
+    true, // beacon
+    true, // bee_nest
+    true, // beehive
     false, // beetroots
     true, // bell
     true, // big_dripleaf
     false, // big_dripleaf_stem
-    false, // birch_button
-    false, // birch_fence_gate
+    true, // birch_button
+    true, // birch_fence_gate
     true, // birch_hanging_sign
-    false, // birch_leaves
-    false, // birch_pressure_plate
+    true, // birch_leaves
+    true, // birch_pressure_plate
     true, // birch_sapling
-    false, // birch_shelf
+    true, // birch_shelf
     true, // birch_sign
-    false, // birch_slab
-    false, // birch_stairs
+    true, // birch_slab
+    true, // birch_stairs
     false, // birch_wall_hanging_sign
     false, // birch_wall_sign
-    false, // birch_wood
-    false, // black_banner
+    true, // birch_wood
+    true, // black_banner
     true, // black_bed
     true, // black_candle
     false, // black_candle_cake
-    false, // black_carpet
-    false, // black_concrete
-    false, // black_concrete_powder
-    false, // black_glazed_terracotta
+    true, // black_carpet
+    true, // black_concrete
+    true, // black_concrete_powder
+    true, // black_glazed_terracotta
     true, // black_shulker_box
-    false, // black_stained_glass
+    true, // black_stained_glass
     true, // black_stained_glass_pane
-    false, // black_terracotta
+    true, // black_terracotta
     false, // black_wall_banner
-    false, // black_wool
-    false, // blackstone
-    false, // blackstone_slab
-    false, // blackstone_stairs
-    false, // blackstone_wall
-    false, // blast_furnace
-    false, // blue_banner
+    true, // black_wool
+    true, // blackstone
+    true, // blackstone_slab
+    true, // blackstone_stairs
+    true, // blackstone_wall
+    true, // blast_furnace
+    true, // blue_banner
     true, // blue_bed
     true, // blue_candle
     false, // blue_candle_cake
-    false, // blue_carpet
-    false, // blue_concrete
-    false, // blue_concrete_powder
-    false, // blue_glazed_terracotta
-    false, // blue_ice
+    true, // blue_carpet
+    true, // blue_concrete
+    true, // blue_concrete_powder
+    true, // blue_glazed_terracotta
+    true, // blue_ice
     true, // blue_orchid
     true, // blue_shulker_box
-    false, // blue_stained_glass
+    true, // blue_stained_glass
     true, // blue_stained_glass_pane
-    false, // blue_terracotta
+    true, // blue_terracotta
     false, // blue_wall_banner
-    false, // blue_wool
-    false, // bone_block
+    true, // blue_wool
+    true, // bone_block
     true, // brain_coral
-    false, // brain_coral_block
+    true, // brain_coral_block
     true, // brain_coral_fan
     false, // brain_coral_wall_fan
     true, // brewing_stand
-    false, // brick_slab
-    false, // brick_stairs
-    false, // brick_wall
-    false, // bricks
-    false, // brown_banner
+    true, // brick_slab
+    true, // brick_stairs
+    true, // brick_wall
+    true, // bricks
+    true, // brown_banner
     true, // brown_bed
     true, // brown_candle
     false, // brown_candle_cake
-    false, // brown_carpet
-    false, // brown_concrete
-    false, // brown_concrete_powder
-    false, // brown_glazed_terracotta
+    true, // brown_carpet
+    true, // brown_concrete
+    true, // brown_concrete_powder
+    true, // brown_glazed_terracotta
     true, // brown_mushroom
-    false, // brown_mushroom_block
+    true, // brown_mushroom_block
     true, // brown_shulker_box
-    false, // brown_stained_glass
+    true, // brown_stained_glass
     true, // brown_stained_glass_pane
     false, // brown_wall_banner
-    false, // brown_wool
+    true, // brown_wool
     false, // bubble_column
     true, // bubble_coral
-    false, // bubble_coral_block
+    true, // bubble_coral_block
     true, // bubble_coral_fan
     false, // bubble_coral_wall_fan
     true, // bush
     true, // cactus_flower
     true, // cake
-    false, // calibrated_sculk_sensor
+    true, // calibrated_sculk_sensor
     true, // campfire
     false, // candle_cake
     false, // carrots
-    false, // cartography_table
-    false, // carved_pumpkin
+    true, // cartography_table
+    true, // carved_pumpkin
     true, // cauldron
     false, // cave_air
     false, // cave_vines
     false, // cave_vines_plant
-    false, // chain_command_block
-    false, // cherry_button
+    true, // chain_command_block
+    true, // cherry_button
     true, // cherry_door
-    false, // cherry_fence
-    false, // cherry_fence_gate
+    true, // cherry_fence
+    true, // cherry_fence_gate
     true, // cherry_hanging_sign
-    false, // cherry_leaves
-    false, // cherry_log
-    false, // cherry_planks
-    false, // cherry_pressure_plate
+    true, // cherry_leaves
+    true, // cherry_log
+    true, // cherry_planks
+    true, // cherry_pressure_plate
     true, // cherry_sapling
-    false, // cherry_shelf
+    true, // cherry_shelf
     true, // cherry_sign
-    false, // cherry_slab
-    false, // cherry_stairs
-    false, // cherry_trapdoor
+    true, // cherry_slab
+    true, // cherry_stairs
+    true, // cherry_trapdoor
     false, // cherry_wall_hanging_sign
     false, // cherry_wall_sign
-    false, // cherry_wood
+    true, // cherry_wood
     true, // chest
-    false, // chipped_anvil
-    false, // chiseled_bookshelf
-    false, // chiseled_copper
-    false, // chiseled_deepslate
-    false, // chiseled_nether_bricks
-    false, // chiseled_polished_blackstone
-    false, // chiseled_quartz_block
-    false, // chiseled_red_sandstone
-    false, // chiseled_resin_bricks
-    false, // chiseled_stone_bricks
-    false, // chiseled_tuff
-    false, // chiseled_tuff_bricks
-    false, // chorus_flower
-    false, // chorus_plant
+    true, // chipped_anvil
+    true, // chiseled_bookshelf
+    true, // chiseled_copper
+    true, // chiseled_deepslate
+    true, // chiseled_nether_bricks
+    true, // chiseled_polished_blackstone
+    true, // chiseled_quartz_block
+    true, // chiseled_red_sandstone
+    true, // chiseled_resin_bricks
+    true, // chiseled_stone_bricks
+    true, // chiseled_tuff
+    true, // chiseled_tuff_bricks
+    true, // chorus_flower
+    true, // chorus_plant
     true, // closed_eyeblossom
-    false, // coal_block
-    false, // cobbled_deepslate_slab
-    false, // cobbled_deepslate_stairs
-    false, // cobbled_deepslate_wall
+    true, // coal_block
+    true, // cobbled_deepslate_slab
+    true, // cobbled_deepslate_stairs
+    true, // cobbled_deepslate_wall
     false, // cocoa
-    false, // command_block
-    false, // composter
+    true, // command_block
+    true, // composter
     true, // conduit
     true, // copper_bars
-    false, // copper_block
-    false, // copper_bulb
+    true, // copper_block
+    true, // copper_bulb
     true, // copper_chain
     true, // copper_chest
     true, // copper_door
-    false, // copper_golem_statue
-    false, // copper_grate
+    true, // copper_golem_statue
+    true, // copper_grate
     true, // copper_lantern
     true, // copper_torch
-    false, // copper_trapdoor
+    true, // copper_trapdoor
     false, // copper_wall_torch
     true, // cornflower
-    false, // cracked_deepslate_bricks
-    false, // cracked_deepslate_tiles
-    false, // cracked_nether_bricks
-    false, // cracked_polished_blackstone_bricks
-    false, // cracked_stone_bricks
-    false, // crafter
-    false, // creaking_heart
-    false, // creeper_head
+    true, // cracked_deepslate_bricks
+    true, // cracked_deepslate_tiles
+    true, // cracked_nether_bricks
+    true, // cracked_polished_blackstone_bricks
+    true, // cracked_stone_bricks
+    true, // crafter
+    true, // creaking_heart
+    true, // creeper_head
     false, // creeper_wall_head
-    false, // crimson_button
+    true, // crimson_button
     true, // crimson_door
-    false, // crimson_fence
-    false, // crimson_fence_gate
+    true, // crimson_fence
+    true, // crimson_fence_gate
     true, // crimson_fungus
     true, // crimson_hanging_sign
-    false, // crimson_hyphae
-    false, // crimson_nylium
-    false, // crimson_planks
-    false, // crimson_pressure_plate
+    true, // crimson_hyphae
+    true, // crimson_nylium
+    true, // crimson_planks
+    true, // crimson_pressure_plate
     true, // crimson_roots
-    false, // crimson_shelf
+    true, // crimson_shelf
     true, // crimson_sign
-    false, // crimson_slab
-    false, // crimson_stairs
-    false, // crimson_stem
-    false, // crimson_trapdoor
+    true, // crimson_slab
+    true, // crimson_stairs
+    true, // crimson_stem
+    true, // crimson_trapdoor
     false, // crimson_wall_hanging_sign
     false, // crimson_wall_sign
-    false, // crying_obsidian
-    false, // cut_copper
-    false, // cut_copper_slab
-    false, // cut_copper_stairs
-    false, // cut_red_sandstone
-    false, // cut_red_sandstone_slab
-    false, // cut_sandstone_slab
-    false, // cyan_banner
+    true, // crying_obsidian
+    true, // cut_copper
+    true, // cut_copper_slab
+    true, // cut_copper_stairs
+    true, // cut_red_sandstone
+    true, // cut_red_sandstone_slab
+    true, // cut_sandstone_slab
+    true, // cyan_banner
     true, // cyan_bed
     true, // cyan_candle
     false, // cyan_candle_cake
-    false, // cyan_carpet
-    false, // cyan_concrete
-    false, // cyan_concrete_powder
-    false, // cyan_glazed_terracotta
+    true, // cyan_carpet
+    true, // cyan_concrete
+    true, // cyan_concrete_powder
+    true, // cyan_glazed_terracotta
     true, // cyan_shulker_box
-    false, // cyan_stained_glass
+    true, // cyan_stained_glass
     true, // cyan_stained_glass_pane
-    false, // cyan_terracotta
+    true, // cyan_terracotta
     false, // cyan_wall_banner
-    false, // cyan_wool
-    false, // damaged_anvil
+    true, // cyan_wool
+    true, // damaged_anvil
     true, // dandelion
-    false, // dark_oak_button
+    true, // dark_oak_button
     true, // dark_oak_door
-    false, // dark_oak_fence_gate
+    true, // dark_oak_fence_gate
     true, // dark_oak_hanging_sign
-    false, // dark_oak_leaves
-    false, // dark_oak_log
-    false, // dark_oak_pressure_plate
+    true, // dark_oak_leaves
+    true, // dark_oak_log
+    true, // dark_oak_pressure_plate
     true, // dark_oak_sapling
-    false, // dark_oak_shelf
+    true, // dark_oak_shelf
     true, // dark_oak_sign
-    false, // dark_oak_slab
-    false, // dark_oak_stairs
-    false, // dark_oak_trapdoor
+    true, // dark_oak_slab
+    true, // dark_oak_stairs
+    true, // dark_oak_trapdoor
     false, // dark_oak_wall_hanging_sign
     false, // dark_oak_wall_sign
-    false, // dark_oak_wood
-    false, // dark_prismarine
-    false, // dark_prismarine_slab
-    false, // dark_prismarine_stairs
-    false, // daylight_detector
+    true, // dark_oak_wood
+    true, // dark_prismarine
+    true, // dark_prismarine_slab
+    true, // dark_prismarine_stairs
+    true, // daylight_detector
     true, // dead_brain_coral
-    false, // dead_brain_coral_block
+    true, // dead_brain_coral_block
     true, // dead_brain_coral_fan
     false, // dead_brain_coral_wall_fan
     true, // dead_bubble_coral
-    false, // dead_bubble_coral_block
+    true, // dead_bubble_coral_block
     true, // dead_bubble_coral_fan
     false, // dead_bubble_coral_wall_fan
     true, // dead_bush
     true, // dead_fire_coral
-    false, // dead_fire_coral_block
+    true, // dead_fire_coral_block
     true, // dead_fire_coral_fan
     false, // dead_fire_coral_wall_fan
     true, // dead_horn_coral
-    false, // dead_horn_coral_block
+    true, // dead_horn_coral_block
     true, // dead_horn_coral_fan
     false, // dead_horn_coral_wall_fan
     true, // dead_tube_coral
-    false, // dead_tube_coral_block
+    true, // dead_tube_coral_block
     true, // dead_tube_coral_fan
     false, // dead_tube_coral_wall_fan
     true, // decorated_pot
-    false, // deepslate_brick_slab
-    false, // deepslate_brick_stairs
-    false, // deepslate_brick_wall
-    false, // deepslate_tile_slab
-    false, // deepslate_tile_stairs
-    false, // deepslate_tile_wall
+    true, // deepslate_brick_slab
+    true, // deepslate_brick_stairs
+    true, // deepslate_brick_wall
+    true, // deepslate_tile_slab
+    true, // deepslate_tile_stairs
+    true, // deepslate_tile_wall
     true, // detector_rail
-    false, // diamond_block
-    false, // diorite_slab
-    false, // diorite_stairs
-    false, // diorite_wall
-    false, // dirt_path
-    false, // dispenser
-    false, // dragon_egg
+    true, // diamond_block
+    true, // diorite_slab
+    true, // diorite_stairs
+    true, // diorite_wall
+    true, // dirt_path
+    true, // dispenser
+    true, // dragon_egg
     true, // dragon_head
     false, // dragon_wall_head
-    false, // dried_ghast
-    false, // dried_kelp_block
-    false, // dropper
-    false, // emerald_block
-    false, // enchanting_table
+    true, // dried_ghast
+    true, // dried_kelp_block
+    true, // dropper
+    true, // emerald_block
+    true, // enchanting_table
     false, // end_gateway
     false, // end_portal
-    false, // end_portal_frame
-    false, // end_rod
-    false, // end_stone_brick_slab
-    false, // end_stone_brick_stairs
-    false, // end_stone_brick_wall
-    false, // end_stone_bricks
+    true, // end_portal_frame
+    true, // end_rod
+    true, // end_stone_brick_slab
+    true, // end_stone_brick_stairs
+    true, // end_stone_brick_wall
+    true, // end_stone_bricks
     true, // ender_chest
-    false, // exposed_chiseled_copper
-    false, // exposed_copper
+    true, // exposed_chiseled_copper
+    true, // exposed_copper
     true, // exposed_copper_bars
-    false, // exposed_copper_bulb
+    true, // exposed_copper_bulb
     true, // exposed_copper_chain
     true, // exposed_copper_chest
     true, // exposed_copper_door
-    false, // exposed_copper_golem_statue
-    false, // exposed_copper_grate
+    true, // exposed_copper_golem_statue
+    true, // exposed_copper_grate
     true, // exposed_copper_lantern
-    false, // exposed_copper_trapdoor
-    false, // exposed_cut_copper
-    false, // exposed_cut_copper_slab
-    false, // exposed_cut_copper_stairs
-    false, // exposed_lightning_rod
-    false, // farmland
+    true, // exposed_copper_trapdoor
+    true, // exposed_cut_copper
+    true, // exposed_cut_copper_slab
+    true, // exposed_cut_copper_stairs
+    true, // exposed_lightning_rod
+    true, // farmland
     true, // fern
     true, // fire_coral
-    false, // fire_coral_block
+    true, // fire_coral_block
     true, // fire_coral_fan
     false, // fire_coral_wall_fan
     true, // firefly_bush
-    false, // fletching_table
+    true, // fletching_table
     true, // flower_pot
-    false, // flowering_azalea
-    false, // flowering_azalea_leaves
+    true, // flowering_azalea
+    true, // flowering_azalea_leaves
     true, // frogspawn
     false, // frosted_ice
-    false, // gilded_blackstone
+    true, // gilded_blackstone
     true, // glass_pane
     true, // glow_item_frame
-    false, // gold_block
-    false, // granite_slab
-    false, // granite_stairs
-    false, // granite_wall
-    false, // gray_banner
+    true, // gold_block
+    true, // granite_slab
+    true, // granite_stairs
+    true, // granite_wall
+    true, // gray_banner
     true, // gray_bed
     true, // gray_candle
     false, // gray_candle_cake
-    false, // gray_carpet
-    false, // gray_concrete
-    false, // gray_concrete_powder
-    false, // gray_glazed_terracotta
+    true, // gray_carpet
+    true, // gray_concrete
+    true, // gray_concrete_powder
+    true, // gray_glazed_terracotta
     true, // gray_shulker_box
-    false, // gray_stained_glass
+    true, // gray_stained_glass
     true, // gray_stained_glass_pane
-    false, // gray_terracotta
+    true, // gray_terracotta
     false, // gray_wall_banner
-    false, // gray_wool
-    false, // green_banner
+    true, // gray_wool
+    true, // green_banner
     true, // green_bed
     true, // green_candle
     false, // green_candle_cake
-    false, // green_carpet
-    false, // green_concrete
-    false, // green_concrete_powder
-    false, // green_glazed_terracotta
+    true, // green_carpet
+    true, // green_concrete
+    true, // green_concrete_powder
+    true, // green_glazed_terracotta
     true, // green_shulker_box
-    false, // green_stained_glass
+    true, // green_stained_glass
     true, // green_stained_glass_pane
-    false, // green_terracotta
+    true, // green_terracotta
     false, // green_wall_banner
-    false, // green_wool
-    false, // grindstone
+    true, // green_wool
+    true, // grindstone
     true, // hanging_roots
-    false, // heavy_core
-    false, // heavy_weighted_pressure_plate
-    false, // honey_block
-    false, // honeycomb_block
+    true, // heavy_core
+    true, // heavy_weighted_pressure_plate
+    true, // honey_block
+    true, // honeycomb_block
     true, // hopper
     true, // horn_coral
-    false, // horn_coral_block
+    true, // horn_coral_block
     true, // horn_coral_fan
     false, // horn_coral_wall_fan
-    false, // infested_chiseled_stone_bricks
-    false, // infested_cobblestone
-    false, // infested_cracked_stone_bricks
-    false, // infested_mossy_stone_bricks
-    false, // infested_stone_bricks
+    true, // infested_chiseled_stone_bricks
+    true, // infested_cobblestone
+    true, // infested_cracked_stone_bricks
+    true, // infested_mossy_stone_bricks
+    true, // infested_stone_bricks
     true, // iron_bars
-    false, // iron_block
+    true, // iron_block
     true, // iron_chain
     true, // iron_door
-    false, // iron_trapdoor
+    true, // iron_trapdoor
     true, // item_frame
-    false, // jack_o_lantern
-    false, // jigsaw
-    false, // jukebox
-    false, // jungle_button
-    false, // jungle_fence_gate
+    true, // jack_o_lantern
+    true, // jigsaw
+    true, // jukebox
+    true, // jungle_button
+    true, // jungle_fence_gate
     true, // jungle_hanging_sign
-    false, // jungle_leaves
-    false, // jungle_pressure_plate
+    true, // jungle_leaves
+    true, // jungle_pressure_plate
     true, // jungle_sapling
-    false, // jungle_shelf
+    true, // jungle_shelf
     true, // jungle_sign
     false, // jungle_wall_hanging_sign
     false, // jungle_wall_sign
@@ -2482,236 +2482,236 @@ pub static GENERATED_BLOCK_HAS_ITEM: &[bool] = &[
     false, // kelp_plant
     true, // ladder
     true, // lantern
-    false, // lapis_block
+    true, // lapis_block
     true, // large_fern
     false, // lava_cauldron
     true, // leaf_litter
-    false, // lectern
+    true, // lectern
     true, // light
-    false, // light_blue_banner
+    true, // light_blue_banner
     true, // light_blue_bed
     true, // light_blue_candle
     false, // light_blue_candle_cake
-    false, // light_blue_carpet
-    false, // light_blue_concrete
-    false, // light_blue_concrete_powder
-    false, // light_blue_glazed_terracotta
+    true, // light_blue_carpet
+    true, // light_blue_concrete
+    true, // light_blue_concrete_powder
+    true, // light_blue_glazed_terracotta
     true, // light_blue_shulker_box
-    false, // light_blue_stained_glass
+    true, // light_blue_stained_glass
     true, // light_blue_stained_glass_pane
-    false, // light_blue_terracotta
+    true, // light_blue_terracotta
     false, // light_blue_wall_banner
-    false, // light_blue_wool
-    false, // light_gray_banner
+    true, // light_blue_wool
+    true, // light_gray_banner
     true, // light_gray_bed
     true, // light_gray_candle
     false, // light_gray_candle_cake
-    false, // light_gray_carpet
-    false, // light_gray_concrete
-    false, // light_gray_concrete_powder
-    false, // light_gray_glazed_terracotta
+    true, // light_gray_carpet
+    true, // light_gray_concrete
+    true, // light_gray_concrete_powder
+    true, // light_gray_glazed_terracotta
     true, // light_gray_shulker_box
-    false, // light_gray_stained_glass
+    true, // light_gray_stained_glass
     true, // light_gray_stained_glass_pane
     false, // light_gray_wall_banner
-    false, // light_gray_wool
-    false, // light_weighted_pressure_plate
-    false, // lightning_rod
+    true, // light_gray_wool
+    true, // light_weighted_pressure_plate
+    true, // lightning_rod
     true, // lilac
     true, // lily_of_the_valley
     true, // lily_pad
-    false, // lime_banner
+    true, // lime_banner
     true, // lime_bed
     true, // lime_candle
     false, // lime_candle_cake
-    false, // lime_carpet
-    false, // lime_concrete
-    false, // lime_concrete_powder
-    false, // lime_glazed_terracotta
+    true, // lime_carpet
+    true, // lime_concrete
+    true, // lime_concrete_powder
+    true, // lime_glazed_terracotta
     true, // lime_shulker_box
-    false, // lime_stained_glass
+    true, // lime_stained_glass
     true, // lime_stained_glass_pane
-    false, // lime_terracotta
+    true, // lime_terracotta
     false, // lime_wall_banner
-    false, // lime_wool
-    false, // lodestone
-    false, // loom
-    false, // magenta_banner
+    true, // lime_wool
+    true, // lodestone
+    true, // loom
+    true, // magenta_banner
     true, // magenta_bed
     true, // magenta_candle
     false, // magenta_candle_cake
-    false, // magenta_carpet
-    false, // magenta_concrete
-    false, // magenta_concrete_powder
-    false, // magenta_glazed_terracotta
+    true, // magenta_carpet
+    true, // magenta_concrete
+    true, // magenta_concrete_powder
+    true, // magenta_glazed_terracotta
     true, // magenta_shulker_box
-    false, // magenta_stained_glass
+    true, // magenta_stained_glass
     true, // magenta_stained_glass_pane
-    false, // magenta_terracotta
+    true, // magenta_terracotta
     false, // magenta_wall_banner
-    false, // magenta_wool
-    false, // magma_block
-    false, // mangrove_button
+    true, // magenta_wool
+    true, // magma_block
+    true, // mangrove_button
     true, // mangrove_door
-    false, // mangrove_fence
-    false, // mangrove_fence_gate
+    true, // mangrove_fence
+    true, // mangrove_fence_gate
     true, // mangrove_hanging_sign
-    false, // mangrove_leaves
-    false, // mangrove_log
-    false, // mangrove_planks
-    false, // mangrove_pressure_plate
+    true, // mangrove_leaves
+    true, // mangrove_log
+    true, // mangrove_planks
+    true, // mangrove_pressure_plate
     true, // mangrove_propagule
-    false, // mangrove_roots
-    false, // mangrove_shelf
+    true, // mangrove_roots
+    true, // mangrove_shelf
     true, // mangrove_sign
-    false, // mangrove_slab
-    false, // mangrove_stairs
-    false, // mangrove_trapdoor
+    true, // mangrove_slab
+    true, // mangrove_stairs
+    true, // mangrove_trapdoor
     false, // mangrove_wall_hanging_sign
     false, // mangrove_wall_sign
-    false, // mangrove_wood
+    true, // mangrove_wood
     false, // melon_stem
-    false, // moss_carpet
-    false, // mossy_cobblestone
-    false, // mossy_cobblestone_slab
-    false, // mossy_cobblestone_stairs
-    false, // mossy_cobblestone_wall
-    false, // mossy_stone_brick_slab
-    false, // mossy_stone_brick_stairs
-    false, // mossy_stone_brick_wall
-    false, // mossy_stone_bricks
+    true, // moss_carpet
+    true, // mossy_cobblestone
+    true, // mossy_cobblestone_slab
+    true, // mossy_cobblestone_stairs
+    true, // mossy_cobblestone_wall
+    true, // mossy_stone_brick_slab
+    true, // mossy_stone_brick_stairs
+    true, // mossy_stone_brick_wall
+    true, // mossy_stone_bricks
     false, // moving_piston
-    false, // mud_brick_slab
-    false, // mud_brick_stairs
-    false, // mud_brick_wall
-    false, // mud_bricks
-    false, // muddy_mangrove_roots
-    false, // mushroom_stem
-    false, // nether_brick_fence
-    false, // nether_brick_slab
-    false, // nether_brick_stairs
-    false, // nether_brick_wall
-    false, // nether_bricks
-    false, // nether_gold_ore
+    true, // mud_brick_slab
+    true, // mud_brick_stairs
+    true, // mud_brick_wall
+    true, // mud_bricks
+    true, // muddy_mangrove_roots
+    true, // mushroom_stem
+    true, // nether_brick_fence
+    true, // nether_brick_slab
+    true, // nether_brick_stairs
+    true, // nether_brick_wall
+    true, // nether_bricks
+    true, // nether_gold_ore
     false, // nether_portal
-    false, // nether_quartz_ore
+    true, // nether_quartz_ore
     true, // nether_sprouts
     true, // nether_wart
-    false, // nether_wart_block
-    false, // netherite_block
-    false, // note_block
-    false, // oak_fence_gate
+    true, // nether_wart_block
+    true, // netherite_block
+    true, // note_block
+    true, // oak_fence_gate
     true, // oak_hanging_sign
-    false, // oak_pressure_plate
+    true, // oak_pressure_plate
     true, // oak_sapling
-    false, // oak_shelf
+    true, // oak_shelf
     true, // oak_sign
     false, // oak_wall_hanging_sign
     false, // oak_wall_sign
-    false, // oak_wood
-    false, // observer
-    false, // ochre_froglight
+    true, // oak_wood
+    true, // observer
+    true, // ochre_froglight
     true, // open_eyeblossom
-    false, // orange_banner
+    true, // orange_banner
     true, // orange_bed
     false, // orange_candle_cake
-    false, // orange_carpet
-    false, // orange_concrete
-    false, // orange_concrete_powder
-    false, // orange_glazed_terracotta
+    true, // orange_carpet
+    true, // orange_concrete
+    true, // orange_concrete_powder
+    true, // orange_glazed_terracotta
     true, // orange_shulker_box
-    false, // orange_stained_glass
+    true, // orange_stained_glass
     true, // orange_stained_glass_pane
     true, // orange_tulip
     false, // orange_wall_banner
-    false, // orange_wool
+    true, // orange_wool
     true, // oxeye_daisy
-    false, // oxidized_chiseled_copper
-    false, // oxidized_copper
+    true, // oxidized_chiseled_copper
+    true, // oxidized_copper
     true, // oxidized_copper_bars
-    false, // oxidized_copper_bulb
+    true, // oxidized_copper_bulb
     true, // oxidized_copper_chain
     true, // oxidized_copper_chest
     true, // oxidized_copper_door
-    false, // oxidized_copper_golem_statue
-    false, // oxidized_copper_grate
+    true, // oxidized_copper_golem_statue
+    true, // oxidized_copper_grate
     true, // oxidized_copper_lantern
-    false, // oxidized_copper_trapdoor
-    false, // oxidized_cut_copper
-    false, // oxidized_cut_copper_slab
-    false, // oxidized_cut_copper_stairs
-    false, // oxidized_lightning_rod
-    false, // packed_mud
+    true, // oxidized_copper_trapdoor
+    true, // oxidized_cut_copper
+    true, // oxidized_cut_copper_slab
+    true, // oxidized_cut_copper_stairs
+    true, // oxidized_lightning_rod
+    true, // packed_mud
     true, // pale_hanging_moss
-    false, // pale_moss_block
-    false, // pale_moss_carpet
-    false, // pale_oak_button
+    true, // pale_moss_block
+    true, // pale_moss_carpet
+    true, // pale_oak_button
     true, // pale_oak_door
-    false, // pale_oak_fence
-    false, // pale_oak_fence_gate
+    true, // pale_oak_fence
+    true, // pale_oak_fence_gate
     true, // pale_oak_hanging_sign
-    false, // pale_oak_leaves
-    false, // pale_oak_log
-    false, // pale_oak_planks
-    false, // pale_oak_pressure_plate
+    true, // pale_oak_leaves
+    true, // pale_oak_log
+    true, // pale_oak_planks
+    true, // pale_oak_pressure_plate
     true, // pale_oak_sapling
-    false, // pale_oak_shelf
+    true, // pale_oak_shelf
     true, // pale_oak_sign
-    false, // pale_oak_slab
-    false, // pale_oak_stairs
-    false, // pale_oak_trapdoor
+    true, // pale_oak_slab
+    true, // pale_oak_stairs
+    true, // pale_oak_trapdoor
     false, // pale_oak_wall_hanging_sign
     false, // pale_oak_wall_sign
-    false, // pale_oak_wood
-    false, // pearlescent_froglight
+    true, // pale_oak_wood
+    true, // pearlescent_froglight
     true, // peony
-    false, // petrified_oak_slab
-    false, // piglin_head
+    true, // petrified_oak_slab
+    true, // piglin_head
     false, // piglin_wall_head
-    false, // pink_banner
+    true, // pink_banner
     true, // pink_bed
     true, // pink_candle
     false, // pink_candle_cake
-    false, // pink_carpet
-    false, // pink_concrete
-    false, // pink_concrete_powder
-    false, // pink_glazed_terracotta
+    true, // pink_carpet
+    true, // pink_concrete
+    true, // pink_concrete_powder
+    true, // pink_glazed_terracotta
     true, // pink_petals
     true, // pink_shulker_box
-    false, // pink_stained_glass
+    true, // pink_stained_glass
     true, // pink_stained_glass_pane
-    false, // pink_terracotta
+    true, // pink_terracotta
     true, // pink_tulip
     false, // pink_wall_banner
-    false, // pink_wool
+    true, // pink_wool
     false, // pitcher_crop
     true, // pitcher_plant
-    false, // player_head
+    true, // player_head
     false, // player_wall_head
-    false, // polished_andesite_slab
-    false, // polished_andesite_stairs
-    false, // polished_basalt
-    false, // polished_blackstone
-    false, // polished_blackstone_brick_slab
-    false, // polished_blackstone_brick_stairs
-    false, // polished_blackstone_brick_wall
-    false, // polished_blackstone_bricks
-    false, // polished_blackstone_button
-    false, // polished_blackstone_pressure_plate
-    false, // polished_blackstone_slab
-    false, // polished_blackstone_stairs
-    false, // polished_blackstone_wall
-    false, // polished_deepslate_slab
-    false, // polished_deepslate_stairs
-    false, // polished_deepslate_wall
-    false, // polished_diorite_slab
-    false, // polished_diorite_stairs
-    false, // polished_granite_slab
-    false, // polished_granite_stairs
-    false, // polished_tuff
-    false, // polished_tuff_slab
-    false, // polished_tuff_stairs
-    false, // polished_tuff_wall
+    true, // polished_andesite_slab
+    true, // polished_andesite_stairs
+    true, // polished_basalt
+    true, // polished_blackstone
+    true, // polished_blackstone_brick_slab
+    true, // polished_blackstone_brick_stairs
+    true, // polished_blackstone_brick_wall
+    true, // polished_blackstone_bricks
+    true, // polished_blackstone_button
+    true, // polished_blackstone_pressure_plate
+    true, // polished_blackstone_slab
+    true, // polished_blackstone_stairs
+    true, // polished_blackstone_wall
+    true, // polished_deepslate_slab
+    true, // polished_deepslate_stairs
+    true, // polished_deepslate_wall
+    true, // polished_diorite_slab
+    true, // polished_diorite_stairs
+    true, // polished_granite_slab
+    true, // polished_granite_stairs
+    true, // polished_tuff
+    true, // polished_tuff_slab
+    true, // polished_tuff_stairs
+    true, // polished_tuff_wall
     true, // poppy
     false, // potatoes
     false, // potted_acacia_sapling
@@ -2753,322 +2753,322 @@ pub static GENERATED_BLOCK_HAS_ITEM: &[bool] = &[
     false, // potted_wither_rose
     false, // powder_snow_cauldron
     true, // powered_rail
-    false, // prismarine
-    false, // prismarine_brick_slab
-    false, // prismarine_brick_stairs
-    false, // prismarine_bricks
-    false, // prismarine_slab
-    false, // prismarine_stairs
-    false, // prismarine_wall
+    true, // prismarine
+    true, // prismarine_brick_slab
+    true, // prismarine_brick_stairs
+    true, // prismarine_bricks
+    true, // prismarine_slab
+    true, // prismarine_stairs
+    true, // prismarine_wall
     false, // pumpkin_stem
-    false, // purple_banner
+    true, // purple_banner
     true, // purple_bed
     true, // purple_candle
     false, // purple_candle_cake
-    false, // purple_carpet
-    false, // purple_concrete
-    false, // purple_concrete_powder
-    false, // purple_glazed_terracotta
+    true, // purple_carpet
+    true, // purple_concrete
+    true, // purple_concrete_powder
+    true, // purple_glazed_terracotta
     true, // purple_shulker_box
-    false, // purple_stained_glass
+    true, // purple_stained_glass
     true, // purple_stained_glass_pane
-    false, // purple_terracotta
+    true, // purple_terracotta
     false, // purple_wall_banner
-    false, // purple_wool
-    false, // purpur_pillar
-    false, // purpur_slab
-    false, // purpur_stairs
-    false, // quartz_bricks
-    false, // quartz_pillar
-    false, // quartz_slab
-    false, // quartz_stairs
-    false, // raw_gold_block
-    false, // red_banner
+    true, // purple_wool
+    true, // purpur_pillar
+    true, // purpur_slab
+    true, // purpur_stairs
+    true, // quartz_bricks
+    true, // quartz_pillar
+    true, // quartz_slab
+    true, // quartz_stairs
+    true, // raw_gold_block
+    true, // red_banner
     true, // red_candle
     false, // red_candle_cake
-    false, // red_carpet
-    false, // red_concrete
-    false, // red_concrete_powder
-    false, // red_glazed_terracotta
+    true, // red_carpet
+    true, // red_concrete
+    true, // red_concrete_powder
+    true, // red_glazed_terracotta
     true, // red_mushroom
-    false, // red_mushroom_block
-    false, // red_nether_brick_slab
-    false, // red_nether_brick_stairs
-    false, // red_nether_brick_wall
-    false, // red_nether_bricks
-    false, // red_sandstone_slab
-    false, // red_sandstone_stairs
-    false, // red_sandstone_wall
+    true, // red_mushroom_block
+    true, // red_nether_brick_slab
+    true, // red_nether_brick_stairs
+    true, // red_nether_brick_wall
+    true, // red_nether_bricks
+    true, // red_sandstone_slab
+    true, // red_sandstone_stairs
+    true, // red_sandstone_wall
     true, // red_shulker_box
-    false, // red_stained_glass
+    true, // red_stained_glass
     true, // red_stained_glass_pane
     true, // red_tulip
     false, // red_wall_banner
-    false, // redstone_block
+    true, // redstone_block
     false, // redstone_wall_torch
-    false, // reinforced_deepslate
-    false, // repeating_command_block
-    false, // resin_block
-    false, // resin_brick_slab
-    false, // resin_brick_stairs
-    false, // resin_brick_wall
-    false, // resin_bricks
+    true, // reinforced_deepslate
+    true, // repeating_command_block
+    true, // resin_block
+    true, // resin_brick_slab
+    true, // resin_brick_stairs
+    true, // resin_brick_wall
+    true, // resin_bricks
     true, // resin_clump
-    false, // respawn_anchor
-    false, // rooted_dirt
+    true, // respawn_anchor
+    true, // rooted_dirt
     true, // rose_bush
-    false, // sandstone_stairs
-    false, // sandstone_wall
-    false, // scaffolding
-    false, // sculk_catalyst
-    false, // sculk_sensor
-    false, // sculk_shrieker
+    true, // sandstone_stairs
+    true, // sandstone_wall
+    true, // scaffolding
+    true, // sculk_catalyst
+    true, // sculk_sensor
+    true, // sculk_shrieker
     true, // sculk_vein
-    false, // sea_lantern
+    true, // sea_lantern
     true, // sea_pickle
     true, // seagrass
     true, // short_dry_grass
     true, // short_grass
-    false, // shroomlight
+    true, // shroomlight
     true, // shulker_box
-    false, // skeleton_skull
+    true, // skeleton_skull
     false, // skeleton_wall_skull
-    false, // slime_block
+    true, // slime_block
     true, // small_dripleaf
-    false, // smithing_table
-    false, // smoker
-    false, // smooth_quartz
-    false, // smooth_quartz_slab
-    false, // smooth_quartz_stairs
-    false, // smooth_red_sandstone
-    false, // smooth_red_sandstone_slab
-    false, // smooth_red_sandstone_stairs
-    false, // smooth_sandstone
-    false, // smooth_sandstone_slab
-    false, // smooth_sandstone_stairs
-    false, // smooth_stone_slab
+    true, // smithing_table
+    true, // smoker
+    true, // smooth_quartz
+    true, // smooth_quartz_slab
+    true, // smooth_quartz_stairs
+    true, // smooth_red_sandstone
+    true, // smooth_red_sandstone_slab
+    true, // smooth_red_sandstone_stairs
+    true, // smooth_sandstone
+    true, // smooth_sandstone_slab
+    true, // smooth_sandstone_stairs
+    true, // smooth_stone_slab
     true, // sniffer_egg
-    false, // snow
+    true, // snow
     true, // soul_campfire
     false, // soul_fire
     true, // soul_lantern
-    false, // soul_soil
+    true, // soul_soil
     true, // soul_torch
     false, // soul_wall_torch
-    false, // spawner
-    false, // sponge
-    false, // spore_blossom
-    false, // spruce_button
-    false, // spruce_fence_gate
+    true, // spawner
+    true, // sponge
+    true, // spore_blossom
+    true, // spruce_button
+    true, // spruce_fence_gate
     true, // spruce_hanging_sign
-    false, // spruce_leaves
-    false, // spruce_pressure_plate
+    true, // spruce_leaves
+    true, // spruce_pressure_plate
     true, // spruce_sapling
-    false, // spruce_shelf
+    true, // spruce_shelf
     true, // spruce_sign
-    false, // spruce_slab
-    false, // spruce_stairs
+    true, // spruce_slab
+    true, // spruce_stairs
     false, // spruce_wall_hanging_sign
     false, // spruce_wall_sign
-    false, // spruce_wood
-    false, // stone_brick_slab
-    false, // stone_brick_stairs
-    false, // stone_brick_wall
-    false, // stone_pressure_plate
-    false, // stone_slab
-    false, // stone_stairs
-    false, // stonecutter
-    false, // stripped_acacia_log
-    false, // stripped_acacia_wood
-    false, // stripped_bamboo_block
-    false, // stripped_birch_log
-    false, // stripped_birch_wood
-    false, // stripped_cherry_log
-    false, // stripped_cherry_wood
-    false, // stripped_crimson_hyphae
-    false, // stripped_crimson_stem
-    false, // stripped_dark_oak_log
-    false, // stripped_dark_oak_wood
-    false, // stripped_jungle_log
-    false, // stripped_jungle_wood
-    false, // stripped_mangrove_log
-    false, // stripped_mangrove_wood
-    false, // stripped_oak_log
-    false, // stripped_oak_wood
-    false, // stripped_pale_oak_log
-    false, // stripped_pale_oak_wood
-    false, // stripped_spruce_log
-    false, // stripped_spruce_wood
-    false, // stripped_warped_hyphae
-    false, // stripped_warped_stem
-    false, // structure_block
+    true, // spruce_wood
+    true, // stone_brick_slab
+    true, // stone_brick_stairs
+    true, // stone_brick_wall
+    true, // stone_pressure_plate
+    true, // stone_slab
+    true, // stone_stairs
+    true, // stonecutter
+    true, // stripped_acacia_log
+    true, // stripped_acacia_wood
+    true, // stripped_bamboo_block
+    true, // stripped_birch_log
+    true, // stripped_birch_wood
+    true, // stripped_cherry_log
+    true, // stripped_cherry_wood
+    true, // stripped_crimson_hyphae
+    true, // stripped_crimson_stem
+    true, // stripped_dark_oak_log
+    true, // stripped_dark_oak_wood
+    true, // stripped_jungle_log
+    true, // stripped_jungle_wood
+    true, // stripped_mangrove_log
+    true, // stripped_mangrove_wood
+    true, // stripped_oak_log
+    true, // stripped_oak_wood
+    true, // stripped_pale_oak_log
+    true, // stripped_pale_oak_wood
+    true, // stripped_spruce_log
+    true, // stripped_spruce_wood
+    true, // stripped_warped_hyphae
+    true, // stripped_warped_stem
+    true, // structure_block
     true, // structure_void
     true, // sugar_cane
     true, // sunflower
-    false, // suspicious_gravel
-    false, // suspicious_sand
+    true, // suspicious_gravel
+    true, // suspicious_sand
     false, // sweet_berry_bush
     true, // tall_dry_grass
     true, // tall_grass
     false, // tall_seagrass
-    false, // target
-    false, // test_block
-    false, // test_instance_block
-    false, // tinted_glass
+    true, // target
+    true, // test_block
+    true, // test_instance_block
+    true, // tinted_glass
     true, // torch
     true, // torchflower
     false, // torchflower_crop
-    false, // trial_spawner
+    true, // trial_spawner
     false, // tripwire
     true, // tripwire_hook
     true, // tube_coral
-    false, // tube_coral_block
+    true, // tube_coral_block
     true, // tube_coral_fan
     false, // tube_coral_wall_fan
-    false, // tuff_brick_slab
-    false, // tuff_brick_stairs
-    false, // tuff_brick_wall
-    false, // tuff_bricks
-    false, // tuff_slab
-    false, // tuff_stairs
-    false, // tuff_wall
+    true, // tuff_brick_slab
+    true, // tuff_brick_stairs
+    true, // tuff_brick_wall
+    true, // tuff_bricks
+    true, // tuff_slab
+    true, // tuff_stairs
+    true, // tuff_wall
     true, // turtle_egg
     true, // twisting_vines
     false, // twisting_vines_plant
-    false, // vault
-    false, // verdant_froglight
+    true, // vault
+    true, // verdant_froglight
     true, // vine
     false, // void_air
     false, // wall_torch
-    false, // warped_button
+    true, // warped_button
     true, // warped_door
-    false, // warped_fence
-    false, // warped_fence_gate
+    true, // warped_fence
+    true, // warped_fence_gate
     true, // warped_fungus
     true, // warped_hanging_sign
-    false, // warped_hyphae
-    false, // warped_nylium
-    false, // warped_planks
-    false, // warped_pressure_plate
+    true, // warped_hyphae
+    true, // warped_nylium
+    true, // warped_planks
+    true, // warped_pressure_plate
     true, // warped_roots
-    false, // warped_shelf
+    true, // warped_shelf
     true, // warped_sign
-    false, // warped_slab
-    false, // warped_stairs
-    false, // warped_stem
-    false, // warped_trapdoor
+    true, // warped_slab
+    true, // warped_stairs
+    true, // warped_stem
+    true, // warped_trapdoor
     false, // warped_wall_hanging_sign
     false, // warped_wall_sign
-    false, // warped_wart_block
+    true, // warped_wart_block
     false, // water_cauldron
-    false, // waxed_chiseled_copper
-    false, // waxed_copper_bars
-    false, // waxed_copper_block
-    false, // waxed_copper_bulb
-    false, // waxed_copper_chain
-    false, // waxed_copper_chest
-    false, // waxed_copper_door
-    false, // waxed_copper_golem_statue
-    false, // waxed_copper_grate
-    false, // waxed_copper_lantern
-    false, // waxed_copper_trapdoor
-    false, // waxed_cut_copper
-    false, // waxed_cut_copper_slab
-    false, // waxed_cut_copper_stairs
-    false, // waxed_exposed_chiseled_copper
-    false, // waxed_exposed_copper
-    false, // waxed_exposed_copper_bars
-    false, // waxed_exposed_copper_bulb
-    false, // waxed_exposed_copper_chain
-    false, // waxed_exposed_copper_chest
-    false, // waxed_exposed_copper_door
-    false, // waxed_exposed_copper_golem_statue
-    false, // waxed_exposed_copper_grate
-    false, // waxed_exposed_copper_lantern
-    false, // waxed_exposed_copper_trapdoor
-    false, // waxed_exposed_cut_copper
-    false, // waxed_exposed_cut_copper_slab
-    false, // waxed_exposed_cut_copper_stairs
-    false, // waxed_exposed_lightning_rod
-    false, // waxed_lightning_rod
-    false, // waxed_oxidized_chiseled_copper
-    false, // waxed_oxidized_copper
-    false, // waxed_oxidized_copper_bars
-    false, // waxed_oxidized_copper_bulb
-    false, // waxed_oxidized_copper_chain
-    false, // waxed_oxidized_copper_chest
-    false, // waxed_oxidized_copper_door
-    false, // waxed_oxidized_copper_golem_statue
-    false, // waxed_oxidized_copper_grate
-    false, // waxed_oxidized_copper_lantern
-    false, // waxed_oxidized_copper_trapdoor
-    false, // waxed_oxidized_cut_copper
-    false, // waxed_oxidized_cut_copper_slab
-    false, // waxed_oxidized_cut_copper_stairs
-    false, // waxed_oxidized_lightning_rod
-    false, // waxed_weathered_chiseled_copper
-    false, // waxed_weathered_copper
-    false, // waxed_weathered_copper_bars
-    false, // waxed_weathered_copper_bulb
-    false, // waxed_weathered_copper_chain
-    false, // waxed_weathered_copper_chest
-    false, // waxed_weathered_copper_door
-    false, // waxed_weathered_copper_golem_statue
-    false, // waxed_weathered_copper_grate
-    false, // waxed_weathered_copper_lantern
-    false, // waxed_weathered_copper_trapdoor
-    false, // waxed_weathered_cut_copper
-    false, // waxed_weathered_cut_copper_slab
-    false, // waxed_weathered_cut_copper_stairs
-    false, // waxed_weathered_lightning_rod
-    false, // weathered_chiseled_copper
-    false, // weathered_copper
+    true, // waxed_chiseled_copper
+    true, // waxed_copper_bars
+    true, // waxed_copper_block
+    true, // waxed_copper_bulb
+    true, // waxed_copper_chain
+    true, // waxed_copper_chest
+    true, // waxed_copper_door
+    true, // waxed_copper_golem_statue
+    true, // waxed_copper_grate
+    true, // waxed_copper_lantern
+    true, // waxed_copper_trapdoor
+    true, // waxed_cut_copper
+    true, // waxed_cut_copper_slab
+    true, // waxed_cut_copper_stairs
+    true, // waxed_exposed_chiseled_copper
+    true, // waxed_exposed_copper
+    true, // waxed_exposed_copper_bars
+    true, // waxed_exposed_copper_bulb
+    true, // waxed_exposed_copper_chain
+    true, // waxed_exposed_copper_chest
+    true, // waxed_exposed_copper_door
+    true, // waxed_exposed_copper_golem_statue
+    true, // waxed_exposed_copper_grate
+    true, // waxed_exposed_copper_lantern
+    true, // waxed_exposed_copper_trapdoor
+    true, // waxed_exposed_cut_copper
+    true, // waxed_exposed_cut_copper_slab
+    true, // waxed_exposed_cut_copper_stairs
+    true, // waxed_exposed_lightning_rod
+    true, // waxed_lightning_rod
+    true, // waxed_oxidized_chiseled_copper
+    true, // waxed_oxidized_copper
+    true, // waxed_oxidized_copper_bars
+    true, // waxed_oxidized_copper_bulb
+    true, // waxed_oxidized_copper_chain
+    true, // waxed_oxidized_copper_chest
+    true, // waxed_oxidized_copper_door
+    true, // waxed_oxidized_copper_golem_statue
+    true, // waxed_oxidized_copper_grate
+    true, // waxed_oxidized_copper_lantern
+    true, // waxed_oxidized_copper_trapdoor
+    true, // waxed_oxidized_cut_copper
+    true, // waxed_oxidized_cut_copper_slab
+    true, // waxed_oxidized_cut_copper_stairs
+    true, // waxed_oxidized_lightning_rod
+    true, // waxed_weathered_chiseled_copper
+    true, // waxed_weathered_copper
+    true, // waxed_weathered_copper_bars
+    true, // waxed_weathered_copper_bulb
+    true, // waxed_weathered_copper_chain
+    true, // waxed_weathered_copper_chest
+    true, // waxed_weathered_copper_door
+    true, // waxed_weathered_copper_golem_statue
+    true, // waxed_weathered_copper_grate
+    true, // waxed_weathered_copper_lantern
+    true, // waxed_weathered_copper_trapdoor
+    true, // waxed_weathered_cut_copper
+    true, // waxed_weathered_cut_copper_slab
+    true, // waxed_weathered_cut_copper_stairs
+    true, // waxed_weathered_lightning_rod
+    true, // weathered_chiseled_copper
+    true, // weathered_copper
     true, // weathered_copper_bars
-    false, // weathered_copper_bulb
+    true, // weathered_copper_bulb
     true, // weathered_copper_chain
     true, // weathered_copper_chest
     true, // weathered_copper_door
-    false, // weathered_copper_golem_statue
-    false, // weathered_copper_grate
+    true, // weathered_copper_golem_statue
+    true, // weathered_copper_grate
     true, // weathered_copper_lantern
-    false, // weathered_copper_trapdoor
-    false, // weathered_cut_copper
-    false, // weathered_cut_copper_slab
-    false, // weathered_cut_copper_stairs
-    false, // weathered_lightning_rod
+    true, // weathered_copper_trapdoor
+    true, // weathered_cut_copper
+    true, // weathered_cut_copper_slab
+    true, // weathered_cut_copper_stairs
+    true, // weathered_lightning_rod
     true, // weeping_vines
     false, // weeping_vines_plant
-    false, // wet_sponge
+    true, // wet_sponge
     true, // wheat
-    false, // white_banner
+    true, // white_banner
     false, // white_candle_cake
-    false, // white_carpet
-    false, // white_concrete
-    false, // white_concrete_powder
-    false, // white_glazed_terracotta
+    true, // white_carpet
+    true, // white_concrete
+    true, // white_concrete_powder
+    true, // white_glazed_terracotta
     true, // white_shulker_box
-    false, // white_stained_glass
+    true, // white_stained_glass
     true, // white_stained_glass_pane
     true, // white_tulip
     false, // white_wall_banner
     true, // wildflowers
     true, // wither_rose
-    false, // wither_skeleton_skull
+    true, // wither_skeleton_skull
     false, // wither_skeleton_wall_skull
-    false, // yellow_banner
+    true, // yellow_banner
     true, // yellow_bed
     true, // yellow_candle
     false, // yellow_candle_cake
-    false, // yellow_carpet
-    false, // yellow_concrete
-    false, // yellow_concrete_powder
-    false, // yellow_glazed_terracotta
+    true, // yellow_carpet
+    true, // yellow_concrete
+    true, // yellow_concrete_powder
+    true, // yellow_glazed_terracotta
     true, // yellow_shulker_box
-    false, // yellow_stained_glass
+    true, // yellow_stained_glass
     true, // yellow_stained_glass_pane
     false, // yellow_wall_banner
-    false, // yellow_wool
-    false, // zombie_head
+    true, // yellow_wool
+    true, // zombie_head
     false, // zombie_wall_head
 ];
 

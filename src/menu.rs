@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the F3 debug overlay (kept in
 /// sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.5";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.6";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -2185,7 +2185,7 @@ impl GameMenu {
             recipe_page: 0,
             recipe_only_available: false,
             creative_query: String::new(),
-            creative_tab: CreativeTab::All,
+            creative_tab: CreativeTab::default(),
             creative_page: 0,
             creative_scroll_acc: 0.0,
             offhand: None,
@@ -6385,42 +6385,360 @@ fn craft_arrow_geometry(crafting_table: bool) -> (Rect, [Pos2; 3]) {
 /// the crafting grid is owned by the App (main.rs), which `menu.rs`
 /// cannot mutate through `MenuUiState` (read-only grid), so no
 /// `MenuAction` is emitted here.
-/// Creative-inventory tabs (vanilla order: search/all, building blocks,
-/// tools & weapons, food & drink — condensed to what exists here).
+/// Creative-inventory tabs, one per vanilla Java 1.21.11 group
+/// (`CreativeModeTabs`): building/colored/natural/functional/redstone on
+/// the top strip, tools/combat/food/ingredients/spawn eggs/operator on the
+/// bottom strip, search right-aligned on the top strip.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum CreativeTab {
     #[default]
-    All,
-    Blocks,
+    Building,
+    Colored,
+    Natural,
+    Functional,
+    Redstone,
     Tools,
+    Combat,
     Food,
+    Ingredients,
     Eggs,
+    Op,
+    Search,
 }
 
 impl CreativeTab {
-    const ALL: [CreativeTab; 5] = [
-        CreativeTab::All,
-        CreativeTab::Blocks,
+    const ALL: [CreativeTab; 12] = [
+        CreativeTab::Building,
+        CreativeTab::Colored,
+        CreativeTab::Natural,
+        CreativeTab::Functional,
+        CreativeTab::Redstone,
         CreativeTab::Tools,
+        CreativeTab::Combat,
         CreativeTab::Food,
+        CreativeTab::Ingredients,
         CreativeTab::Eggs,
+        CreativeTab::Op,
+        CreativeTab::Search,
     ];
-
 }
 
 fn creative_tab_name(lang: Lang, tab: CreativeTab) -> &'static str {
     match tab {
-        CreativeTab::All => t(lang, "Pesquisar itens", "Search Items"),
-        CreativeTab::Blocks => t(lang, "Blocos", "Building Blocks"),
-        CreativeTab::Tools => t(lang, "Ferramentas", "Tools & Utilities"),
-        CreativeTab::Food => t(lang, "Comida", "Food & Drinks"),
+        CreativeTab::Building => t(lang, "Blocos de construção", "Building Blocks"),
+        CreativeTab::Colored => t(lang, "Blocos coloridos", "Colored Blocks"),
+        CreativeTab::Natural => t(lang, "Blocos naturais", "Natural Blocks"),
+        CreativeTab::Functional => t(lang, "Blocos funcionais", "Functional Blocks"),
+        CreativeTab::Redstone => t(lang, "Redstone", "Redstone Blocks"),
+        CreativeTab::Tools => t(lang, "Ferramentas e utilidades", "Tools & Utilities"),
+        CreativeTab::Combat => t(lang, "Combate", "Combat"),
+        CreativeTab::Food => t(lang, "Comida e bebida", "Food & Drinks"),
+        CreativeTab::Ingredients => t(lang, "Ingredientes", "Ingredients"),
         CreativeTab::Eggs => t(lang, "Ovos de invocação", "Spawn Eggs"),
+        CreativeTab::Op => t(lang, "Utilitários de operador", "Operator Utilities"),
+        CreativeTab::Search => t(lang, "Pesquisar itens", "Search Items"),
     }
 }
 
+/// Jar-style creative group for one placeable block, by registry name.
+/// The vanilla grouping is the decompiled `CreativeModeTabs` item lists;
+/// this is the name-shaped approximation over our registry.
+fn block_creative_tab(block: Block) -> CreativeTab {
+    let full = block.canonical_name();
+    let name = full.strip_prefix("minecraft:").unwrap_or(full);
+    let has = |needles: &[&str]| needles.iter().any(|n| name.contains(n));
+    if matches!(
+        name,
+        "barrier"
+            | "command_block"
+            | "chain_command_block"
+            | "repeating_command_block"
+            | "structure_block"
+            | "jigsaw"
+            | "light"
+    ) {
+        return CreativeTab::Op;
+    }
+    if has(&[
+        "wool",
+        "carpet",
+        "bed",
+        "candle",
+        "stained_glass",
+        "terracotta",
+        "concrete",
+        "banner",
+        "shulker_box",
+        "glazed",
+    ]) {
+        return CreativeTab::Colored;
+    }
+    if has(&[
+        "redstone",
+        "repeater",
+        "comparator",
+        "piston",
+        "observer",
+        "lamp",
+        "note_block",
+        "lever",
+        "tripwire",
+        "target",
+        "daylight_detector",
+        "sculk_sensor",
+        "calibrated",
+        "lightning_rod",
+        "button",
+        "pressure_plate",
+        "rail",
+    ]) {
+        return CreativeTab::Redstone;
+    }
+    if has(&[
+        "crafting_table",
+        "furnace",
+        "chest",
+        "barrel",
+        "door",
+        "trapdoor",
+        "ladder",
+        "sign",
+        "bookshelf",
+        "anvil",
+        "cauldron",
+        "campfire",
+        "lantern",
+        "grindstone",
+        "stonecutter",
+        "brewing",
+        "enchanting",
+        "beacon",
+        "hopper",
+        "dispenser",
+        "dropper",
+        "cartography",
+        "fletching",
+        "smithing",
+        "loom",
+        "composter",
+        "lectern",
+        "bell",
+        "flower_pot",
+        "decorated_pot",
+        "spawner",
+        "end_portal",
+        "respawn_anchor",
+        "conduit",
+        "beehive",
+        "bee_nest",
+        "jukebox",
+        "chain",
+        "iron_bars",
+        "scaffolding",
+        "end_rod",
+        "torch",
+    ]) {
+        return CreativeTab::Functional;
+    }
+    if has(&[
+        "_log",
+        "_wood",
+        "leaves",
+        "sapling",
+        "grass_block",
+        "dirt",
+        "sand",
+        "gravel",
+        "ore",
+        "flower",
+        "mushroom",
+        "cactus",
+        "snow",
+        "ice",
+        "clay",
+        "mud",
+        "moss",
+        "vine",
+        "kelp",
+        "seagrass",
+        "coral",
+        "bamboo",
+        "sugar_cane",
+        "lily_pad",
+        "crimson",
+        "warped",
+        "netherrack",
+        "soul_sand",
+        "soul_soil",
+        "magma",
+        "obsidian",
+        "calcite",
+        "tuff",
+        "dripstone",
+        "amethyst",
+        "budding",
+        "sculk",
+        "glow_lichen",
+        "hanging_roots",
+        "dripleaf",
+        "azalea",
+        "spore_blossom",
+        "cave_vines",
+        "roots",
+        "pumpkin",
+        "melon",
+        "cocoa",
+        "chorus",
+        "nylium",
+        "basalt",
+        "blackstone",
+        "prismarine",
+        "sea_pickle",
+        "dead_bush",
+        "fern",
+        "tall_grass",
+        "wheat",
+        "carrots",
+        "potatoes",
+        "beetroots",
+        "sweet_berry",
+        "nether_wart",
+        "farmland",
+        "podzol",
+        "mycelium",
+    ]) {
+        return CreativeTab::Natural;
+    }
+    CreativeTab::Building
+}
+
+/// Creative group of one non-block item (vanilla `CreativeModeTabs`
+/// grouping: tools/utilities, combat, food, ingredients, spawn eggs).
+fn item_creative_tab(item: Item) -> CreativeTab {
+    match item {
+        Item::SpawnEgg(_) => CreativeTab::Eggs,
+        Item::WoodenPickaxe
+        | Item::StonePickaxe
+        | Item::IronPickaxe
+        | Item::DiamondPickaxe
+        | Item::GoldenPickaxe
+        | Item::WoodenAxe
+        | Item::StoneAxe
+        | Item::IronAxe
+        | Item::DiamondAxe
+        | Item::GoldenAxe
+        | Item::WoodenShovel
+        | Item::StoneShovel
+        | Item::IronShovel
+        | Item::DiamondShovel
+        | Item::GoldenShovel
+        | Item::WoodenHoe
+        | Item::StoneHoe
+        | Item::IronHoe
+        | Item::DiamondHoe
+        | Item::GoldenHoe
+        | Item::FlintAndSteel => CreativeTab::Tools,
+        Item::WoodenSword
+        | Item::StoneSword
+        | Item::IronSword
+        | Item::DiamondSword
+        | Item::GoldenSword
+        | Item::Bow
+        | Item::Arrow => CreativeTab::Combat,
+        Item::Apple
+        | Item::RottenFlesh
+        | Item::RawPorkchop
+        | Item::RawBeef
+        | Item::RawChicken
+        | Item::RawMutton
+        | Item::CookedPorkchop
+        | Item::CookedBeef
+        | Item::CookedChicken
+        | Item::CookedMutton
+        | Item::SpiderEye => CreativeTab::Food,
+        Item::Block(_) => CreativeTab::Building,
+        _ => CreativeTab::Ingredients,
+    }
+}
+
+/// Every non-block item the game knows (spawn eggs expand per species).
+fn creative_items() -> Vec<Item> {
+    vec![
+        Item::Stick,
+        Item::WoodenPickaxe,
+        Item::StonePickaxe,
+        Item::WoodenAxe,
+        Item::StoneAxe,
+        Item::Apple,
+        Item::Coal,
+        Item::RawIron,
+        Item::RawCopper,
+        Item::RawGold,
+        Item::Redstone,
+        Item::Lapis,
+        Item::Diamond,
+        Item::Emerald,
+        Item::WoodenSword,
+        Item::StoneSword,
+        Item::Bow,
+        Item::Arrow,
+        Item::RottenFlesh,
+        Item::Bone,
+        Item::StringItem,
+        Item::Gunpowder,
+        Item::Leather,
+        Item::Feather,
+        Item::RawPorkchop,
+        Item::RawBeef,
+        Item::RawChicken,
+        Item::RawMutton,
+        Item::IronIngot,
+        Item::CopperIngot,
+        Item::GoldIngot,
+        Item::Charcoal,
+        Item::IronPickaxe,
+        Item::IronAxe,
+        Item::IronSword,
+        Item::DiamondPickaxe,
+        Item::DiamondAxe,
+        Item::DiamondSword,
+        Item::FlintAndSteel,
+        Item::WoodenShovel,
+        Item::WoodenHoe,
+        Item::StoneShovel,
+        Item::StoneHoe,
+        Item::IronShovel,
+        Item::IronHoe,
+        Item::GoldenShovel,
+        Item::GoldenHoe,
+        Item::DiamondShovel,
+        Item::DiamondHoe,
+        Item::GoldenPickaxe,
+        Item::GoldenAxe,
+        Item::GoldenSword,
+        Item::CookedPorkchop,
+        Item::CookedBeef,
+        Item::CookedChicken,
+        Item::CookedMutton,
+        Item::Honeycomb,
+        Item::SlimeBall,
+        Item::Quartz,
+        Item::Flint,
+        Item::TripWireHook,
+        Item::EnderPearl,
+        Item::Snowball,
+        Item::BlazeRod,
+        Item::GhastTear,
+        Item::PhantomMembrane,
+        Item::SpiderEye,
+        Item::PrismarineShard,
+    ]
+}
+
 /// Creative palette contents for a tab + search query (localized name
-/// match), in book order: placeable blocks, then tools, then food.
-/// Pure; pinned by `creative_palette_tabs_and_search`.
+/// match): blocks grouped like the jar, then non-block items, then spawn
+/// eggs. The Search tab holds everything. Pure; pinned by
+/// `creative_palette_tabs_and_search`.
 fn creative_palette(tab: CreativeTab, query: &str, lang: Lang) -> Vec<ItemStack> {
     let q = query.trim().to_lowercase();
     let mut out: Vec<ItemStack> = Vec::new();
@@ -6429,50 +6747,18 @@ fn creative_palette(tab: CreativeTab, query: &str, lang: Lang) -> Vec<ItemStack>
             out.push(ItemStack::new(item, if item.is_tool() { 1 } else { 64 }));
         }
     };
-    if matches!(tab, CreativeTab::All | CreativeTab::Blocks) {
-        for b in voxel_skeleton::block::item_blocks() {
+    for b in voxel_skeleton::block::item_blocks() {
+        if tab == CreativeTab::Search || block_creative_tab(b) == tab {
             push(Item::Block(b), &mut out);
         }
     }
-    if matches!(tab, CreativeTab::All | CreativeTab::Tools) {
-        for item in [
-            Item::Stick,
-            Item::WoodenPickaxe,
-            Item::StonePickaxe,
-            Item::WoodenAxe,
-            Item::StoneAxe,
-            Item::WoodenSword,
-            Item::StoneSword,
-            Item::Bow,
-            Item::IronPickaxe,
-            Item::IronAxe,
-            Item::IronSword,
-            Item::DiamondPickaxe,
-            Item::DiamondAxe,
-            Item::DiamondSword,
-            Item::FlintAndSteel,
-            Item::GoldenPickaxe,
-            Item::GoldenAxe,
-            Item::GoldenSword,
-            Item::WoodenShovel,
-            Item::WoodenHoe,
-            Item::StoneShovel,
-            Item::StoneHoe,
-            Item::IronShovel,
-            Item::IronHoe,
-            Item::GoldenShovel,
-            Item::GoldenHoe,
-            Item::DiamondShovel,
-            Item::DiamondHoe,
-        ] {
+    for item in creative_items() {
+        if tab == CreativeTab::Search || item_creative_tab(item) == tab {
             push(item, &mut out);
         }
     }
-    if matches!(tab, CreativeTab::All | CreativeTab::Food) {
-        push(Item::Apple, &mut out);
-    }
-    if matches!(tab, CreativeTab::All | CreativeTab::Eggs) {
-        for kind in voxel_skeleton::inventory::SPAWN_EGG_KINDS {
+    for kind in voxel_skeleton::inventory::SPAWN_EGG_KINDS {
+        if tab == CreativeTab::Search || tab == CreativeTab::Eggs {
             push(Item::SpawnEgg(kind), &mut out);
         }
     }
@@ -6645,13 +6931,24 @@ fn show_furnace_slots(
 /// Building Blocks (top column 0), Tools = Tools & Utilities (bottom
 /// column 0), Eggs = Spawn Eggs (bottom column 1), Food = Food & Drinks
 /// (bottom column 2).
-fn creative_tab_placement(tab: CreativeTab) -> (bool, usize, usize, bool) {
+/// Vanilla (`CreativeModeInventoryScreen`) placement of one creative tab
+/// on the tab strips: `(top_strip, column, right_aligned)` with the
+/// column 0-based. The `_N` tab sprite is `column + 1` (`getTabX` /
+/// `getTabY` in the jar).
+fn creative_tab_placement(tab: CreativeTab) -> (bool, usize, bool) {
     match tab {
-        CreativeTab::All => (true, 6, 7, true),
-        CreativeTab::Blocks => (true, 0, 1, false),
-        CreativeTab::Tools => (false, 0, 1, false),
-        CreativeTab::Food => (false, 2, 3, false),
-        CreativeTab::Eggs => (false, 1, 2, false),
+        CreativeTab::Building => (true, 0, false),
+        CreativeTab::Colored => (true, 1, false),
+        CreativeTab::Natural => (true, 2, false),
+        CreativeTab::Functional => (true, 3, false),
+        CreativeTab::Redstone => (true, 4, false),
+        CreativeTab::Search => (true, 6, true),
+        CreativeTab::Tools => (false, 0, false),
+        CreativeTab::Combat => (false, 1, false),
+        CreativeTab::Food => (false, 2, false),
+        CreativeTab::Ingredients => (false, 3, false),
+        CreativeTab::Eggs => (false, 4, false),
+        CreativeTab::Op => (false, 5, false),
     }
 }
 
@@ -6661,13 +6958,13 @@ fn creative_tab_placement(tab: CreativeTab) -> (bool, usize, usize, bool) {
 /// bottom strip at panel y+136 (Java `getTabY`), so the strips sit
 /// fully outside the panel.
 fn creative_tab_rect(panel: Rect, scale: f32, tab: CreativeTab) -> Rect {
-    let (top, column, _, right) = creative_tab_placement(tab);
+    let (top, column, right) = creative_tab_placement(tab);
     let x = if right {
         CREATIVE_PANEL_W - 27.0 * (7.0 - column as f32) + 1.0
     } else {
         27.0 * column as f32
     };
-    let y = if top { -32.0 } else { CREATIVE_PANEL_H };
+    let y = if top { -28.0 } else { CREATIVE_PANEL_H - 4.0 };
     tex_rect(panel, scale, x, y, 26.0, 32.0)
 }
 
@@ -6726,7 +7023,8 @@ fn paint_creative_tab(
     active: bool,
 ) {
     let rect = creative_tab_rect(panel, scale, tab);
-    let (top, _column, index, _right) = creative_tab_placement(tab);
+    let (top, column, _right) = creative_tab_placement(tab);
+    let index = column + 1;
     let sprite = match (top, active) {
         (true, true) => res.creative_tab_top_selected[index - 1].as_ref(),
         (true, false) => res.creative_tab_top_unselected[index - 1].as_ref(),
@@ -6756,48 +7054,89 @@ fn paint_creative_tab(
         Vec2::splat(16.0) * scale,
     );
     match tab {
-        CreativeTab::All => {
+        CreativeTab::Search => {
             paint_recipe_tab_icon(painter, RecipeTab::All, icon.center(), scale * 0.8)
         }
-        CreativeTab::Blocks => {
-            paint_item_icon(
-                painter,
-                res.atlas,
-                icon,
-                ItemStack::new(Item::Block(Block::StoneBricks), 1),
-                res.block_models,
-            );
-        }
-        CreativeTab::Tools => {
-            paint_item_icon(
-                painter,
-                res.atlas,
-                icon,
-                ItemStack::new(Item::IronPickaxe, 1),
-                res.block_models,
-            );
-        }
-        CreativeTab::Food => {
-            paint_item_icon(
-                painter,
-                res.atlas,
-                icon,
-                ItemStack::new(Item::Apple, 1),
-                res.block_models,
-            );
-        }
-        CreativeTab::Eggs => {
-            paint_item_icon(
-                painter,
-                res.atlas,
-                icon,
-                ItemStack::new(
-                    Item::SpawnEgg(voxel_skeleton::entity::EntityKind::Zombie),
-                    1,
-                ),
-                res.block_models,
-            );
-        }
+        CreativeTab::Building => paint_item_icon(
+            painter,
+            res.atlas,
+            icon,
+            ItemStack::new(Item::Block(Block::StoneBricks), 1),
+            res.block_models,
+        ),
+        CreativeTab::Colored => paint_item_icon(
+            painter,
+            res.atlas,
+            icon,
+            ItemStack::new(Item::Block(Block::Candle), 1),
+            res.block_models,
+        ),
+        CreativeTab::Natural => paint_item_icon(
+            painter,
+            res.atlas,
+            icon,
+            ItemStack::new(Item::Block(Block::Grass), 1),
+            res.block_models,
+        ),
+        CreativeTab::Functional => paint_item_icon(
+            painter,
+            res.atlas,
+            icon,
+            ItemStack::new(Item::Block(Block::CraftingTable), 1),
+            res.block_models,
+        ),
+        CreativeTab::Redstone => paint_item_icon(
+            painter,
+            res.atlas,
+            icon,
+            ItemStack::new(Item::Block(Block::RedstoneDust), 1),
+            res.block_models,
+        ),
+        CreativeTab::Tools => paint_item_icon(
+            painter,
+            res.atlas,
+            icon,
+            ItemStack::new(Item::IronPickaxe, 1),
+            res.block_models,
+        ),
+        CreativeTab::Combat => paint_item_icon(
+            painter,
+            res.atlas,
+            icon,
+            ItemStack::new(Item::IronSword, 1),
+            res.block_models,
+        ),
+        CreativeTab::Food => paint_item_icon(
+            painter,
+            res.atlas,
+            icon,
+            ItemStack::new(Item::Apple, 1),
+            res.block_models,
+        ),
+        CreativeTab::Ingredients => paint_item_icon(
+            painter,
+            res.atlas,
+            icon,
+            ItemStack::new(Item::IronIngot, 1),
+            res.block_models,
+        ),
+        CreativeTab::Eggs => paint_item_icon(
+            painter,
+            res.atlas,
+            icon,
+            ItemStack::new(
+                Item::SpawnEgg(voxel_skeleton::entity::EntityKind::Zombie),
+                1,
+            ),
+            res.block_models,
+        ),
+        CreativeTab::Op => paint_item_icon(
+            painter,
+            res.atlas,
+            icon,
+            ItemStack::new(Item::Block(Block::Bedrock), 1),
+            res.block_models,
+        ),
     }
 }
 
@@ -6855,7 +7194,7 @@ fn show_creative_palette(
     }
 
     // Panel sheet for the active tab (Search tab = search sheet).
-    let panel_tex = if active_tab == CreativeTab::All {
+    let panel_tex = if active_tab == CreativeTab::Search {
         res.creative_search_panel
     } else {
         res.creative_items_panel
@@ -6863,7 +7202,7 @@ fn show_creative_palette(
     let bevel = !paint_creative_panel(&painter, panel, panel_tex, scale);
 
     // Title (item-group tabs) or search field (Search tab), vanilla spots.
-    if active_tab == CreativeTab::All {
+    if active_tab == CreativeTab::Search {
         let field = tex_rect(panel, scale, 82.0, 6.0, 80.0, 9.0);
         if bevel {
             // Procedural fallback: the dark recess the sheet bakes in.
@@ -10749,24 +11088,22 @@ mod tests {
 
     #[test]
     fn creative_palette_tabs_and_search() {
-        let all = creative_palette(CreativeTab::All, "", Lang::Pt);
-        assert_eq!(
-            all.len(),
-            454,
-            "402 blocks (167 hand-written + 235 generated with items) + 28 tools/stick/bow + apple + 23 spawn eggs"
-        );
-        assert_eq!(all[0].item, Item::Block(Block::Grass));
-        assert_eq!(all[0].count, 64);
-        let blocks = creative_palette(CreativeTab::Blocks, "", Lang::Pt);
-        assert_eq!(blocks.len(), 402);
-        let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
-        assert_eq!(tools.len(), 28);
-        assert_eq!(tools[0].item, Item::Stick);
-        assert_eq!(tools[1].item, Item::WoodenPickaxe);
-        assert_eq!(tools[1].count, 1, "tools are single stacks");
-        let food = creative_palette(CreativeTab::Food, "", Lang::Pt);
-        assert_eq!(food.len(), 1);
-        assert_eq!(food[0].item, Item::Apple);
+        // Every tab is populated from our registry and the Search tab is
+        // exactly the union of the others (blocks + items + eggs).
+        let mut union = 0usize;
+        for tab in CreativeTab::ALL {
+            if tab == CreativeTab::Search {
+                continue;
+            }
+            let items = creative_palette(tab, "", Lang::Pt);
+            assert!(!items.is_empty(), "{tab:?} has contents");
+            union += items.len();
+        }
+        let search = creative_palette(CreativeTab::Search, "", Lang::Pt);
+        assert_eq!(search.len(), union, "search is the union of the tabs");
+        assert_eq!(search[0].item, Item::Block(Block::Grass));
+        assert_eq!(search[0].count, 64);
+
         let eggs = creative_palette(CreativeTab::Eggs, "", Lang::Pt);
         assert_eq!(eggs.len(), 23, "one spawn egg per modelled species");
         assert_eq!(
@@ -10778,8 +11115,28 @@ mod tests {
             Item::SpawnEgg(voxel_skeleton::entity::EntityKind::Warden),
             "warden closes the eggs tab"
         );
-        assert_eq!(eggs[0].count, 64);
-        let hits = creative_palette(CreativeTab::All, "tijolos", Lang::Pt);
+        let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
+        assert!(tools.iter().any(|s| s.item == Item::IronPickaxe));
+        assert!(tools
+            .iter()
+            .all(|s| item_creative_tab(s.item) == CreativeTab::Tools));
+
+        // Blocks are grouped by name: stairs building, wool colored,
+        // logs natural, doors functional, buttons redstone.
+        let has_block = |tab: CreativeTab, name: &str| {
+            creative_palette(tab, "", Lang::Pt).iter().any(|s| match s.item {
+                Item::Block(b) => b.canonical_name() == format!("minecraft:{name}"),
+                _ => false,
+            })
+        };
+        assert!(has_block(CreativeTab::Building, "acacia_stairs"));
+        assert!(has_block(CreativeTab::Colored, "white_wool"));
+        assert!(has_block(CreativeTab::Natural, "acacia_log"));
+        assert!(has_block(CreativeTab::Functional, "acacia_door"));
+        assert!(has_block(CreativeTab::Redstone, "acacia_button"));
+        assert!(!has_block(CreativeTab::Building, "white_wool"));
+
+        let hits = creative_palette(CreativeTab::Search, "tijolos", Lang::Pt);
         assert_eq!(hits.len(), 2, "stone bricks + deepslate bricks (beta.5.5)");
         assert_eq!(hits[0].item, Item::Block(Block::StoneBricks));
         assert_eq!(hits[1].item, Item::Block(Block::DeepslateBricks));
@@ -10787,24 +11144,28 @@ mod tests {
 
     #[test]
     fn creative_tab_rects_match_vanilla_layout() {
-        // Panel at (100, 50), scale 1: left tabs 27*column, the right
-        // aligned search tab at 195-27*(7-6)+1 = 169, bottom strip
-        // right-aligned (195-27*(7-column)+1); top strip at y-32,
-        // bottom strip at y+136, every sprite 26x32 (Java 1.21.11
-        // getTabX/getTabY).
+        // Panel at (100, 50), scale 1. Jar getTabX: left tabs 27*column,
+        // right-aligned tabs 195-27*(7-column)+1 (search at column 6 ->
+        // 169); getTabY: top strip at y-28, bottom strip at y+132, every
+        // sprite 26x32.
         let panel = Rect::from_min_size(Pos2::new(100.0, 50.0), Vec2::new(195.0, 136.0));
-        let all = creative_tab_rect(panel, 1.0, CreativeTab::All);
-        assert_eq!(all.min, Pos2::new(269.0, 18.0));
-        assert_eq!(all.size(), Vec2::new(26.0, 32.0));
-        let blocks = creative_tab_rect(panel, 1.0, CreativeTab::Blocks);
-        assert_eq!(blocks.min, Pos2::new(100.0, 18.0));
+        let search = creative_tab_rect(panel, 1.0, CreativeTab::Search);
+        assert_eq!(search.min, Pos2::new(269.0, 22.0));
+        assert_eq!(search.size(), Vec2::new(26.0, 32.0));
+        let building = creative_tab_rect(panel, 1.0, CreativeTab::Building);
+        assert_eq!(building.min, Pos2::new(100.0, 22.0));
+        let redstone = creative_tab_rect(panel, 1.0, CreativeTab::Redstone);
+        assert_eq!(redstone.min, Pos2::new(208.0, 22.0));
         let tools = creative_tab_rect(panel, 1.0, CreativeTab::Tools);
-        assert_eq!(tools.min, Pos2::new(100.0, 186.0));
-        let food = creative_tab_rect(panel, 1.0, CreativeTab::Food);
-        assert_eq!(food.min, Pos2::new(154.0, 186.0));
+        assert_eq!(tools.min, Pos2::new(100.0, 182.0));
+        let op = creative_tab_rect(panel, 1.0, CreativeTab::Op);
+        assert_eq!(op.min, Pos2::new(235.0, 182.0));
         // No two tab rects overlap, and none overlaps the search field
-        // (82,6,80x9 relative) or the slot grid (y>=17 relative).
-        let rects = [all, blocks, tools, food];
+        // (82,6,80x9 relative).
+        let rects: Vec<Rect> = CreativeTab::ALL
+            .iter()
+            .map(|t| creative_tab_rect(panel, 1.0, *t))
+            .collect();
         for i in 0..rects.len() {
             for j in (i + 1)..rects.len() {
                 assert!(
@@ -10813,8 +11174,8 @@ mod tests {
                 );
             }
         }
-        let search = tex_rect(panel, 1.0, 82.0, 6.0, 80.0, 9.0);
-        assert!(rects.iter().all(|r| !r.intersects(search)));
+        let search_field = tex_rect(panel, 1.0, 82.0, 6.0, 80.0, 9.0);
+        assert!(rects.iter().all(|r| !r.intersects(search_field)));
     }
 
     #[test]
