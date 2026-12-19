@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the F3 debug overlay (kept in
 /// sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.7";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.8";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -6817,6 +6817,11 @@ fn creative_palette(tab: CreativeTab, query: &str, lang: Lang) -> Vec<ItemStack>
         }
     };
     for b in voxel_skeleton::block::item_blocks() {
+        // Redstone wire is placed by the redstone ITEM (vanilla): the
+        // block item would be a second redstone entry in the menu.
+        if b == Block::RedstoneDust {
+            continue;
+        }
         if tab == CreativeTab::Search || block_creative_tab(b) == tab {
             push(Item::Block(b), &mut out);
         }

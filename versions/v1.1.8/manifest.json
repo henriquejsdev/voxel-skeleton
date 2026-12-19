@@ -1,0 +1,52 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.8",
+    "previous_version": "1.1.7",
+    "snapshot_date": "2026-12-19",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "7803BBF3DCEBA8EC4A7F08567B25256CE497166212DCF9532F9BDB762E770F5C",
+        "bytes": 37535932,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "1A92AA54ADF2EC04BB39E0C370C5021405BCD21BE6EBDB27E767309297D83A54",
+                "bytes": 18589160
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Modelo do zumbi refeito a partir do `HumanoidModel.createMesh`/`ZombieModel` do jar 1.21.11 (decompilados): cabeca 8x8x8@(0,0), corpo 8x12x4@(16,16), bracos 4x12x4@(40,16) com caixa em x=-3 e pivo (-5,2,0), pernas 4x12x4@(0,16) em pivo +-1.9. Antes era o modelo do jogador filtrado.",
+        "Redstone e trilho: colisao vazia e contorno plano de 1 px (vanilla), no lugar do cubo solido inteiro que davam hitbox errada.",
+        "Uma unica redstone nos menus: a entrada de bloco foi removida e o item Redstone agora coloca o fio no chao (com apoio, consumindo no survival)."
+    ],
+    "mechanics_note": "Empilha v1.1.7 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas.",
+        "Teste novo: fio e trilho com colisao vazia e contorno plano; testes de entidade (37) continuam verdes com o zumbi refeito."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos em Temp/mc-jar e via decompile CFR em Temp/opencode; nenhum asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "Fio/trilho ainda invisiveis no mundo e na mao quando o tile do modelo nao resolve (em investigacao); comportamento da redstone do jar incompleto; mobs restantes e modelos antigos ainda na fila; menus de opcoes ainda nao 1:1; itens de equipamento faltando no criativo; ordem do criativo por heuristica."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

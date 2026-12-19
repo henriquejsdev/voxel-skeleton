@@ -246,6 +246,11 @@ fn bed() -> Vec<Aabb> {
 /// Collision boxes for `block`/`state`; `None` when the family has no
 /// generated shape table (caller uses the legacy solid flag).
 pub fn collision_boxes(block: Block, state: u8) -> Option<Vec<Aabb>> {
+    // Hand-written flat blocks share a jar name with a generated twin:
+    // a wire or rail has no collision in vanilla.
+    if matches!(block, Block::RedstoneDust | Block::Rail) {
+        return Some(Vec::new());
+    }
     let fam = family(block);
     let boxes = match fam {
         Family::Stairs => stairs(
@@ -277,6 +282,12 @@ pub fn collision_boxes(block: Block, state: u8) -> Option<Vec<Aabb>> {
 /// with clickable shapes for blocks that have no collision (torches,
 /// rails, dust).
 pub fn outline_boxes(block: Block, state: u8) -> Option<Vec<Aabb>> {
+    // Wire: the flat patch vanilla outlines. Rail: the flat plate.
+    match block {
+        Block::RedstoneDust => return Some(vec![[p(3.0), 0.0, p(3.0), p(13.0), p(1.0), p(13.0)]]),
+        Block::Rail => return Some(vec![[0.0, 0.0, 0.0, 1.0, p(1.0), 1.0]]),
+        _ => {}
+    }
     let fam = family(block);
     match fam {
         Family::Torch | Family::WallTorch => {
@@ -458,5 +469,15 @@ mod tests {
     fn hand_written_blocks_fall_back() {
         assert_eq!(collision_boxes(Block::Stone, 0), None);
         assert_eq!(outline_boxes(Block::Stone, 0), None);
+    }
+
+    #[test]
+    fn wire_and_rail_are_flat_and_non_solid() {
+        for block in [Block::RedstoneDust, Block::Rail] {
+            assert_eq!(collision_boxes(block, 0), Some(Vec::new()));
+            let outline = outline_boxes(block, 0).unwrap();
+            assert_eq!(outline.len(), 1);
+            assert!(outline[0][4] <= p(1.0) + 1e-6, "flat outline: {outline:?}");
+        }
     }
 }

@@ -523,20 +523,33 @@ fn wither_skeleton_model() -> EntityModel {
     skeleton_model()
 }
 
-/// Zombie family (beta.5.6): the jar `ZombieModel` is the humanoid
-/// geometry on the 64×64 sheet; overlay parts (hat/jacket/sleeves/
-/// pants) sample empty regions there, so strip them (even-index
-/// parts of the player model, left limbs keep their own regions).
+/// Zombie family (v1.1.8): the jar `ZombieModel` adds no geometry over
+/// `HumanoidModel.createMesh`, so this is the humanoid mesh transcribed
+/// from the decompiled 1.21.11 source: head 8x8x8@(0,0), body
+/// 8x12x4@(16,16), arms 4x12x4@(40,16) with the box at x = -3 and pivot
+/// (-5,2,0), legs 4x12x4@(0,16) at pivot (+-1.9,12,0). Left limbs mirror
+/// the same regions (u2 = u + 2*(w+d), v2 = v + h + d).
 fn zombie_model() -> EntityModel {
-    let mut model = player_model(false);
-    model.parts = model
-        .parts
-        .drain(..)
-        .enumerate()
-        .filter(|(i, _)| i % 2 == 0)
-        .map(|(_, p)| p)
-        .collect();
-    model
+    let arm = |mirror: bool| bx([-3.0, -2.0, -2.0], [4.0, 12.0, 4.0], [40, 16, 56, 32], mirror);
+    let leg = |mirror: bool| bx([-2.0, 0.0, -2.0], [4.0, 12.0, 4.0], [0, 16, 16, 32], mirror);
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, 0.0, 0.0],
+                NO_ROT,
+                vec![bx([-4.0, -8.0, -4.0], [8.0, 8.0, 8.0], [0, 0, 32, 16], false)],
+            ), // head
+            part(
+                [0.0, 0.0, 0.0],
+                NO_ROT,
+                vec![bx([-4.0, 0.0, -2.0], [8.0, 12.0, 4.0], [16, 16, 40, 32], false)],
+            ), // body
+            part([-5.0, 2.0, 0.0], NO_ROT, vec![arm(false)]), // right_arm
+            part([5.0, 2.0, 0.0], NO_ROT, vec![arm(true)]),   // left_arm
+            part([-1.9, 12.0, 0.0], NO_ROT, vec![leg(false)]), // right_leg
+            part([1.9, 12.0, 0.0], NO_ROT, vec![leg(true)]),   // left_leg
+        ],
+    }
 }
 
 /// Enderman (beta.5.6), jar `EndermanModel.createBodyLayer` (`hee.e`,

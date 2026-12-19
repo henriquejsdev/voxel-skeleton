@@ -11088,6 +11088,30 @@ impl App {
         if block_cell_intersects_player(&self.player, target) {
             return;
         }
+        // Redstone dust is placed by the redstone ITEM (vanilla): the
+        // item is the single redstone entry in the menus.
+        if self.inventory.selected_stack().map(|s| s.item) == Some(Item::Redstone) {
+            let supported = self
+                .world
+                .get_block(target[0], target[1] - 1, target[2])
+                .is_solid();
+            if supported && self.world.set_block(target[0], target[1], target[2], Block::RedstoneDust)
+            {
+                self.swing_timer = HAND_SWING_TIME;
+                if !self.is_creative() {
+                    self.inventory.decrement_selected();
+                }
+                self.refresh_powered_around(target[0], target[1], target[2]);
+                self.remesh_dirty(target[0], target[2]);
+                self.net_send(net::NetMsg::Block {
+                    x: target[0],
+                    y: target[1],
+                    z: target[2],
+                    block: Block::RedstoneDust.id(),
+                });
+            }
+            return;
+        }
         if self.is_creative() {
             // Place without consuming: the selected block stack when it
             // holds a placeable block; the HOTBAR palette block for the
