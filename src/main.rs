@@ -1721,6 +1721,7 @@ fn mob_height(kind: EntityKind) -> f32 {
         EntityKind::Squid => 0.8,
         EntityKind::PolarBear => 1.4,
         EntityKind::Goat => 1.3,
+        EntityKind::Parrot => 0.9,
         EntityKind::Zombie => 1.95,
         EntityKind::Skeleton => 1.99,
         EntityKind::Creeper => 1.7,
@@ -1814,6 +1815,7 @@ fn mob_max_health(kind: EntityKind) -> f32 {
         EntityKind::Squid => 10.0,
         EntityKind::PolarBear => 30.0,
         EntityKind::Goat => 10.0,
+        EntityKind::Parrot => 6.0,
     }
 }
 
@@ -1933,6 +1935,7 @@ fn mob_drops(kind: EntityKind, roll: u64) -> Vec<(Item, u8)> {
         | EntityKind::Squid
         | EntityKind::PolarBear
         | EntityKind::Goat => Vec::new(),
+        EntityKind::Parrot => nz(vec![(Item::Feather, 1 + at(0, 2))]),
     }
 }
 

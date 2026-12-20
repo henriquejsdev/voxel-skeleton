@@ -1,0 +1,50 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.21",
+    "previous_version": "1.1.20",
+    "snapshot_date": "2026-12-20",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "179568E755242F8919613C6D69B59AD127BC4E355BF036C932A5016CA29B5995",
+        "bytes": 37656659,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "24D0C780C3DDC915D6075D5BB41CBFF9870B3248A2FC01A3A75A5C7713094145",
+                "bytes": 18686761
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Papagaio (v1.1.21): modelo transcrito do `ParrotModel.a` do jar 1.21.11 (32x32) - corpo 3x6x3@(2,8) inclinado 0.49, cauda 3x4x1@(22,1), asas 1x5x3@(19,8), cabeca 2x3x2@(2,2) com crista 0x5x4, dois bicos e pernas 1x2x1@(14,18).",
+        "Papagaio integrado: textura entity/parrot/parrot_red.png, hitbox 0.9, 6 de vida, ovo de invocacao, queda de penas e asas batendo. Registro com 35 modelos e 34 ovos."
+    ],
+    "mechanics_note": "Empilha v1.1.20 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos em Temp/mc-jar e via decompile CFR em Temp/opencode; nenhum asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "Papagaio sem IA de voo/ombro; ~27 especies restantes; fio/trilho colocado em investigacao; armaduras/equipamento ausentes; menus de opcoes nao 1:1."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}
