@@ -1,0 +1,49 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.11",
+    "previous_version": "1.1.10",
+    "snapshot_date": "2026-12-20",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "B257B47210389AC3426EA97F6602049A9A7B40515B22A1911E69FF747ED8480C",
+        "bytes": 37565116,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "B308DC92273FB90266E5AC7C541D768AE8223CDB0EC398387F3020490F7E78AC",
+                "bytes": 18638745
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Icone de item plano (v1.1.11): quando o contorno inteiro do bloco tem no maximo 1 px de altura (redstone, trilhos, placas de pressao, etc.), o slot desenha o sprite plano do atlas em vez do modelo 3D - um modelo de 1 px visto de frente degenera num risco invisivel. Regra derivada de `shapes::outline_boxes`, vale para qualquer bloco plano."
+    ],
+    "mechanics_note": "Empilha v1.1.10 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos em Temp/mc-jar e via decompile CFR em Temp/opencode; nenhum asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "O fio/trilho colocado no mundo ainda nao foi confirmado visualmente (o modelo base do multipart do jar existe, mas a invisibilidade relatada segue em investigacao sem ambiente grafico aqui); o item na mao ainda usa o modelo 3D achatado. ~35 especies de mobs restantes; menus de opcoes nao 1:1; equipamento faltando no criativo."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

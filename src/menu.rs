@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the F3 debug overlay (kept in
 /// sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.10";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.11";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -8876,7 +8876,19 @@ fn paint_item_icon(
     models: &std::collections::HashMap<Block, ResolvedModel>,
 ) {
     if let Item::Block(block) = stack.item {
-        if paint_block_icon(painter, tex_id, rect, block, models) {
+        // Flat blocks (redstone wire, rails, plates...) have a 3D model no
+        // thicker than one pixel: drawn as a model icon it degenerates to
+        // an invisible sliver. Vanilla gives them a flat item sprite, so
+        // fall through to the atlas sprite for those.
+        let flat = voxel_skeleton::shapes::outline_boxes(block, 0)
+            .map(|boxes| {
+                !boxes.is_empty()
+                    && boxes
+                        .iter()
+                        .all(|b| b[4] - b[1] <= 1.0 / 16.0 + 1e-6)
+            })
+            .unwrap_or(false);
+        if !flat && paint_block_icon(painter, tex_id, rect, block, models) {
             return;
         }
     }
