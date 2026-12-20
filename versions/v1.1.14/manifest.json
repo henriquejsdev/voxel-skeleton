@@ -1,0 +1,52 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.14",
+    "previous_version": "1.1.13",
+    "snapshot_date": "2026-12-20",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "1735A43F59C0FF63720AF83F7F83D73ADABA157D43CDBF686E9A468DF1CDCEED",
+        "bytes": 37604162,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "598ED8CDF3E9D2785AC8A47C7A4FFE556B48011AB6F924CE1654EF89769CCAD1",
+                "bytes": 18635812
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Coelho (v1.1.14): modelo transcrito do `RabbitModel.a` do jar 1.21.11 (64x32) - cabeca 5x4x5@(32,0) em (0,16,-1) com orelhas 2x5x1@(52,0)/(58,0) e focinho 1x1x1@(32,9), corpo 6x5x10@(0,0) inclinado -0.35, patas dianteiras 2x7x2 e traseiras 2x4x5 inclinadas com os pes opostos em partes proprias, cauda 3x3x2@(52,6).",
+        "Coelho integrado: textura entity/rabbit/white.png, hitbox 0.5, 3 de vida, ovo de invocacao, animacao das patas e entrada no pool passivo. Registro com 28 especies.",
+        "Teste de entidade ajustado para membros rotacionados: a geometria do jar pode passar uma fracao de pixel do plano dos pes (perna dianteira do coelho), com tolerancia de 0.01 bloco."
+    ],
+    "mechanics_note": "Empilha v1.1.13 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas.",
+        "Os testes de entidade cobrem o coelho (footprint de UV, UV dentro da folha, pose)."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos em Temp/mc-jar e via decompile CFR em Temp/opencode; nenhum asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "Coelho sem IA propria (pular, fugir) - caminhante passiva comum; ~33 especies restantes; fio/trilho colocado em investigacao; armaduras/equipamento ausentes; menus de opcoes nao 1:1."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

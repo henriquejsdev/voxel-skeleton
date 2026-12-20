@@ -101,10 +101,11 @@ pub enum EntityKind {
     Villager,
     IronGolem,
     Fox,
+    Rabbit,
 }
 
 impl EntityKind {
-    pub const ALL: [EntityKind; 7] = [
+    pub const ALL: [EntityKind; 8] = [
         EntityKind::Pig,
         EntityKind::Cow,
         EntityKind::Sheep,
@@ -112,12 +113,13 @@ impl EntityKind {
         EntityKind::Wolf,
         EntityKind::Villager,
         EntityKind::Fox,
+        EntityKind::Rabbit,
     ];
 
     /// Every modelled mob kind (passives + hostiles, no player):
     /// the texture upload/loader set (beta.5.3 — hostiles were
     /// never uploaded before, so they rendered invisible).
-    pub const ALL_KINDS: [EntityKind; 27] = [
+    pub const ALL_KINDS: [EntityKind; 28] = [
         EntityKind::Pig,
         EntityKind::Cow,
         EntityKind::Sheep,
@@ -145,6 +147,7 @@ impl EntityKind {
         EntityKind::Villager,
         EntityKind::IronGolem,
         EntityKind::Fox,
+        EntityKind::Rabbit,
     ];
 
     /// 26.x pack aliases for the renamed temperate textures (the
@@ -242,6 +245,7 @@ impl EntityKind {
             | EntityKind::WitherSkeleton
             | EntityKind::Enderman
             | EntityKind::Wolf
+            | EntityKind::Rabbit
             | EntityKind::Slime => (64, 32),
             EntityKind::Fox => (48, 32),
             EntityKind::Witch => (64, 128),
@@ -279,6 +283,7 @@ impl EntityKind {
             EntityKind::Villager => &["entity/villager/villager.png"],
             EntityKind::IronGolem => &["entity/iron_golem/iron_golem.png"],
             EntityKind::Fox => &["entity/fox/fox.png"],
+            EntityKind::Rabbit => &["entity/rabbit/white.png"],
             EntityKind::Skeleton => &["entity/skeleton/skeleton.png"],
             EntityKind::Creeper => &["entity/creeper/creeper.png"],
             EntityKind::Spider => &["entity/spider/spider.png"],
@@ -323,6 +328,7 @@ impl EntityKind {
             (EntityKind::Villager, _) => [150, 110, 90, 255],
             (EntityKind::IronGolem, _) => [200, 190, 170, 255],
             (EntityKind::Fox, _) => [200, 120, 60, 255],
+            (EntityKind::Rabbit, _) => [226, 222, 214, 255],
             (EntityKind::Drowned, _) => [92, 138, 122, 255],
             (EntityKind::Stray, _) => [166, 178, 188, 255],
             (EntityKind::Bogged, _) => [104, 126, 84, 255],
@@ -977,6 +983,70 @@ fn fox_model() -> EntityModel {
     }
 }
 
+/// Rabbit (v1.1.14), jar `RabbitModel.a` (`hcl.a`, 64x32): head 5x4x5@
+/// (32,0) at (0,16,-1) with 2x5x1 ears@(52,0)/(58,0) and nose
+/// 1x1x1@(32,9), body 6x5x10@(0,0) pivot (0,19,8) tilted -0.35, front
+/// legs 2x7x2@(8,15)/(0,15), hind legs 2x4x5@(30,15)/(16,15) tilted
+/// -0.37 (feet merged into the leg part) and tail 3x3x2@(52,6).
+fn rabbit_model() -> EntityModel {
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, 16.0, -1.0],
+                NO_ROT,
+                vec![
+                    bx([-2.5, -4.0, -5.0], [5.0, 4.0, 5.0], [32, 0, 52, 9], false),
+                    bx([-2.5, -9.0, -1.0], [2.0, 5.0, 1.0], [52, 0, 58, 6], false),
+                    bx([0.5, -9.0, -1.0], [2.0, 5.0, 1.0], [58, 0, 64, 6], false),
+                    bx([-0.5, -2.5, -5.5], [1.0, 1.0, 1.0], [32, 9, 36, 11], false),
+                ],
+            ),
+            part(
+                [0.0, 19.0, 8.0],
+                [-0.34906584, 0.0, 0.0],
+                vec![bx([-3.0, -2.0, -10.0], [6.0, 5.0, 10.0], [0, 0, 32, 15], false)],
+            ),
+            part(
+                [3.0, 17.5, 3.7],
+                [-0.36651915, 0.0, 0.0],
+                vec![bx([-1.0, 0.0, 0.0], [2.0, 4.0, 5.0], [30, 15, 44, 24], false)],
+            ),
+            part(
+                [-3.0, 17.5, 3.7],
+                [-0.36651915, 0.0, 0.0],
+                vec![bx([-1.0, 0.0, 0.0], [2.0, 4.0, 5.0], [16, 15, 30, 24], false)],
+            ),
+            part(
+                [3.0, 17.0, -1.0],
+                [-0.19198622, 0.0, 0.0],
+                vec![bx([-1.0, 0.0, -1.0], [2.0, 7.0, 2.0], [8, 15, 16, 24], false)],
+            ),
+            part(
+                [-3.0, 17.0, -1.0],
+                [-0.19198622, 0.0, 0.0],
+                vec![bx([-1.0, 0.0, -1.0], [2.0, 7.0, 2.0], [0, 15, 8, 24], false)],
+            ),
+            part(
+                [0.0, 20.0, 7.0],
+                [-0.3490659, 0.0, 0.0],
+                vec![bx([-1.5, -1.5, 0.0], [3.0, 3.0, 2.0], [52, 6, 62, 11], false)],
+            ),
+            // Hind feet are children of the legs with the opposite tilt
+            // (jar hdi.b(0.36651915)), flattened into their own parts.
+            part(
+                [3.0, 17.5, 3.7],
+                [0.0, 0.0, 0.0],
+                vec![bx([-1.0, 5.5, -3.7], [2.0, 1.0, 7.0], [26, 24, 44, 32], false)],
+            ),
+            part(
+                [-3.0, 17.5, 3.7],
+                [0.0, 0.0, 0.0],
+                vec![bx([-1.0, 5.5, -3.7], [2.0, 1.0, 7.0], [8, 24, 26, 32], false)],
+            ),
+        ],
+    }
+}
+
 pub fn model_for(kind: EntityKind) -> EntityModel {
     match kind {
         EntityKind::Pig => pig_model(),
@@ -1005,6 +1075,7 @@ pub fn model_for(kind: EntityKind) -> EntityModel {
         EntityKind::Villager => villager_model(),
         EntityKind::IronGolem => iron_golem_model(),
         EntityKind::Fox => fox_model(),
+        EntityKind::Rabbit => rabbit_model(),
     }
 }
 
@@ -1505,6 +1576,15 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
             pose[3][0] = (-0.2 - 1.5 * ph.cos()) * s;
             pose[4][0] = -1.5 * ph.cos() * s;
             pose[5][0] = 1.5 * ph.cos() * s;
+        }
+        EntityKind::Rabbit => {
+            // Part order: head, body, left_hind, right_hind,
+            // left_front, right_front, tail (jar RabbitModel).
+            pose[0] = head_rot;
+            pose[2][0] = ph.cos() * 1.4 * s;
+            pose[3][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s;
+            pose[4][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s;
+            pose[5][0] = ph.cos() * 1.4 * s;
         }
         EntityKind::Fox => {
             // Part order: head, body, right_hind, left_hind,
@@ -2928,12 +3008,14 @@ mod tests {
                 assert!(v.uv[0] * tw as f32 <= tw as f32 + 1e-3);
                 assert!(v.uv[1] * th as f32 <= th as f32 + 1e-3);
                 assert_eq!(v.light, [1.0, 0.0]);
-                // Feet origin: nothing below pos.y.
-                assert!(v.pos[1] >= 20.0 - 1e-4, "{kind:?} below feet {}", v.pos[1]);
+                // Feet origin: nothing below pos.y. Rotated limbs (rabbit
+                // legs, wolf body) can protrude a fraction of a pixel past
+                // the feet plane in the jar geometry itself.
+                assert!(v.pos[1] >= 20.0 - 0.01, "{kind:?} below feet {}", v.pos[1]);
             }
             // Feet touch pos.y exactly (legs bottom at model y=24).
             let min_y = mesh.iter().map(|v| v.pos[1]).fold(f32::INFINITY, f32::min);
-            assert!(approx(min_y, 20.0), "{kind:?} min_y {min_y}");
+            assert!((min_y - 20.0).abs() < 0.01, "{kind:?} min_y {min_y}");
         }
     }
 
@@ -3697,4 +3779,6 @@ mod tests {
         assert_eq!(plain_player, posed_player);
     }
 }
+
+
 

@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the F3 debug overlay (kept in
 /// sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.13";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.14";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -9436,6 +9436,9 @@ fn item_name(lang: Lang, item: Item) -> &'static str {
             voxel_skeleton::entity::EntityKind::Fox => {
                 t(lang, "Ovo de Raposa", "Fox Spawn Egg")
             }
+            voxel_skeleton::entity::EntityKind::Rabbit => {
+                t(lang, "Ovo de Coelho", "Rabbit Spawn Egg")
+            }
             voxel_skeleton::entity::EntityKind::PlayerWide => {
                 t(lang, "Ovo de Jogador", "Player Spawn Egg")
             }
@@ -11235,8 +11238,8 @@ mod tests {
         );
         assert_eq!(
             eggs[eggs.len() - 1].item,
-            Item::SpawnEgg(voxel_skeleton::entity::EntityKind::Fox),
-            "fox closes the eggs tab"
+            Item::SpawnEgg(voxel_skeleton::entity::EntityKind::Rabbit),
+            "rabbit closes the eggs tab"
         );
         let tools = creative_palette(CreativeTab::Tools, "", Lang::Pt);
         assert!(tools.iter().any(|s| s.item == Item::IronPickaxe));
