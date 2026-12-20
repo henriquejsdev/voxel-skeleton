@@ -1,0 +1,51 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.18",
+    "previous_version": "1.1.17",
+    "snapshot_date": "2026-12-20",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "5507A6683CF393BE1155FB5F0CDF6DBB25523F7A5FA369727C577EF3004F9455",
+        "bytes": 37619513,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "2B843D24CCBE7F8AFB009FBAFB259128A3E379E11FA131135A72D319D424C2E7",
+                "bytes": 18650129
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Urso polar (v1.1.18): modelo transcrito do `PolarBearModel.a` do jar 1.21.11 (128x64) - cabeca 7x7x7@(0,0) em (0,10,-16) com boca 5x3x3@(0,44) e orelhas 2x2x1@(26,0), corpo 14x14x11@(0,19) + 12x12x10@(39,0) em pivo (-2,9,12) inclinado 90 graus, patas traseiras 4x10x8@(50,22) em +-4.5 e dianteiras 4x10x6@(50,40) em +-3.5.",
+        "Urso polar integrado: textura entity/bear/polarbear.png, hitbox 1.4, 30 de vida, ovo de invocacao e caminhada. Registro com 33 modelos."
+    ],
+    "mechanics_note": "Empilha v1.1.17 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas.",
+        "Testes de entidade (footprint, oraculo de UV, pose) verdes com o urso polar no pool."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos em Temp/mc-jar e via decompile CFR em Temp/opencode; nenhum asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "Urso polar sem IA de neutralidade/ataque - passivo comum; escala de render 1.2 do jar nao aplicada; ~29 especies restantes; fio/trilho colocado em investigacao; armaduras/equipamento ausentes; menus de opcoes nao 1:1."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}
