@@ -1627,6 +1627,7 @@ impl Renderer {
             (EntityKind::Bee, _) => "entity-bee",
             (EntityKind::Squid, _) => "entity-squid",
             (EntityKind::PolarBear, _) => "entity-polar-bear",
+            (EntityKind::Goat, _) => "entity-goat",
             (EntityKind::Drowned, _) => "entity-drowned",
             (EntityKind::Stray, _) => "entity-stray",
             (EntityKind::Bogged, _) => "entity-bogged",

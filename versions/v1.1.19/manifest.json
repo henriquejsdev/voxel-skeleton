@@ -1,0 +1,51 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.19",
+    "previous_version": "1.1.18",
+    "snapshot_date": "2026-12-20",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "474ED83D288857A58DBBB872F30B9AC95B8FECBA37F35D85819D6AD3D96C50CF",
+        "bytes": 37638119,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "DFDCD8F10185BB1016D012334E3E05A70077F28BCAD64AFB61EE299D033CBCBA",
+                "bytes": 18701212
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Cabra (v1.1.19): modelo transcrito do `GoatModel.a` do jar 1.21.11 (64x64) - cabeca em (1,14,0) com orelhas 3x2x1@(2,61), barba 0x7x5@(23,52), chifres 2x7x2@(12,55) como partes proprias, focinho 5x7x10@(34,46) inclinado 0.96; corpo 9x11x16@(1,1) + 11x14x11@(0,28); patas 3x6x3 traseiras e 3x10x3 dianteiras nos pivos do jar.",
+        "Cabra integrada: textura entity/goat/goat.png, hitbox 1.3, 10 de vida, ovo de invocacao e caminhada. Registro com 34 modelos."
+    ],
+    "mechanics_note": "Empilha v1.1.18 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas.",
+        "Testes de entidade verdes com a cabra no pool (footprint, oraculo de UV, pose)."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos em Temp/mc-jar e via decompile CFR em Temp/opencode; nenhum asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "Cabra sem IA de arremesso/ram; ~28 especies restantes; fio/trilho colocado em investigacao; armaduras/equipamento ausentes; menus de opcoes nao 1:1."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

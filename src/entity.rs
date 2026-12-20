@@ -106,10 +106,11 @@ pub enum EntityKind {
     Bee,
     Squid,
     PolarBear,
+    Goat,
 }
 
 impl EntityKind {
-    pub const ALL: [EntityKind; 11] = [
+    pub const ALL: [EntityKind; 12] = [
         EntityKind::Pig,
         EntityKind::Cow,
         EntityKind::Sheep,
@@ -121,12 +122,13 @@ impl EntityKind {
         EntityKind::Bat,
         EntityKind::Bee,
         EntityKind::PolarBear,
+        EntityKind::Goat,
     ];
 
     /// Every modelled mob kind (passives + hostiles, no player):
     /// the texture upload/loader set (beta.5.3 — hostiles were
     /// never uploaded before, so they rendered invisible).
-    pub const ALL_KINDS: [EntityKind; 32] = [
+    pub const ALL_KINDS: [EntityKind; 33] = [
         EntityKind::Pig,
         EntityKind::Cow,
         EntityKind::Sheep,
@@ -159,6 +161,7 @@ impl EntityKind {
         EntityKind::Bee,
         EntityKind::Squid,
         EntityKind::PolarBear,
+        EntityKind::Goat,
     ];
 
     /// 26.x pack aliases for the renamed temperate textures (the
@@ -263,6 +266,7 @@ impl EntityKind {
             EntityKind::Bee => (64, 64),
             EntityKind::Squid => (64, 32),
             EntityKind::PolarBear => (128, 64),
+            EntityKind::Goat => (64, 64),
             EntityKind::Witch => (64, 128),
             EntityKind::Warden => (128, 128),
             EntityKind::IronGolem => (128, 128),
@@ -303,6 +307,7 @@ impl EntityKind {
             EntityKind::Bee => &["entity/bee/bee.png"],
             EntityKind::Squid => &["entity/squid/squid.png"],
             EntityKind::PolarBear => &["entity/bear/polarbear.png"],
+            EntityKind::Goat => &["entity/goat/goat.png"],
             EntityKind::Skeleton => &["entity/skeleton/skeleton.png"],
             EntityKind::Creeper => &["entity/creeper/creeper.png"],
             EntityKind::Spider => &["entity/spider/spider.png"],
@@ -352,6 +357,7 @@ impl EntityKind {
             (EntityKind::Bee, _) => [220, 180, 60, 255],
             (EntityKind::Squid, _) => [80, 90, 120, 255],
             (EntityKind::PolarBear, _) => [235, 232, 225, 255],
+            (EntityKind::Goat, _) => [220, 215, 205, 255],
             (EntityKind::Drowned, _) => [92, 138, 122, 255],
             (EntityKind::Stray, _) => [166, 178, 188, 255],
             (EntityKind::Bogged, _) => [104, 126, 84, 255],
@@ -1210,6 +1216,46 @@ fn polar_bear_model() -> EntityModel {
     }
 }
 
+/// Goat (v1.1.19), jar `GoatModel.a` (`hbo.a`, 64x64): head at
+/// (1,14,0) with 3x2x1 ears@(2,61), goatee 0x7x5@(23,52), horns 2x7x2@
+/// (12,55) as own parts, nose 5x7x10@(34,46) tilted 0.96; body
+/// 9x11x16@(1,1) + 11x14x11@(0,28); legs 3x6x3@(36/49,29) hind and
+/// 3x10x3@(49/35,2) front at the jar pivots.
+fn goat_model() -> EntityModel {
+    EntityModel {
+        parts: vec![
+            part(
+                [1.0, 14.0, 0.0],
+                NO_ROT,
+                vec![
+                    bx([-6.0, -11.0, -10.0], [3.0, 2.0, 1.0], [2, 61, 10, 64], false),
+                    bx([2.0, -11.0, -10.0], [3.0, 2.0, 1.0], [2, 61, 10, 64], true),
+                    bx([-0.5, -3.0, -14.0], [0.0, 7.0, 5.0], [23, 52, 33, 64], false),
+                ],
+            ),
+            part([0.0, 0.0, 0.0], NO_ROT, vec![bx([-0.01, -16.0, -10.0], [2.0, 7.0, 2.0], [12, 55, 20, 64], false)]),
+            part([0.0, 0.0, 0.0], NO_ROT, vec![bx([-2.99, -16.0, -10.0], [2.0, 7.0, 2.0], [12, 55, 20, 64], false)]),
+            part(
+                [1.0, 6.0, -8.0],
+                [0.9599, 0.0, 0.0],
+                vec![bx([-3.0, -4.0, -8.0], [5.0, 7.0, 10.0], [34, 46, 64, 63], false)],
+            ),
+            part(
+                [0.0, 24.0, 0.0],
+                NO_ROT,
+                vec![
+                    bx([-4.0, -17.0, -7.0], [9.0, 11.0, 16.0], [1, 1, 51, 28], false),
+                    bx([-5.0, -18.0, -8.0], [11.0, 14.0, 11.0], [0, 28, 44, 53], false),
+                ],
+            ),
+            part([1.0, 14.0, 4.0], NO_ROT, vec![bx([0.0, 4.0, 0.0], [3.0, 6.0, 3.0], [36, 29, 48, 38], false)]),
+            part([-3.0, 14.0, 4.0], NO_ROT, vec![bx([0.0, 4.0, 0.0], [3.0, 6.0, 3.0], [49, 29, 61, 38], false)]),
+            part([1.0, 14.0, -6.0], NO_ROT, vec![bx([0.0, 0.0, 0.0], [3.0, 10.0, 3.0], [49, 2, 61, 15], false)]),
+            part([-3.0, 14.0, -6.0], NO_ROT, vec![bx([0.0, 0.0, 0.0], [3.0, 10.0, 3.0], [35, 2, 47, 15], false)]),
+        ],
+    }
+}
+
 pub fn model_for(kind: EntityKind) -> EntityModel {
     match kind {
         EntityKind::Pig => pig_model(),
@@ -1243,6 +1289,7 @@ pub fn model_for(kind: EntityKind) -> EntityModel {
         EntityKind::Bee => bee_model(),
         EntityKind::Squid => squid_model(),
         EntityKind::PolarBear => polar_bear_model(),
+        EntityKind::Goat => goat_model(),
     }
 }
 
@@ -1743,6 +1790,15 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
             pose[3][0] = (-0.2 - 1.5 * ph.cos()) * s;
             pose[4][0] = -1.5 * ph.cos() * s;
             pose[5][0] = 1.5 * ph.cos() * s;
+        }
+        EntityKind::Goat => {
+            // Part order: head, horns x2, nose, body, 4 legs (jar
+            // GoatModel). Legs are parts 5..9.
+            pose[0] = head_rot;
+            pose[5][0] = ph.cos() * 1.4 * s;
+            pose[6][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s;
+            pose[7][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s;
+            pose[8][0] = ph.cos() * 1.4 * s;
         }
         EntityKind::PolarBear => {
             // Part order: head, body, right_hind, left_hind,
