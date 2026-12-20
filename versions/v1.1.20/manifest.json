@@ -1,0 +1,50 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.20",
+    "previous_version": "1.1.19",
+    "snapshot_date": "2026-12-20",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "70526926C511D6EC39F06559E019B699716DBBBF1B7EC9FE30AB81D1B50BFB54",
+        "bytes": 37647095,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "DE87A86CA1FA5D06ACBA4A8A6C6C494583F0814ADE50EE4BAB245E7D8C481B74",
+                "bytes": 18676786
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Texturas de mobs (v1.1.20): o pack 26.4 renomeia/move arquivos; aliases novos para o morcego (`entity/bat/bat.png`, agora em subpasta) e o coelho (`entity/rabbit/rabbit_white.png`, prefixo rabbit_). Sem o alias o upload cai no tint procedural (era o morcego cinza liso que voce viu).",
+        "Auditoria dos 34 caminhos de textura de especies contra o pack 26.4 e o jar 1.21.11: nenhum caminho fica sem correspondencia considerando os aliases (galinha/vaca/porco/phantom/bruxa ja tinham alias)."
+    ],
+    "mechanics_note": "Empilha v1.1.19 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos em Temp/mc-jar; pack 26.4 lido de resourcepacks-shared; nenhum asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "Mobs restantes (~28) ainda sem modelo; IA propria por especie pendente; fio/trilho colocado em investigacao; armaduras/equipamento ausentes; menus de opcoes nao 1:1."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

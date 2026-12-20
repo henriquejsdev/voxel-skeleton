@@ -177,6 +177,10 @@ impl EntityKind {
             // folders (jar 1.21.11 has them flat at entity/*.png).
             EntityKind::Witch => &["entity/witch/witch.png"],
             EntityKind::Phantom => &["entity/phantom/phantom.png"],
+            // 26.x moved the bat into its own folder and prefixes the
+            // rabbit variants with `rabbit_`.
+            EntityKind::Bat => &["entity/bat/bat.png"],
+            EntityKind::Rabbit => &["entity/rabbit/rabbit_white.png"],
             _ => &[],
         }
     }
