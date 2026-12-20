@@ -93,7 +93,7 @@ pub enum Item {
 }
 
 /// Every species with a spawn egg, in atlas-tile order (tile = 159 + index).
-pub const SPAWN_EGG_KINDS: [EntityKind; 26] = [
+pub const SPAWN_EGG_KINDS: [EntityKind; 27] = [
     EntityKind::Pig,
     EntityKind::Cow,
     EntityKind::Sheep,
@@ -120,6 +120,7 @@ pub const SPAWN_EGG_KINDS: [EntityKind; 26] = [
     EntityKind::Wolf,
     EntityKind::Villager,
     EntityKind::IronGolem,
+    EntityKind::Fox,
 ];
 
 /// Atlas tile of a spawn egg (tiles 159.. in `SPAWN_EGG_KINDS` order).
@@ -157,6 +158,7 @@ fn spawn_egg_canonical_name(kind: EntityKind) -> &'static str {
         Wolf => "minecraft:wolf_spawn_egg",
         Villager => "minecraft:villager_spawn_egg",
         IronGolem => "minecraft:iron_golem_spawn_egg",
+        Fox => "minecraft:fox_spawn_egg",
         PlayerWide => "minecraft:player_spawn_egg",
     }
 }
@@ -190,6 +192,7 @@ fn spawn_egg_kind_from_base(base: &str) -> Option<EntityKind> {
         "wolf" => Wolf,
         "villager" => Villager,
         "iron_golem" => IronGolem,
+        "fox" => Fox,
         _ => return None,
     })
 }

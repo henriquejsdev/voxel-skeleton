@@ -1714,6 +1714,7 @@ fn mob_height(kind: EntityKind) -> f32 {
         EntityKind::Wolf => 0.85,
         EntityKind::Villager => 1.95,
         EntityKind::IronGolem => 2.7,
+        EntityKind::Fox => 0.7,
         EntityKind::Zombie => 1.95,
         EntityKind::Skeleton => 1.99,
         EntityKind::Creeper => 1.7,
@@ -1800,6 +1801,7 @@ fn mob_max_health(kind: EntityKind) -> f32 {
         EntityKind::Wolf => 8.0,
         EntityKind::Villager => 20.0,
         EntityKind::IronGolem => 100.0,
+        EntityKind::Fox => 10.0,
     }
 }
 
@@ -1910,7 +1912,7 @@ fn mob_drops(kind: EntityKind, roll: u64) -> Vec<(Item, u8)> {
         EntityKind::Warden => Vec::new(), // sculk catalyst lands with deep dark
         EntityKind::Villager => Vec::new(),
         EntityKind::IronGolem => nz(vec![(Item::IronIngot, 3 + at(0, 3))]),
-        EntityKind::PlayerWide | EntityKind::Wolf => Vec::new(),
+        EntityKind::PlayerWide | EntityKind::Wolf | EntityKind::Fox => Vec::new(),
     }
 }
 
