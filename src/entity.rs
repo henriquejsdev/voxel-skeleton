@@ -104,6 +104,7 @@ pub enum EntityKind {
     Rabbit,
     Bat,
     Bee,
+    Squid,
 }
 
 impl EntityKind {
@@ -123,7 +124,7 @@ impl EntityKind {
     /// Every modelled mob kind (passives + hostiles, no player):
     /// the texture upload/loader set (beta.5.3 — hostiles were
     /// never uploaded before, so they rendered invisible).
-    pub const ALL_KINDS: [EntityKind; 30] = [
+    pub const ALL_KINDS: [EntityKind; 31] = [
         EntityKind::Pig,
         EntityKind::Cow,
         EntityKind::Sheep,
@@ -154,6 +155,7 @@ impl EntityKind {
         EntityKind::Rabbit,
         EntityKind::Bat,
         EntityKind::Bee,
+        EntityKind::Squid,
     ];
 
     /// 26.x pack aliases for the renamed temperate textures (the
@@ -256,6 +258,7 @@ impl EntityKind {
             EntityKind::Fox => (48, 32),
             EntityKind::Bat => (32, 32),
             EntityKind::Bee => (64, 64),
+            EntityKind::Squid => (64, 32),
             EntityKind::Witch => (64, 128),
             EntityKind::Warden => (128, 128),
             EntityKind::IronGolem => (128, 128),
@@ -294,6 +297,7 @@ impl EntityKind {
             EntityKind::Rabbit => &["entity/rabbit/white.png"],
             EntityKind::Bat => &["entity/bat.png"],
             EntityKind::Bee => &["entity/bee/bee.png"],
+            EntityKind::Squid => &["entity/squid/squid.png"],
             EntityKind::Skeleton => &["entity/skeleton/skeleton.png"],
             EntityKind::Creeper => &["entity/creeper/creeper.png"],
             EntityKind::Spider => &["entity/spider/spider.png"],
@@ -341,6 +345,7 @@ impl EntityKind {
             (EntityKind::Rabbit, _) => [226, 222, 214, 255],
             (EntityKind::Bat, _) => [90, 70, 55, 255],
             (EntityKind::Bee, _) => [220, 180, 60, 255],
+            (EntityKind::Squid, _) => [80, 90, 120, 255],
             (EntityKind::Drowned, _) => [92, 138, 122, 255],
             (EntityKind::Stray, _) => [166, 178, 188, 255],
             (EntityKind::Bogged, _) => [104, 126, 84, 255],
@@ -1140,6 +1145,29 @@ fn bee_model() -> EntityModel {
     }
 }
 
+/// Squid (v1.1.17), jar `SquidModel.a` (`hcs.a`, 64x32): body
+/// 12x16x12@(0,0) at (0,8,0) inflated 0.02, plus eight tentacles
+/// 2x18x2@(48,0) on a ring of radius 5 at y=15, each yawed to its angle.
+fn squid_model() -> EntityModel {
+    let mut parts = vec![part(
+        [0.0, 8.0, 0.0],
+        NO_ROT,
+        vec![bx_deformed([-6.0, -8.0, -6.0], [12.0, 16.0, 12.0], [0, 0, 48, 28], 0.02)],
+    )];
+    for i in 0..8 {
+        let theta = i as f32 * std::f32::consts::PI * 2.0 / 8.0;
+        let x = theta.cos() * 5.0;
+        let z = theta.sin() * 5.0;
+        let yaw = i as f32 * std::f32::consts::PI * -2.0 / 8.0 + 1.5707964;
+        parts.push(part(
+            [x, 15.0, z],
+            [0.0, yaw, 0.0],
+            vec![bx([-1.0, 0.0, -1.0], [2.0, 18.0, 2.0], [48, 0, 56, 20], false)],
+        ));
+    }
+    EntityModel { parts }
+}
+
 pub fn model_for(kind: EntityKind) -> EntityModel {
     match kind {
         EntityKind::Pig => pig_model(),
@@ -1171,6 +1199,7 @@ pub fn model_for(kind: EntityKind) -> EntityModel {
         EntityKind::Rabbit => rabbit_model(),
         EntityKind::Bat => bat_model(),
         EntityKind::Bee => bee_model(),
+        EntityKind::Squid => squid_model(),
     }
 }
 
@@ -1671,6 +1700,13 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
             pose[3][0] = (-0.2 - 1.5 * ph.cos()) * s;
             pose[4][0] = -1.5 * ph.cos() * s;
             pose[5][0] = 1.5 * ph.cos() * s;
+        }
+        EntityKind::Squid => {
+            // Part order: body, then the eight tentacles (jar SquidModel).
+            let wave = (state.age_ticks * 0.3).sin() * 0.2;
+            for p in pose.iter_mut().skip(1) {
+                p[0] = wave;
+            }
         }
         EntityKind::Bee => {
             // Part order: body, right_wing, left_wing, front/middle/

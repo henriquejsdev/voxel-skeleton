@@ -1,0 +1,50 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.17",
+    "previous_version": "1.1.16",
+    "snapshot_date": "2026-12-20",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "8A04FD162BD9EEEC4568738D67E90C0D51C655FD1E8E4EC17351BB290AE5E655",
+        "bytes": 37659355,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "7C5D23AE0E4DB8D4DAA161418288C1B612BF04EE34368B9DDAEC37DE96CF601B",
+                "bytes": 18685222
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Lula (v1.1.17): modelo transcrito do `SquidModel.a` do jar 1.21.11 (64x32) - corpo 12x16x12@(0,0) em (0,8,0) inflado 0.02 e oito tentaculos 2x18x2@(48,0) num anel de raio 5 em y=15, cada um com yaw = i*(-2pi/8) + pi/2.",
+        "Lula integrada: textura entity/squid/squid.png, hitbox 0.8, 10 de vida, ovo de invocacao, onda nos tentaculos na animacao. Registro com 31 modelos e 30 ovos; a lula fica fora do pool passivo terrestre (spawn aquatico fica para depois)."
+    ],
+    "mechanics_note": "Empilha v1.1.16 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos em Temp/mc-jar e via decompile CFR em Temp/opencode; nenhum asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "Lula sem IA de natacao e fora do spawn natural (ovo/teste apenas); ~30 especies restantes; fio/trilho colocado em investigacao; armaduras/equipamento ausentes; menus de opcoes nao 1:1."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}
