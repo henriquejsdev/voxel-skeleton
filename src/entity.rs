@@ -103,10 +103,11 @@ pub enum EntityKind {
     Fox,
     Rabbit,
     Bat,
+    Bee,
 }
 
 impl EntityKind {
-    pub const ALL: [EntityKind; 9] = [
+    pub const ALL: [EntityKind; 10] = [
         EntityKind::Pig,
         EntityKind::Cow,
         EntityKind::Sheep,
@@ -116,12 +117,13 @@ impl EntityKind {
         EntityKind::Fox,
         EntityKind::Rabbit,
         EntityKind::Bat,
+        EntityKind::Bee,
     ];
 
     /// Every modelled mob kind (passives + hostiles, no player):
     /// the texture upload/loader set (beta.5.3 — hostiles were
     /// never uploaded before, so they rendered invisible).
-    pub const ALL_KINDS: [EntityKind; 29] = [
+    pub const ALL_KINDS: [EntityKind; 30] = [
         EntityKind::Pig,
         EntityKind::Cow,
         EntityKind::Sheep,
@@ -151,6 +153,7 @@ impl EntityKind {
         EntityKind::Fox,
         EntityKind::Rabbit,
         EntityKind::Bat,
+        EntityKind::Bee,
     ];
 
     /// 26.x pack aliases for the renamed temperate textures (the
@@ -252,6 +255,7 @@ impl EntityKind {
             | EntityKind::Slime => (64, 32),
             EntityKind::Fox => (48, 32),
             EntityKind::Bat => (32, 32),
+            EntityKind::Bee => (64, 64),
             EntityKind::Witch => (64, 128),
             EntityKind::Warden => (128, 128),
             EntityKind::IronGolem => (128, 128),
@@ -289,6 +293,7 @@ impl EntityKind {
             EntityKind::Fox => &["entity/fox/fox.png"],
             EntityKind::Rabbit => &["entity/rabbit/white.png"],
             EntityKind::Bat => &["entity/bat.png"],
+            EntityKind::Bee => &["entity/bee/bee.png"],
             EntityKind::Skeleton => &["entity/skeleton/skeleton.png"],
             EntityKind::Creeper => &["entity/creeper/creeper.png"],
             EntityKind::Spider => &["entity/spider/spider.png"],
@@ -335,6 +340,7 @@ impl EntityKind {
             (EntityKind::Fox, _) => [200, 120, 60, 255],
             (EntityKind::Rabbit, _) => [226, 222, 214, 255],
             (EntityKind::Bat, _) => [90, 70, 55, 255],
+            (EntityKind::Bee, _) => [220, 180, 60, 255],
             (EntityKind::Drowned, _) => [92, 138, 122, 255],
             (EntityKind::Stray, _) => [166, 178, 188, 255],
             (EntityKind::Bogged, _) => [104, 126, 84, 255],
@@ -1099,6 +1105,41 @@ fn bat_model() -> EntityModel {
     }
 }
 
+/// Bee (v1.1.16), jar `BeeModel.a` (`haa.a`, 64x64): body 7x7x10@(0,0)
+/// at (0,19,0) with stinger 0x1x2@(26,7) and antennae 1x2x3@(2,0)/(2,3),
+/// wings 9x0x6@(0,18) at (+-1.5,15,-3) tilted +-0.26, legs 7x2x0@(26,1)/
+/// (26,3)/(26,5) at (1.5,22,-2/0/2).
+fn bee_model() -> EntityModel {
+    let leg = |uv: [u16; 4]| bx([-5.0, 0.0, 0.0], [7.0, 2.0, 0.0], uv, false);
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, 19.0, 0.0],
+                NO_ROT,
+                vec![
+                    bx([-3.5, -4.0, -5.0], [7.0, 7.0, 10.0], [0, 0, 34, 17], false),
+                    bx([0.0, -1.0, 5.0], [0.0, 1.0, 2.0], [26, 7, 30, 10], false),
+                    bx([1.5, -2.0, -3.0], [1.0, 2.0, 3.0], [2, 0, 10, 5], false),
+                    bx([-2.5, -2.0, -3.0], [1.0, 2.0, 3.0], [2, 3, 10, 8], false),
+                ],
+            ),
+            part(
+                [-1.5, 15.0, -3.0],
+                [0.0, -0.2618, 0.0],
+                vec![bx([-9.0, 0.0, 0.0], [9.0, 0.0, 6.0], [0, 18, 30, 24], false)],
+            ),
+            part(
+                [1.5, 15.0, -3.0],
+                [0.0, 0.2618, 0.0],
+                vec![bx([0.0, 0.0, 0.0], [9.0, 0.0, 6.0], [0, 18, 30, 24], true)],
+            ),
+            part([1.5, 22.0, -2.0], NO_ROT, vec![leg([26, 1, 40, 3])]),
+            part([1.5, 22.0, 0.0], NO_ROT, vec![leg([26, 3, 40, 5])]),
+            part([1.5, 22.0, 2.0], NO_ROT, vec![leg([26, 5, 40, 7])]),
+        ],
+    }
+}
+
 pub fn model_for(kind: EntityKind) -> EntityModel {
     match kind {
         EntityKind::Pig => pig_model(),
@@ -1129,6 +1170,7 @@ pub fn model_for(kind: EntityKind) -> EntityModel {
         EntityKind::Fox => fox_model(),
         EntityKind::Rabbit => rabbit_model(),
         EntityKind::Bat => bat_model(),
+        EntityKind::Bee => bee_model(),
     }
 }
 
@@ -1629,6 +1671,13 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
             pose[3][0] = (-0.2 - 1.5 * ph.cos()) * s;
             pose[4][0] = -1.5 * ph.cos() * s;
             pose[5][0] = 1.5 * ph.cos() * s;
+        }
+        EntityKind::Bee => {
+            // Part order: body, right_wing, left_wing, front/middle/
+            // back leg (jar BeeModel). Wings buzz around Z.
+            let flap = (state.age_ticks * 8.0).sin() * 0.5;
+            pose[1][2] = flap;
+            pose[2][2] = -flap;
         }
         EntityKind::Bat => {
             // Part order: head, body, right_wing, left_wing, feet
@@ -3802,14 +3851,18 @@ mod tests {
                         );
                     }
                     // All six rects are pairwise distinct (no face shares
-                    // another face's rect).
-                    for a in 0..6 {
-                        for c in (a + 1)..6 {
-                            assert_ne!(
-                                rects[FACES[a].rect],
-                                rects[FACES[c].rect],
-                                "{kind:?} part {pi} box {bi}: faces {a} and {c} share a rect"
-                            );
+                    // another face's rect) - except for zero-thickness
+                    // plates (wings, ears), whose two coincident faces are
+                    // degenerate by construction.
+                    if b.size.iter().all(|s| *s > 0.0) {
+                        for a in 0..6 {
+                            for c in (a + 1)..6 {
+                                assert_ne!(
+                                    rects[FACES[a].rect],
+                                    rects[FACES[c].rect],
+                                    "{kind:?} part {pi} box {bi}: faces {a} and {c} share a rect"
+                                );
+                            }
                         }
                     }
                 }

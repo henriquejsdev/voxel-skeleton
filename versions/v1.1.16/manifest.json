@@ -1,0 +1,52 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.16",
+    "previous_version": "1.1.15",
+    "snapshot_date": "2026-12-20",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "B7497878FA268722944B42FAF16F6440CAC08B4B5A91E4D18DCA0A55344FE674",
+        "bytes": 37622830,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "D663CC25E6A6A1A2A6799F4A5CA5B2434442E90CC676E0391139D00323007AE5",
+                "bytes": 18651383
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Abelha (v1.1.16): modelo transcrito do `BeeModel.a` do jar 1.21.11 (64x64) - corpo 7x7x10@(0,0) em (0,19,0) com ferrao 0x1x2@(26,7) e antenas 1x2x3@(2,0)/(2,3), asas 9x0x6@(0,18) em +-1.5,15,-3 inclinadas +-0.26 e pernas 7x2x0@(26,1)/(26,3)/(26,5) em (1.5,22,-2/0/2).",
+        "Abelha integrada: textura entity/bee/bee.png, hitbox 0.6, 10 de vida, ovo de invocacao, asas vibrando na animacao e entrada no pool passivo. Registro com 30 especies.",
+        "Teste do oraculo de UV de entidade: a checagem de retangulos distintos por face e pulada para caixas de espessura zero (asas/orelhas planas do jar), que tem duas faces degeneradas por construcao."
+    ],
+    "mechanics_note": "Empilha v1.1.15 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas.",
+        "Testes de entidade verdes com a abelha (footprint, oraculo de UV, pose)."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos em Temp/mc-jar e via decompile CFR em Temp/opencode; nenhum asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "Abelha sem IA de voo/polimizacao - passiva comum; ~31 especies restantes; fio/trilho colocado em investigacao; armaduras/equipamento ausentes; menus de opcoes nao 1:1."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

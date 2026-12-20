@@ -1717,6 +1717,7 @@ fn mob_height(kind: EntityKind) -> f32 {
         EntityKind::Fox => 0.7,
         EntityKind::Rabbit => 0.5,
         EntityKind::Bat => 0.9,
+        EntityKind::Bee => 0.6,
         EntityKind::Zombie => 1.95,
         EntityKind::Skeleton => 1.99,
         EntityKind::Creeper => 1.7,
@@ -1806,6 +1807,7 @@ fn mob_max_health(kind: EntityKind) -> f32 {
         EntityKind::Fox => 10.0,
         EntityKind::Rabbit => 3.0,
         EntityKind::Bat => 6.0,
+        EntityKind::Bee => 10.0,
     }
 }
 
@@ -1920,7 +1922,8 @@ fn mob_drops(kind: EntityKind, roll: u64) -> Vec<(Item, u8)> {
         | EntityKind::Wolf
         | EntityKind::Fox
         | EntityKind::Rabbit
-        | EntityKind::Bat => Vec::new(),
+        | EntityKind::Bat
+        | EntityKind::Bee => Vec::new(),
     }
 }
 
