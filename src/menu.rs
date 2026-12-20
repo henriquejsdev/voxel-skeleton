@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the F3 debug overlay (kept in
 /// sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.11";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.12";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -6816,15 +6816,18 @@ fn creative_palette(tab: CreativeTab, query: &str, lang: Lang) -> Vec<ItemStack>
             out.push(ItemStack::new(item, if item.is_tool() { 1 } else { 64 }));
         }
     };
-    for b in voxel_skeleton::block::item_blocks() {
+    // Blocks in vanilla registry order (the jar's `Blocks` declaration
+    // order, see `block_order`), which is the order creative tabs list
+    // them in.
+    let mut blocks: Vec<Block> = voxel_skeleton::block::item_blocks()
         // Redstone wire is placed by the redstone ITEM (vanilla): the
         // block item would be a second redstone entry in the menu.
-        if b == Block::RedstoneDust {
-            continue;
-        }
-        if tab == CreativeTab::Search || block_creative_tab(b) == tab {
-            push(Item::Block(b), &mut out);
-        }
+        .filter(|b| *b != Block::RedstoneDust)
+        .filter(|b| tab == CreativeTab::Search || block_creative_tab(*b) == tab)
+        .collect();
+    blocks.sort_by_key(|b| voxel_skeleton::block_order::vanilla_index(b.canonical_name()));
+    for b in blocks {
+        push(Item::Block(b), &mut out);
     }
     for item in creative_items() {
         if tab == CreativeTab::Search || item_creative_tab(item) == tab {
@@ -11196,8 +11199,26 @@ mod tests {
         }
         let search = creative_palette(CreativeTab::Search, "", Lang::Pt);
         assert_eq!(search.len(), union, "search is the union of the tabs");
-        assert_eq!(search[0].item, Item::Block(Block::Grass));
         assert_eq!(search[0].count, 64);
+        // Blocks come in vanilla registry order (Blocks declaration order).
+        let idx: Vec<usize> = search
+            .iter()
+            .filter_map(|s| match s.item {
+                Item::Block(b) => Some(voxel_skeleton::block_order::vanilla_index(
+                    b.canonical_name(),
+                )),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            idx.windows(2).all(|w| w[0] <= w[1]),
+            "blocks must be in registry order"
+        );
+        assert_eq!(
+            search[0].item,
+            Item::Block(Block::Stone),
+            "stone is the first item block in registry order"
+        );
 
         let eggs = creative_palette(CreativeTab::Eggs, "", Lang::Pt);
         assert_eq!(

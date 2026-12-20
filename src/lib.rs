@@ -1,6 +1,7 @@
 pub mod aquifer;
 pub mod block;
 pub mod block_data;
+pub mod block_order;
 pub mod blockstate;
 pub mod climate;
 pub mod crafting;

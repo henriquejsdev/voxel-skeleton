@@ -1,0 +1,50 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.12",
+    "previous_version": "1.1.11",
+    "snapshot_date": "2026-12-20",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "510E357AD5ED6ADD92B853F31D4D34976344E2A7705A8248B5939DB54849CAE7",
+        "bytes": 37608298,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "CB4FD07F6029A3E34D55559C9ED026527A0A0D804300E08C0AE8E36958D336A0",
+                "bytes": 18672325
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Ordem do inventario criativo igual ao registro do jar (v1.1.12): `src/block_order.rs` carrega 1142 nomes de bloco na ordem de declaracao da classe `Blocks` (extraidos do mapeamento oficial, que e a ordem de registro), e a paleta ordena os blocos por esse indice em todas as abas (antes: blocos escritos a mao primeiro, gerados depois). Blocos fora da lista vao para o fim, com ordenacao estavel."
+    ],
+    "mechanics_note": "Empilha v1.1.11 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas.",
+        "Teste do criativo: os indices de registro dos blocos na aba de busca sao nao-decrescentes e `stone` e o primeiro item-bloco."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos em Temp/mc-jar e via decompile CFR em Temp/opencode; nenhum asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "A ordem dentro de cada aba usa a ordem do registro como aproximacao da ordem exata das listas do `CreativeModeTabs` do jar (que reordena alguns itens); itens nao-bloco ainda seguem a ordem interna, nao o registro de itens; equipamento (armaduras, escudo) ainda nao existe; ~35 especies de mobs restantes; menus de opcoes nao 1:1."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}
