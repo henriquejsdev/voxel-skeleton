@@ -1,0 +1,51 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.15",
+    "previous_version": "1.1.14",
+    "snapshot_date": "2026-12-20",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "DE89F2A709EF033560F5C7E8BD1B657E9AEE160E84B6289FCEAABFC320F61789",
+        "bytes": 37637538,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "5A449EBC8CD5ACEBF3F46BC9CEBA23776076970F66983B64A39DA5EA21BE0245",
+                "bytes": 18654882
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Morcego (v1.1.15): modelo transcrito do `BatModel.a` do jar 1.21.11 (32x32) - cabeca 4x3x2@(0,7) em (0,17,0) com orelhas 3x5x0@(1,15)/(8,15), corpo 3x5x2@(0,0), asas 2x7x0 com pontas 6x8x0@(16,0)/(16,8) e pes 3x2x0@(16,16); pivos filhos dobrados nas partes achatadas.",
+        "Morcego integrado: textura entity/bat.png, hitbox 0.9, 6 de vida, ovo de invocacao, asas batendo na animacao (rotacao em Z alternada) e entrada no pool passivo. Registro com 29 especies."
+    ],
+    "mechanics_note": "Empilha v1.1.14 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas.",
+        "Testes de entidade (footprint de UV, UV dentro da folha, pose) verdes com o morcego."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos em Temp/mc-jar e via decompile CFR em Temp/opencode; nenhum asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "Morcego sem IA de voo (anda no chao como os passivos) - a fisica de voo fica para um proximo incremento; ~32 especies restantes; fio/trilho colocado em investigacao; armaduras/equipamento ausentes; menus de opcoes nao 1:1."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

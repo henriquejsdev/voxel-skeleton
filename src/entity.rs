@@ -102,10 +102,11 @@ pub enum EntityKind {
     IronGolem,
     Fox,
     Rabbit,
+    Bat,
 }
 
 impl EntityKind {
-    pub const ALL: [EntityKind; 8] = [
+    pub const ALL: [EntityKind; 9] = [
         EntityKind::Pig,
         EntityKind::Cow,
         EntityKind::Sheep,
@@ -114,12 +115,13 @@ impl EntityKind {
         EntityKind::Villager,
         EntityKind::Fox,
         EntityKind::Rabbit,
+        EntityKind::Bat,
     ];
 
     /// Every modelled mob kind (passives + hostiles, no player):
     /// the texture upload/loader set (beta.5.3 — hostiles were
     /// never uploaded before, so they rendered invisible).
-    pub const ALL_KINDS: [EntityKind; 28] = [
+    pub const ALL_KINDS: [EntityKind; 29] = [
         EntityKind::Pig,
         EntityKind::Cow,
         EntityKind::Sheep,
@@ -148,6 +150,7 @@ impl EntityKind {
         EntityKind::IronGolem,
         EntityKind::Fox,
         EntityKind::Rabbit,
+        EntityKind::Bat,
     ];
 
     /// 26.x pack aliases for the renamed temperate textures (the
@@ -248,6 +251,7 @@ impl EntityKind {
             | EntityKind::Rabbit
             | EntityKind::Slime => (64, 32),
             EntityKind::Fox => (48, 32),
+            EntityKind::Bat => (32, 32),
             EntityKind::Witch => (64, 128),
             EntityKind::Warden => (128, 128),
             EntityKind::IronGolem => (128, 128),
@@ -284,6 +288,7 @@ impl EntityKind {
             EntityKind::IronGolem => &["entity/iron_golem/iron_golem.png"],
             EntityKind::Fox => &["entity/fox/fox.png"],
             EntityKind::Rabbit => &["entity/rabbit/white.png"],
+            EntityKind::Bat => &["entity/bat.png"],
             EntityKind::Skeleton => &["entity/skeleton/skeleton.png"],
             EntityKind::Creeper => &["entity/creeper/creeper.png"],
             EntityKind::Spider => &["entity/spider/spider.png"],
@@ -329,6 +334,7 @@ impl EntityKind {
             (EntityKind::IronGolem, _) => [200, 190, 170, 255],
             (EntityKind::Fox, _) => [200, 120, 60, 255],
             (EntityKind::Rabbit, _) => [226, 222, 214, 255],
+            (EntityKind::Bat, _) => [90, 70, 55, 255],
             (EntityKind::Drowned, _) => [92, 138, 122, 255],
             (EntityKind::Stray, _) => [166, 178, 188, 255],
             (EntityKind::Bogged, _) => [104, 126, 84, 255],
@@ -1047,6 +1053,52 @@ fn rabbit_model() -> EntityModel {
     }
 }
 
+/// Bat (v1.1.15), jar `BatModel.a` (`gzs.a`, 32x32): head 4x3x2@(0,7) at
+/// (0,17,0) with ear plates 3x5x0@(1,15)/(8,15), body 3x5x2@(0,0), wings
+/// 2x7x0@(12,0)/(12,7) with 6x8x0 tips@(16,0)/(16,8), feet 3x2x0@(16,16).
+/// Child pivots are folded into the flattened parts.
+fn bat_model() -> EntityModel {
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, 17.0, 0.0],
+                NO_ROT,
+                vec![
+                    bx([-2.0, -3.0, -1.0], [4.0, 3.0, 2.0], [0, 7, 12, 12], false),
+                    bx([-4.0, -6.0, 0.0], [3.0, 5.0, 0.0], [1, 15, 7, 20], false),
+                    bx([1.0, -6.0, 0.0], [3.0, 5.0, 0.0], [8, 15, 14, 20], false),
+                ],
+            ),
+            part(
+                [0.0, 17.0, 0.0],
+                NO_ROT,
+                vec![bx([-1.5, 0.0, -1.0], [3.0, 5.0, 2.0], [0, 0, 10, 7], false)],
+            ),
+            part(
+                [-1.5, 17.0, 0.0],
+                NO_ROT,
+                vec![
+                    bx([-2.0, -2.0, 0.0], [2.0, 7.0, 0.0], [12, 0, 16, 7], false),
+                    bx([-8.0, -2.0, 0.0], [6.0, 8.0, 0.0], [16, 0, 28, 8], false),
+                ],
+            ),
+            part(
+                [1.5, 17.0, 0.0],
+                NO_ROT,
+                vec![
+                    bx([0.0, -2.0, 0.0], [2.0, 7.0, 0.0], [12, 7, 16, 14], false),
+                    bx([2.0, -2.0, 0.0], [6.0, 8.0, 0.0], [16, 8, 28, 16], false),
+                ],
+            ),
+            part(
+                [0.0, 22.0, 0.0],
+                NO_ROT,
+                vec![bx([-1.5, 0.0, 0.0], [3.0, 2.0, 0.0], [16, 16, 22, 18], false)],
+            ),
+        ],
+    }
+}
+
 pub fn model_for(kind: EntityKind) -> EntityModel {
     match kind {
         EntityKind::Pig => pig_model(),
@@ -1076,6 +1128,7 @@ pub fn model_for(kind: EntityKind) -> EntityModel {
         EntityKind::IronGolem => iron_golem_model(),
         EntityKind::Fox => fox_model(),
         EntityKind::Rabbit => rabbit_model(),
+        EntityKind::Bat => bat_model(),
     }
 }
 
@@ -1576,6 +1629,14 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
             pose[3][0] = (-0.2 - 1.5 * ph.cos()) * s;
             pose[4][0] = -1.5 * ph.cos() * s;
             pose[5][0] = 1.5 * ph.cos() * s;
+        }
+        EntityKind::Bat => {
+            // Part order: head, body, right_wing, left_wing, feet
+            // (jar BatModel). Wings flap around Z while airborne.
+            pose[0] = head_rot;
+            let flap = (state.age_ticks * 0.5).sin() * 0.5 * s;
+            pose[2][2] = -flap;
+            pose[3][2] = flap;
         }
         EntityKind::Rabbit => {
             // Part order: head, body, left_hind, right_hind,
