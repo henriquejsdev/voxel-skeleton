@@ -1,0 +1,50 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.25",
+    "previous_version": "1.1.24",
+    "snapshot_date": "2026-12-21",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "6ED3A9F3D0BCE79B84928ECED9AAD327672CAF9805B4389B3FEB871A6865DF2A",
+        "bytes": 37668733,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "E87BFB769CBD5271E2A58C03D81D16A5F8AA8EC9B4F09C58007FCF03EE393EF7",
+                "bytes": 18678704
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Tela de video 1:1 com o `VideoSettingsScreen` do jar 1.21.11: tres grupos com cabecalhos (Tela / Qualidade / Preferencias) e as linhas na ordem exata do `o()` decompilado, em duas colunas. Funcionando: FPS maximo (slider continuo 0..=260, 0 = VSync), VSync, escala da interface, tela cheia, brilho, graficos, distancia de renderizacao, indicador de autosalvamento e balanco da camera. As demais aparecem desabilitadas no slot exato do jar (limite de FPS por inatividade, mistura de biomas, prioridade de chunks, distancia de simulacao, AO, nuvens, particulas, mipmap, sombras e distancia de entidades, blur do menu, alcance das nuvens, folhas cutout, transparencia, filtragem de textura, anisotropico, raio do clima, vinheta, indicador de ataque, transicao de chunks).",
+        "`max_fps` deixa de ser restrito a 0/30/60/120: o slider do jar e continuo e o valor e apenas limitado a 260 ao carregar."
+    ],
+    "mechanics_note": "Empilha v1.1.24 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos via decompile CFR em Temp/opencode; nenhum asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "Metade das linhas do video ainda desabilitada (comportamento nao implementado); o Balanco da Camera fica nesta tela ate a tela do jar que o hospeda ser reconstruida; controles/idioma/acessibilidade/creditos ainda nos layouts antigos; ~24 especies de mobs restantes; fio/trilho colocado em investigacao; armaduras/equipamento ausentes."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the F3 debug overlay (kept in
 /// sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.24";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.25";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -1338,12 +1338,8 @@ impl GameOptions {
         } else {
             1.0
         };
-        self.max_fps = match self.max_fps {
-            0 | 30 | 60 | 120 => self.max_fps,
-            v if v < 45 => 30,
-            v if v < 90 => 60,
-            _ => 120,
-        };
+        // The jar's Max Framerate slider is continuous 0..=260 (0 = VSync).
+        self.max_fps = self.max_fps.min(260);
         self.graphics = match self.graphics.trim().to_ascii_lowercase().as_str() {
             "fast" => "fast".to_string(),
             "fabulous" | "fabulous!" => "fabulous".to_string(),
@@ -5109,147 +5105,286 @@ impl GameMenu {
                 action = self.show_options_main(ui, state);
             }
             OptionsPage::Video => {
+                // Jar order (`VideoSettingsScreen.o()` in 1.21.11): three
+                // groups with headers, two columns per row. Options we do
+                // not implement yet stay in their jar slot, disabled.
                 let lang = self.opt.lang;
                 self.mc_options_title(ui, t(lang, "Ajustes gráficos", "Video Settings"));
-                ui.separator();
-                let mut percent =
-                    (((self.opt.brightness - 0.5) / 1.5) * 100.0).round().clamp(0.0, 100.0) as i32;
-                let mut percent_value = percent as f32;
-                // Vanilla gamma readout: Moody/Default/Bright at the
-                // 0/50/100 stops, plain percent elsewhere.
-                let brightness_text = match percent {
-                    0 => t(lang, "Sombrio", "Moody").to_string(),
-                    50 => t(lang, "Padrão", "Default").to_string(),
-                    100 => t(lang, "Claro", "Bright").to_string(),
-                    v => format!("{v}%"),
-                };
-                if self.mc_slider(
-                    ui,
-                    &format!("{}: {}", t(lang, "Brilho", "Brightness"), brightness_text),
-                    &mut percent_value,
-                    0.0,
-                    100.0,
-                    1.0,
-                ) {
-                    percent = percent_value.round().clamp(0.0, 100.0) as i32;
-                }
-                self.opt.brightness = 0.5 + (percent as f32 / 100.0) * 1.5;
+                ui.add_space(4.0);
+                ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
+                let col_w = ui.available_width().min(420.0).max(200.0);
+                let pair_w = (col_w - 4.0) * 0.5;
+                let h = 26.0;
+                let soon = t(lang, "Ainda não suportado", "Not supported yet");
 
-                if self.toggle_button(
-                    ui,
-                    lang,
-                    t(lang, "Tela cheia", "Fullscreen"),
-                    self.opt.fullscreen,
-                    340.0,
-                ) {
-                    self.opt.fullscreen = !self.opt.fullscreen;
-                }
-
-                // Vanilla GUI scale (0 = Auto, else 1..=max that fits).
-                let max_gui_scale = calculate_gui_scale(0, ui.ctx().screen_rect().size());
-                let gui_scale_value = if self.opt.gui_scale == 0 {
-                    self.tr(lang, "options.guiScale.auto", "Automático", "Auto")
-                } else {
-                    self.opt.gui_scale.to_string()
-                };
-                if self
-                    .mc_button_sized(
+                ui.label(egui::RichText::new(t(lang, "Tela", "Display")).strong());
+                ui.horizontal(|ui| {
+                    let fps_text = if self.opt.max_fps == 0 {
+                        t(lang, "VSync", "VSync").to_string()
+                    } else {
+                        self.opt.max_fps.to_string()
+                    };
+                    let mut fps = self.opt.max_fps as f32;
+                    if self.mc_slider_sized(
+                        ui,
+                        &format!("{}: {}", t(lang, "FPS máximo", "Max Framerate"), fps_text),
+                        &mut fps,
+                        0.0,
+                        260.0,
+                        10.0,
+                        pair_w,
+                    ) {
+                        self.opt.max_fps = fps.round() as u32;
+                    }
+                    if self.toggle_button(
+                        ui,
+                        lang,
+                        t(lang, "Sincronização vertical", "VSync"),
+                        self.opt.vsync,
+                        pair_w,
+                    ) {
+                        self.opt.vsync = !self.opt.vsync;
+                    }
+                });
+                ui.horizontal(|ui| {
+                    self.mc_button_sized(
                         ui,
                         &format!(
                             "{}: {}",
-                            self.tr(lang, "options.guiScale", "Escala da interface", "GUI Scale"),
-                            gui_scale_value
+                            t(lang, "Limite de FPS por inatividade", "Inactivity FPS Limit"),
+                            t(lang, "Minimizado", "Minimized")
                         ),
-                        true,
-                        Vec2::new(340.0, 26.0),
+                        false,
+                        Vec2::new(pair_w, h),
                     )
-                    .clicked()
-                {
-                    self.opt.gui_scale = if self.opt.gui_scale >= max_gui_scale {
-                        0
+                    .on_hover_text(soon);
+                    let max_gui_scale = calculate_gui_scale(0, ui.ctx().screen_rect().size());
+                    let gui_scale_value = if self.opt.gui_scale == 0 {
+                        self.tr(lang, "options.guiScale.auto", "Automático", "Auto")
                     } else {
-                        self.opt.gui_scale + 1
+                        self.opt.gui_scale.to_string()
                     };
-                }
+                    if self
+                        .mc_button_sized(
+                            ui,
+                            &format!(
+                                "{}: {}",
+                                t(lang, "Escala da interface", "GUI Scale"),
+                                gui_scale_value
+                            ),
+                            true,
+                            Vec2::new(pair_w, h),
+                        )
+                        .clicked()
+                    {
+                        self.opt.gui_scale = if self.opt.gui_scale >= max_gui_scale {
+                            0
+                        } else {
+                            self.opt.gui_scale + 1
+                        };
+                    }
+                });
+                ui.horizontal(|ui| {
+                    if self.toggle_button(
+                        ui,
+                        lang,
+                        t(lang, "Tela cheia", "Fullscreen"),
+                        self.opt.fullscreen,
+                        pair_w,
+                    ) {
+                        self.opt.fullscreen = !self.opt.fullscreen;
+                    }
+                    let mut percent =
+                        (((self.opt.brightness - 0.5) / 1.5) * 100.0).round().clamp(0.0, 100.0) as i32;
+                    let mut percent_value = percent as f32;
+                    let brightness_text = match percent {
+                        0 => t(lang, "Sombrio", "Moody").to_string(),
+                        50 => t(lang, "Padrão", "Default").to_string(),
+                        100 => t(lang, "Claro", "Bright").to_string(),
+                        v => format!("{v}%"),
+                    };
+                    if self.mc_slider_sized(
+                        ui,
+                        &format!("{}: {}", t(lang, "Brilho", "Brightness"), brightness_text),
+                        &mut percent_value,
+                        0.0,
+                        100.0,
+                        1.0,
+                        pair_w,
+                    ) {
+                        percent = percent_value.round().clamp(0.0, 100.0) as i32;
+                    }
+                    self.opt.brightness = 0.5 + (percent as f32 / 100.0) * 1.5;
+                });
 
-                let mut render_distance = self.opt.render_distance as f32;
-                if self.mc_slider(
-                    ui,
-                    &format!(
-                        "{}: {} chunks",
-                        t(lang, "Distância de renderização", "Render Distance"),
-                        self.opt.render_distance
-                    ),
-                    &mut render_distance,
-                    MIN_RENDER_DISTANCE as f32,
-                    MAX_RENDER_DISTANCE as f32,
-                    1.0,
-                ) {
-                    self.opt.render_distance = render_distance
-                        .round()
-                        .clamp(
+                ui.add_space(2.0);
+                ui.label(egui::RichText::new(t(lang, "Qualidade", "Quality")).strong());
+                ui.horizontal(|ui| {
+                    let graphics_text = match self.opt.graphics_mode() {
+                        "fast" => "Fast",
+                        "fabulous" => "Fabulous!",
+                        _ => "Fancy",
+                    };
+                    if self
+                        .mc_button_sized(
+                            ui,
+                            &format!("{}: {}", t(lang, "Gráficos", "Graphics"), graphics_text),
+                            true,
+                            Vec2::new(pair_w, h),
+                        )
+                        .clicked()
+                    {
+                        self.opt.graphics = next_graphics(self.opt.graphics_mode()).to_string();
+                    }
+                    self.mc_button_sized(
+                        ui,
+                        &format!("{}: 0", t(lang, "Mistura de biomas", "Biome Blend")),
+                        false,
+                        Vec2::new(pair_w, h),
+                    )
+                    .on_hover_text(soon);
+                });
+                ui.horizontal(|ui| {
+                    let mut render_distance = self.opt.render_distance as f32;
+                    if self.mc_slider_sized(
+                        ui,
+                        &format!(
+                            "{}: {}",
+                            t(lang, "Distância de renderização", "Render Distance"),
+                            self.opt.render_distance
+                        ),
+                        &mut render_distance,
+                        MIN_RENDER_DISTANCE as f32,
+                        MAX_RENDER_DISTANCE as f32,
+                        1.0,
+                        pair_w,
+                    ) {
+                        self.opt.render_distance = render_distance.round().clamp(
                             MIN_RENDER_DISTANCE as f32,
                             MAX_RENDER_DISTANCE as f32,
                         ) as i32;
-                }
-
-                let fps_text = if self.opt.max_fps == 0 {
-                    t(lang, "Ilimitado", "Unlimited").to_string()
-                } else {
-                    self.opt.max_fps.to_string()
-                };
-                if self
-                    .mc_button_sized(
-                        ui,
-                        &format!("{}: {}", t(lang, "FPS Máximo", "Max FPS"), fps_text),
-                        true,
-                        Vec2::new(340.0, 26.0),
-                    )
-                    .clicked()
-                {
-                    self.opt.max_fps = next_max_fps(self.opt.max_fps);
-                }
-                if self.toggle_button(
-                    ui,
-                    lang,
-                    t(lang, "Sincronização vertical", "VSync"),
-                    self.opt.vsync,
-                    340.0,
-                ) {
-                    self.opt.vsync = !self.opt.vsync;
-                }
-                if self.toggle_button(
-                    ui,
-                    lang,
-                    t(lang, "Indicador de Autosalvamento", "Autosave Indicator"),
-                    self.opt.autosave_indicator,
-                    340.0,
-                ) {
-                    self.opt.autosave_indicator = !self.opt.autosave_indicator;
-                }
-                let graphics_text = match self.opt.graphics_mode() {
-                    "fast" => "Fast",
-                    "fabulous" => "Fabulous!",
-                    _ => "Beautiful",
-                };
-                if self
-                    .mc_button_sized(
+                    }
+                    self.mc_button_sized(
                         ui,
                         &format!(
                             "{}: {}",
-                            t(lang, "Gráficos", "Graphics"),
-                            graphics_text
+                            t(lang, "Priorizar atualização de chunks", "Prioritize Chunk Updates"),
+                            t(lang, "Jogador", "Player")
                         ),
-                        true,
-                        Vec2::new(340.0, 26.0),
+                        false,
+                        Vec2::new(pair_w, h),
                     )
-                    .clicked()
-                {
-                    self.opt.graphics =
-                        next_graphics(self.opt.graphics_mode()).to_string();
+                    .on_hover_text(soon);
+                });
+                ui.horizontal(|ui| {
+                    self.mc_button_sized(
+                        ui,
+                        &format!(
+                            "{}: {}",
+                            t(lang, "Distância de simulação", "Simulation Distance"),
+                            self.opt.render_distance
+                        ),
+                        false,
+                        Vec2::new(pair_w, h),
+                    )
+                    .on_hover_text(soon);
+                    let ao_text = if self.opt.graphics_ao() { "ON" } else { "OFF" };
+                    self.mc_button_sized(
+                        ui,
+                        &format!("{}: {ao_text}", t(lang, "Oclusão de ambiente", "Ambient Occlusion")),
+                        false,
+                        Vec2::new(pair_w, h),
+                    )
+                    .on_hover_text(soon);
+                });
+                ui.horizontal(|ui| {
+                    let clouds_text = if self.opt.graphics_clouds() { "ON" } else { "OFF" };
+                    self.mc_button_sized(
+                        ui,
+                        &format!("{}: {clouds_text}", t(lang, "Nuvens", "Clouds")),
+                        false,
+                        Vec2::new(pair_w, h),
+                    )
+                    .on_hover_text(soon);
+                    self.mc_button_sized(
+                        ui,
+                        &format!("{}: {}", t(lang, "Partículas", "Particles"), t(lang, "Todas", "All")),
+                        false,
+                        Vec2::new(pair_w, h),
+                    )
+                    .on_hover_text(soon);
+                });
+                for (left, right) in [
+                    ("Mipmap Levels", "Entity Shadows"),
+                    ("Entity Distance", "Menu Background Blurriness"),
+                    ("Cloud Range", "Cutout Leaves"),
+                    ("Improved Transparency", "Texture Filtering"),
+                    ("Anisotropic Filtering", "Weather Radius"),
+                ] {
+                    let (lp, le) = left.split_once(' ').unwrap_or((left, ""));
+                    let (rp, re) = right.split_once(' ').unwrap_or((right, ""));
+                    let llabel = format!("{} {}", self.tr(lang, "", lp, lp), if le.is_empty() { String::new() } else { format!("{}", le) });
+                    let rlabel = format!("{} {}", self.tr(lang, "", rp, rp), if re.is_empty() { String::new() } else { format!("{}", re) });
+                    ui.horizontal(|ui| {
+                        self.mc_button_sized(ui, llabel.trim(), false, Vec2::new(pair_w, h))
+                            .on_hover_text(soon);
+                        self.mc_button_sized(ui, rlabel.trim(), false, Vec2::new(pair_w, h))
+                            .on_hover_text(soon);
+                    });
                 }
+
+                ui.add_space(2.0);
+                ui.label(egui::RichText::new(t(lang, "Preferências", "Preferences")).strong());
+                ui.horizontal(|ui| {
+                    if self.toggle_button(
+                        ui,
+                        lang,
+                        t(lang, "Indicador de Autosalvamento", "Autosave Indicator"),
+                        self.opt.autosave_indicator,
+                        pair_w,
+                    ) {
+                        self.opt.autosave_indicator = !self.opt.autosave_indicator;
+                    }
+                    self.mc_button_sized(
+                        ui,
+                        &format!("{}: ON", t(lang, "Vinheta", "Vignette")),
+                        false,
+                        Vec2::new(pair_w, h),
+                    )
+                    .on_hover_text(soon);
+                });
+                ui.horizontal(|ui| {
+                    self.mc_button_sized(
+                        ui,
+                        &format!("{}: ON", t(lang, "Indicador de ataque", "Attack Indicator")),
+                        false,
+                        Vec2::new(pair_w, h),
+                    )
+                    .on_hover_text(soon);
+                    self.mc_button_sized(
+                        ui,
+                        &format!("{}: {}", t(lang, "Transição de chunks", "Chunk Fade"), t(lang, "Nenhuma", "None")),
+                        false,
+                        Vec2::new(pair_w, h),
+                    )
+                    .on_hover_text(soon);
+                });
+                // The jar keeps View Bobbing outside Video Settings; it
+                // lives here until the screen it belongs to is rebuilt.
+                ui.horizontal(|ui| {
+                    if self.toggle_button(
+                        ui,
+                        lang,
+                        t(lang, "Balanço da câmera", "View Bobbing"),
+                        self.opt.view_bobbing,
+                        pair_w,
+                    ) {
+                        self.opt.view_bobbing = !self.opt.view_bobbing;
+                    }
+                });
+                ui.add_space(6.0);
                 if self
-                    .mc_button_sized(ui, t(lang, "Concluído", "Done"), true, Vec2::new(340.0, 28.0))
+                    .mc_button_sized(ui, t(lang, "Concluído", "Done"), true, Vec2::new(200.0, 28.0))
                     .clicked()
                 {
                     action = self.emit_options();

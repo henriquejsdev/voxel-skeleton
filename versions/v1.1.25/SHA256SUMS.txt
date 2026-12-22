@@ -1,0 +1,3 @@
+6ed3a9f3d0bce79b84928eced9aad327672caf9805b4389b3feb871a6865df2a  voxel-skeleton.exe
+e87bfb769cbd5271e2a58c03d81d16a5f8aa8ec9b4f09c58007fcf03ee393ef7  voxel-server.exe
+a60f61f1107519e37241cccd4b577ba8ab93e326309d20579223d021d9138de0  profiles/default/settings.json
