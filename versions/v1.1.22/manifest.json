@@ -1,0 +1,51 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.22",
+    "previous_version": "1.1.21",
+    "snapshot_date": "2026-12-21",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "A148A63BE22A391AADC67511721CB8DDDDF132AB09824257C8F27B84C245A4E7",
+        "bytes": 37649756,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "DA01B9441CCF889AF36CFB50BA5A921E50BA1322FF03756A4770D6BE3B4DDB28",
+                "bytes": 18679083
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Icone do exe (v1.1.22): assets/icon.ico (cubo voxel 32x32 gerado) e build.rs compilam o recurso com o windres do MinGW e linkam o .res nos binarios - sem crate extra. O icone e copiado para o OUT_DIR antes de compilar porque o caminho do projeto tem acento. Verificado extraindo o icone do exe (cores do cubo conferem).",
+        "Perfil de adaptador de software (v1.1.22): quando o adaptador escolhido e a CPU (WARP), a distancia de render efetiva e limitada a 4 chunks (renderer, load radius e mesh scan) e fabulous/clouds ficam desligados - menos chunks carregados (RAM) e menos trabalho por frame (CPU). O valor pedido pelo jogador continua valendo em GPU real."
+    ],
+    "mechanics_note": "Empilha v1.1.21 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas.",
+        "Icone verificado no binario release: bitmap de 32x32 encontrado no exe e cores extraidas iguais as desenhadas (topo 226,138,74; esquerda 176,92,48; direita 124,62,32)."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos em Temp/mc-jar; nenhum asset da Mojang no repositorio (o icone e desenho proprio)."
+    ],
+    "known_limitations": [
+        "O teto de WARP e fixo em 4 chunks (sem opcao na UI); a reducao maior de RAM fora do WARP depende de cortes de estruturas do mundo; ~26 especies de mobs restantes; fio/trilho colocado em investigacao; armaduras/equipamento ausentes; menus de opcoes nao 1:1."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

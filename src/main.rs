@@ -1697,6 +1697,39 @@ fn step_walk_anim(anim_pos: &mut f32, anim_speed: &mut f32, moved: f32, dt: f32)
     *anim_speed += (target - *anim_speed) * lerp;
     *anim_pos += *anim_speed * dt * MOB_TICK_HZ;
 }
+/// Render distance cap on the CPU software rasterizer (WARP): the CPU
+/// pays for every mesh upload and draw, and fewer loaded chunks is also
+/// the biggest RAM saving on an 8 GB machine.
+const SOFTWARE_RENDER_DISTANCE: i32 = 4;
+
+/// True when the adapter that actually built the renderer is the CPU
+/// software rasterizer (set once at renderer creation).
+static SOFTWARE_ADAPTER: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn software_adapter() -> bool {
+    SOFTWARE_ADAPTER.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Render distance after the software-adapter cap.
+fn effective_render_distance(requested: i32) -> i32 {
+    if software_adapter() {
+        requested.min(SOFTWARE_RENDER_DISTANCE)
+    } else {
+        requested
+    }
+}
+
+/// Graphics profile after the software-adapter cap: the CPU rasterizer
+/// stays on the fast path (no fabulous transparency, no clouds).
+fn effective_graphics(fabulous: bool, clouds: bool) -> (bool, bool) {
+    if software_adapter() {
+        (false, false)
+    } else {
+        (fabulous, clouds)
+    }
+}
+
 /// Spawn attempt cadence in seconds.
 const MOB_SPAWN_PERIOD: f32 = 2.0;
 /// Sky-light floor for passive spawns (vanilla hostile-free surface).
@@ -5686,12 +5719,12 @@ impl App {
 
     /// Load radius = render distance + 1 (see the constants note above).
     fn load_radius(&self) -> i32 {
-        self.options.render_distance + 1
+        effective_render_distance(self.options.render_distance) + 1
     }
 
     /// Mesh-scan radius = render distance (matches `renderer.set_draw_radius`).
     fn mesh_scan_radius(&self) -> i32 {
-        self.options.render_distance
+        effective_render_distance(self.options.render_distance)
     }
 
     fn is_creative(&self) -> bool {
@@ -10312,8 +10345,14 @@ impl App {
                 let mut renderer =
                     Renderer::new(surface, &device, &queue, config.format, &atlas);
                 renderer.resize(config.width, config.height);
-                renderer.set_draw_radius(self.options.render_distance);
-        renderer.set_graphics_profile(self.options.graphics_fabulous(), self.options.graphics_clouds());
+                renderer.set_draw_radius(effective_render_distance(
+                    self.options.render_distance,
+                ));
+                let (fabulous, clouds) = effective_graphics(
+                    self.options.graphics_fabulous(),
+                    self.options.graphics_clouds(),
+                );
+                renderer.set_graphics_profile(fabulous, clouds);
                 // Entity textures: pack images when present, procedural
                 // solid tints per species otherwise (sizes kept for UV
                 // scaling). The slim flag comes from the same
@@ -13384,11 +13423,18 @@ impl ApplicationHandler for App {
             }));
             match built {
                 Ok(mut renderer) => {
-                    renderer.set_draw_radius(self.options.render_distance);
-                    renderer.set_graphics_profile(
+                    SOFTWARE_ADAPTER.store(
+                        info.device_type == wgpu::DeviceType::Cpu,
+                        std::sync::atomic::Ordering::Relaxed,
+                    );
+                    renderer.set_draw_radius(effective_render_distance(
+                        self.options.render_distance,
+                    ));
+                    let (fabulous, clouds) = effective_graphics(
                         self.options.graphics_fabulous(),
                         self.options.graphics_clouds(),
                     );
+                    renderer.set_graphics_profile(fabulous, clouds);
                     eprintln!("adapter-info: {info:?}");
                     chosen = Some((config, device, queue, renderer));
                     break;
