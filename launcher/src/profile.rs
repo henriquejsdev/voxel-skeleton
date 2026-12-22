@@ -59,9 +59,23 @@ pub fn valid_profile_name(name: &str) -> bool {
     chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
+/// Root of the launcher profiles shared by every installed version:
+/// the `profiles` folder next to the `versions` folder that holds the
+/// version dirs. A skin, player name, pack set or per-profile setting
+/// configured once therefore applies to all versions. Tests use a temp
+/// version dir, so they get their own sibling `profiles` folder.
+pub fn shared_profiles_root(version_dir: &Path) -> PathBuf {
+    match version_dir.parent() {
+        Some(parent) => parent.join("profiles"),
+        None => version_dir.join("profiles"),
+    }
+}
+
+/// Directory of one profile (shared across versions, see
+/// [`shared_profiles_root`]).
 pub fn profile_dir(version_dir: &Path, name: &str) -> Option<PathBuf> {
     if valid_profile_name(name) {
-        Some(version_dir.join("profiles").join(name))
+        Some(shared_profiles_root(version_dir).join(name))
     } else {
         None
     }
@@ -86,7 +100,7 @@ pub fn ensure_profile(version_dir: &Path, name: &str) -> io::Result<PathBuf> {
 }
 
 pub fn list_profiles(version_dir: &Path) -> Vec<String> {
-    let entries = match fs::read_dir(version_dir.join("profiles")) {
+    let entries = match fs::read_dir(shared_profiles_root(version_dir)) {
         Ok(entries) => entries,
         Err(_) => return Vec::new(),
     };
@@ -407,10 +421,12 @@ mod tests {
 
     #[test]
     fn profile_dir_valid_and_invalid() {
-        let version = Path::new("version");
+        // Profiles are shared by every version: they live next to the
+        // `versions` folder, not inside one version.
+        let version = Path::new("install/versions/v1");
         assert_eq!(
             profile_dir(version, "default"),
-            Some(version.join("profiles").join("default"))
+            Some(Path::new("install/versions/profiles").join("default"))
         );
         assert_eq!(profile_dir(version, "../x"), None);
         assert_eq!(profile_dir(version, ""), None);
@@ -421,7 +437,7 @@ mod tests {
         let root = unique_temp("ensure");
         let version_dir = root.join("version");
         let dir = ensure_profile(&version_dir, "default").expect("ensure profile");
-        assert_eq!(dir, version_dir.join("profiles").join("default"));
+        assert_eq!(dir, root.join("profiles").join("default"));
         assert!(dir.join("resourcepacks").is_dir());
         assert!(dir.join("saves").is_dir());
         assert!(dir.join("settings.json").is_file());
@@ -612,7 +628,7 @@ mod tests {
         let version_dir = root.join("version");
         assert!(list_profiles(&version_dir).is_empty());
 
-        let profiles = version_dir.join("profiles");
+        let profiles = root.join("profiles");
         for name in ["beta", "alpha", "default"] {
             std::fs::create_dir_all(profiles.join(name)).unwrap();
         }
