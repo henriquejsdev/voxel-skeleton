@@ -1702,6 +1702,10 @@ fn step_walk_anim(anim_pos: &mut f32, anim_speed: &mut f32, moved: f32, dt: f32)
 /// the biggest RAM saving on an 8 GB machine.
 const SOFTWARE_RENDER_DISTANCE: i32 = 4;
 
+/// Internal render scale on the software rasterizer: half resolution is
+/// a quarter of the fragment work (the blit upscales it).
+const SOFTWARE_RENDER_SCALE: f32 = 0.5;
+
 /// True when the adapter that actually built the renderer is the CPU
 /// software rasterizer (set once at renderer creation).
 static SOFTWARE_ADAPTER: std::sync::atomic::AtomicBool =
@@ -10356,6 +10360,11 @@ impl App {
                 let config = self.config.as_ref().expect("config present");
                 let mut renderer =
                     Renderer::new(surface, &device, &queue, config.format, &atlas);
+                renderer.set_render_scale(if software_adapter() {
+                    SOFTWARE_RENDER_SCALE
+                } else {
+                    1.0
+                });
                 renderer.resize(config.width, config.height);
                 renderer.set_draw_radius(effective_render_distance(
                     self.options.render_distance,
@@ -13435,6 +13444,11 @@ impl ApplicationHandler for App {
             let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let mut renderer =
                     Renderer::new(&surface, &device, &queue, needed.2, &placeholder_atlas);
+                renderer.set_render_scale(if software_adapter() {
+                    SOFTWARE_RENDER_SCALE
+                } else {
+                    1.0
+                });
                 renderer.resize(needed.0, needed.1);
                 renderer
             }));

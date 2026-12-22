@@ -455,6 +455,32 @@ struct ChunkMesh {
     bounds_max: [f32; 3],
 }
 
+/// Upscale blit: fullscreen triangle sampling the offscreen target.
+const BLIT_SHADER: &str = r#"
+struct BlitOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vs_blit(@builtin(vertex_index) i: u32) -> BlitOut {
+    var out: BlitOut;
+    let x = f32((i << 1u) & 2u);
+    let y = f32(i & 2u);
+    out.pos = vec4<f32>(x * 2.0 - 1.0, y * 2.0 - 1.0, 0.0, 1.0);
+    out.uv = vec2<f32>(x, 1.0 - y);
+    return out;
+}
+
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var src_sampler: sampler;
+
+@fragment
+fn fs_blit(in: BlitOut) -> @location(0) vec4<f32> {
+    return textureSample(src, src_sampler, in.uv);
+}
+"#;
+
 pub struct Renderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -548,6 +574,18 @@ pub struct Renderer {
     hand_view_proj: Option<[[f32; 4]; 4]>,
     crack_buffer: wgpu::Buffer,
     depth_view: Option<wgpu::TextureView>,
+    /// Surface format (the offscreen target uses the same one).
+    surface_format: wgpu::TextureFormat,
+    /// Offscreen color target when the internal render scale is below 1
+    /// (software rasterizer): the world and hand passes draw here and a
+    /// final blit upscales into the surface view.
+    target: Option<wgpu::TextureView>,
+    target_size: (u32, u32),
+    render_scale: f32,
+    blit_layout: wgpu::BindGroupLayout,
+    blit_pipeline: wgpu::RenderPipeline,
+    blit_sampler: wgpu::Sampler,
+    blit_bind_group: Option<wgpu::BindGroup>,
     chunks: HashMap<(i32, i32), ChunkMesh>,
     daylight: f32,
     sky_color: [f32; 4],
@@ -1409,6 +1447,69 @@ impl Renderer {
             mapped_at_creation: false,
         });
 
+        // Blit pipeline: upscales the offscreen target into the surface
+        // when the internal render scale is below 1.
+        let blit_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("blit-layout"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
+                    count: None,
+                },
+            ],
+        });
+        let blit_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("blit-shader"),
+            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(BLIT_SHADER)),
+        });
+        let blit_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("blit-pipeline"),
+            layout: Some(&device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("blit-pipeline-layout"),
+                bind_group_layouts: &[&blit_layout],
+                push_constant_ranges: &[],
+            })),
+            vertex: wgpu::VertexState {
+                module: &blit_shader,
+                entry_point: Some("vs_blit"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &blit_shader,
+                entry_point: Some("fs_blit"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::REPLACE),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview: None,
+            cache: None,
+        });
+        let blit_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("blit-sampler"),
+            mag_filter: wgpu::FilterMode::Nearest,
+            min_filter: wgpu::FilterMode::Nearest,
+            ..Default::default()
+        });
+
         Self {
             device: device.clone(),
             queue: queue.clone(),
@@ -1460,6 +1561,14 @@ impl Renderer {
             hand_view_proj: None,
             crack_buffer,
             depth_view: None,
+            surface_format: format,
+            target: None,
+            target_size: (0, 0),
+            render_scale: 1.0,
+            blit_layout,
+            blit_pipeline,
+            blit_sampler,
+            blit_bind_group: None,
             chunks: HashMap::new(),
             daylight: 1.0,
             sky_color: [0.45, 0.65, 0.95, 1.0],
@@ -1475,9 +1584,59 @@ impl Renderer {
     }
 
     /// Ignores 0×0; otherwise recreates the depth texture/view.
+    /// Internal render scale (1.0 = native). Applied on the next
+    /// [`Self::resize`]: below 1 the world renders into a smaller offscreen
+    /// target and a blit upscales it, which cuts fragment work on the CPU
+    /// rasterizer.
+    pub fn set_render_scale(&mut self, scale: f32) {
+        self.render_scale = scale.clamp(0.25, 1.0);
+    }
+
     pub fn resize(&mut self, width: u32, height: u32) {
         if width == 0 || height == 0 {
             return;
+        }
+        let scale = self.render_scale.clamp(0.25, 1.0);
+        let (width, height) = (
+            ((width as f32 * scale).round() as u32).max(1),
+            ((height as f32 * scale).round() as u32).max(1),
+        );
+        self.target_size = (width, height);
+        if scale < 1.0 {
+            let target = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("render-target"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: self.surface_format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            });
+            let view = target.create_view(&wgpu::TextureViewDescriptor::default());
+            self.blit_bind_group = Some(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("blit-bind-group"),
+                layout: &self.blit_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&self.blit_sampler),
+                    },
+                ],
+            }));
+            self.target = Some(view);
+        } else {
+            self.target = None;
+            self.blit_bind_group = None;
         }
         let depth_texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("depth"),
@@ -2014,6 +2173,10 @@ impl Renderer {
             // `resize` has not been called with a non-zero size yet.
             return;
         };
+        // Software render scale: the world and hand passes draw into the
+        // offscreen target (same NDC convention), then a blit upscales it
+        // into the surface view.
+        let color_view = self.target.as_ref().unwrap_or(view);
         self.transient_cursor = 0;
         self.drawn_tris = 0;
         self.drawn_opaque_tris = 0;
@@ -2080,7 +2243,7 @@ impl Renderer {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("world-pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
+                    view: color_view,
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color {
@@ -2487,7 +2650,7 @@ impl Renderer {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("hand-pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
+                    view: color_view,
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Load,
@@ -2595,6 +2758,29 @@ impl Renderer {
                 pass.set_bind_group(0, &self.bind_group, &[]);
                 pass.set_vertex_buffer(0, slice);
                 pass.draw(0..hud_vertices.len() as u32, 0..1);
+            }
+        }
+
+        // Upscale the offscreen target into the surface view.
+        if self.target.is_some() {
+            if let Some(bind_group) = &self.blit_bind_group {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("blit-pass"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                });
+                pass.set_pipeline(&self.blit_pipeline);
+                pass.set_bind_group(0, bind_group, &[]);
+                pass.draw(0..3, 0..1);
             }
         }
 

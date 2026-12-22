@@ -1,0 +1,51 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.24",
+    "previous_version": "1.1.23",
+    "snapshot_date": "2026-12-21",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "A910E76DF0C0E4D8A65D4983748F59CDC79FFDDC66EB28F4F06B8E539111A3F1",
+        "bytes": 37652480,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "E87BFB769CBD5271E2A58C03D81D16A5F8AA8EC9B4F09C58007FCF03EE393EF7",
+                "bytes": 18678704
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Escala de resolução interna (v1.1.24): `Renderer::set_render_scale`; abaixo de 1 o mundo e a mao desenham num alvo offscreen menor (formato da superficie, uso RENDER_ATTACHMENT|TEXTURE_BINDING, depth redimensionada junto) e um passe de blit com triangulo fullscreen e amostragem nearest amplia para a superficie. No adaptador de software (WARP) a escala e 0.5 (1/4 dos fragmentos); em GPU real e 1.0 e o caminho e identico ao anterior (sem alvo extra).",
+        "O HUD desenhado pelo renderer do mundo tambem passa pela escala no WARP (fica ampliado junto); a UI egui continua em resolução nativa."
+    ],
+    "mechanics_note": "Empilha v1.1.23 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas.",
+        "O blit nao pode ser verificado visualmente nesta sessao (sem ambiente grafico); a logica e confinada ao WARP e o caminho de GPU real nao muda."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos em Temp/mc-jar; nenhum asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "Escala de 0.5 fixa no WARP (sem opcao na UI); HUD ampliado junto do mundo; ainda sem metas de FPS medidas em runtime; ~24 especies de mobs restantes; fio/trilho colocado em investigacao; armaduras/equipamento ausentes; menus de opcoes nao 1:1."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}
