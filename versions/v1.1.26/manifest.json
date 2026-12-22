@@ -1,0 +1,50 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.26",
+    "previous_version": "1.1.25",
+    "snapshot_date": "2026-12-21",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "FBA8535BD70383B0F7AF0AA1FDB8DC3CE47C10727623E9446968DA1090A0E48A",
+        "bytes": 37661968,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "E87BFB769CBD5271E2A58C03D81D16A5F8AA8EC9B4F09C58007FCF03EE393EF7",
+                "bytes": 18678704
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Tela de acessibilidade 1:1 com o `AccessibilityOptionsScreen` do jar 1.21.11: as 24 opcoes na ordem exata do decompile (narrador, legendas, alto contraste, desfoque do fundo do menu, opacidade do fundo do texto, fundo do texto, opacidade do chat, espacamento, atraso, notificacoes, balanco da camera, escala de efeitos de tela, efeitos de FOV, escuridao, brilho, relampagos, fundo da Mojang, panorama, splash, atalho do narrador, carrinho, contorno de alto contraste). Balanco da Camera e Efeitos de FOV funcionam; o resto fica desabilitado no slot.",
+        "O Balanco da Camera saiu da tela de video: no jar ele pertence a acessibilidade (`Options.ap()` -> `viewBobbing`)."
+    ],
+    "mechanics_note": "Empilha v1.1.25 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos via decompile CFR em Temp/opencode; nenhum asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "22 das 24 opcoes de acessibilidade ainda desabilitadas; controles/idioma/pacotes/creditos ainda nos layouts antigos; ~24 especies de mobs restantes; fio/trilho colocado em investigacao; armaduras/equipamento ausentes."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

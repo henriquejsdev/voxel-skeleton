@@ -74,7 +74,7 @@ pub fn t(lang: Lang, pt: &'static str, en: &'static str) -> &'static str {
 /// from the user's local pack by [`gui_buttons_from_pack`], never bundled).
 /// Human-readable build label shown in the F3 debug overlay (kept in
 /// sync with the `versions/<v>/` ship folder).
-pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.25";
+pub const VERSION_LABEL: &str = "Voxel Skeleton 1.1.26";
 
 pub struct GuiButtons {
     pub normal: egui::TextureHandle,
@@ -5369,19 +5369,6 @@ impl GameMenu {
                     )
                     .on_hover_text(soon);
                 });
-                // The jar keeps View Bobbing outside Video Settings; it
-                // lives here until the screen it belongs to is rebuilt.
-                ui.horizontal(|ui| {
-                    if self.toggle_button(
-                        ui,
-                        lang,
-                        t(lang, "Balanço da câmera", "View Bobbing"),
-                        self.opt.view_bobbing,
-                        pair_w,
-                    ) {
-                        self.opt.view_bobbing = !self.opt.view_bobbing;
-                    }
-                });
                 ui.add_space(6.0);
                 if self
                     .mc_button_sized(ui, t(lang, "Concluído", "Done"), true, Vec2::new(200.0, 28.0))
@@ -5581,29 +5568,55 @@ impl GameMenu {
                 }
             }
             OptionsPage::Accessibility => {
+                // Jar order (`AccessibilityOptionsScreen.a(gfo)` 1.21.11).
+                // Ours toggle for real; the rest stay disabled in place.
                 let lang = self.opt.lang;
                 self.mc_options_title(ui, t(lang, "Acessibilidade", "Accessibility"));
-                ui.separator();
-                if self.toggle_button(
-                    ui,
-                    lang,
-                    t(lang, "Balanço da Câmera", "View Bobbing"),
-                    self.opt.view_bobbing,
-                    340.0,
-                ) {
+                ui.add_space(4.0);
+                let col_w = ui.available_width().min(420.0).max(200.0);
+                let h = 26.0;
+                let soon = t(lang, "Ainda não suportado", "Not supported yet");
+                let mut disabled = |ui: &mut egui::Ui, label: &str| {
+                    ui.add_space(2.0);
+                    ui.add_sized(
+                        Vec2::new(col_w, h),
+                        egui::Button::new(label).sense(egui::Sense::hover()),
+                    )
+                    .on_hover_text(soon);
+                };
+                if self.toggle_button(ui, lang, t(lang, "Balanço da câmera", "View Bobbing"), self.opt.view_bobbing, col_w) {
                     self.opt.view_bobbing = !self.opt.view_bobbing;
                 }
-                if self.toggle_button(
-                    ui,
-                    lang,
-                    t(lang, "Efeitos de FOV", "FOV Effects"),
-                    self.opt.fov_effects,
-                    340.0,
-                ) {
+                if self.toggle_button(ui, lang, t(lang, "Efeitos de FOV", "FOV Effects"), self.opt.fov_effects, col_w) {
                     self.opt.fov_effects = !self.opt.fov_effects;
                 }
+                for (pt, en) in [
+                    ("Narrador", "Narrator"),
+                    ("Mostrar legendas", "Show Subtitles"),
+                    ("Alto contraste", "High Contrast"),
+                    ("Desfoque do fundo do menu", "Menu Background Blurriness"),
+                    ("Opacidade do fundo do texto", "Text Background Opacity"),
+                    ("Fundo do texto", "Text Background"),
+                    ("Opacidade do chat", "Chat Opacity"),
+                    ("Espaçamento das linhas do chat", "Chat Line Spacing"),
+                    ("Atraso do chat", "Chat Delay"),
+                    ("Duração das notificações", "Notification Display Time"),
+                    ("Escala dos efeitos de tela", "Screen Effect Scale"),
+                    ("Escala do efeito de escuridão", "Darkness Effect Scale"),
+                    ("Velocidade do brilho", "Glint Speed"),
+                    ("Ocultar relâmpagos", "Hide Lightning Flashes"),
+                    ("Fundo escuro da Mojang", "Dark Mojang Studios Background"),
+                    ("Velocidade do panorama", "Panorama Speed"),
+                    ("Ocultar textos de splash", "Hide Splash Texts"),
+                    ("Atalho do narrador", "Narrator Hotkey"),
+                    ("Girar com o carrinho", "Rotate With Minecart"),
+                    ("Contorno de blocos em alto contraste", "High Contrast Block Outline"),
+                ] {
+                    disabled(ui, t(lang, pt, en));
+                }
+                ui.add_space(6.0);
                 if self
-                    .mc_button_sized(ui, t(lang, "Concluído", "Done"), true, Vec2::new(340.0, 28.0))
+                    .mc_button_sized(ui, t(lang, "Concluído", "Done"), true, Vec2::new(200.0, 28.0))
                     .clicked()
                 {
                     action = self.emit_options();
