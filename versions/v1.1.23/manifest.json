@@ -1,0 +1,52 @@
+{
+    "name": "voxel-skeleton",
+    "version": "1.1.23",
+    "previous_version": "1.1.22",
+    "snapshot_date": "2026-12-21",
+    "binary": {
+        "file": "voxel-skeleton.exe",
+        "sha256": "238F6C61E0BA2843A1A14B45AF4E40923D0AF3D65CF455CC7FBBB6878254909D",
+        "bytes": 37649255,
+        "also": {
+            "voxel-server.exe": {
+                "sha256": "E87BFB769CBD5271E2A58C03D81D16A5F8AA8EC9B4F09C58007FCF03EE393EF7",
+                "bytes": 18678704
+            }
+        },
+        "built_from": "../../ (project root voxel-skeleton/)",
+        "build_profile": "release",
+        "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1 (rustup) + MinGW-w64 portatil; ver README.md na raiz do projeto"
+    },
+    "default_seed": 1337,
+    "mechanics": [
+        "Tartaruga e golfinho (v1.1.23, lote duplo): modelos transcritos do jar - tartaruga (`TurtleModel`, 128x64) com casco 19x20x6, barriga, plastrao, cabeca e quatro nadadeiras; golfinho (`DolphinModel`, 64x64) com corpo, barbatana dorsal, nadadeiras laterais, cauda com ponta e cabeca com nariz. Ambos com ovo de invocacao, textura do pack, hitbox, vida e pose.",
+        "Balanco da camera a 25% do valor do jar (`BOB_SCALE`): a amplitude original dava enjoo. A opcao Balanco da Camera no menu continua desligando tudo.",
+        "Perfil WARP: alem da distancia de 4 chunks e graficos rapidos, o AO some (amostragem por vertice e um dos custos mais altos do mesher) e o teto de particulas cai para 256."
+    ],
+    "mechanics_note": "Empilha v1.1.22 e anteriores.",
+    "worlds_packs": [
+        "packs (v0.34.x, mantido): discovery funde compartilhada, pasta do Minecraft, exe-local, profiles e versoes irmas."
+    ],
+    "tests": {
+        "lib": 458,
+        "bin": 186,
+        "total": 644
+    },
+    "runtime_verification": [
+        "Suite completa verde: lib 458 + bin 186, 0 falhas.",
+        "Teste do bob atualizado para a escala de 25% e verde; testes de entidade cobrem tartaruga e golfinho."
+    ],
+    "entry_points": {
+        "from_source": "cargo run / cargo run --bin voxel-server / cargo run --example java_probe",
+        "from_snapshot": "voxel-skeleton.exe / voxel-server.exe"
+    },
+    "scope_notes": [
+        "Dados do jar 1.21.11 lidos em Temp/mc-jar e via decompile CFR em Temp/opencode; nenhum asset da Mojang no repositorio."
+    ],
+    "known_limitations": [
+        "Tartaruga/golfinho sem IA propria (natacao/botanica) - caminhantes; FPS no WARP ainda baixo: a proxima alavanca mapeada e a escala de resolucao interna (so dois passes usam a view da superficie, o que torna o alvo offscreen viavel); ~24 especies restantes; armaduras/equipamento ausentes; menus de opcoes nao 1:1."
+    ],
+    "roadmap": [
+        "docs/roadmap-1.1.md"
+    ]
+}

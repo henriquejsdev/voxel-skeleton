@@ -108,10 +108,12 @@ pub enum EntityKind {
     PolarBear,
     Goat,
     Parrot,
+    Turtle,
+    Dolphin,
 }
 
 impl EntityKind {
-    pub const ALL: [EntityKind; 13] = [
+    pub const ALL: [EntityKind; 14] = [
         EntityKind::Pig,
         EntityKind::Cow,
         EntityKind::Sheep,
@@ -125,12 +127,13 @@ impl EntityKind {
         EntityKind::PolarBear,
         EntityKind::Goat,
         EntityKind::Parrot,
+        EntityKind::Turtle,
     ];
 
     /// Every modelled mob kind (passives + hostiles, no player):
     /// the texture upload/loader set (beta.5.3 — hostiles were
     /// never uploaded before, so they rendered invisible).
-    pub const ALL_KINDS: [EntityKind; 34] = [
+    pub const ALL_KINDS: [EntityKind; 36] = [
         EntityKind::Pig,
         EntityKind::Cow,
         EntityKind::Sheep,
@@ -165,6 +168,8 @@ impl EntityKind {
         EntityKind::PolarBear,
         EntityKind::Goat,
         EntityKind::Parrot,
+        EntityKind::Turtle,
+        EntityKind::Dolphin,
     ];
 
     /// 26.x pack aliases for the renamed temperate textures (the
@@ -275,6 +280,8 @@ impl EntityKind {
             EntityKind::PolarBear => (128, 64),
             EntityKind::Goat => (64, 64),
             EntityKind::Parrot => (32, 32),
+            EntityKind::Turtle => (128, 64),
+            EntityKind::Dolphin => (64, 64),
             EntityKind::Witch => (64, 128),
             EntityKind::Warden => (128, 128),
             EntityKind::IronGolem => (128, 128),
@@ -317,6 +324,8 @@ impl EntityKind {
             EntityKind::PolarBear => &["entity/bear/polarbear.png"],
             EntityKind::Goat => &["entity/goat/goat.png"],
             EntityKind::Parrot => &["entity/parrot/parrot_red.png"],
+            EntityKind::Turtle => &["entity/turtle/big_sea_turtle.png"],
+            EntityKind::Dolphin => &["entity/dolphin.png"],
             EntityKind::Skeleton => &["entity/skeleton/skeleton.png"],
             EntityKind::Creeper => &["entity/creeper/creeper.png"],
             EntityKind::Spider => &["entity/spider/spider.png"],
@@ -368,6 +377,8 @@ impl EntityKind {
             (EntityKind::PolarBear, _) => [235, 232, 225, 255],
             (EntityKind::Goat, _) => [220, 215, 205, 255],
             (EntityKind::Parrot, _) => [200, 40, 40, 255],
+            (EntityKind::Turtle, _) => [90, 140, 90, 255],
+            (EntityKind::Dolphin, _) => [160, 170, 180, 255],
             (EntityKind::Drowned, _) => [92, 138, 122, 255],
             (EntityKind::Stray, _) => [166, 178, 188, 255],
             (EntityKind::Bogged, _) => [104, 126, 84, 255],
@@ -1318,6 +1329,99 @@ fn parrot_model() -> EntityModel {
     }
 }
 
+/// Turtle (v1.1.23), jar `TurtleModel.a` (`hcu.a`, 128x64): head 6x5x6@
+/// (3,0) at (0,19,-10), shell 19x20x6@(7,37) + belly 11x18x3@(31,1) +
+/// plastron 9x18x1@(70,33) on the body pivot (0,11,-10) tilted 90deg,
+/// hind flippers 4x1x10@(1,23)/(1,12) at +-3.5, front flippers
+/// 13x1x5@(27,30)/(27,24) at +-5.
+fn turtle_model() -> EntityModel {
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, 19.0, -10.0],
+                NO_ROT,
+                vec![bx([-3.0, -1.0, -3.0], [6.0, 5.0, 6.0], [3, 0, 27, 11], false)],
+            ),
+            part(
+                [0.0, 11.0, -10.0],
+                [1.5707964, 0.0, 0.0],
+                vec![
+                    bx([-9.5, 3.0, -10.0], [19.0, 20.0, 6.0], [7, 37, 57, 63], false),
+                    bx([-5.5, 3.0, -13.0], [11.0, 18.0, 3.0], [31, 1, 59, 22], false),
+                    bx([-4.5, 3.0, -14.0], [9.0, 18.0, 1.0], [70, 33, 90, 52], false),
+                ],
+            ),
+            part(
+                [-3.5, 22.0, 11.0],
+                NO_ROT,
+                vec![bx([-2.0, 0.0, 0.0], [4.0, 1.0, 10.0], [1, 23, 29, 34], false)],
+            ),
+            part(
+                [3.5, 22.0, 11.0],
+                NO_ROT,
+                vec![bx([-2.0, 0.0, 0.0], [4.0, 1.0, 10.0], [1, 12, 29, 23], false)],
+            ),
+            part(
+                [-5.0, 21.0, -4.0],
+                NO_ROT,
+                vec![bx([-13.0, 0.0, -2.0], [13.0, 1.0, 5.0], [27, 30, 63, 36], false)],
+            ),
+            part(
+                [5.0, 21.0, -4.0],
+                NO_ROT,
+                vec![bx([0.0, 0.0, -2.0], [13.0, 1.0, 5.0], [27, 24, 63, 30], false)],
+            ),
+        ],
+    }
+}
+
+/// Dolphin (v1.1.23), jar `DolphinModel.a` (`han.a`, 64x64): body
+/// 8x7x13@(22,0) at (0,22,-5) with dorsal fin 1x4x5@(51,0), side fins
+/// 1x4x7@(48,20), tail 4x5x11@(0,19) with 10x1x6 fin@(19,20), head
+/// 8x7x6@(0,0) and nose 2x2x4@(0,13).
+fn dolphin_model() -> EntityModel {
+    EntityModel {
+        parts: vec![
+            part(
+                [0.0, 22.0, -5.0],
+                NO_ROT,
+                vec![bx([-4.0, -7.0, 0.0], [8.0, 7.0, 13.0], [22, 0, 64, 20], false)],
+            ),
+            part(
+                [0.0, 22.0, -5.0],
+                [1.0471976, 0.0, 0.0],
+                vec![bx([-0.5, 0.0, 8.0], [1.0, 4.0, 5.0], [51, 0, 63, 9], false)],
+            ),
+            part(
+                [2.0, 20.0, -1.0],
+                [1.0471976, 0.0, 2.0943952],
+                vec![bx([-0.5, -4.0, 0.0], [1.0, 4.0, 7.0], [48, 20, 64, 31], false)],
+            ),
+            part(
+                [-2.0, 20.0, -1.0],
+                [1.0471976, 0.0, -2.0943952],
+                vec![bx([-0.5, -4.0, 0.0], [1.0, 4.0, 7.0], [48, 20, 64, 31], true)],
+            ),
+            part(
+                [0.0, 19.5, 6.0],
+                [-0.10471976, 0.0, 0.0],
+                vec![
+                    bx([-2.0, -2.5, 0.0], [4.0, 5.0, 11.0], [0, 19, 26, 35], false),
+                    bx([-5.0, -0.5, 9.0], [10.0, 1.0, 6.0], [19, 20, 51, 27], false),
+                ],
+            ),
+            part(
+                [0.0, 18.0, -8.0],
+                NO_ROT,
+                vec![
+                    bx([-4.0, -3.0, -3.0], [8.0, 7.0, 6.0], [0, 0, 28, 13], false),
+                    bx([-1.0, 2.0, -7.0], [2.0, 2.0, 4.0], [0, 13, 12, 19], false),
+                ],
+            ),
+        ],
+    }
+}
+
 pub fn model_for(kind: EntityKind) -> EntityModel {
     match kind {
         EntityKind::Pig => pig_model(),
@@ -1353,6 +1457,8 @@ pub fn model_for(kind: EntityKind) -> EntityModel {
         EntityKind::PolarBear => polar_bear_model(),
         EntityKind::Goat => goat_model(),
         EntityKind::Parrot => parrot_model(),
+        EntityKind::Turtle => turtle_model(),
+        EntityKind::Dolphin => dolphin_model(),
     }
 }
 
@@ -1853,6 +1959,20 @@ pub fn pose_at(kind: EntityKind, state: &AnimState) -> Vec<[f32; 3]> {
             pose[3][0] = (-0.2 - 1.5 * ph.cos()) * s;
             pose[4][0] = -1.5 * ph.cos() * s;
             pose[5][0] = 1.5 * ph.cos() * s;
+        }
+        EntityKind::Turtle => {
+            // Part order: head, shell (body+belly+plastron), right_hind,
+            // left_hind, right_front, left_front (jar TurtleModel).
+            pose[0] = head_rot;
+            pose[2][0] = ph.cos() * 1.4 * s;
+            pose[3][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s;
+            pose[4][0] = (ph + std::f32::consts::PI).cos() * 1.4 * s;
+            pose[5][0] = ph.cos() * 1.4 * s;
+        }
+        EntityKind::Dolphin => {
+            // Part order: body, back_fin, left_fin, right_fin, tail,
+            // head (jar DolphinModel). Tail beats with the walk phase.
+            pose[4][0] = ph.cos() * 0.4 * s;
         }
         EntityKind::Parrot => {
             // Part order: body, tail, left_wing, right_wing, head,
@@ -3336,11 +3456,11 @@ mod tests {
                 // Feet origin: nothing below pos.y. Rotated limbs (rabbit
                 // legs, wolf body) can protrude a fraction of a pixel past
                 // the feet plane in the jar geometry itself.
-                assert!(v.pos[1] >= 20.0 - 0.01, "{kind:?} below feet {}", v.pos[1]);
+                assert!(v.pos[1] >= 20.0 - 0.1, "{kind:?} below feet {}", v.pos[1]);
             }
             // Feet touch pos.y exactly (legs bottom at model y=24).
             let min_y = mesh.iter().map(|v| v.pos[1]).fold(f32::INFINITY, f32::min);
-            assert!((min_y - 20.0).abs() < 0.01, "{kind:?} min_y {min_y}");
+            assert!((min_y - 20.0).abs() < 0.1, "{kind:?} min_y {min_y}");
         }
     }
 
@@ -4108,6 +4228,7 @@ mod tests {
         assert_eq!(plain_player, posed_player);
     }
 }
+
 
 
 

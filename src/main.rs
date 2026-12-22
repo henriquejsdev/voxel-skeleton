@@ -1755,6 +1755,8 @@ fn mob_height(kind: EntityKind) -> f32 {
         EntityKind::PolarBear => 1.4,
         EntityKind::Goat => 1.3,
         EntityKind::Parrot => 0.9,
+        EntityKind::Turtle => 0.4,
+        EntityKind::Dolphin => 0.6,
         EntityKind::Zombie => 1.95,
         EntityKind::Skeleton => 1.99,
         EntityKind::Creeper => 1.7,
@@ -1849,6 +1851,8 @@ fn mob_max_health(kind: EntityKind) -> f32 {
         EntityKind::PolarBear => 30.0,
         EntityKind::Goat => 10.0,
         EntityKind::Parrot => 6.0,
+        EntityKind::Turtle => 30.0,
+        EntityKind::Dolphin => 10.0,
     }
 }
 
@@ -1969,6 +1973,7 @@ fn mob_drops(kind: EntityKind, roll: u64) -> Vec<(Item, u8)> {
         | EntityKind::PolarBear
         | EntityKind::Goat => Vec::new(),
         EntityKind::Parrot => nz(vec![(Item::Feather, 1 + at(0, 2))]),
+        EntityKind::Turtle | EntityKind::Dolphin => Vec::new(),
     }
 }
 
@@ -5725,6 +5730,13 @@ impl App {
     /// Mesh-scan radius = render distance (matches `renderer.set_draw_radius`).
     fn mesh_scan_radius(&self) -> i32 {
         effective_render_distance(self.options.render_distance)
+    }
+
+    /// Ambient occlusion after the software-adapter cap: the per-vertex AO
+    /// sampling is one of the heaviest CPU costs in the mesher, so WARP
+    /// meshes without it.
+    fn ao_enabled(&self) -> bool {
+        self.options.graphics_ao() && !software_adapter()
     }
 
     fn is_creative(&self) -> bool {
@@ -9747,12 +9759,12 @@ impl App {
                 .map(|&(cx, cz)| {
                     (
                         (cx, cz),
-                        build_chunk_mesh_with_models_ao(&self.world, cx, cz, &self.block_models, self.options.graphics_ao()),
+                        build_chunk_mesh_with_models_ao(&self.world, cx, cz, &self.block_models, self.ao_enabled()),
                     )
                 })
                 .collect();
         }
-        let ao_enabled = self.options.graphics_ao();
+        let ao_enabled = self.ao_enabled();
         let chunk_size = coords.len().div_ceil(threads);
         std::thread::scope(|scope| {
             let mut handles = Vec::new();
@@ -9841,7 +9853,7 @@ impl App {
         for &(cx, cz) in &edit_chunks {
             if self.world.loaded(cx, cz) {
                 let mesh =
-                    build_chunk_mesh_with_models_ao(&self.world, cx, cz, &self.block_models, self.options.graphics_ao());
+                    build_chunk_mesh_with_models_ao(&self.world, cx, cz, &self.block_models, self.ao_enabled());
                 if let Some(renderer) = &mut self.renderer {
                     renderer.set_chunk_mesh(cx, cz, &mesh);
                 }
@@ -11329,7 +11341,7 @@ impl App {
                 .max(1);
             let world = &self.world;
             let models = &self.block_models;
-            let ao_enabled = self.options.graphics_ao();
+            let ao_enabled = self.ao_enabled();
             let results: Vec<Vec<((i32, i32), MeshData)>> = std::thread::scope(|scope| {
                 let mut handles = Vec::new();
                 let chunk_size = built.div_ceil(threads).max(1);
@@ -11360,7 +11372,7 @@ impl App {
             }
         } else {
             for (cx, cz) in batch {
-                let mesh = build_chunk_mesh_with_models_ao(&self.world, cx, cz, &self.block_models, self.options.graphics_ao());
+                let mesh = build_chunk_mesh_with_models_ao(&self.world, cx, cz, &self.block_models, self.ao_enabled());
                 if let Some(renderer) = &mut self.renderer {
                     renderer.set_chunk_mesh(cx, cz, &mesh);
                 }
@@ -12124,7 +12136,12 @@ impl App {
             }
             self.tick_furnaces(dt);
             update_particles(&mut self.particles, dt);
-            let particle_cap = self.options.particle_cap();
+            // Software rasterizer: every particle is CPU pixels.
+        let particle_cap = if software_adapter() {
+            self.options.particle_cap().min(256)
+        } else {
+            self.options.particle_cap()
+        };
             if self.particles.len() > particle_cap {
                 let excess = self.particles.len() - particle_cap;
                 self.particles.drain(..excess);

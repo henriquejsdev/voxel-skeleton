@@ -178,6 +178,11 @@ pub struct PlayerEvents {
     pub drowning_damage: f32,
 }
 
+/// Scale applied to the jar walk-bob terms: the vanilla amplitude reads
+/// as nausea for the operator, so the camera swing is a quarter of it by
+/// default (the Balanco da Camera option disables it entirely).
+pub const BOB_SCALE: f32 = 0.25;
+
 pub struct Player {
     pub pos: [f32; 3],
     /// Blocks/second. This is Minecraft's `deltaMovement` at the end of the
@@ -209,7 +214,7 @@ pub struct Player {
     /// pose target per tick — sneak dip takes ~5 ticks, no snap).
     eye_height: f32,
     eye_height_old: f32,
-    /// Walk-bob state (jar `walkDist`/`bob`): walk_dist advances
+/// Walk-bob state (jar `walkDist`/`bob`): walk_dist advances
     /// 0.6× horizontal distance moved; bob lerps 0.4/tick toward
     /// grounded horizontal speed (cap 0.1).
     walk_dist: f64,
@@ -344,14 +349,17 @@ impl Player {
     /// Walk-bob pose terms (jar `GameRenderer.bobView`):
     /// `(translate_x, translate_y, roll_z_deg, pitch_x_deg)` - vanilla
     /// rolls around Z (the sin term, 3x) then pitches around X (the
-    /// |cos(a - 0.2)| term, 5x).
+    /// |cos(a - 0.2)| term, 5x), all scaled by [`BOB_SCALE`] because the
+    /// jar amplitude reads as nausea to the operator (the menu option
+    /// turns it off completely).
     /// Trig runs in f64: walk_dist grows unbounded and casting to
     /// f32 first made the phase jitter badly after long walks
     /// (the "nausea" report, beta.5.5).
     pub fn bob_pose(&self, pt: f32) -> (f32, f32, f32, f32) {
+        // Keep the exact jar phase but shrink every term.
         let w = -(self.walk_dist
             + (self.walk_dist - self.walk_dist_old) * pt as f64);
-        let b = self.bob_old + (self.bob - self.bob_old) * pt;
+        let b = (self.bob_old + (self.bob - self.bob_old) * pt) * BOB_SCALE;
         let a = w * std::f64::consts::PI;
         (
             a.sin() as f32 * b * 0.5,
@@ -1041,11 +1049,11 @@ mod tests {
         let a = -(1.0f64) * std::f64::consts::PI;
         let s = a.sin() as f32;
         let c = a.cos() as f32;
-        assert!((tx - s * 0.1 * 0.5).abs() < 1e-6, "tx {tx}");
-        assert!((ty - (-c.abs() * 0.1)).abs() < 1e-6, "ty {ty}");
+        assert!((tx - s * 0.1 * 0.5 * BOB_SCALE).abs() < 1e-6, "tx {tx}");
+        assert!((ty - (-c.abs() * 0.1) * BOB_SCALE).abs() < 1e-6, "ty {ty}");
         // Roll uses the sin term (Z), pitch the |cos(a-0.2)| term (X).
-        assert!((roll - s * 0.1 * 3.0).abs() < 1e-6, "roll {roll}");
-        let want_pitch = ((a - 0.2).cos().abs() as f32) * 0.1 * 5.0;
+        assert!((roll - s * 0.1 * 3.0 * BOB_SCALE).abs() < 1e-6, "roll {roll}");
+        let want_pitch = ((a - 0.2).cos().abs() as f32) * 0.1 * 5.0 * BOB_SCALE;
         assert!((pitch - want_pitch).abs() < 1e-6, "pitch {pitch}");
     }
 
